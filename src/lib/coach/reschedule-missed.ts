@@ -8,6 +8,13 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 export type Importance = 'high' | 'medium' | 'low';
 export interface GoalRow { id: string; pillar?: string | null; importance?: string | number | null; priority?: string | number | null }
 
+/** What is read of a block here. */
+export interface MissedBlock {
+    id: string; date: string; start_time: string; end_time: string
+    title?: string | null; context?: string | null; status?: string | null; block_type?: string | null
+    goal_id?: string | null; pillar?: string | null; commitment_id?: string | null
+}
+
 /** At most this many on one day, as long as another day has room. */
 const A_DAY = 2;
 const SHORTEST = 30;
@@ -32,11 +39,11 @@ export function mostImportantFirst<B extends { goal_id?: string | null; date: st
 }
 
 /** Something that did not happen and could still: not finished, not called off, and not a fixed part of the day. */
-export const canBeRescheduled = (block: any) =>
+export const canBeRescheduled = (block: Pick<MissedBlock, 'status' | 'block_type' | 'commitment_id'>) =>
     ['missed', 'planned', 'in_progress'].includes(block.status || 'planned') && !isImmutableTarget(block) && !block.commitment_id;
 
 /** Has its time gone by? One that ends "before" it starts runs into the next day. */
-export function isOver(block: any, now: { date: string; time: string }): boolean {
+export function isOver(block: Pick<MissedBlock, 'date' | 'start_time' | 'end_time'>, now: { date: string; time: string }): boolean {
     const past = hhmm(block.end_time) <= hhmm(block.start_time);
     const end = `${past ? nextDay(block.date) : block.date} ${hhmm(block.end_time)}`;
     return end <= `${now.date} ${now.time}`;
@@ -49,14 +56,14 @@ export function daysThisWeek(today: string): string[] {
     return days;
 }
 
-export interface Move { block: any; date: string; start: string; end: string }
+export interface Move { block: MissedBlock; date: string; start: string; end: string }
 
 /** Finds each block a time, in the order given: the first one has first pick. */
 export function planMoves(
-    ordered: any[], calendar: CalendarDays, goals: GoalRow[], now: { date: string; time: string }, days: string[]
-): { moves: Move[]; left: any[] } {
+    ordered: MissedBlock[], calendar: CalendarDays, goals: GoalRow[], now: { date: string; time: string }, days: string[]
+): { moves: Move[]; left: MissedBlock[] } {
     const leaving = ordered.map(b => b.id);
-    const isBody = (b: any) => (goals.find(g => g.id === b.goal_id)?.pillar || b.pillar) === 'body' && b.block_type === 'goal';
+    const isBody = (b: Pick<MissedBlock, 'goal_id' | 'pillar' | 'block_type'>) => (goals.find(g => g.id === b.goal_id)?.pillar || b.pillar) === 'body' && b.block_type === 'goal';
     // Applying a change never goes over a fixed block, not even a cancelled one
     const plan: CalendarDays = {
         ...calendar,
@@ -68,7 +75,7 @@ export function planMoves(
     // The next quarter hour, not the one starting this minute
     const notBefore = (date: string) => (date === now.date ? Math.floor(minutesOf(now.time) / 15) * 15 + 15 : 0);
     const moves: Move[] = [];
-    const left: any[] = [];
+    const left: MissedBlock[] = [];
 
     for (const block of ordered) {
         const minutes = lengthOf(block.start_time, block.end_time) || SHORTEST;
@@ -108,7 +115,8 @@ export function planMoves(
     return { moves, left };
 }
 
-export interface MissedPlan { said: string; reply: string; ops: any[] }
+interface MoveOp { type: 'move_block'; block_id: string; title: string; new_date: string; new_start: string; new_end: string }
+export interface MissedPlan { said: string; reply: string; ops: MoveOp[] }
 
 /** What Donna answers when these blocks were picked to be rescheduled. Changes nothing. */
 export async function rescheduleMissed(
@@ -117,7 +125,7 @@ export async function rescheduleMissed(
     const { data: rows, error } = await supabase
         .from('schedule_blocks').select('*').eq('user_id', userId).in('id', ids);
     if (error) throw new Error(`Could not read the calendar: ${error.message}`);
-    const missed = (rows || []).filter((b: any) => canBeRescheduled(b) && isOver(b, now));
+    const missed = (rows || []).filter((b: MissedBlock) => canBeRescheduled(b) && isOver(b, now));
     if (missed.length === 0) return { said: RESCHEDULE_MISSED, reply: 'Those have already been taken care of.', ops: [] };
 
     const days = daysThisWeek(now.date);
@@ -130,7 +138,7 @@ export async function rescheduleMissed(
 
     const ordered = mostImportantFirst(missed, goals);
     const { moves, left } = planMoves(ordered, calendar, goals, now, days);
-    const name = (b: any) => b.title || b.context || 'a block';
+    const name = (b: MissedBlock) => b.title || b.context || 'a block';
 
     return {
         said: `${RESCHEDULE_MISSED}${onDay(ordered, now.date)}: ${listNames(ordered.map(name))}`,
@@ -138,12 +146,12 @@ export async function rescheduleMissed(
             moves.length > 0 && `I can move ${moves.length === 1 ? 'this' : 'these'}:\n${moves.map(m => moveLine(m.block, m.date, m.start, m.end, now.date)).join('\n')}`,
             left.length > 0 && `There's no room for ${listNames(left.map(name))} this week, so ${left.length === 1 ? 'it stays where it is' : 'they stay where they are'}.`,
         ].filter(Boolean).join('\n'),
-        ops: moves.map(m => ({ type: 'move_block', block_id: m.block.id, title: name(m.block), new_date: m.date, new_start: m.start, new_end: m.end })),
+        ops: moves.map(m => ({ type: 'move_block' as const, block_id: m.block.id, title: name(m.block), new_date: m.date, new_start: m.start, new_end: m.end })),
     };
 }
 
 /** " on Wednesday", " yesterday", or nothing when the blocks are from different days. */
-function onDay(blocks: any[], today: string): string {
+function onDay(blocks: MissedBlock[], today: string): string {
     if (new Set(blocks.map(b => b.date)).size > 1) return '';
     const { date } = blocks[0];
     const day = dayName(date, today);
