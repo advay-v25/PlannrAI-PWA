@@ -10,6 +10,7 @@ import { useCoachName } from '@/hooks/use-coach-name';
 import { X, Sparkles, Check, Calendar, List, Clock, RefreshCw, ChevronDown, ChevronUp, AlertTriangle, Replace, SkipForward } from 'lucide-react';
 import type { Goal } from '@/types/database';
 import type { Patch, PatchOp } from '@/lib/ai/schemas';
+import { format } from 'date-fns';
 
 interface ConflictInfo {
     date: string;
@@ -43,7 +44,7 @@ export function GoalStrategyModal({
 
     // Scheduling state
     const [scheduleDate, setScheduleDate] = useState(() => {
-        return new Date().toISOString().split('T')[0];
+        return format(new Date(), 'yyyy-MM-dd');
     });
     const [scheduleTime, setScheduleTime] = useState(() => {
         const now = new Date();

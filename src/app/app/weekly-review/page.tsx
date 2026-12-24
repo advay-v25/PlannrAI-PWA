@@ -19,6 +19,7 @@ import {
     type ReviewWindow,
 } from '@/lib/weekly-review/window';
 import type { WeekReviewInfo } from '@/app/api/weekly-review/status/route';
+import { format } from 'date-fns';
 
 /** Prompt 38: the same hours, arranged differently. There is nothing else. */
 type ChangeType = 'reshape';
@@ -433,7 +434,7 @@ export default function WeeklyReviewPage() {
                 // path stays shut because `weekInfo.ai_allowed` is never set.
                 console.error('[WeeklyReview] Status fetch failed on load:', err);
                 if (cancelled) return;
-                const guess = shift(mondayOfIso(new Date().toISOString().slice(0, 10)), -7);
+                const guess = shift(mondayOfIso(format(new Date(), 'yyyy-MM-dd')), -7);
                 setWeekStart(deepLink || guess);
             }
         })();

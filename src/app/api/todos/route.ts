@@ -2,6 +2,7 @@ import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protect
 import { z } from 'zod';
 import { validateWithZod } from '@/lib/security/zod-validator';
 import sanitizeHtml from 'sanitize-html';
+import { getUserToday } from '@/lib/timezone';
 
 const SANITIZE_OPTIONS = {
     allowedTags: ['p', 'b', 'i', 'em', 'strong', 'a', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'br', 'blockquote', 'code', 'table', 'thead', 'tbody', 'tr', 'th', 'td'],
@@ -112,7 +113,7 @@ export const POST = secureApiRoute(
                 if (error) throw error;
 
                 // Cross-feature hint: If high-priority + due today → suggest blocking time
-                const today = new Date().toISOString().split('T')[0];
+                const today = await getUserToday(supabase, userId);
                 const isUrgentToday = (priority === 'high') && dueDate === today;
 
                 return apiSuccess({

@@ -1,6 +1,8 @@
 import { NextRequest } from 'next/server';
 import { secureApiRoute, apiSuccess, apiError, validateRequiredFields } from '@/lib/security/api-protection';
 import { createClient } from '@/lib/supabase/server';
+import { getUserToday } from '@/lib/timezone';
+import { shiftDate } from '@/lib/coach/block-resolver';
 
 // GET - List habit stacks
 export const GET = secureApiRoute(
@@ -100,7 +102,7 @@ export const PUT = secureApiRoute(
 
         // If marking complete, update streak
         if (mark_complete) {
-            const today = new Date().toISOString().split('T')[0];
+            const today = await getUserToday(supabase, context.userId);
 
             // Get current stack
             const { data: stack } = await supabase
@@ -120,13 +122,8 @@ export const PUT = secureApiRoute(
             }
 
             // Calculate new streak
-            const yesterday = new Date();
-            yesterday.setDate(yesterday.getDate() - 1);
-            const yesterdayStr = yesterday.toISOString().split('T')[0];
-
-            const dayBefore = new Date();
-            dayBefore.setDate(dayBefore.getDate() - 2);
-            const dayBeforeStr = dayBefore.toISOString().split('T')[0];
+            const yesterdayStr = shiftDate(today, -1);
+            const dayBeforeStr = shiftDate(today, -2);
 
             let newStreak = 1;
             let graceUsed = stack.grace_days_used || 0;

@@ -165,7 +165,7 @@ export const POST = secureApiRoute(
         if (affectsSchedule) {
             try {
                 // Instantly update future sleep blocks so the calendar reflects it immediately
-                const today = new Date().toISOString().split('T')[0];
+                const today = await getUserToday(supabase, userId);
                 if (patch.wake_time) {
                     await supabase
                         .from('schedule_blocks')

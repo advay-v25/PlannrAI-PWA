@@ -1,7 +1,8 @@
 
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
-import { startOfDay, addDays, format, parseISO } from 'date-fns';
+import { addDays, format, parseISO } from 'date-fns';
 import { getCommitmentTravel } from '@/lib/calendar/travel';
+import { getUserToday } from '@/lib/timezone';
 
 export const GET = secureApiRoute(
     async (context) => {
@@ -9,7 +10,7 @@ export const GET = secureApiRoute(
         const startParam = searchParams.get('start');
         const daysParam = searchParams.get('days');
 
-        const startDate = startParam ? parseISO(startParam) : startOfDay(new Date());
+        const startDate = parseISO(startParam || await getUserToday(context.supabase, context.userId));
         const days = daysParam ? parseInt(daysParam, 10) : 7;
         const endDate = addDays(startDate, days);
 

@@ -3,6 +3,7 @@ import { secureApiRoute, apiSuccess, apiError, validateRequiredFields } from '@/
 import { createClient } from '@/lib/supabase/server';
 import { NextResponse } from 'next/server';
 import { normalizeTravelMins } from '@/lib/calendar/travel';
+import { getUserToday } from '@/lib/timezone';
 
 // POST - Create a new anchor (commitment)
 // POST - Create a new anchor (commitment)
@@ -215,7 +216,7 @@ export const PUT = secureApiRoute(
         // grid and the block-based slot finders read), so keep upcoming blocks
         // in sync immediately rather than waiting for a re-materialize.
         if (payload.travel_time_before !== undefined || payload.travel_time_after !== undefined) {
-            const today = new Date().toISOString().split('T')[0];
+            const today = await getUserToday(supabase, context.userId);
             const { data: anchorBlocks, error: blocksError } = await supabase
                 .from('schedule_blocks')
                 .select('id, meta')

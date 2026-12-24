@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import { cn } from '@/lib/utils';
 import type { Database } from '@/types/database';
+import { format } from 'date-fns';
 
 type HabitInstance = Database['public']['Tables']['habit_instances']['Row'];
 
@@ -20,7 +21,7 @@ export function HabitGrid({ stackId, instances, days = 28 }: HabitGridProps) {
         for (let i = days - 1; i >= 0; i--) {
             const d = new Date(today);
             d.setDate(d.getDate() - i);
-            result.push(d.toISOString().split('T')[0]);
+            result.push(format(d, 'yyyy-MM-dd'));
         }
         return result;
     }, [days]);
@@ -48,7 +49,7 @@ export function HabitGrid({ stackId, instances, days = 28 }: HabitGridProps) {
                 <div key={wIndex} className="flex gap-1 justify-between">
                     {week.map((date) => {
                         const isCompleted = completionMap.has(date);
-                        const isToday = date === new Date().toISOString().split('T')[0];
+                        const isToday = date === format(new Date(), 'yyyy-MM-dd');
 
                         return (
                             <div

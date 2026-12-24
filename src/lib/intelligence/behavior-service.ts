@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server';
 import { SupabaseClient } from '@supabase/supabase-js';
+import { getUserToday } from '@/lib/timezone';
 
 export type BehaviorAction = 'complete' | 'miss' | 'reschedule' | 'overrun' | 'accept_suggestion' | 'reject_suggestion' | 'delete';
 
@@ -49,7 +50,7 @@ export class BehaviorService {
     }
 
     private static async triggerRecoveryResonance(userId: string, client: SupabaseClient) {
-        const date = new Date().toISOString().split('T')[0];
+        const date = await getUserToday(client, userId);
 
         // Boost cognitive load for the day
         const { data: stats } = await client

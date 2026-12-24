@@ -1,5 +1,6 @@
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { callAI } from '@/lib/ai/unified-client';
+import { getUserToday } from '@/lib/timezone';
 
 export const maxDuration = 60;
 
@@ -8,7 +9,7 @@ export const POST = secureApiRoute(
     async (context, body) => {
         const { userId, supabase } = context;
         const { date } = (body as { date?: string }) || {};
-        const targetDate = date || new Date().toISOString().split('T')[0];
+        const targetDate = date || await getUserToday(supabase, userId);
 
         // 1. Gather Context
         const [

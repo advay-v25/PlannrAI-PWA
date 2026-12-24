@@ -3,6 +3,7 @@ import { ScheduleBlock } from '@/types/database';
 import { ConflictService } from '@/lib/scheduling/conflict-service';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { addMinutes, parseISO, format, startOfDay } from 'date-fns';
+import { getUserTimezone, getUserToday, nowInTimezone } from '@/lib/timezone';
 
 export class CalendarEngine {
 
@@ -459,7 +460,7 @@ export class CalendarEngine {
     // --- Proactive Inbox (Staging Area) ---
 
     static async addInboxItem(userId: string, title: string, estimatedMinutes: number = 30, supabase: SupabaseClient) {
-        const today = new Date().toISOString().split('T')[0];
+        const today = await getUserToday(supabase, userId);
         const { data, error } = await supabase
             .from('schedule_blocks')
             .insert({
@@ -497,8 +498,9 @@ export class CalendarEngine {
         // Exclude inbox items from whitespace calculation
         const actualSchedule = currentSchedule.filter(b => b.status !== 'inbox');
 
-        const now = new Date();
-        const startSearch = targetDate === now.toISOString().split('T')[0] ? new Date() : startOfDay(parseISO(targetDate));
+        const { data: profile } = await supabase.from('profiles').select('timezone').eq('id', userId).single();
+        const now = nowInTimezone(getUserTimezone(profile?.timezone));
+        const startSearch = targetDate === now.date ? parseISO(`${now.date}T${now.time}`) : startOfDay(parseISO(targetDate));
 
         const proposal = { start: startSearch, end: addMinutes(startSearch, durationMinutes) };
         const gap = ConflictService.findNextGap(proposal, actualSchedule);

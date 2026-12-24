@@ -118,7 +118,7 @@ export default function HomePage() {
         briefingAttempted.current = true;
         try {
             const result = await apiClient.post<any>('/api/narrative/briefing', {
-                date: new Date().toISOString().split('T')[0]
+                date: format(new Date(), 'yyyy-MM-dd')
             });
             
             setBriefing(result?.briefing || 'Systems online.');
@@ -269,7 +269,7 @@ export default function HomePage() {
         </div>
     );
 
-    const today = new Date().toISOString().split('T')[0];
+    const today = format(new Date(), 'yyyy-MM-dd');
 
     return (
         <>

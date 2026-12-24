@@ -874,7 +874,7 @@ function MindspaceCard({ todo, updateTodo, deleteTodo }: any) {
                         <button
                             onClick={(e) => {
                                 e.stopPropagation();
-                                const todayStr = new Date().toISOString().split('T')[0];
+                                const todayStr = format(new Date(), 'yyyy-MM-dd');
                                 const newDesc = (todo.description || '') + ` [archived:true] [completed:${todayStr}] [archived_at:${todayStr}]`;
                                 updateTodo(todo.id, { isCompleted: true, description: newDesc.trim() });
                             }}

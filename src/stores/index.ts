@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Profile, Goal, Commitment } from '@/types/database';
+import { format } from 'date-fns';
 
 export interface OnboardingGoal {
     title: string;
@@ -342,7 +343,7 @@ export const useHabitStacksStore = create<HabitStacksState>((set) => ({
                         ...s,
                         current_streak: s.current_streak + 1,
                         total_completions: s.total_completions + 1,
-                        last_completed: new Date().toISOString().split('T')[0],
+                        last_completed: format(new Date(), 'yyyy-MM-dd'),
                     }
                     : s
             ),

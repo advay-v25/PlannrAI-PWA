@@ -1,6 +1,7 @@
 
 import { SupabaseClient } from '@supabase/supabase-js';
-import { startOfDay, addDays, subDays, format } from 'date-fns';
+import { addDays, parseISO, subDays, format } from 'date-fns';
+import { getUserToday } from '@/lib/timezone';
 
 export interface FeatureContextOptions {
     includeChatHistory?: boolean;
@@ -47,7 +48,7 @@ export async function buildFeatureContext(
         weekDays = 3,
     } = options;
 
-    const today = startOfDay(new Date());
+    const today = parseISO(await getUserToday(supabase, userId));
     const endDate = addDays(today, weekDays);
     const startStr = format(today, 'yyyy-MM-dd');
     const endStr = format(endDate, 'yyyy-MM-dd');

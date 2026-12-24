@@ -3,14 +3,13 @@ import sanitizeHtml from 'sanitize-html';
 import { CalendarEngine } from '@/lib/calendar/calendar-engine';
 import { buildCalendarContext } from '@/lib/calendar/context-builder';
 import { generateWeekPlan } from '@/lib/calendar/ai/plan-week';
-import { repairGoalValue } from '@/lib/goals/schema';
 import { writeWeek } from './week-writer';
 import { copyWeekForward, BIO_TYPES } from './week-copy';
-import { validateGoalFields } from '@/lib/goals/schema';
+import { repairGoalValue, validateGoalFields } from '@/lib/goals/schema';
 import { AnchorService } from '@/lib/calendar/anchor-service';
 import { getCommitmentTravel, occupiedRanges } from '@/lib/calendar/travel';
 import { SchedulingProtocol } from '@/lib/scheduling/protocol';
-import { DEFAULT_TIMEZONE } from '@/lib/timezone';
+import { DEFAULT_TIMEZONE, getUserToday } from '@/lib/timezone';
 import crypto from 'crypto';
 
 // --- Patch Op Types ---
@@ -1228,7 +1227,7 @@ export class PatchService {
                     title: event.title || 'New Block',
                     start_time: sTime,
                     end_time: eTime,
-                    date: event.date || op.date || new Date().toISOString().split('T')[0],
+                    date: event.date || op.date || await getUserToday(supabase, userId),
                     status: event.status || 'planned',
                     block_type: ['anchor', 'goal', 'meal', 'buffer', 'routine', 'sleep', 'wind_down', 'flex'].includes(event.block_type) ? event.block_type : 'flex',
                     pillar: event.pillar || null,

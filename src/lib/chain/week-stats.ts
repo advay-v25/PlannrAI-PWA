@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { startOfWeek, endOfWeek, format, subWeeks } from 'date-fns';
+import { startOfWeek, endOfWeek, format, parseISO, subWeeks } from 'date-fns';
 import {
     isEligible,
     isComplete,
@@ -121,8 +121,8 @@ export function recoveryMinutesForDay(
 }
 
 /** The previous Mon–Sun — the week `generate-report` has always defaulted to. */
-export function defaultWeek(): { weekStart: string; weekEnd: string } {
-    const lastWeekStart = subWeeks(startOfWeek(new Date(), { weekStartsOn: 1 }), 1);
+export function defaultWeek(timezone?: string | null): { weekStart: string; weekEnd: string } {
+    const lastWeekStart = subWeeks(startOfWeek(parseISO(todayFor(timezone)), { weekStartsOn: 1 }), 1);
     return {
         weekStart: format(lastWeekStart, 'yyyy-MM-dd'),
         weekEnd: format(endOfWeek(lastWeekStart, { weekStartsOn: 1 }), 'yyyy-MM-dd'),

@@ -9,6 +9,7 @@
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { z } from 'zod';
 import { writeWeek, addDaysIso } from '@/lib/services/week-writer';
+import { getUserToday } from '@/lib/timezone';
 
 const ApplyScheduleSchema = z.object({
     action: z.enum(['plan_week', 'optimize_day', 'manual']).default('manual'),
@@ -58,6 +59,7 @@ export const POST = secureApiRoute(
                 add: patch.add || [],
                 update: patch.update || [],
                 remove: patch.remove || [],
+                markCutoffDate: await getUserToday(supabase, userId),
             });
 
             // Clear needs_rescheduling once an AI-generated day/week plan has

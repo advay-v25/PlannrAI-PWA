@@ -12,6 +12,7 @@ import { useHabitStacksStore } from '@/stores';
 import { LiquidGlassButton } from '@/components/ui/liquid-glass-button';
 import { apiClient } from '@/lib/api-client';
 import { blockDisplayRange } from '@/lib/calendar/travel';
+import { format } from 'date-fns';
 
 interface BlockInspectorProps {
     block: any;
@@ -342,7 +343,7 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
                                 ))}
 
                                 {relatedStacks.map(stack => {
-                                    const isCompleted = stack.last_completed === new Date().toISOString().split('T')[0];
+                                    const isCompleted = stack.last_completed === format(new Date(), 'yyyy-MM-dd');
                                     return (
                                         <button
                                             key={stack.id}

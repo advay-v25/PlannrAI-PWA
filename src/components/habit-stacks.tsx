@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { HabitGrid } from './habit-grid';
 import { createClient } from '@/lib/supabase/client';
+import { format } from 'date-fns';
 
 type HabitInstance = Database['public']['Tables']['habit_instances']['Row'];
 
@@ -57,7 +58,7 @@ export function HabitStackCard({ stack, instances = [], onComplete, onDelete }: 
     const [showCelebration, setShowCelebration] = useState(false);
     const { completeStack, updateStack } = useHabitStacksStore();
 
-    const isCompletedToday = stack.last_completed === new Date().toISOString().split('T')[0];
+    const isCompletedToday = stack.last_completed === format(new Date(), 'yyyy-MM-dd');
     const currentStreak = stack.current_streak ?? 0;
     const longestStreak = stack.longest_streak ?? 0;
     const duration = stack.action_duration_mins ?? 5;
@@ -688,7 +689,7 @@ export function HabitStacksList({ todayBlocks = [], goals = [], onBlocksUpdated 
                         .from('habit_instances')
                         .select('*')
                         .eq('user_id', user.id)
-                        .gte('date', past.toISOString().split('T')[0]);
+                        .gte('date', format(past, 'yyyy-MM-dd'));
 
                     if (history) setAllInstances(history);
                 }
@@ -705,10 +706,10 @@ export function HabitStacksList({ todayBlocks = [], goals = [], onBlocksUpdated 
 
     // Today's stacks (not yet completed today)
     const todaysStacks = stacks.filter(s =>
-        s.is_active && s.last_completed !== new Date().toISOString().split('T')[0]
+        s.is_active && s.last_completed !== format(new Date(), 'yyyy-MM-dd')
     );
     const completedToday = stacks.filter(s =>
-        s.is_active && s.last_completed === new Date().toISOString().split('T')[0]
+        s.is_active && s.last_completed === format(new Date(), 'yyyy-MM-dd')
     );
 
     return (
