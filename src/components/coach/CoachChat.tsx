@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, FormEvent, useRef, useEffect } from 'react';
-import { Compass, MessageSquarePlus, BatteryLow, RefreshCw, Zap, Star, Loader2, Check, X, Undo2, RotateCcw, ChevronDown, Plus, Trash2, Send } from 'lucide-react';
+import { Compass, BatteryLow, RefreshCw, Zap, Star, Loader2, Check, X, Undo2, ChevronDown, Trash2, Send } from 'lucide-react';
 import { useToast } from '@/components/ui/toast';
 import { apiClient } from '@/lib/api-client';
 import { formatDistanceToNow } from 'date-fns';
@@ -15,7 +15,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 
 interface CoachChatProps {
     onCalendarUpdate?: () => void;
-    initialQuickAction?: 'reduce_today_load' | 'fix_today_schedule' | 'do_more_today';
 }
 
 // ── Quick action bubbles shown on empty state ────────────────────────────────
@@ -214,21 +213,25 @@ function InlineOptionCard({
 }
 
 // ── Main component ───────────────────────────────────────────────────────────
-export function CoachChat({ onCalendarUpdate, initialQuickAction }: CoachChatProps) {
+export function CoachChat({ onCalendarUpdate }: CoachChatProps) {
     const { showToast } = useToast();
     const {
         messages,
         isLoading,
         isLoadingHistory,
         error,
-        canUndo,
         sendMessage,
         applyOption,
         undo,
         retryMessage,
         clearError,
-        loadHistory,
-        clearConversation,
+        openToday,
+        openChat,
+        loadEarlier,
+        hasMore,
+        isPast,
+        today,
+        runQuickAction,
         stopGenerating,
         conversationId,
         proactiveSuggestion,
@@ -247,12 +250,22 @@ export function CoachChat({ onCalendarUpdate, initialQuickAction }: CoachChatPro
         if (!hasLoadedProactive) loadProactiveInsight();
     }, [hasLoadedProactive, loadProactiveInsight]);
 
-    // Resume whatever conversation was already in progress — `useCoach` is a
-    // persisted Zustand store, so it survives navigating away and back. This
-    // effect used to unconditionally clear it on every mount, which meant an
-    // in-progress chat (and any options shown, unselected) vanished the
-    // moment the user visited another tab and came back. "New Chat" (below)
-    // remains the explicit, intentional way to start fresh.
+    // Today's chat from the server, and again when the tab comes back: the day may have changed.
+    // Anything half-typed lives in this component and is not touched.
+    useEffect(() => {
+        void openToday();
+        const onFocus = () => {
+            const state = useCoach.getState();
+            if (document.visibilityState === 'visible' && !state.isPast && !state.isLoading) void state.openToday();
+        };
+        window.addEventListener('focus', onFocus);
+        document.addEventListener('visibilitychange', onFocus);
+        return () => {
+            window.removeEventListener('focus', onFocus);
+            document.removeEventListener('visibilitychange', onFocus);
+        };
+    }, [openToday]);
+
     useEffect(() => {
         // On mount, and again once a new chat gets its id with the first reply
         (async () => {
@@ -276,7 +289,6 @@ export function CoachChat({ onCalendarUpdate, initialQuickAction }: CoachChatPro
     const [pendingParentId, setPendingParentId] = useState<string>('');
     const [showPreview, setShowPreview] = useState(false);
     const [isApplyingChanges, setIsApplyingChanges] = useState(false);
-    const [isQuickActionLoading, setIsQuickActionLoading] = useState(false);
 
     const [loadingConvId, setLoadingConvId] = useState<string | null>(null);
 
@@ -318,9 +330,7 @@ export function CoachChat({ onCalendarUpdate, initialQuickAction }: CoachChatPro
             const res = await apiClient.delete<any>(`/api/coach/conversations?id=${id}`);
             if (res) {
                 setPastConversations(prev => prev.filter(c => c.id !== id));
-                if (conversationId === id || messages.some(m => m.conversationId === id)) {
-                    clearConversation();
-                }
+                if (conversationId === id) void openToday();
                 showToast('Chat deleted', 'success');
             }
         } catch (err) {
@@ -340,251 +350,48 @@ export function CoachChat({ onCalendarUpdate, initialQuickAction }: CoachChatPro
     ];
     useEffect(() => {
         let interval: NodeJS.Timeout;
-        if (isLoading || isQuickActionLoading) {
+        if (isLoading) {
             interval = setInterval(() => setLoadingStage(prev => (prev + 1) % stages.length), 3000);
         } else {
             setLoadingStage(0);
         }
         return () => clearInterval(interval);
-    }, [isLoading, isQuickActionLoading, stages.length]);
+    }, [isLoading, stages.length]);
 
-    const showLoadingIndicator = isLoading || isQuickActionLoading;
+    const showLoadingIndicator = isLoading;
 
-    // ── Quick action handler (no AI, dedicated endpoint) ─────────────────────
-    const handleQuickAction = async (action: 'reduce_today_load' | 'fix_today_schedule' | 'do_more_today') => {
-        if (isQuickActionLoading || isLoading) return;
-        setIsQuickActionLoading(true);
-
-        const labelMap: Record<string, string> = {
-            reduce_today_load: "Reduce today's load",
-            fix_today_schedule: "Fix today's schedule",
-            do_more_today: "Do more today",
-        };
-
-        try {
-            // Capture current time in the browser — this is always in the user's local timezone
-        const _now = new Date();
-        const _clientDate = _now.toLocaleDateString('en-CA'); // "YYYY-MM-DD" in local time
-        const _clientTime = _now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }); // "HH:MM" in local 24h
-        const _clientTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-        const raw = await apiClient.post<any>('/api/coach/quick-action', {
-            action,
-            clientDate: _clientDate,
-            clientTime: _clientTime,
-            clientTimezone: _clientTimezone,
-        });
-
-            if (!raw) {
-                showToast('Something went wrong', 'error');
-                return;
-            }
-
-            const { summary, ops, options: multiOptions, proposed_options } = raw;
-            const assistantId = `assistant_${Date.now()}`;
-            // Quick-action always persists as its own separate coach_conversations
-            // row server-side — stamped onto each message below (not a shared outer
-            // variable) so a second quick action in the same session can't clobber
-            // which conversation the first one's option should apply against.
-            const thisConversationId: string | undefined = raw.conversation_id;
-
-            if (raw.conversation_id) {
-                apiClient.get<any>('/api/coach/conversations')
-                    .then(res => { if (res) setPastConversations(res.conversations || []); })
-                    .catch(() => { /* sidebar refresh is best-effort */ });
-            }
-
-            const effectiveOptions = multiOptions || proposed_options;
-
-            if (effectiveOptions && Array.isArray(effectiveOptions) && effectiveOptions.length > 0) {
-                // Multi-option response path (e.g. do_more_today)
-                useCoach.getState().appendMessages([
-                    {
-                        id: `user_${Date.now()}`,
-                        role: 'user' as const,
-                        content: labelMap[action],
-                        timestamp: Date.now(),
-                        conversationId: thisConversationId,
-                    },
-                    {
-                        id: assistantId,
-                        role: 'assistant' as const,
-                        content: summary,
-                        options: effectiveOptions.map((opt: any) => ({
-                            id: opt.id,
-                            title: opt.title,
-                            description: opt.description,
-                            impact: opt.impact,
-                            disabled: opt.disabled,
-                            ledger: opt.ledger ? {
-                                ops: opt.ledger.ops,
-                                operations: opt.ledger.ops,
-                                undoable: true,
-                                scope: 'week' as const,
-                                reason: opt.title,
-                                requires_confirmation: false,
-                            } : { ops: [] },
-                            recommended: opt.recommended,
-                        })) as ProposedOption[],
-                        timestamp: Date.now() + 1,
-                        conversationId: thisConversationId,
-                    },
-                ]);
-            } else {
-                // Single option path (existing)
-                const option: ProposedOption = {
-                    id: raw.option_id || `opt_${Date.now()}`,
-                    title: labelMap[action],
-                    description: summary,
-                    impact: `${raw.meta?.moved || 0} block${(raw.meta?.moved || 0) !== 1 ? 's' : ''} rescheduled${raw.meta?.dropped ? `, ${raw.meta.dropped} dropped` : ''}`,
-                    ledger: {
-                        ops: ops ? ops.map((op: any) => {
-                            if (op.type === 'move_block') {
-                                return { op: 'move_event', event_id: op.block_id, title: op.title, to_start: op.new_start, to_end: op.new_end, date: op.new_date };
-                            }
-                            if (op.type === 'delete_block') {
-                                return { op: 'delete_event', event_id: op.block_id, title: op.title };
-                            }
-                            return op;
-                        }) : [],
-                        operations: ops || [], // passed to apply/route normalizer
-                        undoable: true,
-                        scope: 'week' as const,
-                        reason: labelMap[action],
-                        // false: the inline "Review & Execute" panel IS the confirmation step —
-                        // no second modal needed
-                        requires_confirmation: false,
-                    } as any,
-                    recommended: true,
-                };
-
-                useCoach.getState().appendMessages([
-                    {
-                        id: `user_${Date.now()}`,
-                        role: 'user' as const,
-                        content: labelMap[action],
-                        timestamp: Date.now(),
-                        conversationId: thisConversationId,
-                    },
-                    {
-                        id: assistantId,
-                        role: 'assistant' as const,
-                        content: summary,
-                        options: ops && ops.length > 0 ? [option] : undefined,
-                        timestamp: Date.now() + 1,
-                        conversationId: thisConversationId,
-                    },
-                ]);
-            }
-        } catch (err: any) {
-            showToast('Failed to process request', 'error');
-            console.error('[QuickAction]', err);
-        } finally {
-            setIsQuickActionLoading(false);
-        }
-    };
-
-    // Fire a quick action automatically when the page navigates in with one
-    // pre-selected (e.g. a dashboard "Do more today" shortcut) — replaces a
-    // prior implementation that DOM-queried and .click()'d the quick-action
-    // bubble by its label text, which broke silently on any copy change.
-    const firedInitialQuickAction = useRef(false);
-    useEffect(() => {
-        if (initialQuickAction && !firedInitialQuickAction.current) {
-            firedInitialQuickAction.current = true;
-            handleQuickAction(initialQuickAction);
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [initialQuickAction]);
-
-    // ── Option select (handles both synthetic + real message options) ─────────
     const handleOptionSelect = async (option: ProposedOption, parentMessageId: string) => {
-        const isSynthetic = parentMessageId.startsWith('assistant_') || parentMessageId.startsWith('local_');
-
-        if ((option as any).tradeoff || (option as any).patch?.requires_confirmation) {
+        if (option.tradeoff) {
             setPendingOption(option);
             setPendingParentId(parentMessageId);
             setShowPreview(true);
             return;
         }
-
-        await executeApply(option, parentMessageId, isSynthetic);
+        await executeApply(option, parentMessageId);
     };
 
-    const executeApply = async (option: ProposedOption, parentMessageId: string, isSynthetic: boolean) => {
+    const executeApply = async (option: ProposedOption, parentMessageId: string) => {
         setIsApplyingChanges(true);
-
-        if (isSynthetic) {
-            try {
-                const parentMessage = messages.find(m => m.id === parentMessageId);
-                const result = await apiClient.post<any>('/api/coach/apply', {
-                    conversation_id: parentMessage?.conversationId,
-                    option_id: option.id,
-                    patch: option.ledger,
-                });
-
-                if (result.applied_operations > 0 || result.undo_token) {
-                    useCoach.getState().updateMessage(parentMessageId, { selected_option_id: option.id, undoToken: result.undo_token });
-                    // Sync the shared coach store so the global Undo strip works
-                    // the same way it does for manual prompts
-                    if (result.undo_token) {
-                        useCoach.setState({ canUndo: true, lastUndoToken: result.undo_token });
-                    }
-                    onCalendarUpdate?.();
-                    import('@/stores').then(({ useSyncStore }) => {
-                        useSyncStore.getState().incrementGraphVersion();
-                    });
-                    const moveOps = option.ledger?.ops || [];
-                    moveOps.forEach((op: any) => {
-                        if (op.type === 'move_block' && op.block_id) {
-                            usePremiumCalendar.getState().addAnimatingBlock(op.block_id, 1000);
-                        }
-                    });
-                } else {
-                    showToast(result.error || 'Failed to apply changes', 'error');
-                }
-            } catch {
-                showToast('Failed to apply changes', 'error');
-            } finally {
-                setIsApplyingChanges(false);
-            }
-            return;
-        }
-
-        // Standard flow for AI-generated options
-        const parentMessage = allMessages.find(m => m.id === parentMessageId);
-        if (!parentMessage) { setIsApplyingChanges(false); return; }
-
         try {
-            const result = await applyOption(parentMessage.id, option.id);
-            if (result) {
-                const appliedOption = typeof result === 'object' ? result : option;
-                const ops = appliedOption.ledger?.ops || [];
-                let isReplan = false;
-                const blockIdsToAnimate: string[] = [];
-                ops.forEach((op: any) => {
-                    if (op.type === 'replan_week') isReplan = true;
-                    else if ((op.type === 'move_block' || op.type === 'update_block') && op.payload?.id) {
-                        blockIdsToAnimate.push(op.payload.id);
-                    }
-                });
-                if (isReplan) {
-                    usePremiumCalendar.getState().setIsAnimating(true);
-                    setTimeout(() => usePremiumCalendar.getState().setIsAnimating(false), 2500);
-                } else {
-                    blockIdsToAnimate.forEach(id => usePremiumCalendar.getState().addAnimatingBlock(id, 1000));
-                }
-                onCalendarUpdate?.();
-                import('@/stores').then(({ useSyncStore }) => {
-                    useSyncStore.getState().incrementGraphVersion();
-                });
+            const applied = await applyOption(parentMessageId, option.id);
+            if (!applied) return;
+            const ops = (applied.ledger?.ops || []) as any[];
+            const calendar = usePremiumCalendar.getState();
+            if (ops.some(op => (op.type || op.op) === 'replan_week')) {
+                calendar.setIsAnimating(true);
+                setTimeout(() => usePremiumCalendar.getState().setIsAnimating(false), 2500);
+            } else {
+                ops.filter(op => /^(move|update)/.test(op.type || op.op || ''))
+                    .forEach(op => calendar.addAnimatingBlock(op.block_id || op.event_id, 1000));
             }
+            onCalendarUpdate?.();
+            import('@/stores').then(({ useSyncStore }) => useSyncStore.getState().incrementGraphVersion());
         } finally {
             setIsApplyingChanges(false);
         }
     };
 
-    const handleUndo = async (messageId?: string) => {
+    const handleUndo = async (messageId: string) => {
         const success = await undo(messageId);
         if (success) onCalendarUpdate?.();
     };
@@ -597,10 +404,6 @@ export function CoachChat({ onCalendarUpdate, initialQuickAction }: CoachChatPro
         await sendMessage(msg);
     };
 
-    const handleNewChat = () => {
-        clearConversation();
-    };
-
     return (
         <div className="flex h-full relative overflow-hidden bg-transparent">
 
@@ -609,25 +412,6 @@ export function CoachChat({ onCalendarUpdate, initialQuickAction }: CoachChatPro
                 {/* Sidebar header */}
                 <div className="px-4 py-4 flex items-center justify-between border-b border-[var(--glass-border)] shrink-0">
                     <span className="text-overline">Coach Hub</span>
-                    <button
-                        onClick={handleNewChat}
-                        title="New conversation"
-                        aria-label="Start a new conversation"
-                        className="p-2.5 -m-1 rounded-lg hover:bg-[var(--glass-bg)] transition-colors text-[var(--text-tertiary)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/50"
-                    >
-                        <Plus className="w-3.5 h-3.5" />
-                    </button>
-                </div>
-
-                {/* New Chat button */}
-                <div className="px-3 pt-3 pb-2 shrink-0">
-                    <button
-                        onClick={handleNewChat}
-                        className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-[var(--color-primary)]/10 border border-[var(--color-primary)]/20 hover:bg-[var(--color-primary)]/15 transition-all text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/50"
-                    >
-                        <MessageSquarePlus className="w-4 h-4 text-[var(--color-primary)] shrink-0" aria-hidden="true" />
-                        <span className="text-[12px] font-bold text-[var(--color-primary)] group-hover:text-[var(--color-primary-hover)]">New Chat</span>
-                    </button>
                 </div>
 
                 {/* Recents label */}
@@ -657,13 +441,12 @@ export function CoachChat({ onCalendarUpdate, initialQuickAction }: CoachChatPro
                                     onClick={() => {
                                         if (isLoadingHistory) return;
                                         setLoadingConvId(conv.id);
-                                        clearConversation();
-                                        loadHistory(conv.id).finally(() => setLoadingConvId(null));
+                                        (conv.day && conv.day === today ? openToday() : openChat(conv.id)).finally(() => setLoadingConvId(null));
                                     }}
                                     className={`w-full text-left px-3 py-2.5 rounded-xl hover:bg-[var(--glass-bg)] border transition-all flex flex-col gap-0.5 pr-8 ${loadingConvId === conv.id ? 'bg-[var(--glass-bg)] border-[var(--glass-border)]' : 'border-transparent hover:border-[var(--glass-border)]'}`}
                                 >
                                     <span className="text-[12px] font-medium text-[var(--text-primary)]/80 group-hover:text-[var(--color-primary)] transition-colors truncate leading-snug">
-                                        {conv.primary_topic || 'Strategy Session'}
+                                        {conv.first_message && conv.day ? conv.first_message.slice(0, 40) : conv.primary_topic || 'Chat'}
                                     </span>
                                     <span className="text-[10px] text-[var(--text-tertiary)]">
                                         {conv.last_message_at
@@ -675,7 +458,7 @@ export function CoachChat({ onCalendarUpdate, initialQuickAction }: CoachChatPro
                                     onClick={e => handleDeleteChat(e, conv.id)}
                                     className="absolute right-1 top-1/2 -translate-y-1/2 p-2 rounded-md text-[var(--text-muted)] opacity-40 group-hover/item:opacity-100 focus-visible:opacity-100 hover:text-[var(--color-error)] hover:bg-[var(--color-error)]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-error)]/50 transition-all"
                                     title="Delete"
-                                    aria-label={`Delete conversation: ${conv.primary_topic || 'Strategy Session'}`}
+                                    aria-label={`Delete conversation: ${conv.first_message && conv.day ? conv.first_message.slice(0, 40) : conv.primary_topic || 'Chat'}`}
                                 >
                                     <Trash2 className="w-3 h-3" />
                                 </button>
@@ -703,16 +486,6 @@ export function CoachChat({ onCalendarUpdate, initialQuickAction }: CoachChatPro
                                 Your Chief of Staff
                             </span>
                         </div>
-                    </div>
-                    <div className="flex items-center gap-1">
-                        <button
-                            onClick={handleNewChat}
-                            title="New conversation"
-                            aria-label="Start a new conversation"
-                            className="p-2.5 rounded-xl hover:bg-[var(--glass-bg)] transition-colors text-[var(--text-tertiary)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/50"
-                        >
-                            <Plus className="w-4 h-4" />
-                        </button>
                     </div>
                 </div>
 
@@ -742,6 +515,12 @@ export function CoachChat({ onCalendarUpdate, initialQuickAction }: CoachChatPro
                 {/* ── Messages ── */}
                 <div ref={messagesContainerRef} className="z-10 flex-1 overflow-y-auto overscroll-contain px-4 md:px-8 py-6 space-y-6 scrollbar-hide">
 
+                    {hasMore && (
+                        <button onClick={loadEarlier} disabled={isLoadingHistory} className="block mx-auto text-xs text-[var(--text-tertiary)] underline">
+                            Earlier messages
+                        </button>
+                    )}
+
                     {/* Skeleton loader for history */}
                     {isLoadingHistory && allMessages.length === 0 && (
                         <div className="flex flex-col space-y-6 mt-4 animate-fade-in w-full max-w-2xl mx-auto px-4 md:px-0">
@@ -752,7 +531,7 @@ export function CoachChat({ onCalendarUpdate, initialQuickAction }: CoachChatPro
                     )}
 
                     {/* Empty state — 3 quick-action bubbles */}
-                    {allMessages.length === 0 && !showLoadingIndicator && !isLoadingHistory && (
+                    {allMessages.length === 0 && !showLoadingIndicator && !isLoadingHistory && !isPast && (
                         <div className="flex flex-col items-center mt-10 animate-fade-in">
                             <div className="w-16 h-16 rounded-full bg-gradient-to-tr from-[var(--color-primary)] to-[var(--color-primary-soft)]/60 mx-auto mb-5 flex items-center justify-center shadow-[0_0_30px_var(--color-primary-glow)]">
                                 <Compass className="w-6 h-6 text-white" />
@@ -764,7 +543,7 @@ export function CoachChat({ onCalendarUpdate, initialQuickAction }: CoachChatPro
                                 {quickBubbles.map(bubble => (
                                     <button
                                         key={bubble.action}
-                                        onClick={() => handleQuickAction(bubble.action)}
+                                        onClick={() => runQuickAction(bubble.action)}
                                         disabled={showLoadingIndicator}
                                         className="flex-1 flex flex-col items-start gap-2 p-5 rounded-2xl bg-[var(--glass-bg)] border border-[var(--glass-border)] hover:border-[var(--color-primary)]/25 hover:bg-[var(--color-primary)]/5 transition-all duration-200 text-left disabled:opacity-50 disabled:pointer-events-none group shadow-[var(--shadow-sm)]"
                                     >
@@ -802,9 +581,9 @@ export function CoachChat({ onCalendarUpdate, initialQuickAction }: CoachChatPro
                                 !message.isApplying && (
                                 <div className="pl-2 space-y-2">
                                     {message.options.map(opt => {
-                                        const isOldChat = index < allMessages.length - 1;
+                                        const expired = Date.now() - (message.timestamp || 0) > 60 * 60 * 1000;
                                         const isAlreadySelected = !!message.selected_option_id;
-                                        const isDisabled = isApplyingChanges || showLoadingIndicator || isOldChat || isAlreadySelected;
+                                        const isDisabled = isApplyingChanges || showLoadingIndicator || isPast || expired || isAlreadySelected;
                                         
                                         return (
                                             <InlineOptionCard
@@ -887,7 +666,7 @@ export function CoachChat({ onCalendarUpdate, initialQuickAction }: CoachChatPro
                                                 </div>
                                             </div>
                                         </div>
-                                        {message.undoToken && (
+                                        {message.undoToken && !isPast && (
                                             <button
                                                 onClick={e => { e.stopPropagation(); handleUndo(message.id); }}
                                                 disabled={isLoading}
@@ -898,6 +677,10 @@ export function CoachChat({ onCalendarUpdate, initialQuickAction }: CoachChatPro
                                         )}
                                     </div>
                                 </div>
+                            )}
+
+                            {message.undoToken && !message.selected_option_id && !isPast && (
+                                <button onClick={() => handleUndo(message.id)} disabled={isLoading} className="pl-2 text-xs underline text-[var(--text-tertiary)]">Undo</button>
                             )}
 
                             {/* Suggested follow-ups */}
@@ -972,19 +755,14 @@ export function CoachChat({ onCalendarUpdate, initialQuickAction }: CoachChatPro
                     </div>
                 )}
 
-                {/* Undo strip */}
-                {canUndo && !isLoading && (
-                    <div className="z-10 px-4 md:px-8 py-3 border-t border-[var(--glass-border)] bg-[var(--glass-bg)] backdrop-blur-sm flex justify-center shrink-0">
-                        <button
-                            onClick={() => handleUndo()}
-                            className="text-[10px] font-bold text-[var(--color-primary)] hover:text-[var(--color-primary-hover)] uppercase tracking-wide flex items-center gap-2"
-                        >
-                            <RotateCcw className="w-3 h-3" aria-hidden="true" /> Revert Last Protocol
-                        </button>
+                {isPast && (
+                    <div className="z-10 border-t border-[var(--glass-border)] py-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-4 flex justify-center shrink-0">
+                        <button onClick={() => openToday()} className="text-sm font-semibold text-[var(--color-primary)]">Back to today</button>
                     </div>
                 )}
 
                 {/* Input bar */}
+                {!isPast && (
                 <div className="z-10 w-full border-t border-[var(--glass-border)] bg-[var(--glass-bg-elevated)] backdrop-blur-3xl pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-4 shrink-0">
                     <form onSubmit={handleSubmit} className="px-4 md:px-8 py-3">
                         <div className="flex items-center gap-3 bg-[var(--color-bg-secondary)] dark:bg-[var(--glass-bg)] border border-[var(--glass-border)] rounded-3xl p-1.5 shadow-[var(--shadow-lg)] transition-all focus-within:border-[var(--color-primary)]/50 focus-within:shadow-[0_0_40px_var(--color-primary-glow)] group relative overflow-hidden">
@@ -1014,7 +792,7 @@ export function CoachChat({ onCalendarUpdate, initialQuickAction }: CoachChatPro
                             ) : (
                                 <button
                                     type="submit"
-                                    disabled={isQuickActionLoading || isApplyingChanges || !input.trim()}
+                                    disabled={isApplyingChanges || !input.trim()}
                                     aria-label="Send message"
                                     className="w-12 h-12 bg-[var(--color-primary)] text-white dark:bg-[var(--glass-bg)] hover:bg-[var(--color-primary-hover)] dark:hover:bg-gradient-to-tr dark:hover:from-[var(--color-primary)] dark:hover:to-[var(--color-primary-soft)] rounded-2xl flex items-center justify-center transition-all dark:text-[var(--text-tertiary)] dark:hover:text-white disabled:opacity-30 disabled:hover:bg-[var(--color-primary)] dark:disabled:hover:bg-[var(--glass-bg)] relative z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/50"
                                 >
@@ -1024,6 +802,7 @@ export function CoachChat({ onCalendarUpdate, initialQuickAction }: CoachChatPro
                         </div>
                     </form>
                 </div>
+                )}
 
                 {/* Confirmation modal */}
                 {showPreview && pendingOption && (
@@ -1032,8 +811,7 @@ export function CoachChat({ onCalendarUpdate, initialQuickAction }: CoachChatPro
                             option={pendingOption}
                             onConfirm={() => {
                                 setShowPreview(false);
-                                const isSynthetic = pendingParentId.startsWith('assistant_') || pendingParentId.startsWith('local_');
-                                executeApply(pendingOption, pendingParentId, isSynthetic);
+                                executeApply(pendingOption, pendingParentId);
                                 setPendingOption(null);
                                 setPendingParentId('');
                             }}

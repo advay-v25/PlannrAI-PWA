@@ -103,8 +103,9 @@ export class PatchService {
         const { data: goalData } = await supabase.from('goals').select('minutes_per_day, days_per_week').eq('id', goalId).maybeSingle();
         if (!goalData) return;
         
-        // Coach has Master Authority to bypass user goal limits if instructed
-        if (source === 'coach') return;
+        // Coach has Master Authority to bypass user goal limits if instructed,
+        // and an undo only puts back what was already there.
+        if (source === 'coach' || source === 'undo') return;
         
         const dailyLimit = goalData.minutes_per_day || 60;
         const weeklyDaysLimit = goalData.days_per_week || 5;
@@ -515,6 +516,8 @@ export class PatchService {
                 block.start_time = sTime;
                 block.end_time = eTime;
                 if (date) block.date = date;
+                // A missed block with a new time is planned again
+                if (source === 'coach' && block.status === 'missed') block.status = 'planned';
                 modifiedBlockIds.add(block.id);
 
                 if (source === 'coach') {
@@ -695,6 +698,12 @@ export class PatchService {
             let inversePatch: Patch = { ops: [] };
             try {
                 inversePatch = this.buildInversePatchFromOps(patch, preExecState);
+                // Blocks pushed along by the cascade are not in the patch, but moved all the same
+                const named = new Set(patch.ops.map(op => op.event_id));
+                for (const { id } of updates.filter(u => !named.has(u.id))) {
+                    const { start_time, end_time, date } = preExecState[id];
+                    inversePatch.ops.push({ op: 'move_event', event_id: id, to_start: start_time, to_end: end_time, date });
+                }
             } catch (invErr: any) {
                 console.warn('[PatchService] Inverse patch calc failed:', invErr.message);
             }
@@ -860,8 +869,10 @@ export class PatchService {
     static async undoPatch(
         userId: string,
         undoToken: string,
-        supabase: SupabaseClient
-    ): Promise<{ success: boolean; changes: number }> {
+        supabase: SupabaseClient,
+        /** Refuse, with a reason, when it would overwrite something changed since. */
+        { keepNewer = false }: { keepNewer?: boolean } = {}
+    ): Promise<{ success: boolean; changes: number; conflict?: string }> {
         // 1. Fetch the run
         const { data: run, error } = await supabase
             .from('patch_runs')
@@ -878,6 +889,11 @@ export class PatchService {
         if (!run.applied) {
             console.warn('[PatchService] Undo skipped: patch already reverted');
             return { success: false, changes: 0 };
+        }
+
+        if (keepNewer) {
+            const conflict = await this.changedSince(userId, run, supabase);
+            if (conflict) return { success: false, changes: 0, conflict };
         }
 
         const inverse = run.inverse_patch as Patch;
@@ -932,6 +948,57 @@ export class PatchService {
         return { success: changes > 0, changes };
     }
 
+    /** Why undoing this run would overwrite a newer change, in a sentence for the user. Null if it would not. */
+    private static async changedSince(userId: string, run: any, supabase: SupabaseClient): Promise<string | null> {
+        const ops = ((run.patch as Patch)?.ops || []) as PatchOp[];
+        const inverseOps = ((run.inverse_patch as Patch)?.ops || []) as PatchOp[];
+        const { data: newerRuns, error } = await supabase
+            .from('patch_runs')
+            .select('id, patch')
+            .eq('user_id', userId)
+            .eq('applied', true)
+            .gt('created_at', run.created_at);
+        if (error) throw new Error(`Could not check for newer changes: ${error.message}`);
+
+        if (run.schedule_version_id) { // restores whole days, so any newer change is at risk
+            return newerRuns?.length ? "Your calendar has changed since then, so I've left it as it is." : null;
+        }
+
+        const idsOf = (list: PatchOp[]) => list.map(o => o.event_id || o.event?.id).filter(Boolean) as string[];
+        const newerIds = new Set((newerRuns || []).flatMap((r: any) => idsOf(r.patch?.ops || [])));
+        const ids = [...new Set([...idsOf(ops), ...newerIds])];
+        if (ids.length === 0) return null;
+        const { data: rows, error: readError } = await supabase
+            .from('schedule_blocks').select('id, title, date, start_time, end_time').eq('user_id', userId).in('id', ids);
+        if (readError) throw new Error(`Could not read the calendar: ${readError.message}`);
+        const current = new Map<string, any>((rows || []).map((b: any) => [b.id, b]));
+        const short = (t?: string) => (t || '').slice(0, 5);
+
+        for (const [i, op] of ops.entries()) {
+            // A block shortened and then moved has two ops; the last says where it ended up
+            if (ops.slice(i + 1).some(later => later.event_id === op.event_id)) continue;
+            const isMove = op.op === 'move_event' || op.op === 'move';
+            if (!isMove && op.op !== 'update_event' && op.op !== 'update') continue;
+            const block = current.get(op.event_id!);
+            if (!block) return `${op.title || 'That block'} isn't on your calendar any more, so there's nothing to put back.`;
+            const f = op.fields || {};
+            const left = isMove ? { date: op.date, start: op.to_start } : { date: f.date, start: f.start_time };
+            if ((left.date && left.date !== block.date) || (left.start && short(left.start) !== short(block.start_time))) {
+                return `${block.title} has moved again since then, so I've left it where it is.`;
+            }
+        }
+        for (const op of inverseOps) {
+            const f = op.event || op.fields || {};
+            const back = { date: op.date || f.date, start: op.to_start || f.start_time, end: op.to_end || f.end_time };
+            if (!back.date || !back.start || !back.end) continue;
+            const inTheWay = [...newerIds].map(id => current.get(id)).find(b => b
+                && !idsOf(ops).includes(b.id) && b.date === back.date
+                && this.timeToMin(b.start_time) < this.timeToMin(back.end) && this.timeToMin(b.end_time) > this.timeToMin(back.start));
+            if (inTheWay) return `${inTheWay.title} is at ${short(inTheWay.start_time)} now, so I can't put that back.`;
+        }
+        return null;
+    }
+
     /**
      * Undo the most recent patch for a user
      */
@@ -948,106 +1015,6 @@ export class PatchService {
         if (!lastRun) return { success: false, changes: 0 };
         return this.undoPatch(userId, lastRun.id, supabase);
     }
-
-    /**
-     * Record a coach action (increment conversation, update message)
-     */
-    static async recordCoachAction(
-        userId: string,
-        conversationId: string,
-        optionId: string,
-        patchRunId: string,
-        supabase: SupabaseClient
-    ) {
-        // 1. Find the latest assistant message
-        const { data: latestMsg } = await supabase
-            .from('coach_messages')
-            .select('id, options')
-            .eq('conversation_id', conversationId)
-            .eq('role', 'assistant')
-            .order('created_at', { ascending: false })
-            .limit(1)
-            .single();
-
-        if (latestMsg) {
-            // 2. Update the message
-            const { error: updateErr } = await supabase
-                .from('coach_messages')
-                .update({
-                    selected_option_id: optionId,
-                    // Not patch_version_id: that references schedule_versions, so a
-                    // patch_runs id there gets the whole update rejected.
-                    patch_applied: { undo_token: patchRunId },
-                    patch_applied_at: new Date().toISOString()
-                })
-                .eq('id', latestMsg.id);
-
-            if (updateErr) console.error("[PatchService] Update message error:", updateErr);
-
-            // 3. Insert real "Changes applied" message into DB for AI history
-            let finalMsg = "Changes applied.";
-            if (latestMsg.options && Array.isArray(latestMsg.options)) {
-                const opt = latestMsg.options.find((o: any) => o.id === optionId);
-                if (opt) {
-                    let blockTitle = 'The';
-                    let targetTime = '';
-                    let targetDay = '';
-                    let targetDateStr = '';
-                    
-                    const titleMatch = opt.impact?.match(/Moved "(.*?)"/i);
-                    if (titleMatch) blockTitle = titleMatch[1];
-
-                    const ops = opt.ledger?.ops || opt.operations || opt.ops || [];
-                    const moveOp = ops.find((o: any) => o.type === 'move_block' || o.type === 'move' || o.op === 'move_event');
-                    
-                    if (moveOp) {
-                        const newStart = moveOp.new_start || moveOp.to_start || moveOp.start_time;
-                        if (newStart) targetTime = newStart.substring(0, 5);
-                        
-                        const newDate = moveOp.new_date || moveOp.date;
-                        if (newDate && newDate.includes('-')) {
-                            const [yyyy, mm, dd] = newDate.split('-');
-                            const dObj = new Date(parseInt(yyyy), parseInt(mm) - 1, parseInt(dd));
-                            const dWeek = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][dObj.getDay()];
-                            targetDay = dWeek;
-                            targetDateStr = `${dd}/${mm}`;
-                        }
-                    }
-
-                    finalMsg = `Changes applied: ${opt.impact}`;
-                    if (targetTime && targetDay && targetDateStr) {
-                        finalMsg = `Changes applied: ${blockTitle} block moved to ${targetTime}, on ${targetDay}, on ${targetDateStr}.`;
-                    }
-                }
-            }
-
-            const { error: insertErr } = await supabase
-                .from('coach_messages')
-                .insert({
-                    conversation_id: conversationId,
-                    user_id: userId,
-                    role: 'assistant',
-                    content: finalMsg,
-                    mode: null,
-                    options: null
-                });
-
-            if (insertErr) console.error("[PatchService] Insert message error:", insertErr);
-        } else {
-            console.warn("[PatchService] No latest assistant message found for conversation:", conversationId);
-        }
-
-        // 2. Mark conversation as recently active (replaces non-existent increment_actions_taken RPC)
-        try {
-            await supabase
-                .from('coach_conversations')
-                .update({ updated_at: new Date().toISOString() })
-                .eq('id', conversationId);
-        } catch {
-            // Non-fatal
-        }
-    }
-
 
     /**
      * Every date a snapshot of these ops covers. Restoring needs the same answer
@@ -2076,7 +2043,10 @@ export class PatchService {
             } else if (opType === 'move' || opType === 'move_event') {
                 // Inverse of Move = Move back to original position
                 const original = preExecState[op.event_id!];
-                if (original) {
+                if (original?.status === 'missed') {
+                    const { start_time, end_time, date, status } = original;
+                    inverseOps.push({ op: 'update_event', event_id: op.event_id, fields: { start_time, end_time, date, status } });
+                } else if (original) {
                     inverseOps.push({
                         op: 'move_event',
                         event_id: op.event_id,

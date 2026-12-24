@@ -84,6 +84,9 @@ export interface CoachContext {
         natural_language: string;
     }>;
 
+    /** What Donna already changed in today's chat, and where those blocks are now. */
+    changes_today?: string[];
+
     current: {
         /** The user's LOGICAL day — still "yesterday" at 01:20 if they have not ended it. */
         date: string;

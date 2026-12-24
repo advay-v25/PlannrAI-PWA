@@ -40,5 +40,6 @@ it('C6: Undo survives reopening, until it has been used', async () => {
 
     undoPatch.mockResolvedValueOnce({ success: true, changes: 1 });
     await (undo as any)({ supabase, user: { id: 'u1' } }, { undo_token: 'run-1' });
-    expect(await tokens()).toEqual([null, 'run-2']);
+    // The third is Donna saying it is undone
+    expect(await tokens()).toEqual([null, 'run-2', null]);
 });

@@ -1,0 +1,104 @@
+/**
+ * How Donna says what she did, and when things are. The one place both the
+ * server and the browser build these sentences.
+ */
+
+export interface BlockTime { date: string; start: string; end: string }
+
+export interface ChangeRecord {
+    kind: 'moved' | 'added' | 'removed' | 'updated';
+    /** Missing for things that are not calendar blocks (a goal, a setting). */
+    block_id?: string;
+    title: string;
+    from?: BlockTime;
+    to?: BlockTime;
+}
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const utcNoon = (date: string) => new Date(`${date}T12:00:00Z`);
+const daysBetween = (from: string, to: string) => Math.round((+utcNoon(to) - +utcNoon(from)) / 86400000);
+
+export const hhmm = (time: string) => (time || '').slice(0, 5);
+export const minutesOf = (time: string) => {
+    const [h, m] = (time || '0:0').split(':').map(Number);
+    return (h || 0) * 60 + (m || 0);
+};
+/** Length of a block; one that ends "before" it starts runs past midnight. */
+export const lengthOf = (start: string, end: string) => (minutesOf(end) - minutesOf(start) + 1440) % 1440;
+
+/** "Mon 14 Dec" */
+export function shortDate(date: string): string {
+    const d = utcNoon(date);
+    return `${WEEKDAYS[d.getUTCDay()].slice(0, 3)} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+}
+
+/** "today", "tomorrow", "yesterday", "Sunday", or "Mon 14 Dec" once a weekday would be ambiguous. */
+export function dayName(date: string, today: string): string {
+    const days = daysBetween(today, date);
+    if (days === 0) return 'today';
+    if (days === 1) return 'tomorrow';
+    if (days === -1) return 'yesterday';
+    return days > 1 && days < 7 ? WEEKDAYS[utcNoon(date).getUTCDay()] : shortDate(date);
+}
+
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** "Today at 18:30" */
+export const whenLabel = (date: string, start: string, today: string) =>
+    `${capital(dayName(date, today))} at ${hhmm(start)}`;
+
+/** "18:30 today", "11:00 on Sunday" */
+export function timeAndDay(date: string, start: string, today: string): string {
+    const day = dayName(date, today);
+    return `${hhmm(start)} ${['today', 'tomorrow', 'yesterday'].includes(day) ? day : `on ${day}`}`;
+}
+
+/** "Gym's", but "Groceries is" */
+const nameIs = (title: string) => (/s$/i.test(title) ? `${title} is` : `${title}'s`);
+
+const listNames = (names: string[]) =>
+    names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+
+/** "Done. Gym's at 18:30 today." */
+export function describeApplied(changes: ChangeRecord[], today: string): string {
+    const moved = changes.filter(c => c.kind === 'moved' && c.to);
+    const added = changes.filter(c => c.kind === 'added' && c.to);
+    const removed = changes.filter(c => c.kind === 'removed');
+
+    if (moved.length === 1 && !added.length && removed.length < 2) {
+        const [{ title, from, to }] = moved;
+        const length = lengthOf(to!.start, to!.end);
+        const before = from ? lengthOf(from.start, from.end) : length;
+        return `Done. ${nameIs(title)} at ${timeAndDay(to!.date, to!.start, today)}`
+            + (length < before ? `, ${length} min instead of ${before}` : '')
+            + (removed.length ? `, and ${removed[0].title} is off` : '')
+            + '.';
+    }
+    if (added.length === 1 && !moved.length && !removed.length) {
+        const [{ title, to }] = added;
+        const day = dayName(to!.date, today);
+        const when = day === 'today' ? '' : ['tomorrow', 'yesterday'].includes(day) ? ` ${day}` : ` on ${day}`;
+        return `Added ${title}, ${hhmm(to!.start)} to ${hhmm(to!.end)}${when}.`;
+    }
+    const parts = [
+        moved.length && `moved ${listNames(moved.map(c => c.title))}`,
+        added.length && `added ${listNames(added.map(c => c.title))}`,
+        removed.length && `took ${listNames(removed.map(c => c.title))} off your calendar`,
+    ].filter(Boolean) as string[];
+    return parts.length ? `Done. I ${listNames(parts)}.` : 'Done.';
+}
+
+/** "Undone. Gym's back at 14:00." */
+export function describeUndone(changes: ChangeRecord[], today: string): string {
+    const back = changes.filter(c => c.from && c.kind !== 'added');
+    const gone = changes.filter(c => c.kind === 'added');
+    const place = ({ date, start }: BlockTime) =>
+        dayName(date, today) === 'today' ? hhmm(start) : timeAndDay(date, start, today);
+
+    if (back.length === 1 && !gone.length) return `Undone. ${nameIs(back[0].title)} back at ${place(back[0].from!)}.`;
+    if (gone.length === 1 && !back.length) return `Undone. ${nameIs(gone[0].title)} off your calendar.`;
+    if (back.length) return `Undone. ${listNames(back.map(c => c.title))} are back where they were.`;
+    return 'Undone.';
+}

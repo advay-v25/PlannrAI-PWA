@@ -13,6 +13,18 @@ const read = (row: Row, column: string) => {
     return key ? row[name]?.[key] : row[name];
 };
 
+const COACH_MODES = ['execute', 'propose', 'ask', 'refuse', 'choice', 'refusal', 'executed', 'acknowledge', 'clarify'];
+
+/** The coach_messages constraints that rejected rows in production without anyone noticing. */
+function violation(table: string, row: Row, tables: Record<string, Row[]>): string | null {
+    if (table !== 'coach_messages') return null;
+    if (row.mode != null && !COACH_MODES.includes(row.mode)) return 'violates check constraint "coach_messages_mode_check"';
+    if (row.patch_version_id && !tables.schedule_versions?.some(v => v.id === row.patch_version_id)) {
+        return 'violates foreign key constraint "coach_messages_patch_version_id_fkey"';
+    }
+    return null;
+}
+
 export function fakeSupabase(tables: Record<string, Row[]>, columns: Record<string, string[]> = {}) {
     let nextId = 1;
 
@@ -30,6 +42,9 @@ export function fakeSupabase(tables: Record<string, Row[]>, columns: Record<stri
             if (error) return { data: null, error, count: null };
             const matches = (r: Row) => filters.every(f => f(r));
             let result: Row[];
+            const written = action === 'insert' ? [payload].flat() : action === 'update' ? [payload] : [];
+            const broken = written.map(r => violation(table, r, tables)).find(Boolean);
+            if (broken) return { data: null, error: { message: broken }, count: null };
             if (action === 'insert') {
                 result = (Array.isArray(payload) ? payload : [payload]).map(r => ({ id: `new-${nextId++}`, ...r }));
                 rows.push(...result);
@@ -47,7 +62,9 @@ export function fakeSupabase(tables: Record<string, Row[]>, columns: Record<stri
                 }
                 return 0;
             }).slice(0, limit);
-            return { data: single ? result[0] ?? null : result, error: null, count: result.length };
+            // Copies, like a real response: callers may change what they get back
+            const data = structuredClone(result);
+            return { data: single ? data[0] ?? null : data, error: null, count: data.length };
         };
 
         const filter = (test: (value: any, arg: any) => boolean) => (column: string, arg: any) => {

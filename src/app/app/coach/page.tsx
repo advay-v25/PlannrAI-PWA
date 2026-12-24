@@ -1,48 +1,44 @@
 'use client';
 
-import { Suspense } from 'react';
+import { Suspense, useEffect, useRef } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { CoachDashboard } from '@/components/coach/CoachDashboard';
-import { useEffect, useRef } from 'react';
-import { useSearchParams } from 'next/navigation';
-import { useRouter } from 'next/navigation';
-import { useCoach } from '@/hooks/use-coach';
+import { useCoach, type QuickAction } from '@/hooks/use-coach';
 import { PageBackground } from '@/components/ui/PageBackground';
 import { dispatchAppEvent } from '@/lib/events';
+
+const QUICK_ACTIONS: readonly string[] = ['do_more_today', 'fix_today_schedule', 'reduce_today_load'];
 
 function CoachPageInner() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const context = searchParams.get('context');
     const prompt = searchParams.get('prompt');
-    const { messages, sendMessage } = useCoach();
-    const initialized = useRef(false);
+    const running = useRef('');
 
-    const quickActionContexts = ['do_more_today', 'fix_today_schedule', 'reduce_today_load'] as const;
-    const initialQuickAction = quickActionContexts.find(c => c === context);
-
+    // A link from another page asks something: once per visit, whatever the chat already holds.
+    // Taking it out of the address first means a refresh does not ask again.
     useEffect(() => {
-        if (!initialized.current && messages.length === 0) {
-            let handled = false;
-            if (prompt) {
-                sendMessage(prompt);
-                handled = true;
-            } else if (context === 'calendar') {
-                sendMessage("I'm looking at my calendar and need some help.");
-                handled = true;
-            } else if (initialQuickAction) {
-                // Handled declaratively via CoachDashboard's initialQuickAction prop below.
-                handled = true;
-            }
-
-            if (handled) {
-                initialized.current = true;
-                const url = new URL(window.location.href);
-                url.searchParams.delete('context');
-                url.searchParams.delete('prompt');
-                window.history.replaceState({}, '', url.toString());
-            }
+        const request = `${prompt ?? ''}|${context ?? ''}`;
+        if (!prompt && !context) {
+            running.current = '';
+            return;
         }
-    }, [context, prompt, messages.length, sendMessage, initialQuickAction]);
+        if (running.current === request) return;
+        running.current = request;
+
+        const url = new URL(window.location.href);
+        ['context', 'prompt', 'mode'].forEach(key => url.searchParams.delete(key));
+        window.history.replaceState(window.history.state, '', url.toString());
+
+        void (async () => {
+            const { openToday, sendMessage, runQuickAction } = useCoach.getState();
+            await openToday();
+            if (prompt) await sendMessage(prompt);
+            else if (context === 'calendar') await sendMessage("I'm looking at my calendar and need some help.");
+            else if (context && QUICK_ACTIONS.includes(context)) await runQuickAction(context as QuickAction);
+        })();
+    }, [context, prompt]);
 
     return (
         <div className="w-full h-full relative overflow-hidden flex flex-col">
@@ -53,7 +49,6 @@ function CoachPageInner() {
                         router.refresh();
                         dispatchAppEvent({ type: 'calendar-refresh' });
                     }}
-                    initialQuickAction={initialQuickAction}
                 />
             </div>
         </div>

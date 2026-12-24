@@ -7,10 +7,9 @@ import { Loader2 } from 'lucide-react';
 
 interface CoachDashboardProps {
     onCalendarUpdate?: () => void;
-    initialQuickAction?: 'reduce_today_load' | 'fix_today_schedule' | 'do_more_today';
 }
 
-export function CoachDashboard({ onCalendarUpdate, initialQuickAction }: CoachDashboardProps) {
+export function CoachDashboard({ onCalendarUpdate }: CoachDashboardProps) {
     const [mounted, setMounted] = useState(false);
 
     useEffect(() => { setMounted(true); }, []);
@@ -29,7 +28,7 @@ export function CoachDashboard({ onCalendarUpdate, initialQuickAction }: CoachDa
             className="flex flex-col h-full w-full"
         >
             <div className="flex-1 min-h-0">
-                <CoachChat onCalendarUpdate={onCalendarUpdate} initialQuickAction={initialQuickAction} />
+                <CoachChat onCalendarUpdate={onCalendarUpdate} />
             </div>
         </motion.div>
     );

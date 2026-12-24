@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import { secureApiRoute, SecureApiContext } from '@/lib/security/api-protection';
 import { DEFAULT_TIMEZONE } from '@/lib/timezone';
+import { getCoachDay, getOrCreateDayConversation } from '@/lib/coach/day-conversation';
+import { saveCoachMessage, touchConversation } from '@/lib/coach/messages';
+import { withOfferState } from '@/lib/coach/offers';
 import { resolveDaySettings } from '@/lib/calendar/context-builder';
 import { getCommitmentTravel, mergeIntervals, occupiedRanges } from '@/lib/calendar/travel';
 
@@ -162,72 +165,30 @@ export const POST = secureApiRoute(
         };
         const quickLabel = QUICK_ACTION_LABELS[action];
 
-        // Persist the quick action as a coach conversation so it shows up in the
-        // Coach Hub sidebar and reloads read-only — exactly like manual prompts.
-        const persistQuickChat = async (summary: string, ops: any[], impact: string, customOptions?: any[]): Promise<{ conversationId: string | null; optionId: string }> => {
-            const optionId = 'opt_quick_1';
-            try {
-                const nowIso = new Date().toISOString();
-                const { data: conv, error: convError } = await supabase
-                    .from('coach_conversations')
-                    .insert({
-                        user_id: user.id,
-                        status: 'active',
-                        started_at: nowIso,
-                        last_message_at: nowIso,
-                        primary_topic: quickLabel,
-                        total_messages: 2,
-                    })
-                    .select('id')
-                    .single();
+        const coachDay = await getCoachDay(supabase, user.id, clientTimezone);
 
-                if (convError || !conv) {
-                    console.warn('[QuickAction] Failed to create conversation:', convError);
-                    return { conversationId: null, optionId };
-                }
+        // Saved in the day's chat like anything typed there. The browser shows exactly these rows.
+        const persistQuickChat = async (summary: string, ops: any[], impact: string, customOptions?: any[]) => {
+            const conversation = await getOrCreateDayConversation(supabase, user.id, coachDay.day);
+            const userMessage = await saveCoachMessage(supabase, {
+                conversation_id: conversation.id, user_id: user.id, role: 'user', content: quickLabel,
+            });
 
-                await supabase.from('coach_messages').insert({
-                    conversation_id: conv.id,
-                    user_id: user.id,
-                    role: 'user',
-                    content: quickLabel,
-                    created_at: nowIso,
-                });
-
-                let finalOptions = customOptions || null;
-                if (!finalOptions && ops.length > 0) {
-                    finalOptions = [{
-                        id: optionId,
-                        title: quickLabel,
-                        description: summary,
-                        impact,
-                        recommended: true,
-                        ledger: {
-                            ops,
-                            operations: ops,
-                            undoable: true,
-                            scope: 'week',
-                            reason: quickLabel,
-                            requires_confirmation: false,
-                        },
-                    }];
-                }
-
-                await supabase.from('coach_messages').insert({
-                    conversation_id: conv.id,
-                    user_id: user.id,
-                    role: 'assistant',
-                    content: summary,
-                    mode: finalOptions ? 'propose' : 'normal',
-                    options: finalOptions,
-                    created_at: new Date(Date.now() + 1000).toISOString(),
-                });
-
-                return { conversationId: conv.id, optionId };
-            } catch (e) {
-                console.error('[QuickAction] Failed to persist conversation:', e);
-                return { conversationId: null, optionId };
-            }
+            const offered = customOptions ?? (ops.length === 0 ? null : [{
+                id: 'opt_quick_1',
+                title: quickLabel,
+                description: summary,
+                impact,
+                recommended: true,
+                ledger: { ops, reason: quickLabel },
+            }]);
+            const options = offered && await withOfferState(supabase, user.id, offered);
+            const reply = await saveCoachMessage(supabase, {
+                conversation_id: conversation.id, user_id: user.id, role: 'assistant', content: summary,
+                mode: options ? 'propose' : 'acknowledge', options,
+            });
+            await touchConversation(supabase, user.id, conversation.id);
+            return { conversation_id: conversation.id, day: coachDay.day, messages: [userMessage, reply].filter(Boolean) };
         };
 
         // ── Profile: timezone + sleep/routine settings ────────────────────────
@@ -414,14 +375,13 @@ export const POST = secureApiRoute(
             }
 
             const impact = `${movedResults.length} block${movedResults.length !== 1 ? 's' : ''} rescheduled${droppedResults.length ? `, ${droppedResults.length} dropped` : ''}`;
-            const { conversationId, optionId } = await persistQuickChat(summary.trim(), ops, impact);
+            const saved = await persistQuickChat(summary.trim(), ops, impact);
 
             return NextResponse.json({
                 success: true,
                 summary: summary.trim(),
                 ops,
-                conversation_id: conversationId,
-                option_id: optionId,
+                ...saved,
                 meta: { kept: highPriorityKept.length, moved: movedResults.length, dropped: droppedResults.length },
             });
         }
@@ -438,13 +398,12 @@ export const POST = secureApiRoute(
 
             if (overdue.length === 0) {
                 const noOpSummary = `No overdue blocks found before ${fmt24(currentTime)}. Your remaining schedule looks good.`;
-                const { conversationId, optionId } = await persistQuickChat(noOpSummary, [], 'No changes needed');
+                const saved = await persistQuickChat(noOpSummary, [], 'No changes needed');
                 return NextResponse.json({
                     success: true,
                     summary: noOpSummary,
                     ops: [],
-                    conversation_id: conversationId,
-                    option_id: optionId,
+                    ...saved,
                     meta: { moved: 0, dropped: 0 },
                 });
             }
@@ -517,14 +476,13 @@ export const POST = secureApiRoute(
             if (droppedLines) summary += (movedLines ? '\n\n' : '') + `Could not reschedule:\n${droppedLines}`;
 
             const impact = `${movedResults.length} block${movedResults.length !== 1 ? 's' : ''} rescheduled${droppedResults.length ? `, ${droppedResults.length} dropped` : ''}`;
-            const { conversationId, optionId } = await persistQuickChat(summary.trim(), ops, impact);
+            const saved = await persistQuickChat(summary.trim(), ops, impact);
 
             return NextResponse.json({
                 success: true,
                 summary: summary.trim(),
                 ops,
-                conversation_id: conversationId,
-                option_id: optionId,
+                ...saved,
                 meta: { moved: movedResults.length, dropped: droppedResults.length },
             });
         }
@@ -615,7 +573,7 @@ export const POST = secureApiRoute(
                 ? "You don't have enough free time to move any blocks to today."
                 : "I found some future blocks you can tackle today. How many would you like to move?";
             
-            const { conversationId } = await persistQuickChat(summary, [], "Proposed options to do more today", options);
+            const saved = await persistQuickChat(summary, [], "Proposed options to do more today", options);
 
             return NextResponse.json({
                 success: true,
@@ -624,7 +582,7 @@ export const POST = secureApiRoute(
                 proposed_options: options, // some front-end versions look for proposed_options
                 mode: 'PROPOSE_OPTIONS',
                 execution_mode: 'PROPOSE_OPTIONS',
-                conversation_id: conversationId,
+                ...saved,
                 meta: { num_candidates: candidates.length },
             });
         }

@@ -262,6 +262,14 @@ function findAvailableSlots(
 
 // ============ AI-POWERED RESPONSE GENERATOR ============
 
+/** The last 10 messages, plus what has changed today, so "move it back" and "same for reading" mean something. */
+function conversationForAI(history: Array<{ role: string; content: string }>, coachCtx: CoachContext): string {
+    const lines = history.slice(-10).map(m => `${m.role === 'user' ? 'User' : 'Donna'}: ${m.content}`);
+    const changes = coachCtx.changes_today || [];
+    if (changes.length > 0) lines.push('', 'CHANGES YOU ALREADY MADE TODAY:', ...changes.map(c => `- ${c}`));
+    return lines.join('\n');
+}
+
 /**
  * Build a comprehensive prompt context from both Coach and Calendar contexts.
  */
@@ -1431,7 +1439,7 @@ For EACH option you generate, mentally verify ALL of the following BEFORE includ
   "focus_node_id": "block_id_or_null"
 }`;
 
-    const recentHistory = conversationHistory.slice(-6).map(m => `${m.role}: ${m.content}`).join('\n');
+    const recentHistory = conversationForAI(conversationHistory, coachCtx);
 
     const isMissedBlock = !!(coachCtx as any).pre_resolved_block || 
                           classification.primary_intent === CoachIntent.RESCHEDULE_DAY ||
@@ -2385,6 +2393,9 @@ OUTPUT FORMAT (strict JSON):
 
     const userPrompt = `${scheduleContext}
 
+━━━ RECENT CONVERSATION ━━━
+${conversationForAI(conversationHistory, coachCtx)}
+
 User asks: "${userMessage}"
 Intent: ${classification.primary_intent}
 
@@ -2455,7 +2466,7 @@ Respond in strict JSON matching this schema. The "response" field MUST follow th
     "response": "Greeting... Execution insight... Performance insight... Closing prompt..."
 }`;
 
-    const recentHistory = conversationHistory.slice(-4).map(m => `${m.role === 'user' ? 'User' : 'Coach'}: ${m.content}`).join('\n');
+    const recentHistory = conversationForAI(conversationHistory, coachCtx);
     const prompt = `${recentHistory ? `Recent Conversation:\n${recentHistory}\n\n` : ''}User: ${userMessage}\n\nGenerate your JSON response:`;
 
     let responseText = "I'm here to help you crush your goals. What's on your mind?";
@@ -2646,6 +2657,7 @@ export async function generateCoachResponse(
     if (intent === CoachIntent.GENERAL_CHAT || intent === CoachIntent.OUT_OF_SCOPE) {
         // Upgrade context to mock CoachContext just for the prompt
         const mockContext: any = {
+            changes_today: context.changes_today,
             current: { time: context.current_time || context.current?.time },
             user: { first_name: context.first_name || context.user?.first_name },
             user_state: { 

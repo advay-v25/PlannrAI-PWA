@@ -5,47 +5,67 @@ const storage = new Map<string, string>();
     removeItem: (k: string) => { storage.delete(k); },
 };
 
-const post = jest.fn();
+const post = jest.fn(), get = jest.fn(), del = jest.fn();
 jest.mock('@/lib/api-client', () => ({
-    apiClient: { post: (...a: any[]) => post(...a), get: jest.fn(), delete: jest.fn() },
+    apiClient: { post: (...a: any[]) => post(...a), get: (...a: any[]) => get(...a), delete: (...a: any[]) => del(...a) },
 }));
 jest.mock('@/lib/events', () => ({ dispatchAppEvent: jest.fn() }));
+let signedInAs = 'u1';
+jest.mock('@/lib/supabase/client', () => ({
+    createClient: () => ({ auth: { getSession: async () => ({ data: { session: { user: { id: signedInAs } } } }) } }),
+}));
 
 import { useCoach } from '../use-coach';
 
+const DAY = '2026-12-24';
+const coach = () => useCoach.getState();
 const abortError = () => Object.assign(new Error('This operation was aborted'), { name: 'AbortError' });
-const answer = (text: string, extra: any = {}) => ({ conversation_id: 'c1', response: { dialogue_response: text, execution_mode: 'PROPOSE_OPTIONS', ...extra } });
-const contents = () => useCoach.getState().messages.map(m => m.content);
+const answer = (text: string, extra: any = {}) =>
+    ({ success: true, conversation_id: 'c1', day: DAY, message_id: `reply-${text}`, response: { dialogue_response: text }, ...extra });
+const contents = () => coach().messages.map(m => m.content);
+const row = (id: string, content: string, extra: any = {}) =>
+    ({ id, role: 'assistant', content, created_at: `${DAY}T06:00:00.000Z`, ...extra });
+const chat = (messages: any[], extra: any = {}) =>
+    ({ conversation_id: 'c1', day: DAY, today: DAY, user_id: 'u1', has_more: false, messages, ...extra });
 
+const START = { ...useCoach.getState() };
 beforeEach(() => {
-    post.mockReset();
-    (global as any).fetch = jest.fn().mockResolvedValue({ ok: true });
-    useCoach.setState({ messages: [], conversationId: null, isLoading: false, error: null, lastUndoToken: null, canUndo: false, abortController: null });
+    jest.useFakeTimers({ now: new Date(2026, 11, 24, 12, 0), doNotFake: ['nextTick', 'setImmediate', 'setTimeout'] });
+    [post, get, del].forEach(m => m.mockReset());
+    del.mockResolvedValue({ deleted: true });
+    signedInAs = 'u1';
+    useCoach.setState({ ...START, day: DAY, today: DAY, userId: 'u1', isReady: true });
     for (const level of ['log', 'error', 'warn'] as const) jest.spyOn(console, level).mockImplementation(() => {});
 });
-afterEach(() => { jest.restoreAllMocks(); });
+afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); });
 
 it('C1, C3: a timeout frees the input and keeps the message for another try', async () => {
     post.mockRejectedValueOnce(abortError());
-    expect((await useCoach.getState().sendMessage('move my gym')).success).toBe(false);
-    expect(useCoach.getState().isLoading).toBe(false);
-    expect(useCoach.getState().messages).toEqual([expect.objectContaining({ content: 'move my gym', failed: true })]);
+    expect((await coach().sendMessage('move my gym')).success).toBe(false);
+    expect(coach().isLoading).toBe(false);
+    expect(coach().messages).toEqual([expect.objectContaining({ content: 'move my gym', failed: true })]);
 
     post.mockResolvedValueOnce(answer('Sure.'));
-    await useCoach.getState().retryMessage(useCoach.getState().messages[0].id);
+    const { id } = coach().messages[0];
+    await coach().retryMessage(id);
     expect(contents()).toEqual(['move my gym', 'Sure.']);
-    expect(useCoach.getState().messages[0].failed).toBeFalsy();
+    expect(coach().messages[0].failed).toBeFalsy();
+    // Same id both times, so the server can tell it is the same request
+    expect(post.mock.calls.map(c => c[1].message_id)).toEqual([id, id]);
 });
 
-it('C2: Stop returns the message and takes it out of the thread', async () => {
+it('C2, 9c: Stop returns the message and deletes only that message', async () => {
+    useCoach.setState({ messages: [{ id: 'earlier', role: 'assistant', content: 'Morning.' }], conversationId: 'c1' });
     post.mockImplementationOnce((_url, _body, { signal }) => new Promise((_resolve, reject) => {
         signal.addEventListener('abort', () => reject(abortError()));
     }));
-    const sending = useCoach.getState().sendMessage('move my gym');
-    await new Promise(r => setTimeout(r));
-    expect(await useCoach.getState().stopGenerating()).toBe('move my gym');
+    const sending = coach().sendMessage('move my gym');
+    const { id } = coach().messages[1];
+    expect(await coach().stopGenerating()).toBe('move my gym');
     await sending;
-    expect(useCoach.getState()).toMatchObject({ messages: [], isLoading: false, error: null });
+    expect(coach()).toMatchObject({ isLoading: false, error: null });
+    expect(contents()).toEqual(['Morning.']);
+    expect(del.mock.calls).toEqual([[`/api/coach/messages?id=${id}`]]);
 });
 
 describe('C4: undo', () => {
@@ -54,30 +74,103 @@ describe('C4: undo', () => {
             { id: 'first', role: 'assistant', content: 'one', undoToken: 'token-1' },
             { id: 'second', role: 'assistant', content: 'two', undoToken: 'token-2' },
         ],
-        lastUndoToken: 'token-2', canUndo: true,
     }));
 
     it("reverts the message's own change and only that one", async () => {
-        post.mockResolvedValueOnce({ success: true });
-        expect(await useCoach.getState().undo('first')).toBe(true);
-        expect(post.mock.calls).toEqual([['/api/coach/undo', { undo_token: 'token-1' }]]);
-        const [first, second] = useCoach.getState().messages;
+        post.mockResolvedValueOnce({ success: true, reply: row('r', "Undone. Gym's back at 14:00.") });
+        expect(await coach().undo('first')).toBe(true);
+        expect(post.mock.calls).toEqual([['/api/coach/undo', expect.objectContaining({ undo_token: 'token-1' })]]);
+        const [first, second, reply] = coach().messages;
         expect([first.undoToken, second.undoToken]).toEqual([null, 'token-2']);
-        expect(useCoach.getState().lastUndoToken).toBe('token-2');
+        expect(reply.content).toBe("Undone. Gym's back at 14:00.");
     });
 
-    it('says so when it fails, and keeps the button', async () => {
-        post.mockResolvedValueOnce({ success: false });
-        expect(await useCoach.getState().undo('first')).toBe(false);
-        expect(useCoach.getState().error).toMatch(/couldn't undo/i);
-        expect(useCoach.getState().messages[0].undoToken).toBe('token-1');
+    it('says why when it fails, and keeps the button', async () => {
+        post.mockRejectedValueOnce(new Error('Gym has moved again since then.'));
+        expect(await coach().undo('first')).toBe(false);
+        expect(coach().error).toBe('Gym has moved again since then.');
+        expect(coach().messages[0].undoToken).toBe('token-1');
     });
 });
 
 it('C8: a chat saved mid-apply does not load as still applying', async () => {
     storage.set('plannrai-coach-conversation', JSON.stringify({
-        state: { messages: [{ id: 'm', role: 'assistant', content: 'x', isApplying: true, selected_option_id: 'opt_1' }] }, version: 0,
+        state: { messages: [{ id: 'm', role: 'assistant', content: 'x', isApplying: true }] }, version: 1,
     }));
     await useCoach.persist.rehydrate();
-    expect(useCoach.getState().messages[0]).toMatchObject({ isApplying: false, selected_option_id: undefined });
+    expect(coach().messages[0].isApplying).toBe(false);
+});
+
+describe('9c: which chat is on screen', () => {
+    const saved = (day: string, userId: string) => useCoach.setState({
+        isReady: false, day, userId, messages: [{ id: 'old', role: 'user', content: 'from storage', timestamp: 1 }],
+    });
+    /** What shows after the saved copy is checked, before the server answers. */
+    const firstPaint = async () => {
+        let respond!: (v: any) => void;
+        get.mockReturnValueOnce(new Promise(r => { respond = r; }));
+        const opening = coach().openToday();
+        await new Promise(r => setTimeout(r, 5));
+        const shown = contents();
+        respond(chat([row('m1', 'from the server')]));
+        await opening;
+        expect(contents()).toEqual(['from the server']);
+        return shown;
+    };
+
+    it("paints today's saved chat, then the server's", async () => {
+        saved(DAY, 'u1');
+        expect(await firstPaint()).toEqual(['from storage']);
+    });
+    it.each([['another day', '2026-12-23', 'u1'], ['another user', DAY, 'someone else']])('never paints a chat from %s', async (_, day, user) => {
+        saved(day, user);
+        expect(await firstPaint()).toEqual([]);
+    });
+
+    it('starts an empty chat when the day has changed', async () => {
+        useCoach.setState({ messages: [{ id: 'y', role: 'user', content: 'yesterday', timestamp: 1 }] });
+        get.mockResolvedValueOnce(chat([], { conversation_id: null, day: '2026-12-25', today: '2026-12-25' }));
+        await coach().openToday();
+        expect(coach()).toMatchObject({ messages: [], day: '2026-12-25', isPast: false });
+    });
+
+    it('opens a past day read-only, and sending goes back to today first', async () => {
+        get.mockResolvedValueOnce(chat([row('p', 'past')], { conversation_id: 'c0', day: '2026-12-20' }));
+        await coach().openChat('c0');
+        expect(coach().isPast).toBe(true);
+
+        get.mockResolvedValueOnce(chat([]));
+        post.mockResolvedValueOnce(answer('Sure.'));
+        await coach().sendMessage('hello');
+        expect(coach().isPast).toBe(false);
+        expect(contents()).toEqual(['hello', 'Sure.']);
+    });
+
+    it('keeps a message sent while the chat was still loading', async () => {
+        let respond!: (v: any) => void;
+        get.mockReturnValueOnce(new Promise(r => { respond = r; }));
+        const opening = coach().openToday();
+        await new Promise(r => setTimeout(r, 5));
+        post.mockResolvedValueOnce(answer('Sure.'));
+        await coach().sendMessage('hello');
+        respond(chat([row('m1', 'earlier')]));
+        await opening;
+        expect(contents()).toEqual(['earlier', 'hello', 'Sure.']);
+    });
+});
+
+it('9d: applying names the message that offered the option', async () => {
+    const option = { id: 'opt_1', title: 'Today at 18:30', impact: '', ledger: { ops: [] } };
+    useCoach.setState({ messages: ['a', 'b'].map(id => ({ id, role: 'assistant' as const, content: id, options: [option] })) });
+    post.mockResolvedValueOnce({ success: true, reply: row('done', "Done. Gym's at 18:30 today.", { undo_token: 't' }) });
+    await coach().applyOption('a', 'opt_1');
+    expect(post.mock.calls[0]).toEqual(['/api/coach/apply', expect.objectContaining({ message_id: 'a', option_id: 'opt_1' })]);
+    expect(coach().messages.map(m => m.selected_option_id)).toEqual(['opt_1', undefined, undefined]);
+    expect(coach().messages[2]).toMatchObject({ content: "Done. Gym's at 18:30 today.", undoToken: 't' });
+});
+
+it('changes made elsewhere in the app do not post to the chat', async () => {
+    get.mockResolvedValueOnce({ suggestion: null });
+    await coach().refreshContext();
+    expect(post).not.toHaveBeenCalled();
 });

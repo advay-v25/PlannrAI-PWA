@@ -3,16 +3,16 @@ import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protect
 export const GET = secureApiRoute(async (context) => {
     const { supabase, user } = context;
 
-    const sevenDaysAgo = new Date();
-    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-
-    const { data: conversations, error } = await supabase
+    const { data, error } = await supabase
         .from('coach_conversations')
-        .select('id, primary_topic, last_message_at, created_at, status')
+        .select('id, primary_topic, metadata, last_message_at, created_at, coach_messages(content)')
         .eq('user_id', user.id)
-        .gte('last_message_at', sevenDaysAgo.toISOString())
+        .gte('last_message_at', new Date(Date.now() - 30 * 86400000).toISOString())
+        .eq('coach_messages.role', 'user')
         .order('last_message_at', { ascending: false })
-        .limit(20);
+        .order('created_at', { referencedTable: 'coach_messages', ascending: true })
+        .limit(1, { referencedTable: 'coach_messages' })
+        .limit(100);
 
     if (error) {
         console.error('[Coach Conversations] DB Error:', error);
@@ -20,7 +20,12 @@ export const GET = secureApiRoute(async (context) => {
     }
 
     return apiSuccess({
-        conversations: conversations || [],
+        conversations: (data || []).map(({ metadata, coach_messages, ...conversation }: any) => ({
+            ...conversation,
+            // Missing on chats from before there was one per day; those keep their old title
+            day: metadata?.day ?? null,
+            first_message: coach_messages?.[0]?.content ?? null,
+        })),
     });
 }, { requireAuth: true, rateLimit: 'userStrict', auditAction: 'fetch_coach_conversations' });
 
