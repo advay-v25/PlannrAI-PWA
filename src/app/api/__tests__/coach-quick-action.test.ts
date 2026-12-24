@@ -55,3 +55,13 @@ it('B7: starts on a quarter hour', async () => {
     });
     expect(ops[0]).toMatchObject({ new_date: TODAY, new_start: '13:00' });
 });
+
+it('lists the moves in plain words, with one button for all of them', async () => {
+    const { summary, messages } = await run('fix_today_schedule', {
+        goals: [{ id: 'read', pillar: 'mind', importance: 'low' }],
+        blocks: [block('Reading', 'read', '10:00', '11:00'), block('Essay', 'read', '11:00', '12:00')],
+    });
+    expect(summary).toMatch(/^You missed 2 things this morning\. I can move them:\nReading: today at 13:00\nEssay: today at \d\d:\d\d$/);
+    expect(messages[0]).toMatchObject({ role: 'user', content: "I'm behind" });
+    expect(messages[1].options).toEqual([expect.objectContaining({ title: 'Do it', plan: true })]);
+});

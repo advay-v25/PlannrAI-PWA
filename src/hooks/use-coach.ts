@@ -4,10 +4,11 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { apiClient } from '@/lib/api-client';
 import { dispatchAppEvent } from '@/lib/events';
+import { QUICK_ACTION_LABELS } from '@/lib/coach/wording';
 import { createClient } from '@/lib/supabase/client';
 import type { ProposedOption, ProactiveSuggestion } from '@/types/coach-v4';
 
-export type QuickAction = 'reduce_today_load' | 'fix_today_schedule' | 'do_more_today';
+export type QuickAction = keyof typeof QUICK_ACTION_LABELS;
 
 export interface CoachMessage {
   /** The database id, so the message can be named when applying, stopping or retrying. */
@@ -22,6 +23,8 @@ export interface CoachMessage {
   isApplying?: boolean;
   selected_option_id?: string;
   undoToken?: string | null;
+  /** On Donna's reply to a tapped option: what that option said. */
+  choice?: string | null;
   /** A user message that never got a reply. Shown with "Try again". */
   failed?: boolean;
   timestamp?: number;
@@ -95,10 +98,11 @@ function readable(text: string): string {
 const fromServer = (m: any): CoachMessage => ({
   id: m.id,
   role: m.role,
-  content: m.content,
+  content: m.role === 'assistant' ? readable(m.content) : m.content,
   options: m.options || undefined,
   selected_option_id: m.selected_option_id || undefined,
   undoToken: m.undo_token ?? null,
+  choice: m.choice ?? null,
   timestamp: new Date(m.created_at).getTime(),
 });
 
@@ -224,6 +228,10 @@ export const useCoach = create<CoachState>()(
         runQuickAction: async (action: QuickAction) => {
           if (get().isLoading) return { success: false, error: 'Still replying' };
           if (get().isPast) await get().openToday();
+          // The server saves its own copy; this one only fills the wait
+          const asked: CoachMessage = { id: crypto.randomUUID(), role: 'user', content: QUICK_ACTION_LABELS[action], timestamp: Date.now() };
+          append(asked);
+          const drop = () => set(state => ({ messages: state.messages.filter(m => m.id !== asked.id) }));
           set({ isLoading: true, error: null });
           try {
             const now = new Date();
@@ -234,6 +242,7 @@ export const useCoach = create<CoachState>()(
               clientTimezone: timezone(),
             });
             set({ isLoading: false });
+            drop();
             if (belongsHere(res.day)) {
               append(...(res.messages || []).map(fromServer));
               set({ conversationId: res.conversation_id, day: res.day, today: res.day });
@@ -242,6 +251,7 @@ export const useCoach = create<CoachState>()(
           } catch (error: any) {
             console.error('[Coach] Quick action failed:', error);
             const message = "That didn't work. Try again?";
+            drop();
             set({ isLoading: false, error: message });
             return { success: false, error: message };
           }

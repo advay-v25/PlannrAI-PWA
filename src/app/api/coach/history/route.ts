@@ -58,6 +58,7 @@ export const GET = secureApiRoute(async (context) => {
         has_more: (data || []).length > PAGE,
         messages: (data || []).slice(0, PAGE).reverse().map(({ patch_applied, ...message }: any) => ({
             ...message,
+            choice: patch_applied?.choice ?? null,
             undo_token: patch_applied?.undone ? null : patch_applied?.undo_token ?? null,
         })),
     });

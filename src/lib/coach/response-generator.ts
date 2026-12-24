@@ -1,3 +1,4 @@
+import { hhmm, lengthOf, minutesOf, timeAndDay, whenLabel } from '@/lib/coach/wording';
 import { CoachIntent, IntentClassification, classifyIntent } from '@/lib/coach/intent-classifier';
 import { CoachContext } from '@/lib/coach/context-builder';
 import { buildCalendarContext, CalendarContext } from '@/lib/calendar/context-builder';
@@ -12,7 +13,6 @@ import {
 import { CoachResponse, ProposedOption, MutationLedger } from '@/types/coach-v4';
 import type { BusyWindow } from '@/lib/coach/busy-window';
 import { MAX_QUESTIONS } from '@/lib/coach/next-step';
-import { hhmm, timeAndDay, whenLabel } from '@/lib/coach/wording';
 
 type PatchOperation =
     | { type: 'create_block'; data: NewBlockData }
@@ -444,12 +444,35 @@ ${prefsText}
 ${flowContext}`;
 }
 
+/** "Am I free at 5?" is worked out here: the model misreads the calendar often enough to matter. */
+export function busyThen(coachCtx: CoachContext, { extracted_constraint: when }: IntentClassification): string {
+    // The classifier's prompt has this type; the declared union does not
+    if ((when?.type as string) !== 'availability_check' || !when || !when.date || !when.start_time) return '';
+    const start = minutesOf(when.start_time);
+    const end = when.end_time ? minutesOf(when.end_time) : start + 1;
+    const busy = (coachCtx.schedule.this_week || []).filter((b: any) => b.date === when.date
+        && !['missed', 'skipped', 'cancelled'].includes(b.status)
+        && minutesOf(b.start_time) < end && start < minutesOf(b.start_time) + lengthOf(b.start_time, b.end_time));
+    return busy.length === 0 ? '' : `FACT: the user is NOT free then. ${busy.map((b: any) =>
+        `${b.title || b.context} is on from ${hhmm(b.start_time)} to ${hhmm(b.end_time)}`).join('. ')}. Say so.`;
+}
+
+/** How Donna writes, in every prompt. */
+const HOW_TO_WRITE = `HOW TO WRITE:
+- Write like a text message: one to three short sentences, with contractions.
+- Answer first. Don't restate the question, the time or the date.
+- No headings, bullet lists or emoji. Never say protocol, optimize, execute, architect, ledger or block ID.
+- Use 24-hour times. Say today, tomorrow or a weekday; add the date only for days beyond this week.
+- Ask only when you need the answer. Don't end a reply with a question out of habit.
+- Be direct and honest. Say so when something is a bad idea.`;
+
 /** How Donna decides between doing something and asking. `decideNextStep` enforces the same rules on what comes back. */
 function actOrAskRules(coachCtx: CoachContext): string {
     const left = coachCtx.questions_left ?? MAX_QUESTIONS;
     return `WHEN TO JUST DO IT:
 - Do it when it is clear which block or task is meant, the user said where it goes or left that to you, and nothing else gets removed, shortened or moved. This covers moving or cancelling one named block, to any day, adding a block or task, marking something done, and saving a preference.
 - Fill small gaps with a sensible default and say so: "Added groceries, 18:00 to 19:00."
+- If the user asks what you think ("should I skip gym?"), answer that and change nothing.
 - If the user asked for exactly that ("replace Reading with Gym"), do not ask them to confirm it.
 
 WHEN TO ASK:
@@ -839,6 +862,8 @@ ${coachCtx.current.in_active_wake_cycle ? '> WARNING: The user is awake past mid
 
 ${actOrAskRules(coachCtx)}
 
+${HOW_TO_WRITE}
+
 🧠 CONVERSATION CONTINUITY & MEMORY:
 - Read the RECENT CONVERSATION carefully.
 - If you notice user preferences (e.g., "I prefer gym after 6 PM"), respect them in all future recommendations.
@@ -1093,6 +1118,7 @@ ${classification.entities.date ? `Mentioned date: ${classification.entities.date
 ${classification.entities.block_reference ? `Block reference: ${classification.entities.block_reference}` : ''}
 ${classification.entities.duration ? `Duration: ${classification.entities.duration}` : ''}
 ${classification.extracted_constraint ? `Constraint: ${classification.extracted_constraint.type} ${classification.extracted_constraint.start_time}-${classification.extracted_constraint.end_time} on ${classification.extracted_constraint.date}` : ''}
+${busyThen(coachCtx, classification)}
 
 Return valid JSON only.`;
     try {
@@ -1636,11 +1662,13 @@ async function generateAIInformResponse(
 The user's name is ${userName}. Address them by name when celebrating wins or calling out gaps.
 ${analyticsText}
 
-The user is asking about their schedule, goals, or progress. Give them a data-driven answer using REAL numbers from their schedule. Be specific — mention block titles, completion percentages, and concrete insights. Adapt your tone to the time of day (morning = energizing, evening = reflective).
+The user is asking about their schedule, goals, or progress. Answer only what they asked, with the one or two real numbers from their schedule that matter most. Leave the rest out.
+
+${HOW_TO_WRITE}
 
 OUTPUT FORMAT (strict JSON):
 {
-  "summary": "Donna's direct, data-driven response. Use tough love tone. Reference specific schedule data. (2-4 sentences max)",
+  "summary": "Your reply, with the real numbers that answer the question",
   "suggestions": ["Optional actionable suggestion 1", "Optional actionable suggestion 2"]
 }`;
 
@@ -1707,23 +1735,23 @@ async function generateAIGeneralResponse(
 The user's name is ${userName}.
 ${analyticsText}
 
-Current Context:
+Background, for you only. Never mention the time unless they ask:
 Time: ${coachCtx.current.time}
 Recent Energy: ${coachCtx.user_state.last_energy_checkin || 'Unknown'}/5
 
-Respond in strict JSON matching this schema. The "response" field MUST follow this 4-part structure (No markdown, plain text only, max 150 words):
-1. Greeting & Context Summary: (1 sentence) Read the room.
-2. Execution Insight: (1-2 sentences) Focus on the NEXT 1-2 hours.
-3. Performance Insight (optional): (1 sentence) Zoom out. Connect today to weekly goals/trends.
-4. Closing Prompt: (1 sentence) End with a sharp, decisive question pushing them to action.
+${HOW_TO_WRITE}
+
+You cannot change the calendar in this reply, so never say that you have.
+
+Respond in strict JSON matching this schema:
 {
-    "response": "Greeting... Execution insight... Performance insight... Closing prompt..."
+    "response": "Your reply, plain text"
 }`;
 
     const recentHistory = conversationForAI(conversationHistory, coachCtx);
     const prompt = `${recentHistory ? `Recent Conversation:\n${recentHistory}\n\n` : ''}User: ${userMessage}\n\nGenerate your JSON response:`;
 
-    let responseText = "I'm here to help you crush your goals. What's on your mind?";
+    let responseText = 'Something went wrong on my side. Try that again?';
 
     try {
         const aiRes = await callAI<{ response: string }>({
@@ -1826,7 +1854,7 @@ export async function generateCoachResponse(
             } catch (e) {
                 console.warn('[CoachAI] Failed to upgrade context:', e);
                 return {
-                    dialogue_response: "I'm having trouble accessing your calendar data right now. Please try again in a moment.",
+                    dialogue_response: "I can't get to your calendar right now. Try again in a minute?",
                     system_state_flag: 'NORMAL',
                     execution_mode: 'AUTO_EXECUTE',
                     executed_ledger: null,

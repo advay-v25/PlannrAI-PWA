@@ -1,7 +1,7 @@
 /** Donna now acts without asking, so whatever she changes has to be undoable. */
 import { fakeSupabase } from '@/test-utils/fake-supabase';
 import { PatchService } from '@/lib/services/patch-service';
-import { applyCoachPatch } from '../apply-patch';
+import { applyCoachPatch, normalizePatchForService } from '../apply-patch';
 
 beforeEach(() => { for (const l of ['log', 'warn'] as const) jest.spyOn(console, l).mockImplementation(() => {}); });
 afterEach(() => { jest.restoreAllMocks(); });
@@ -31,4 +31,11 @@ it.each<[string, any]>([
     expect(state()).not.toEqual(before);
     expect((await PatchService.undoPatch('u1', (result as any).undoToken, db, { keepNewer: true })).success).toBe(true);
     expect(state()).toEqual(before);
+});
+
+// Asked for replans run without a second question, so the day needs a snapshot to go back to
+it('takes a snapshot before replanning a day, whatever date the model gave', () => {
+    expect(normalizePatchForService({ operations: [{ type: 'replan_day', date: '2026-12-30' }] }).snapshot_requested).toBe(true);
+    const dates = (PatchService as any).snapshotDates([{ op: 'replan_day', date: '2026-12-30' }], new Date('2026-12-24T10:00:00Z'));
+    expect(dates).toContain('2026-12-24');
 });

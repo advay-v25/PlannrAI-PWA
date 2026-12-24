@@ -16,6 +16,13 @@ export interface ChangeRecord {
     to?: BlockTime;
 }
 
+/** The chips above the input. What a chip says is what the user is seen to say. */
+export const QUICK_ACTION_LABELS = {
+    reduce_today_load: 'Too much today',
+    fix_today_schedule: "I'm behind",
+    do_more_today: "I've got time",
+};
+
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -43,6 +50,12 @@ export function dayName(date: string, today: string): string {
     if (days === 1) return 'tomorrow';
     if (days === -1) return 'yesterday';
     return days > 1 && days < 7 ? WEEKDAYS[utcNoon(date).getUTCDay()] : shortDate(date);
+}
+
+/** A chat's name in the list: "Today", "Yesterday", "Monday", then "Mon 14 Dec" beyond a week. */
+export function chatDay(date: string, today: string): string {
+    const ago = daysBetween(date, today);
+    return ago > 1 && ago < 7 ? WEEKDAYS[utcNoon(date).getUTCDay()] : capital(dayName(date, today));
 }
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

@@ -1,3 +1,4 @@
+import { asksAdvice } from './understand';
 import { toWords } from './block-resolver';
 import type { CoachContext } from './context-builder';
 import { loadCalendarDays, nearestFree, whatIsAt } from './free-time';
@@ -24,6 +25,8 @@ const newTimes = (op: any) => {
         : { date: f.date, start: f.start_time, end: f.end_time };
 };
 
+const ASKS_FOR_REPLAN = /\b(?:re-?plan|redo|re-?generate|rebuild|re-?organi[sz]e|re-?arrange|plan|start over)\b.*\b(?:day|today|week|schedule|calendar|morning|afternoon|evening|everything)\b/i;
+
 export interface Weighed { unasked: boolean; destructive: boolean }
 
 /** What the user asked for, against what these operations would do. Pure, so it can be tested directly. */
@@ -34,7 +37,7 @@ export function weigh(ops: any[], said: string, ctx: Pick<CoachContext, 'schedul
         .map((b: any) => [b.id, b]));
     const goalTitle = (id: string) => (ctx.goals || []).find(g => g.id === id)?.title;
 
-    let unasked = false;
+    let unasked = asksAdvice(said);
     let destructive = false;
     for (const op of ops) {
         const block = blocks.get(blockOf(op)!);
@@ -71,8 +74,7 @@ export function weigh(ops: any[], said: string, ctx: Pick<CoachContext, 'schedul
                 break;
             case 'replan_day':
             case 'replan_week':
-                // Asked for, perhaps, but nobody can know what it will move
-                unasked = true;
+                if (!ASKS_FOR_REPLAN.test(said)) unasked = true;
                 break;
         }
     }
@@ -162,7 +164,8 @@ async function weighAndAct(
         // One block going somewhere: the same path as a request read without the model, so it lands on free time
         const request = ops.length === 1 ? asRequest(ops[0], said) : null;
         if (request) return advance(env, request, asked);
-        return act(env, ops, plain);
+        const replan = ops.map(typeOf).find(t => t.startsWith('replan_'));
+        return act(env, ops, replan ? `Done. I've redone ${replan === 'replan_week' ? 'your week' : 'the rest of today'}.` : plain);
     }
     const next = decideNextStep({ target: 'clear', destination: 'given', slot: 'free', unasked, destructive }, asked);
     if (next.step === 'ask') {

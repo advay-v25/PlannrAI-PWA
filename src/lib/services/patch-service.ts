@@ -1059,7 +1059,9 @@ export class PatchService {
             if (op.payload?.date) dates.add(op.payload.date);
             if (op.event?.date) dates.add(op.event.date);
         });
-        if (dates.size > 0 && dates.size < 10) return Array.from(dates);
+        // Replanning a day always means today, whatever date came with it
+        const known = !ops.some(op => op.op === 'replan_day');
+        if (known && dates.size > 0 && dates.size < 10) return Array.from(dates);
 
         // Dates are vague or too many: a week back to two weeks ahead
         return Array.from({ length: 22 }, (_, i) =>

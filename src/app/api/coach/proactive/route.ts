@@ -32,7 +32,6 @@ export const GET = secureApiRoute(
         // Check for needs_rescheduling flag in profile bio_data
         const bioData = (profile?.bio_data as any) || {};
         const needsRescheduling = bioData.needs_rescheduling === true;
-        const pendingGoal = bioData.pending_goal_update || 'your settings';
 
         // Generate a proactive suggestion based on schedule state
         let suggestion = null;
@@ -43,10 +42,10 @@ export const GET = secureApiRoute(
                 id: 'settings-sync-needed',
                 dismiss_uid: `settings-sync-${today}`,
                 trigger_type: 'settings_updated',
-                title: 'Schedule Synchronization Required',
-                message: `I noticed you updated ${pendingGoal}. Should I re-optimize your calendar to fit the new anchors in?`,
-                action_label: 'Sync Calendar',
-                query: `I just updated ${pendingGoal}. Please re-optimize my week to fit the new anchors properly.`,
+                title: 'You changed your settings',
+                message: 'You changed your settings. Want me to redo your week?',
+                action_label: 'Redo my week',
+                query: 'Redo my week.',
                 priority: 'high',
             };
             
@@ -57,10 +56,10 @@ export const GET = secureApiRoute(
                 id: 'missed-blocks',
                 dismiss_uid: `missed-${today}`,
                 trigger_type: 'missed_blocks',
-                title: `${missedBlocks.length} blocks missed today`,
-                message: `You've missed ${missedBlocks.length} scheduled blocks today. Want me to help you adapt the rest of your day?`,
-                action_label: 'Adjust Day',
-                query: `I missed ${missedBlocks.length} blocks today. Help me adapt the rest of my day.`,
+                title: `${missedBlocks.length} things missed today`,
+                message: `You've missed ${missedBlocks.length} things today. Want me to redo the rest of your day?`,
+                action_label: 'Redo my day',
+                query: `I missed ${missedBlocks.length} things. Redo the rest of today.`,
                 priority: 'high',
             };
         } else if (blocks.length === 0 && currentTime >= '08:00') {
@@ -68,10 +67,10 @@ export const GET = secureApiRoute(
                 id: 'no-schedule',
                 dismiss_uid: `empty-${today}`,
                 trigger_type: 'empty_day',
-                title: 'No schedule for today',
-                message: 'Your day is unplanned. Want me to build a schedule based on your goals?',
-                action_label: 'Plan Today',
-                query: 'Plan my day based on my goals and energy.',
+                title: 'Nothing planned today',
+                message: "There's nothing planned today. Want me to plan it around your goals?",
+                action_label: 'Plan my day',
+                query: 'Plan my day around my goals.',
                 priority: 'medium',
             };
         } else if (completedBlocks.length > 0 && completedBlocks.length === work.length) {
@@ -79,10 +78,10 @@ export const GET = secureApiRoute(
                 id: 'all-done',
                 dismiss_uid: `done-${today}`,
                 trigger_type: 'all_complete',
-                title: 'You\'ve completed everything!',
-                message: 'You\'ve finished all your planned blocks. Want to add something productive to the rest of your day?',
-                action_label: 'Add More',
-                query: 'I finished everything. What productive things can I add to the rest of my day?',
+                title: "That's everything done",
+                message: "That's everything done for today. Want something else to do?",
+                action_label: 'Give me something',
+                query: "I've finished everything today. What else could I do?",
                 priority: 'low',
             };
         }

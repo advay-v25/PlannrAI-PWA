@@ -5,6 +5,7 @@ import { getCoachDay, getOrCreateDayConversation } from '@/lib/coach/day-convers
 import { saveCoachMessage, touchConversation } from '@/lib/coach/messages';
 import { pendingOf, saveMetadata } from '@/lib/coach/pending';
 import { withOfferState } from '@/lib/coach/offers';
+import { dayName, listNames, QUICK_ACTION_LABELS } from '@/lib/coach/wording';
 import { resolveDaySettings } from '@/lib/calendar/context-builder';
 import { getCommitmentTravel, mergeIntervals, occupiedRanges } from '@/lib/calendar/travel';
 
@@ -159,12 +160,7 @@ export const POST = secureApiRoute(
             return NextResponse.json({ success: false, error: 'Invalid action' }, { status: 400 });
         }
 
-        const QUICK_ACTION_LABELS: Record<string, string> = {
-            reduce_today_load: "Reduce Today's Load",
-            fix_today_schedule: "Fix Today's Schedule",
-            do_more_today: "Do More Today",
-        };
-        const quickLabel = QUICK_ACTION_LABELS[action];
+        const quickLabel = QUICK_ACTION_LABELS[action as keyof typeof QUICK_ACTION_LABELS];
 
         const coachDay = await getCoachDay(supabase, user.id, clientTimezone);
 
@@ -175,11 +171,11 @@ export const POST = secureApiRoute(
                 conversation_id: conversation.id, user_id: user.id, role: 'user', content: quickLabel,
             });
 
-            const offered = customOptions ?? (ops.length === 0 ? null : [{
+            const offered = customOptions?.length ? customOptions : (ops.length === 0 ? null : [{
                 id: 'opt_quick_1',
-                title: quickLabel,
-                description: summary,
+                title: 'Do it',
                 impact,
+                plan: true,
                 recommended: true,
                 ledger: { ops, reason: quickLabel },
             }]);
@@ -289,6 +285,10 @@ export const POST = secureApiRoute(
         const allBlocks: Block[] = [...(weekBlocksRes.data || []), ...commitmentAnchors];
         const todayBlocks = allBlocks.filter(b => b.date === today);
 
+        /** "Reading: tomorrow at 10:00 (43 min instead of 120)" */
+        const moveLine = (block: Block, date: string, start: string, end: string) =>
+            `${block.title || block.context}: ${dayName(date, today)} at ${fmt24(start)}${shortenedNote(block, start, end)}`;
+
         // ── BRANCH: reduce_today_load ─────────────────────────────────────────
         if (action === 'reduce_today_load') {
             const actionableToday = todayBlocks.filter(b =>
@@ -364,29 +364,27 @@ export const POST = secureApiRoute(
                 }
             }
 
-            const keptNames = highPriorityKept.map(b => `"${b.title || b.context}"`).join(', ');
-            const movedLines = movedResults.map(r =>
-                `• "${r.block.title || r.block.context}" → ${r.dayName} at ${fmt24(r.toStart)}–${fmt24(r.toEnd)}${shortenedNote(r.block, r.toStart, r.toEnd)}`
-            ).join('\n');
-            const droppedLines = droppedResults.map(b =>
-                `• "${b.title || b.context}" — no space found this week, removed from schedule`
-            ).join('\n');
+            const keptNames = highPriorityKept.map(b => b.title || b.context || 'a block');
+            const movedLines = movedResults.map(r => moveLine(r.block, r.toDate, r.toStart, r.toEnd));
 
-            let summary = '';
+            let summary: string;
             if (candidates.length === 0) {
-                summary = `Your schedule only has high-priority blocks today — there's nothing low-priority to move. Your day stays as-is.`;
+                summary = keptNames.length > 0
+                    ? "Only the important things are on today, so I'd leave it as it is."
+                    : "There's nothing left today that I can move.";
             } else {
-                if (keptNames) summary += `Keeping today: ${keptNames}.\n\n`;
-                if (movedLines) summary += `Moving to later this week:\n${movedLines}`;
-                if (droppedLines) summary += (movedLines ? '\n\n' : '') + `Removed (no space this week):\n${droppedLines}`;
+                summary = [
+                    movedLines.length > 0 && `${keptNames.length ? `I'd keep ${listNames(keptNames)} and move the rest:` : 'I can move these:'}\n${movedLines.join('\n')}`,
+                    droppedResults.length > 0 && `There's no room this week for ${listNames(droppedResults.map(b => b.title || b.context || 'a block'))}, so that would come off your calendar.`,
+                ].filter(Boolean).join('\n');
             }
 
             const impact = `${movedResults.length} block${movedResults.length !== 1 ? 's' : ''} rescheduled${droppedResults.length ? `, ${droppedResults.length} dropped` : ''}`;
-            const saved = await persistQuickChat(summary.trim(), ops, impact);
+            const saved = await persistQuickChat(summary, ops, impact);
 
             return NextResponse.json({
                 success: true,
-                summary: summary.trim(),
+                summary: summary,
                 ops,
                 ...saved,
                 meta: { kept: highPriorityKept.length, moved: movedResults.length, dropped: droppedResults.length },
@@ -404,7 +402,7 @@ export const POST = secureApiRoute(
             );
 
             if (overdue.length === 0) {
-                const noOpSummary = `No overdue blocks found before ${fmt24(currentTime)}. Your remaining schedule looks good.`;
+                const noOpSummary = "You're not behind. Nothing's been missed today.";
                 const saved = await persistQuickChat(noOpSummary, [], 'No changes needed');
                 return NextResponse.json({
                     success: true,
@@ -471,23 +469,22 @@ export const POST = secureApiRoute(
                 if (!placed) droppedResults.push(block);
             }
 
-            const movedLines = movedResults.map(r =>
-                `• "${r.block.title || r.block.context}" → ${r.sameDay ? 'later today' : r.dayName} at ${fmt24(r.toStart)}–${fmt24(r.toEnd)}${shortenedNote(r.block, r.toStart, r.toEnd)}`
-            ).join('\n');
-            const droppedLines = droppedResults.map(b =>
-                `• "${b.title || b.context}" — no space found this week, left as-is`
-            ).join('\n');
-
-            let summary = `Found ${overdue.length} overdue block${overdue.length > 1 ? 's' : ''} before ${fmt24(currentTime)}.\n\n`;
-            if (movedLines) summary += `Rescheduling:\n${movedLines}`;
-            if (droppedLines) summary += (movedLines ? '\n\n' : '') + `Could not reschedule:\n${droppedLines}`;
+            const count = `${overdue.length} ${overdue.length === 1 ? 'thing' : 'things'}`;
+            const when = overdue.every(b => b.start_time < '12:00') ? 'this morning' : 'today';
+            const them = overdue.length === 1 ? 'it' : 'them';
+            const left = droppedResults.map(b => b.title || b.context || 'a block');
+            const movedLines = movedResults.map(r => moveLine(r.block, r.toDate, r.toStart, r.toEnd));
+            const summary = movedLines.length > 0
+                ? `You missed ${count} ${when}. I can move ${them}:\n${movedLines.join('\n')}`
+                    + (left.length ? `\nThere's no room this week for ${listNames(left)}, so that stays where it is.` : '')
+                : `You missed ${count} ${when}, but there's no room to move ${them} this week.`;
 
             const impact = `${movedResults.length} block${movedResults.length !== 1 ? 's' : ''} rescheduled${droppedResults.length ? `, ${droppedResults.length} dropped` : ''}`;
-            const saved = await persistQuickChat(summary.trim(), ops, impact);
+            const saved = await persistQuickChat(summary, ops, impact);
 
             return NextResponse.json({
                 success: true,
-                summary: summary.trim(),
+                summary: summary,
                 ops,
                 ...saved,
                 meta: { moved: movedResults.length, dropped: droppedResults.length },
@@ -516,70 +513,37 @@ export const POST = secureApiRoute(
             // Actually, we don't need to manually sum free time, we can just use tentative placement for Option 1, 2, and 3.
 
             const options: any[] = [];
-            
-            // We want exactly 3 options: move 1 block, move 2 blocks, move 3 blocks.
-            for (let numToMove = 1; numToMove <= 3; numToMove++) {
-                const blocksToMove = candidates.slice(0, numToMove);
-                const ops: any[] = [];
-                let tentativeDayBlocks = [...allBlocks];
-                let allPlaced = true;
-                
-                for (const b of blocksToMove) {
-                    const blockDuration = timeToMinutes(b.end_time) - timeToMinutes(b.start_time);
-                    const effectiveDuration = Math.max(blockDuration, 30);
-                    const slot = findFreeSlot(tentativeDayBlocks, todayStr, effectiveDuration, wakeTime, sleepTime, windDownMins, morningRoutineMins, currentT);
-                    
-                    if (slot) {
-                        ops.push({
-                            type: 'move_block',
-                            block_id: b.id,
-                            new_date: todayStr,
-                            new_start: slot.start,
-                            new_end: slot.end
-                        });
-                        // Add tentative block for subsequent placements
-                        tentativeDayBlocks.push({
-                            ...b,
-                            date: todayStr,
-                            start_time: slot.start,
-                            end_time: slot.end
-                        });
-                    } else {
-                        allPlaced = false;
-                        break;
-                    }
-                }
-                
-                if (blocksToMove.length === 0) {
-                    // No candidates at all
-                    allPlaced = false;
-                }
 
-                // If all placed successfully and we found the exact number requested
-                const success = allPlaced && ops.length === numToMove;
-                
-                // Construct the description
-                let title = `Move ${numToMove} block${numToMove > 1 ? 's' : ''}`;
-                let description = success ? `Move ${ops.map(op => {
-                    const block = candidates.find(b => b.id === op.block_id);
-                    return `"${block?.title}"${block ? shortenedNote(block, op.new_start, op.new_end) : ''}`;
-                }).join(', ')} to today.` : `Not enough free time to move ${numToMove} block${numToMove > 1 ? 's' : ''}.`;
-                
+            // One, two or three things, as far as they fit
+            for (let numToMove = 1; numToMove <= Math.min(3, candidates.length); numToMove++) {
+                const chosen = candidates.slice(0, numToMove);
+                const placed: Block[] = [];
+                for (const b of chosen) {
+                    const minutes = Math.max(timeToMinutes(b.end_time) - timeToMinutes(b.start_time), 30);
+                    const slot = findFreeSlot([...allBlocks, ...placed], todayStr, minutes, wakeTime, sleepTime, windDownMins, morningRoutineMins, currentT);
+                    if (!slot) break;
+                    placed.push({ ...b, date: todayStr, start_time: slot.start, end_time: slot.end });
+                }
+                if (placed.length < numToMove) break;
+
+                const title = listNames(chosen.map(b => b.title || b.context || 'a block'));
                 options.push({
                     id: `do_more_today_${numToMove}`,
-                    title: title,
-                    description: description,
-                    impact: success ? `Moved ${numToMove} future block${numToMove > 1 ? 's' : ''} to today's schedule.` : `Requires more free time.`,
-                    disabled: !success,
-                    ledger: success ? { ops, meta: {} } : undefined
+                    title,
+                    description: placed.map((p, i) => `${fmt24(p.start_time)}${shortenedNote(chosen[i], p.start_time, p.end_time)}`).join(', '),
+                    impact: `${title} today`,
+                    ledger: {
+                        ops: placed.map(p => ({
+                            type: 'move_block', block_id: p.id, title: p.title, new_date: todayStr, new_start: p.start_time, new_end: p.end_time,
+                        })),
+                    },
                 });
             }
 
-            // In this flow only, same-goal repetition is allowed, but we don't return the full summary/ops until they select an option.
-            let summary = options.every(o => o.disabled) 
-                ? "You don't have enough free time to move any blocks to today."
-                : "I found some future blocks you can tackle today. How many would you like to move?";
-            
+            const summary = options.length > 0 ? 'Nice. I can bring one of these forward to today:'
+                : candidates.length > 0 ? "There isn't enough free time left today to bring anything forward."
+                    : "There's nothing later this week to bring forward.";
+
             const saved = await persistQuickChat(summary, [], "Proposed options to do more today", options);
 
             return NextResponse.json({

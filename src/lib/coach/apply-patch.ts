@@ -264,6 +264,8 @@ export function normalizePatchForService(patch: any): any {
             undoable: patch.undoable !== false,
             reason: patch.reason || 'Coach action',
             scope: ops.some((o: any) => o.op === 'replan_week') ? 'week' : (patch.scope || 'day'),
+            // Has no inverse of its own either: without the snapshot it could not be undone
+            snapshot_requested: ops.some((o: any) => o.op === 'replan_day'),
         };
     }
 

@@ -12,6 +12,7 @@
   --color-primary: hsl(16, 95%, 54%);       /* slightly muted, less bright */
   --color-primary-hover: hsl(16, 95%, 60%);
   --color-primary-soft: hsl(16, 95%, 40%);
+  --bubble-them: #ebe7e2; /* Donna's side of the chat */
   --color-primary-muted: hsla(16, 95%, 54%, 0.1);
   --color-primary-glow: hsla(16, 95%, 54%, 0.35);
 
@@ -188,6 +189,7 @@
 }
 
 .dark {
+  --bubble-them: #1c1c22;
   --color-bg-primary: #050508;
   --color-bg-secondary: #0A0A0E;
   --color-bg-tertiary: #121218;
@@ -296,6 +298,16 @@ body::before {
   .dark body::before {
     background-image: radial-gradient(circle, rgba(255, 255, 255, 0.07) 1px, transparent 1px);
   }
+}
+
+/* The coach chat: a message appearing, and the typing dots */
+@keyframes coach-fade { from { opacity: 0; } }
+@keyframes coach-dot { 0%, 60%, 100% { opacity: 0.35; } 30% { opacity: 1; } }
+.coach-fade { animation: coach-fade 150ms ease-out; }
+.coach-dot { animation: coach-dot 1.2s infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .coach-fade, .coach-dot { animation: none; }
 }
 
 @keyframes float {

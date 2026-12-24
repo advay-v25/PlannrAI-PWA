@@ -20,6 +20,8 @@ export interface SavedMessage {
     created_at: string;
     options?: any[] | null;
     undo_token?: string | null;
+    /** See AppliedRecord.choice */
+    choice?: string | null;
 }
 
 let lastSavedAt = 0;
@@ -60,7 +62,7 @@ export async function saveCoachMessage(supabase: SupabaseClient, row: {
     }
     return {
         id: data.id, role: row.role, content: row.content, created_at,
-        options: row.options ?? null, undo_token: applied?.undo_token ?? null,
+        options: row.options ?? null, undo_token: applied?.undo_token ?? null, choice: applied?.choice ?? null,
     };
 }
 

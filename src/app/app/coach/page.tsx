@@ -4,7 +4,6 @@ import { Suspense, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { CoachDashboard } from '@/components/coach/CoachDashboard';
 import { useCoach, type QuickAction } from '@/hooks/use-coach';
-import { PageBackground } from '@/components/ui/PageBackground';
 import { dispatchAppEvent } from '@/lib/events';
 
 const QUICK_ACTIONS: readonly string[] = ['do_more_today', 'fix_today_schedule', 'reduce_today_load'];
@@ -41,23 +40,21 @@ function CoachPageInner() {
     }, [context, prompt]);
 
     return (
-        <div className="w-full h-full relative overflow-hidden flex flex-col">
-            <PageBackground color="orange" variant="rising" intensity="medium" />
-            <div className="relative z-10 w-full h-full flex flex-col">
-                <CoachDashboard
-                    onCalendarUpdate={() => {
-                        router.refresh();
-                        dispatchAppEvent({ type: 'calendar-refresh' });
-                    }}
-                />
-            </div>
+        // On mobile it runs on behind the navigation, so the background is flat there too
+        <div className="w-full h-[calc(100%+7rem)] -mb-28 pb-28 md:h-full md:mb-0 md:pb-0 overflow-hidden bg-[var(--color-bg-primary)]">
+            <CoachDashboard
+                onCalendarUpdate={() => {
+                    router.refresh();
+                    dispatchAppEvent({ type: 'calendar-refresh' });
+                }}
+            />
         </div>
     );
 }
 
 export default function CoachPage() {
     return (
-        <Suspense fallback={<div className="flex items-center justify-center h-full text-[var(--text-primary)]/40">Loading coach...</div>}>
+        <Suspense fallback={<div className="h-full bg-[var(--color-bg-primary)]" />}>
             <CoachPageInner />
         </Suspense>
     );

@@ -26,6 +26,10 @@ const VERBS: Array<[CoachRequest['kind'], RegExp]> = [
 const TOO_BIG = /\b(?:all|everything|every|each|both|rest of|goals?|habits?|commitments?|routines?|settings?|week|weekly|daily|from now on|always|never|don't|don’t|do not|except|unless|if|bedtime|(?:sleep|wake|bed|breakfast|lunch|dinner)(?: up)? times?)\b/i;
 const PRONOUN = /^(?:it|that|this|them|that one|this one)\b/i;
 
+/** "Should I skip gym?" wants an opinion. Nothing may change because of it. */
+export const asksAdvice = (text: string) =>
+    /\b(?:should|shall) (?:i|we)\b|\b(?:is it (?:ok|okay|alright|fine|worth|better|bad|a (?:good|bad) idea)|would it be|do you think|what if)\b/i.test(text);
+
 export interface ReadRequest extends CoachRequest {
     /** "it", "that": whatever was talked about last */
     refersBack?: boolean;
@@ -37,6 +41,7 @@ export interface ReadRequest extends CoachRequest {
 
 export function readRequest(message: string, clock: Clock): ReadRequest | null {
     const text = message.trim();
+    if (asksAdvice(text)) return null;
     // "2:30pm. Move…" splits, "6.30pm" does not
     const clauses = text.split(/[,;!?\n]+|\.(?!\d)|\b(?:and|so|but|then)\b/i)
         .map(c => c.trim().replace(LEAD_IN, '')).filter(Boolean);
