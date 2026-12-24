@@ -9,7 +9,8 @@ import { repairGoalValue, validateGoalFields } from '@/lib/goals/schema';
 import { AnchorService } from '@/lib/calendar/anchor-service';
 import { getCommitmentTravel, occupiedRanges } from '@/lib/calendar/travel';
 import { SchedulingProtocol } from '@/lib/scheduling/protocol';
-import { DEFAULT_TIMEZONE, getUserToday } from '@/lib/timezone';
+import { DEFAULT_TIMEZONE, getUserTimezone, getUserToday, nowInTimezone } from '@/lib/timezone';
+import { markAfterMove, markOf } from '@/lib/calendar/moved-block';
 import crypto from 'crypto';
 import { orLog } from '@/lib/or-log';
 
@@ -175,6 +176,12 @@ export class PatchService {
         return `${h.toString().padStart(2, '0')}:${mm.toString().padStart(2, '0')}:00`;
     }
 
+    /** The user's own date and time. */
+    private static async userNow(userId: string, supabase: SupabaseClient) {
+        const { data } = await supabase.from('profiles').select('timezone').eq('id', userId).maybeSingle();
+        return nowInTimezone(getUserTimezone(data?.timezone));
+    }
+
     /**
      * Recursively resolves overlapping blocks by shifting them forward in time.
      * Throws an error if an immutable block is encountered or if shifting pushes past midnight.
@@ -217,7 +224,8 @@ export class PatchService {
                 const newSTime = this.minToTime(cascadedStart);
                 const newETime = this.minToTime(cascadedEnd);
                 
-                const { error } = await supabase.from('schedule_blocks').update({ start_time: newSTime, end_time: newETime }).eq('id', block.id);
+                const mark = markAfterMove(block, { date, start_time: newSTime, end_time: newETime }, await this.userNow(userId, supabase));
+                const { error } = await supabase.from('schedule_blocks').update({ start_time: newSTime, end_time: newETime, ...mark }).eq('id', block.id);
                 if (error) throw new Error(`Cascade update failed: ${error.message}`);
                 
                 // Recursively cascade any new overlaps caused by THIS block
@@ -336,6 +344,12 @@ export class PatchService {
         const deletedIds = new Set<string>();
         const modifiedBlockIds = new Set<string>();
 
+        const now = await this.userNow(userId, supabase);
+        const place = (block: any, date: string, start_time: string, end_time: string, setsStatus = false) => {
+            const to = { date, start_time, end_time };
+            Object.assign(block, setsStatus ? {} : markAfterMove(block, to, now), to);
+        };
+
         // Helper to perform in-memory cascade
         const simulateCascade = (blockId: string, sTime: string, eTime: string, date: string) => {
             const newStart = this.timeToMin(sTime);
@@ -370,8 +384,7 @@ export class PatchService {
                     const newSTime = this.minToTime(cascadedStart);
                     const newETime = this.minToTime(cascadedEnd);
 
-                    block.start_time = newSTime;
-                    block.end_time = newETime;
+                    place(block, date, newSTime, newETime);
                     modifiedBlockIds.add(block.id);
 
                     // Recurse cascade
@@ -474,10 +487,8 @@ export class PatchService {
                     }
                 }
 
-                Object.assign(block, fields);
-                block.start_time = sTime;
-                block.end_time = eTime;
-                block.date = date;
+                place(block, date, sTime, eTime, fields.status !== undefined);
+                Object.assign(block, fields, { start_time: sTime, end_time: eTime, date });
                 modifiedBlockIds.add(block.id);
 
                 if (source === 'coach') {
@@ -524,11 +535,7 @@ export class PatchService {
                     }
                 }
 
-                block.start_time = sTime;
-                block.end_time = eTime;
-                if (date) block.date = date;
-                // A missed block with a new time is planned again
-                if (source === 'coach' && block.status === 'missed') block.status = 'planned';
+                place(block, cascadeDate, sTime, eTime);
                 modifiedBlockIds.add(block.id);
 
                 if (source === 'coach') {
@@ -619,7 +626,10 @@ export class PatchService {
                             pillar: sb.pillar,
                             goal_id: sb.goal_id,
                             checklist: sb.checklist,
-                            status: sb.status
+                            status: sb.status,
+                            // Cleared together with the mark
+                            ...(sb.status !== original.status && sb.actual_start_time === null
+                                ? { actual_start_time: null, actual_end_time: null } : {}),
                         }
                     });
                 }
@@ -736,8 +746,7 @@ export class PatchService {
                 // Blocks pushed along by the cascade are not in the patch, but moved all the same
                 const named = new Set(patch.ops.map(op => op.event_id));
                 for (const { id } of updates.filter(u => !named.has(u.id))) {
-                    const { start_time, end_time, date } = preExecState[id];
-                    inversePatch.ops.push({ op: 'move_event', event_id: id, to_start: start_time, to_end: end_time, date });
+                    inversePatch.ops.push(this.moveBack(id, preExecState[id]));
                 }
             } catch (invErr: any) {
                 console.warn('[PatchService] Inverse patch calc failed:', invErr.message);
@@ -1294,7 +1303,7 @@ export class PatchService {
                 // Protect immutable blocks from modification
                 const { data: existing } = await supabase
                     .from('schedule_blocks')
-                    .select('id, block_type, goal_id, start_time, end_time, date')
+                    .select('id, block_type, goal_id, start_time, end_time, date, status, actual_start_time, actual_end_time')
                     .eq('id', id)
                     .eq('user_id', userId)
                     .maybeSingle();
@@ -1323,7 +1332,10 @@ export class PatchService {
                 }
 
                 const allowedEventFields = ['title', 'start_time', 'end_time', 'date', 'status', 'block_type', 'pillar', 'goal_id', 'checklist', 'habit_stack_id', 'is_locked', 'context', 'description', 'is_fixed', 'commitment_id', 'deviation_reason', 'energy_cost', 'energy_level_required', 'meta', 'original_date', 'original_start_time', 'priority', 'source'];
-                const sanitizedFields: any = {};
+                // An undo puts back exactly what was there, actual times included
+                if (source === 'undo') allowedEventFields.push('actual_start_time', 'actual_end_time');
+                const to = { date: fields.date || existing.date, start_time: sTime, end_time: eTime };
+                const sanitizedFields: any = source === 'undo' || fields.status !== undefined ? {} : markAfterMove(existing, to, await this.userNow(userId, supabase));
                 for (const key of allowedEventFields) {
                     if (fields[key] !== undefined) {
                         if (key === 'description' && typeof fields[key] === 'string') {
@@ -1386,7 +1398,7 @@ export class PatchService {
                 // Verify block exists and check immutability
                 const { data: moveTarget } = await supabase
                     .from('schedule_blocks')
-                    .select('id, block_type, goal_id, start_time, end_time, date')
+                    .select('id, block_type, goal_id, start_time, end_time, date, status, actual_start_time, actual_end_time')
                     .eq('id', id)
                     .eq('user_id', userId)
                     .maybeSingle();
@@ -1409,6 +1421,10 @@ export class PatchService {
 
                 const updateData: any = { start_time: sTime, end_time: eTime };
                 if (op.date) updateData.date = op.date;
+                if (source !== 'undo') {
+                    const to = { date: op.date || moveTarget.date, start_time: sTime, end_time: eTime };
+                    Object.assign(updateData, markAfterMove(moveTarget, to, await this.userNow(userId, supabase)));
+                }
 
                 if (moveTarget.goal_id) {
                     const newDate = op.date || moveTarget.date;
@@ -2099,6 +2115,15 @@ export class PatchService {
 
     // --- Inverse Calculation ---
 
+    /** Puts a moved block back where it was, with the mark it had there. */
+    private static moveBack(id: string, was: any): PatchOp {
+        const { start_time, end_time, date } = was;
+        const mark = markOf(was);
+        return 'status' in mark
+            ? { op: 'update_event', event_id: id, fields: { start_time, end_time, date, ...mark } }
+            : { op: 'move_event', event_id: id, to_start: start_time, to_end: end_time, date };
+    }
+
     /**
      * Build inverse patch from executed ops using pre-execution state.
      * This runs AFTER executeOp, so create_event ops have their generated IDs on op.event_id.
@@ -2133,7 +2158,8 @@ export class PatchService {
                 // Inverse of Update = Revert to original field values
                 const original = preExecState[op.event_id!];
                 if (original && op.fields) {
-                    const revertFields: any = {};
+                    const moves = ['date', 'start_time', 'end_time'].some(key => op.fields![key] !== undefined);
+                    const revertFields: any = moves ? { ...markOf(original) } : {};
                     for (const key of Object.keys(op.fields)) {
                         revertFields[key] = original[key];
                     }
@@ -2142,18 +2168,7 @@ export class PatchService {
             } else if (opType === 'move' || opType === 'move_event') {
                 // Inverse of Move = Move back to original position
                 const original = preExecState[op.event_id!];
-                if (original?.status === 'missed') {
-                    const { start_time, end_time, date, status } = original;
-                    inverseOps.push({ op: 'update_event', event_id: op.event_id, fields: { start_time, end_time, date, status } });
-                } else if (original) {
-                    inverseOps.push({
-                        op: 'move_event',
-                        event_id: op.event_id,
-                        to_start: original.start_time,
-                        to_end: original.end_time,
-                        date: original.date
-                    });
-                }
+                if (original) inverseOps.push(this.moveBack(op.event_id!, original));
             } else if (opType === 'create_todo') {
                 const id = op.todo_id;
                 if (id) {

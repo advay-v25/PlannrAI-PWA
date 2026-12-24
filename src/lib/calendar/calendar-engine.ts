@@ -4,6 +4,7 @@ import { ConflictService } from '@/lib/scheduling/conflict-service';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { addMinutes, parseISO, format, startOfDay } from 'date-fns';
 import { getUserTimezone, getUserToday, nowInTimezone } from '@/lib/timezone';
+import { markAfterMove } from '@/lib/calendar/moved-block';
 import { orLog } from '@/lib/or-log';
 
 export class CalendarEngine {
@@ -114,9 +115,11 @@ export class CalendarEngine {
         }
 
         // 3. Persist
+        const { data: profile } = await supabase.from('profiles').select('timezone').eq('id', userId).maybeSingle();
+        const mark = updates.status !== undefined ? {} : markAfterMove(original, { ...original, ...updates }, nowInTimezone(getUserTimezone(profile?.timezone)));
         const { data, error } = await supabase
             .from('schedule_blocks')
-            .update(updates)
+            .update({ ...mark, ...updates })
             .eq('id', blockId)
             .eq('user_id', userId)
             .select()

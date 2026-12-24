@@ -351,8 +351,7 @@ function CalendarPageInner() {
                     return;
                 case 'update':
                     if (payload) {
-                        await updateBlock(selectedBlock.id, payload);
-                        showToast("Updated", 'success');
+                        if (await updateBlock(selectedBlock.id, payload)) showToast("Updated", 'success');
                     }
                     break;
             }

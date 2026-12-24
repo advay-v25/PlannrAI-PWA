@@ -15,6 +15,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
+import { markAfterMove } from '@/lib/calendar/moved-block';
 import { resolveDaySettings } from '@/lib/calendar/context-builder';
 import { resolvedAnchorRanges } from '@/lib/calendar/travel';
 
@@ -314,10 +315,20 @@ export async function writeWeek(opts: WriteWeekOptions): Promise<WeekWriteResult
     }
 
     // ── 4. Updates ───────────────────────────────────────────────────
+    const moving = update.filter(u => u.changes.date || u.changes.start_time || u.changes.end_time).map(u => u.id);
+    const [{ data: moved }, { data: owner }] = moving.length > 0
+        ? await Promise.all([
+            supabase.from('schedule_blocks').select('id, date, start_time, end_time, status').eq('user_id', userId).in('id', moving),
+            supabase.from('profiles').select('timezone').eq('id', userId).maybeSingle(),
+        ])
+        : [{ data: [] }, { data: null }];
+    const now = nowInTimezone(owner?.timezone || DEFAULT_TIMEZONE);
     for (const upd of update) {
+        const was = moved?.find((b: any) => b.id === upd.id);
+        const mark = was && upd.changes.status === undefined ? markAfterMove(was, { ...was, ...upd.changes }, now) : {};
         const { error } = await supabase
             .from('schedule_blocks')
-            .update(upd.changes)
+            .update({ ...mark, ...upd.changes })
             .eq('id', upd.id)
             .eq('user_id', userId);
         if (!error) result.updated++;
