@@ -22,7 +22,7 @@ const targetOf = (op: any) => {
     if (type.startsWith('create_block') || type === 'create' || type === 'create_event') return { id: undefined, date: d.date, start: d.start_time, end: d.end_time };
     return null;
 };
-const targetsOf = (option: any) =>
+export const targetsOf = (option: any) =>
     opsOf(option).map(targetOf).filter((t): t is NonNullable<typeof t> => !!(t?.date && t.start && t.end));
 const minutesRange = (t: { start: string; end: string }) => {
     const start = minutesOf(t.start);

@@ -1,6 +1,6 @@
 import { blockContainsTime, resolveTargetBlock, resolveTargetDay } from '../block-resolver';
-import { classifyIntent, CoachIntent } from '../intent-classifier';
-import { generateCoachResponse } from '../response-generator';
+import { handleMessage } from '../requests';
+import { fakeSupabase } from '@/test-utils/fake-supabase';
 
 jest.mock('@/lib/ai/unified-client', () => ({
     callAI: jest.fn().mockResolvedValue({ success: false }),
@@ -133,51 +133,43 @@ describe('resolveTargetDay', () => {
     });
 });
 
-/** Without a route resolution, findMissedBlock has to reach the same answers from context. */
-describe.each([['with the route resolution', true], ['through findMissedBlock alone', false]])('coach reply %s', (_name, viaRoute) => {
+describe('what Donna says about the block', () => {
     const reply = async (message: string, blocks: any[] = schedule) => {
         const context: any = {
-            user: { first_name: 'Test', sleep_end: '07:00', sleep_start: '23:00' },
-            schedule: { today: blocks, tomorrow: [], this_week: blocks },
-            goals: [], commitments: [], todos: [], learned_preferences: [],
-            user_state: {},
+            user: { sleep_end: '07:00', sleep_start: '23:00' },
+            schedule: { today: blocks, tomorrow: [], this_week: blocks }, goals: [],
             current: { date: TODAY, calendar_date: TODAY, time: '09:00', day_of_week: 'Wednesday', in_active_wake_cycle: false },
         };
-        if (viaRoute) {
-            const resolution = resolve(message, blocks);
-            context.block_resolution = resolution;
-            context.pre_resolved_block = resolution.kind === 'resolved' ? resolution.block : null;
-        }
-        const classification = await classifyIntent(message, [], {});
-        expect(classification.primary_intent).toBe(CoachIntent.MOVE_BLOCK);
-        return generateCoachResponse(message, [], context, undefined, null, classification);
+        const supabase = fakeSupabase({
+            schedule_blocks: blocks.map(b => ({ user_id: 'u1', ...b })), profiles: [{ id: 'u1', ...context.user }], coach_messages: [],
+        });
+        return (await handleMessage({
+            supabase, userId: 'u1', conversation: { id: 'c', metadata: {} }, today: TODAY, calendarDate: TODAY, time: '09:00',
+            context: async () => context,
+        }, message))!;
     };
 
     beforeEach(() => { jest.spyOn(console, 'log').mockImplementation(() => {}); });
     afterEach(() => { jest.restoreAllMocks(); });
 
-    it('offers three options for the block at 2:30pm, with its own duration', async () => {
+    it('names the block at 2:30pm and offers times for it', async () => {
         const res = await reply(REPORTED);
-        expect(res.dialogue_response).toContain('reschedule Studying for 60 minutes');
-        expect(res.proposed_options).toHaveLength(3);
+        expect(res.content).toBe("That's Studying, 14:00 to 15:00. When should I move it to?");
+        expect(res.options).toHaveLength(3);
     });
 
     it.each([
-        ['reschedule my sleep', "That's your Sleep block (00:00–07:00) — I can't move that. Did you mean a different block?"],
-        ['reschedule my lunch', "That's your Lunch block (13:00–13:45) — I can't move that. Did you mean a different block?"],
-        ['reschedule what I had at 3am', "That's your Sleep block (00:00–07:00) — I can't move that. Did you mean something else at 3am?"],
-        ['reschedule what I had at 4:30pm', '"Decision Making" (16:00–17:30) is a fixed commitment — I can\'t move that. Did you mean something else at 4:30pm?'],
+        ['reschedule my sleep', "That's your Sleep, 00:00 to 07:00. I can't move that one."],
+        ['cancel my lunch', "That's your Lunch, 13:00 to 13:45. I can't cancel that one."],
+        ['reschedule what I had at 3am', "At 3am you've got Sleep, 00:00 to 07:00. I can't move that one."],
+        ['reschedule what I had at 4:30pm', "Decision Making, 16:00 to 17:30, is a fixed commitment, so I can't move it."],
     ])('refuses "%s" specifically', async (message, expected) => {
-        const res = await reply(message);
-        expect(res.dialogue_response).toBe(expected);
-        expect(res.proposed_options).toBeNull();
+        expect(await reply(message)).toMatchObject({ content: expected, pending: null });
     });
 
     it('asks which of the overlapping blocks was meant', async () => {
         const res = await reply(REPORTED, [...schedule, block('overlap', 'Reading', '14:15', '15:15')]);
-        expect(res.dialogue_response).toBe(
-            'Which block would you like to reschedule? I can see: "Studying" at 14:00, "Reading" at 14:15. ' +
-            "Mention the block name or time and I'll find the best slot.");
-        expect(res.proposed_options).toBeNull();
+        expect(res.content).toBe('Which one, Studying at 14:00 or Reading at 14:15?');
+        expect(res.pending!.asked).toEqual(['which']);
     });
 });

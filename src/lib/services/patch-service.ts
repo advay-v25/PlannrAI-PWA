@@ -34,7 +34,9 @@ type PatchOpType =
     | 'replan_week'
     | 'plan_current_week'
     | 'replan_day'
-    | 'update_memory';
+    | 'update_memory'
+    /** Only as the undo of a memory that did not exist before. */
+    | 'delete_memory';
 
 export interface PatchOp {
     op: PatchOpType;
@@ -89,6 +91,12 @@ export interface PatchResult {
      */
     op_results?: PatchOpResult[];
 }
+
+const SETTINGS_KEY = 'settings';
+const memoryKey = (op: PatchOp): string | undefined => op.key || op.payload?.key;
+const pick = (row: Record<string, any>, keys: string[]) => Object.fromEntries(keys.map(k => [k, row[k]]));
+/** These gave up their time, so something else may take it. */
+const RELEASED_STATUSES = ['missed', 'skipped', 'cancelled'];
 
 // --- Unified Patch Service ---
 
@@ -183,7 +191,7 @@ export class PatchService {
 
         // Find overlapping blocks
         for (const block of blocks) {
-            if (block.id === blockId) continue;
+            if (block.id === blockId || RELEASED_STATUSES.includes(block.status)) continue;
             
             const bStart = this.timeToMin(block.start_time);
             const bEnd = this.timeToMin(block.end_time);
@@ -337,6 +345,7 @@ export class PatchService {
 
             for (const block of simulatedBlocks) {
                 if (block.id === blockId || block.date !== date || deletedIds.has(block.id)) continue;
+                if (RELEASED_STATUSES.includes(block.status)) continue;
 
                 const bStart = this.timeToMin(block.start_time);
                 const bEnd = this.timeToMin(block.end_time);
@@ -549,7 +558,7 @@ export class PatchService {
         // Perform final overlap checks on simulated blocks
         const groupedByDate: Record<string, typeof simulatedBlocks> = {};
         simulatedBlocks.forEach(b => {
-            if (deletedIds.has(b.id)) return;
+            if (deletedIds.has(b.id) || RELEASED_STATUSES.includes(b.status)) return;
             if (!groupedByDate[b.date]) groupedByDate[b.date] = [];
             groupedByDate[b.date].push(b);
         });
@@ -591,6 +600,7 @@ export class PatchService {
                     sb.date !== original.date ||
                     sb.title !== original.title ||
                     sb.block_type !== original.block_type ||
+                    sb.status !== original.status ||
                     JSON.stringify(sb.checklist) !== JSON.stringify(original.checklist);
 
                 if (hasChanged) {
@@ -797,6 +807,24 @@ export class PatchService {
                     preExecState = data.reduce((acc: any, goal: any) => ({ ...acc, [goal.id]: goal }), preExecState);
                 }
             }
+            for (const [table, ids] of [
+                ['todos', patch.ops.map(op => op.todo_id)],
+                ['commitments', patch.ops.map(op => op.anchor_id)],
+            ] as const) {
+                const touched = ids.filter(Boolean) as string[];
+                if (touched.length === 0) continue;
+                const { data } = await supabase.from(table).select('*').in('id', touched).eq('user_id', userId);
+                for (const row of data || []) preExecState[row.id] = row;
+            }
+            if (patch.ops.some(op => op.op === 'update_settings')) {
+                const { data } = await supabase.from('profile_preferences').select('*').eq('user_id', userId).maybeSingle();
+                if (data) preExecState[SETTINGS_KEY] = data;
+            }
+            const memoryKeys = patch.ops.filter(op => op.op === 'update_memory').map(memoryKey).filter(Boolean) as string[];
+            if (memoryKeys.length > 0) {
+                const { data } = await supabase.from('memory_facts').select('key, value, kind').eq('user_id', userId).in('key', memoryKeys);
+                for (const fact of data || []) preExecState[`memory:${fact.key}`] = fact;
+            }
         } catch (e: any) {
             console.warn('[PatchService] Pre-exec state fetch failed:', e.message);
         }
@@ -859,6 +887,9 @@ export class PatchService {
                 console.error('[PatchService] Undo storage failed:', e.message);
             }
         }
+
+        // A coach reply shows Undo whenever there is a token, so only hand one over if it will work
+        if (source === 'coach' && !versionId && inversePatch.ops.length === 0) undoToken = null;
 
         return { success: true, undo_token: undoToken, changes, errors, op_results: opResults };
     }
@@ -1440,6 +1471,12 @@ export class PatchService {
                 break;
             }
 
+            case 'delete_memory': {
+                const { error } = await supabase.from('memory_facts').delete().eq('user_id', userId).eq('key', op.key);
+                if (error) throw new Error(`Forget failed: ${error.message}`);
+                break;
+            }
+
             case 'create_anchor': {
                 const title = op.title || op.payload?.title;
                 const startTime = op.start_time || op.payload?.start_time;
@@ -1451,6 +1488,7 @@ export class PatchService {
                     .from('commitments')
                     .insert({
                         user_id: userId,
+                        ...(source === 'undo' ? op.payload : {}),
                         title,
                         start_time: startTime,
                         end_time: endTime,
@@ -1480,8 +1518,10 @@ export class PatchService {
                 const payload = op.payload || {};
                 const insertData: any = {
                     user_id: userId,
+                    // An undone delete puts the task back under its own id
+                    ...(source === 'undo' ? payload : {}),
                     title: payload.title || 'New Task',
-                    is_completed: false,
+                    is_completed: source === 'undo' ? !!payload.is_completed : false,
                     due_date: payload.due_date || null,
                     priority: payload.priority || 'medium',
                 };
@@ -2084,9 +2124,35 @@ export class PatchService {
                     inverseOps.push({ op: 'update_goal', goal_id: op.goal_id, fields: revertFields });
                 }
             } else if (opType === 'delete_todo') {
-                // We don't have pre-exec state for todos in this path,
-                // so we'd need to extend preExecState. For now, skip.
-                // We delete the created blocks and then recreate the old blocks.
+                const original = preExecState[op.todo_id!];
+                if (original) {
+                    const { created_at, updated_at, ...todo } = original;
+                    inverseOps.push({ op: 'create_todo', payload: todo });
+                }
+            } else if (opType === 'update_todo') {
+                const original = preExecState[op.todo_id!];
+                const fields = op.fields || op.payload;
+                if (original && fields) {
+                    inverseOps.push({ op: 'update_todo', todo_id: op.todo_id, fields: pick(original, Object.keys(fields)) });
+                }
+            } else if (opType === 'create_anchor') {
+                if (op.anchor_id) inverseOps.push({ op: 'delete_anchor', anchor_id: op.anchor_id });
+            } else if (opType === 'delete_anchor') {
+                const original = preExecState[op.anchor_id!];
+                if (original) {
+                    const { created_at, updated_at, ...commitment } = original;
+                    inverseOps.push({ op: 'create_anchor', payload: commitment });
+                }
+            } else if (opType === 'update_settings') {
+                const original = preExecState[SETTINGS_KEY];
+                const fields = op.fields || op.payload;
+                if (original && fields) inverseOps.push({ op: 'update_settings', fields: pick(original, Object.keys(fields)) });
+            } else if (opType === 'update_memory') {
+                const key = memoryKey(op)!;
+                const original = preExecState[`memory:${key}`];
+                inverseOps.push(original
+                    ? { op: 'update_memory', key, value: original.value, kind: original.kind }
+                    : { op: 'delete_memory', key });
             } else if (opType === 'replan_week' || opType === 'plan_current_week' || opType === 'replan_day') {
                 // To undo a replan_week, the system will rely entirely on the snapshot
                 // created in step 1. Because the snapshot covers the whole week, 

@@ -411,7 +411,10 @@ export const useCoach = create<CoachState>()(
             });
             set({ conversationId: res.conversation_id, day: res.day, today: res.day });
           }
-          if (res.undo_token) dispatchAppEvent({ type: 'calendar-refresh' });
+          if (res.undone_token) { // "undo that": the change's own Undo link goes too
+            set(state => ({ messages: state.messages.map(m => (m.undoToken === res.undone_token ? { ...m, undoToken: null } : m)) }));
+          }
+          if (res.changed) dispatchAppEvent({ type: 'calendar-refresh' });
           return { success: true };
         } catch (error: any) {
           // apiClient's own timeout is also an AbortError; only this signal means Stop

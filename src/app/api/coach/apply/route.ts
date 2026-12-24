@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { applyCoachPatch } from '@/lib/coach/apply-patch';
 import { getCoachDay } from '@/lib/coach/day-conversation';
 import { recordChoice, saveCoachMessage } from '@/lib/coach/messages';
+import { answeredByTap } from '@/lib/coach/pending';
 import { checkOffer, withOfferState } from '@/lib/coach/offers';
 import { secureApiRoute } from '@/lib/security/api-protection';
 
@@ -55,9 +56,10 @@ export const POST = secureApiRoute(
             }
 
             const reply = await recordChoice(supabase, {
-                userId: user.id, message, optionId: option_id,
+                userId: user.id, message, optionId: option_id, label: option.title,
                 undoToken: result.undoToken, changes: result.changes, today: now.day,
             });
+            await answeredByTap(supabase, user.id, message);
             return NextResponse.json({
                 success: true,
                 partial: result.errors.length > 0,

@@ -90,7 +90,7 @@ describe('9b: the server decides which chat is today\'s', () => {
         await say(supabase, 'good morning', { conversation_id: uuid(9) });
         await call(quickAction, supabase, { action: 'reduce_today_load', clientDate: TODAY, clientTime: '12:00' });
         await say(supabase, 'thanks');
-        expect(supabase.tables.coach_conversations).toEqual([expect.objectContaining({ metadata: { day: TODAY } })]);
+        expect(supabase.tables.coach_conversations).toEqual([expect.objectContaining({ metadata: expect.objectContaining({ day: TODAY }) })]);
         const { messages, conversation_id } = await load(supabase);
         expect(messages.map((m: any) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant', 'user', 'assistant']);
         expect(conversation_id).toBe(supabase.tables.coach_conversations[0].id);

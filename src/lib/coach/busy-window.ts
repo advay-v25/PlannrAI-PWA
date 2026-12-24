@@ -19,7 +19,7 @@ const toTime = (mins: number) =>
     `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
 
 /** End time given for something starting at `start`: "until 4", "from 2pm to 4pm", "2:30pm-4pm". */
-function statedEnd(before: string, after: string, start: number): number | null {
+export function statedEnd(before: string, after: string, start: number): number | null {
     // "move my 2:30pm to 6pm" says where the block goes, not when the meeting ends.
     const isRange = !/\b(?:my|the)\s*$/i.test(before);
     const match = after.match(/^.*?\b(?:until|till|ends? at)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/i)
@@ -36,7 +36,7 @@ function statedEnd(before: string, after: string, start: number): number | null 
 }
 
 /** Length given anywhere in the message: "for 2 hours", "a 90-minute call", "half an hour". */
-function statedLength(message: string): number | null {
+export function statedLength(message: string): number | null {
     if (/\bhalf an hour\b/i.test(message)) return 30;
     // "in 2 hours" and "by 30 min" are offsets, not lengths.
     const match = message.match(/(?<!\b(?:in|by)\s+)\b(\d+(?:\.\d+)?)[\s-]*(hours?|hrs?|h|minutes?|mins?|m)\b/i);

@@ -104,9 +104,8 @@ export interface CoachContext {
         in_active_wake_cycle: boolean;
     };
 
-    // Set by response generator
-    last_user_message?: string;
-    last_applied_patch_version_id?: string;
+    /** How many more questions Donna may ask about the current request. */
+    questions_left?: number;
     
     analytics?: {
         weekly_completion_rate: number;

@@ -82,6 +82,14 @@ export function fakeSupabase(tables: Record<string, Row[]>, columns: Record<stri
             },
             insert(value: any) { action = 'insert'; payload = value; return query; },
             update(value: any) { action = 'update'; payload = value; return query; },
+            upsert(value: Row, { onConflict }: { onConflict: string }) {
+                const keys = onConflict.split(',').map(k => k.trim());
+                const existing = rows.find(r => keys.every(k => r[k] === value[k]));
+                payload = value;
+                action = existing ? 'update' : 'insert';
+                if (existing) filters.push(r => r === existing);
+                return query;
+            },
             delete() { action = 'delete'; return query; },
             eq: filter((v, a) => v === a),
             // SQL semantics: NULL matches neither side of <>

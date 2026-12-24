@@ -73,7 +73,7 @@ function describeOp(op: any, before: Map<string, any>): ChangeRecord | null {
             const f = op.fields || op.payload || {};
             const to = from && { date: f.date || from.date, start: f.start_time || from.start, end: f.end_time || from.end };
             const moved = to && (to.date !== from.date || to.start !== from.start || to.end !== from.end);
-            return { kind: moved ? 'moved' : 'updated', block_id: op.event_id, title, from, to };
+            return { kind: moved ? 'moved' : f.status === 'done' ? 'finished' : 'updated', block_id: op.event_id, title, from, to };
         }
         case 'delete_event': case 'delete':
             return { kind: 'removed', block_id: op.event_id, title, from };
@@ -81,6 +81,12 @@ function describeOp(op: any, before: Map<string, any>): ChangeRecord | null {
             const p = op.payload || op.event || {};
             return { kind: 'added', block_id: op.event_id, title, to: { date: p.date, start: p.start_time, end: p.end_time } };
         }
+        case 'create_todo':
+            return { kind: 'listed', title };
+        case 'update_todo':
+            return { kind: op.fields?.is_completed ? 'ticked' : 'updated', title };
+        case 'delete_todo':
+            return { kind: 'unlisted', title };
         default:
             return null;
     }
@@ -197,12 +203,14 @@ export function normalizePatchForService(patch: any): any {
                     return {
                         op: 'update_todo' as const,
                         todo_id: operation.todo_id,
+                        title: operation.title,
                         fields: operation.changes || operation.fields || {},
                     };
                 case 'delete_todo':
                     return {
                         op: 'delete_todo' as const,
                         todo_id: operation.todo_id,
+                        title: operation.title,
                     };
                 case 'create_habit_stack':
                     return {

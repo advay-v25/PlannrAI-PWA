@@ -5,7 +5,13 @@ import { describeApplied, type ChangeRecord } from './wording';
 export type ReplyMode = 'propose' | 'ask' | 'executed' | 'acknowledge';
 
 /** What a message changed. Kept in `patch_applied`; `patch_version_id` references another table. */
-export interface AppliedRecord { undo_token: string | null; changes: ChangeRecord[]; undone?: boolean }
+export interface AppliedRecord {
+    undo_token: string | null;
+    changes: ChangeRecord[];
+    undone?: boolean;
+    /** The option that was tapped, as the user's own words: "Today at 18:30". Not set when they typed it. */
+    choice?: string;
+}
 
 export interface SavedMessage {
     id: string;
@@ -66,17 +72,14 @@ export async function recordChoice(supabase: SupabaseClient, choice: {
     userId: string;
     message: { id: string; conversation_id: string };
     optionId: string;
+    /** What the option said */
+    label: string;
     undoToken: string | null;
     changes: ChangeRecord[];
     today: string;
 }): Promise<SavedMessage | null> {
-    const { userId, message, optionId, undoToken, changes, today } = choice;
-    const { error } = await supabase
-        .from('coach_messages')
-        .update({ selected_option_id: optionId })
-        .eq('id', message.id)
-        .eq('user_id', userId);
-    if (error) console.error('[Coach] Could not record the choice:', error.message);
+    const { userId, message, optionId, label, undoToken, changes, today } = choice;
+    await markChosen(supabase, userId, message.id, optionId);
 
     const reply = await saveCoachMessage(supabase, {
         conversation_id: message.conversation_id,
@@ -84,10 +87,19 @@ export async function recordChoice(supabase: SupabaseClient, choice: {
         role: 'assistant',
         content: describeApplied(changes, today),
         mode: 'executed',
-        applied: { undo_token: undoToken, changes },
+        applied: { undo_token: undoToken, changes, choice: label },
     });
     await touchConversation(supabase, userId, message.conversation_id);
     return reply;
+}
+
+export async function markChosen(supabase: SupabaseClient, userId: string, messageId: string, optionId: string) {
+    const { error } = await supabase
+        .from('coach_messages')
+        .update({ selected_option_id: optionId })
+        .eq('id', messageId)
+        .eq('user_id', userId);
+    if (error) console.error('[Coach] Could not record the choice:', error.message);
 }
 
 export async function touchConversation(supabase: SupabaseClient, userId: string, conversationId: string) {

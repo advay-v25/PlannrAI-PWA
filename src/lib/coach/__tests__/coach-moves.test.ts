@@ -1,8 +1,7 @@
 import { getBusyWindows } from '../busy-window';
-import { resolveTargetBlock, resolveTargetDay } from '../block-resolver';
 import { buildCoachContext } from '../context-builder';
-import { classifyIntent } from '../intent-classifier';
-import { computeRescheduleOptions, generateCoachResponse } from '../response-generator';
+import { handleMessage } from '../requests';
+import { computeRescheduleOptions } from '../response-generator';
 import { fakeSupabase } from '@/test-utils/fake-supabase';
 
 jest.mock('@/lib/ai/unified-client', () => ({ callAI: jest.fn().mockResolvedValue({ success: false }) }));
@@ -23,13 +22,16 @@ function context(blocks: any[], user: any = {}, current: any = {}): any {
     };
 }
 
-/** What the message route does: resolve, attach, generate. */
+/** What the message route does with a plain request. */
 async function reply(message: string, blocks: any[], user: any = {}, current: any = {}) {
     const ctx = context(blocks, user, current);
-    const resolution: any = resolveTargetBlock(message, blocks, resolveTargetDay(message, TODAY));
-    ctx.block_resolution = resolution;
-    ctx.pre_resolved_block = resolution.kind === 'resolved' ? resolution.block : null;
-    return generateCoachResponse(message, [], ctx, undefined, null, await classifyIntent(message, [], {}));
+    const supabase = fakeSupabase({
+        schedule_blocks: blocks.map(b => ({ user_id: 'u1', ...b })), profiles: [{ id: 'u1', ...ctx.user }], commitments: [], coach_messages: [],
+    });
+    return (await handleMessage({
+        supabase, userId: 'u1', conversation: { id: 'c', metadata: {} },
+        today: ctx.current.date, calendarDate: ctx.current.calendar_date, time: ctx.current.time, context: async () => ctx,
+    }, message))!;
 }
 const moveOf = (option: any) => option.ledger.ops.find((o: any) => o.type === 'move_block');
 
@@ -62,19 +64,19 @@ describe('B4: options that can be applied', () => {
         const gym = block('gym', 'Gym', '08:00', '09:00', 'goal', { status: 'missed' });
         const today = block('today', 'Conference', '09:00', '23:00', 'anchor');
         const res = await reply('reschedule my gym', [gym, today]);
-        expect(res.proposed_options!.length).toBeGreaterThan(0);
-        for (const option of res.proposed_options!) expect(option.ledger.ops.length).toBeGreaterThan(0);
-        expect(res.proposed_options!.map(o => !!o.recommended)).toEqual(
-            res.proposed_options!.map((_, i) => i === 0));
-        expect(moveOf(res.proposed_options![0]).new_date).not.toBe(TODAY);
+        expect(res.options!.length).toBeGreaterThan(0);
+        for (const option of res.options!) expect(option.ledger.ops.length).toBeGreaterThan(0);
+        expect(res.options!.map((o: any) => !!o.recommended)).toEqual(
+            res.options!.map((_: any, i: number) => i === 0));
+        expect(moveOf(res.options![0]).new_date).not.toBe(TODAY);
     });
 
     it('says so when nothing is left', async () => {
         const gym = block('gym', 'Gym', '08:00', '09:00', 'goal', { status: 'missed' });
         const today = block('today', 'Conference', '09:00', '23:00', 'anchor');
         const res = await reply('reschedule my gym', [gym, today, ...restOfWeekFull]);
-        expect(res.proposed_options).toBeNull();
-        expect(res.dialogue_response).toContain("can't find a single free gap");
+        expect(res.options).toBeFalsy();
+        expect(res.content).toMatch(/^There's no room for Gym this week\./);
     });
 });
 
@@ -85,14 +87,14 @@ describe('B5: shortened moves', () => {
 
     it('says how much shorter the block gets', async () => {
         const res = await reply('reschedule my gym', [gym, evening, ...restOfWeekFull]);
-        expect(res.proposed_options).toHaveLength(1);
-        expect(res.proposed_options![0].description).toBe('45 min instead of 120');
+        expect(res.options).toHaveLength(1);
+        expect(res.options![0].description).toBe('45 min instead of 120');
     });
 
     it('puts full-length options first and recommends one of them', async () => {
         const res = await reply('reschedule my gym', [gym, evening]);
-        expect(res.proposed_options!.map(o => o.description)).toEqual([undefined, '45 min instead of 120']);
-        expect(res.proposed_options!.map(o => o.recommended)).toEqual([true, false]);
+        expect(res.options!.map((o: any) => o.description)).toEqual([undefined, '45 min instead of 120']);
+        expect(res.options!.map((o: any) => o.recommended)).toEqual([true, false]);
     });
 
     it('never replaces a block too short to hold it, or runs past the one it replaces', () => {
@@ -117,8 +119,8 @@ describe('B6: time the user says is taken', () => {
         ['a block to replace right after', [gym, reading]],
     ])('offers nothing between 14:30 and 15:30 with %s', async (_name, blocks) => {
         const res = await reply(message, blocks);
-        expect(res.proposed_options!.length).toBeGreaterThan(0);
-        for (const move of res.proposed_options!.map(moveOf).filter(m => m.new_date === TODAY)) {
+        expect(res.options!.length).toBeGreaterThan(0);
+        for (const move of res.options!.map(moveOf).filter((m: any) => m.new_date === TODAY)) {
             expect(mins(move.new_start) >= mins('15:30') || mins(move.new_end) <= mins('14:30')).toBe(true);
         }
     });

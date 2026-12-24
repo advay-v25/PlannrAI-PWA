@@ -6,7 +6,9 @@
 export interface BlockTime { date: string; start: string; end: string }
 
 export interface ChangeRecord {
-    kind: 'moved' | 'added' | 'removed' | 'updated';
+    kind: 'moved' | 'added' | 'removed' | 'updated' | 'finished'
+        /** The to-do list, not the calendar */
+        | 'listed' | 'ticked' | 'unlisted';
     /** Missing for things that are not calendar blocks (a goal, a setting). */
     block_id?: string;
     title: string;
@@ -56,9 +58,9 @@ export function timeAndDay(date: string, start: string, today: string): string {
 }
 
 /** "Gym's", but "Groceries is" */
-const nameIs = (title: string) => (/s$/i.test(title) ? `${title} is` : `${title}'s`);
+export const nameIs = (title: string) => (/s$/i.test(title) ? `${title} is` : `${title}'s`);
 
-const listNames = (names: string[]) =>
+export const listNames = (names: string[]) =>
     names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
 /** "Done. Gym's at 18:30 today." */
@@ -82,7 +84,20 @@ export function describeApplied(changes: ChangeRecord[], today: string): string 
         const when = day === 'today' ? '' : ['tomorrow', 'yesterday'].includes(day) ? ` ${day}` : ` on ${day}`;
         return `Added ${title}, ${hhmm(to!.start)} to ${hhmm(to!.end)}${when}.`;
     }
+    if (changes.length === 1) {
+        const [{ kind, title }] = changes;
+        if (kind === 'finished') return `Nice. ${nameIs(title)} done.`;
+        if (kind === 'listed') return `Added ${title} to your list.`;
+        if (kind === 'ticked') return `Done. ${nameIs(title)} ticked off.`;
+        if (kind === 'unlisted') return `Done. ${nameIs(title)} off your list.`;
+        if (kind === 'removed') return `Done. ${nameIs(title)} off your calendar.`;
+    }
+    const named = (kind: ChangeRecord['kind']) => changes.filter(c => c.kind === kind).map(c => c.title);
     const parts = [
+        named('finished').length && `marked ${listNames(named('finished'))} as done`,
+        named('listed').length && `added ${listNames(named('listed'))} to your list`,
+        named('ticked').length && `ticked off ${listNames(named('ticked'))}`,
+        named('unlisted').length && `took ${listNames(named('unlisted'))} off your list`,
         moved.length && `moved ${listNames(moved.map(c => c.title))}`,
         added.length && `added ${listNames(added.map(c => c.title))}`,
         removed.length && `took ${listNames(removed.map(c => c.title))} off your calendar`,
@@ -92,6 +107,12 @@ export function describeApplied(changes: ChangeRecord[], today: string): string 
 
 /** "Undone. Gym's back at 14:00." */
 export function describeUndone(changes: ChangeRecord[], today: string): string {
+    if (changes.length === 1) {
+        const [{ kind, title }] = changes;
+        if (kind === 'finished') return `Undone. ${nameIs(title)} not marked done any more.`;
+        if (kind === 'listed') return `Undone. ${nameIs(title)} off your list.`;
+        if (kind === 'ticked' || kind === 'unlisted') return `Undone. ${nameIs(title)} back on your list.`;
+    }
     const back = changes.filter(c => c.from && c.kind !== 'added');
     const gone = changes.filter(c => c.kind === 'added');
     const place = ({ date, start }: BlockTime) =>

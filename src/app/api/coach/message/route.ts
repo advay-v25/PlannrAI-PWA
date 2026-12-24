@@ -1,19 +1,19 @@
 import { NextResponse } from 'next/server';
-import { buildCoachContext } from '@/lib/coach/context-builder';
+import { buildCoachContext, type CoachContext } from '@/lib/coach/context-builder';
 import { classifyIntent } from '@/lib/coach/intent-classifier';
 import { generateCoachResponse } from '@/lib/coach/response-generator';
-import { BlockResolution, resolveTargetBlock, resolveTargetDay } from '@/lib/coach/block-resolver';
 import { secureApiRoute, SecureApiContext } from '@/lib/security/api-protection';
 import { ConflictService } from '@/lib/scheduling/conflict-service';
 import { getFirstName } from '@/lib/profile-name';
-import { applyCoachPatch } from '@/lib/coach/apply-patch';
 import { getChangesToday } from '@/lib/coach/changes-today';
 import { getCoachDay, getOrCreateDayConversation } from '@/lib/coach/day-conversation';
-import {
-    findReply, saveCoachMessage, stillExists, touchConversation, type AppliedRecord, type ReplyMode,
-} from '@/lib/coach/messages';
+import { findReply, saveCoachMessage, stillExists, touchConversation } from '@/lib/coach/messages';
 import { withOfferState } from '@/lib/coach/offers';
-import { describeApplied } from '@/lib/coach/wording';
+import { judge } from '@/lib/coach/judge';
+import { MAX_QUESTIONS } from '@/lib/coach/next-step';
+import { pendingOf, saveMetadata } from '@/lib/coach/pending';
+import { handleMessage, say, type CoachEnv, type Outcome } from '@/lib/coach/requests';
+import { nowInTimezone } from '@/lib/timezone';
 
 export const maxDuration = 60;
 
@@ -93,6 +93,57 @@ export const POST = secureApiRoute(
         const conversationHistory = (history || []).filter(m => m.id !== userMessageId).slice(0, HISTORY_MESSAGES).reverse()
             .map(({ role, content }) => ({ role, content }));
 
+        let coachContext: Promise<CoachContext> | null = null;
+        const env: CoachEnv = {
+            supabase, userId: user.id, conversation, today,
+            calendarDate: nowInTimezone(timezone, now).date, time: currentTime,
+            context: () => (coachContext ??= buildCoachContext(user.id, supabase)),
+        };
+        // Stop deletes the message. Whatever was asked for is then no longer wanted.
+        const stopped = async () => !!userMessageId && !(await stillExists(supabase, userMessageId));
+        const stop = () => {
+            console.log('[Coach] Stopped by the user; nothing was changed or saved');
+            return NextResponse.json({ success: false, stopped: true, error: 'Stopped' }, { status: 409 });
+        };
+
+        /** Saves Donna's reply and what she waits for next. */
+        const respond = async (outcome: Outcome, intent: string, contextual: string[] = []) => {
+            const options = outcome.options?.length ? await withOfferState(supabase, user.id, outcome.options) : null;
+            const saved = await saveCoachMessage(supabase, {
+                conversation_id: conversationId, user_id: user.id, role: 'assistant',
+                content: outcome.content, intent, mode: outcome.mode, options, applied: outcome.applied,
+            });
+            if (outcome.pending || pendingOf(conversation)) {
+                await saveMetadata(supabase, user.id, conversation, {
+                    pending: outcome.pending && { ...outcome.pending, message_id: options ? saved?.id ?? null : null },
+                });
+            }
+            await touchConversation(supabase, user.id, conversationId);
+            const latency = Date.now() - startTime;
+            console.log(`[Coach] Message processed in ${latency}ms`);
+            return NextResponse.json({
+                success: true,
+                conversation_id: conversationId,
+                day: today,
+                message_id: saved?.id ?? null,
+                undo_token: outcome.applied?.undo_token ?? null,
+                changed: !!outcome.applied || !!outcome.undoneToken,
+                undone_token: outcome.undoneToken ?? null,
+                response: {
+                    dialogue_response: outcome.content,
+                    execution_mode: options ? 'PROPOSE_OPTIONS' : 'AUTO_EXECUTE',
+                    proposed_options: options,
+                    executed_ledger: null, // applied here; the browser must not apply it again
+                    contextual_options: contextual,
+                },
+                meta: { latency_ms: latency },
+            });
+        };
+
+        if (await stopped()) return stop();
+        const handled = await handleMessage(env, message);
+        if (handled) return respond(handled, 'request');
+
         // OPTIMIZATION: Only build light context for intent classification
         const profileRes = await supabase.from('profiles').select('id, full_name, preferred_name, timezone').eq('id', user.id).single();
         if (profileRes.error) console.error('[Coach] Profile query failed:', profileRes.error.message);
@@ -125,155 +176,53 @@ export const POST = secureApiRoute(
             lightContext
         );
 
-        // ── Pre-flight block lookup for MOVE_BLOCK intents ───────────────────
-        // When the user says "I missed my [BlockName] at [time] today/on [day]",
-        // find the block server-side so the AI gets the exact ID and doesn't hallucinate.
-        let blockResolution: BlockResolution<any> | null = null;
-        if (intentClassification.primary_intent === 'move_block' || intentClassification.primary_intent === 'busy_at_time') {
-            const day = resolveTargetDay(message, today);
+        const intent = intentClassification.primary_intent as string;
+        // A question the model asked earlier counts, unless this is about something else
+        const before = pendingOf(conversation);
+        const sameRequest = !!before && !before.request && !before.suggestion
+            && (before.intent === intent || message.trim().split(/\s+/).length <= 6);
+        const asked = sameRequest ? before.asked : [];
+        /** The user's own words about this request: only what is in them counts as asked for. */
+        const said = sameRequest
+            ? [...conversationHistory.filter(m => m.role === 'user').slice(-asked.length).map(m => m.content), message].join('\n')
+            : message;
 
-            const { data: candidates } = await supabase
-                .from('schedule_blocks')
-                .select('id, title, context, date, start_time, end_time, status, block_type, goal_id')
-                .eq('user_id', user.id)
-                .in('date', day.searchDates)
-                .order('date')
-                .order('start_time');
-
-            blockResolution = resolveTargetBlock(message, candidates || [], day);
-            const trace = 'scores' in blockResolution && blockResolution.scores
-                ? ` scores=${blockResolution.scores.map(s => `${s.block.id}:${s.score}`).join(',')}`
-                : '';
-            const chosen = 'block' in blockResolution ? ` block=${blockResolution.block.id}` : '';
-            console.log(`[Coach] block resolution: ${blockResolution.kind} day=${day.targetDate}${chosen}${trace}`);
-        }
-        // Only a clear winner is pre-resolved; ambiguous and immutable targets get a question back.
-        const preResolvedBlock = blockResolution?.kind === 'resolved' ? blockResolution.block : null;
-
-        // Actually build the FULL coach context for the response generation
-        const fullCoachContext = await buildCoachContext(user.id, supabase);
+        const fullCoachContext = await env.context();
         fullCoachContext.changes_today = await getChangesToday(supabase, user.id, conversationId);
-        (fullCoachContext as any).pre_resolved_block = preResolvedBlock;
-        (fullCoachContext as any).block_resolution = blockResolution;
         fullCoachContext.current.exact_iso_timestamp = clientDate;
         fullCoachContext.current.exact_timezone = timezone;
-
+        fullCoachContext.questions_left = MAX_QUESTIONS - asked.length;
         const currentSchedule = [...(fullCoachContext.schedule.today || []), ...(fullCoachContext.schedule.this_week || [])];
-        
-        let response = await generateCoachResponse(
-            message,
-            conversationHistory,
-            fullCoachContext,
-            supabase,
-            null,
-            intentClassification
-        );
 
-        // Internal LLM Retry Loop
-        let retryCount = 0;
-        let valid = false;
-        
-        while (!valid && retryCount < 2) {
-            let conflictErrors: string[] = [];
-            
-            if (response.executed_ledger && response.executed_ledger.ops) {
-                const val = ConflictService.validateAIPatch(currentSchedule as any, response.executed_ledger.ops);
-                if (!val.valid) conflictErrors.push(...val.errors);
-            }
-            if (response.proposed_options) {
-                for (const opt of response.proposed_options) {
-                    if (opt.ledger && opt.ledger.ops) {
-                        const val = ConflictService.validateAIPatch(currentSchedule as any, opt.ledger.ops);
-                        if (!val.valid) conflictErrors.push(...val.errors);
-                    }
-                }
-            }
-            
-            if (conflictErrors.length > 0) {
-                retryCount++;
-                console.warn(`[Coach AI] Conflict detected. Retrying... Errors:`, conflictErrors);
-                
-                const retryHistory = [...conversationHistory, {
+        const generate = async () => {
+            let extra: Array<{ role: string; content: string }> = [];
+            for (let attempt = 0; ; attempt++) {
+                const reply = await generateCoachResponse(
+                    message, [...conversationHistory, ...extra], fullCoachContext, supabase, null, intentClassification);
+                const ledgers = [reply.executed_ledger, ...(reply.proposed_options || []).map(o => o.ledger)];
+                const errors = ledgers.flatMap(l => (l?.ops
+                    ? ConflictService.validateAIPatch(currentSchedule as any, l.ops).errors : []));
+                if (errors.length === 0 || attempt === 2) return reply;
+                console.warn('[Coach AI] Conflict detected. Retrying... Errors:', errors);
+                extra = [{
                     role: 'user',
-                    content: `SYSTEM REJECTION: Your last schedule patch contained overlaps or violated immutable blocks. Errors: ${conflictErrors.join('; ')}. Recalculate and output a new patch ensuring NO overlaps. Use a different time slot.`
+                    content: `SYSTEM REJECTION: Your last schedule patch contained overlaps or violated immutable blocks. Errors: ${errors.join('; ')}. Recalculate and output a new patch ensuring NO overlaps. Use a different time slot.`,
                 }];
-                
-                response = await generateCoachResponse(
-                    message,
-                    retryHistory,
-                    fullCoachContext,
-                    supabase,
-                    null,
-                    intentClassification
-                );
-            } else {
-                valid = true;
             }
+        };
+
+        let response = await generate();
+        if (await stopped()) return stop();
+        let outcome = await judge(env, response, message, intent, asked, said);
+        if (!outcome) {
+            // It asked again with no questions left. Once more, told so plainly.
+            fullCoachContext.questions_left = 0;
+            response = await generate();
+            if (await stopped()) return stop();
+            outcome = await judge(env, response, message, intent, asked, said)
+                ?? say("I can't tell what you want changed, so I've left everything as it is.");
         }
-
-        // Stop deletes the message. Whatever was asked for is then no longer wanted.
-        if (userMessageId && !(await stillExists(supabase, userMessageId))) {
-            console.log('[Coach] Stopped by the user; nothing was changed or saved');
-            return NextResponse.json({ success: false, stopped: true, error: 'Stopped' }, { status: 409 });
-        }
-
-        let content: string = response.dialogue_response || (response as any).summary || '';
-        let mode: ReplyMode;
-        let applied: AppliedRecord | null = null;
-        const options = response.proposed_options?.length
-            ? await withOfferState(supabase, user.id, response.proposed_options)
-            : null;
-
-        if (options) {
-            mode = 'propose';
-        } else if (response.execution_mode === 'AUTO_EXECUTE' && response.executed_ledger?.ops?.length) {
-            const result = await applyCoachPatch(user.id, { operations: response.executed_ledger.ops }, supabase);
-            if (result.ok) {
-                mode = 'executed';
-                applied = { undo_token: result.undoToken, changes: result.changes };
-                if (result.changes.length > 0) content = describeApplied(result.changes, today);
-            } else {
-                mode = 'acknowledge';
-                content = result.reason === 'rejected'
-                    ? "Something fixed is already there, so I haven't changed anything."
-                    : 'Something went wrong on my side. Try that again?';
-            }
-        } else {
-            mode = content.trim().endsWith('?') ? 'ask' : 'acknowledge';
-        }
-
-        const saved = await saveCoachMessage(supabase, {
-            conversation_id: conversationId,
-            user_id: user.id,
-            role: 'assistant',
-            content,
-            intent: intentClassification.primary_intent,
-            mode,
-            options,
-            applied,
-        });
-        await touchConversation(supabase, user.id, conversationId);
-
-        const latency = Date.now() - startTime;
-        console.log(`[Coach] Message processed in ${latency}ms`);
-
-        return NextResponse.json({
-            success: true,
-            conversation_id: conversationId,
-            day: today,
-            message_id: saved?.id ?? null,
-            undo_token: applied?.undo_token ?? null,
-            // The ledger has been applied here; the browser must not apply it again
-            response: {
-                ...response,
-                dialogue_response: content,
-                proposed_options: options,
-                executed_ledger: null,
-            },
-            meta: {
-                latency_ms: latency,
-            },
-        });
+        return respond(outcome, intent, response.contextual_options);
 
     } catch (error) {
         console.error('[Coach] Message error:', error);

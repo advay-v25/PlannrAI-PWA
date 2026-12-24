@@ -3,6 +3,7 @@ import { secureApiRoute, SecureApiContext } from '@/lib/security/api-protection'
 import { DEFAULT_TIMEZONE } from '@/lib/timezone';
 import { getCoachDay, getOrCreateDayConversation } from '@/lib/coach/day-conversation';
 import { saveCoachMessage, touchConversation } from '@/lib/coach/messages';
+import { pendingOf, saveMetadata } from '@/lib/coach/pending';
 import { withOfferState } from '@/lib/coach/offers';
 import { resolveDaySettings } from '@/lib/calendar/context-builder';
 import { getCommitmentTravel, mergeIntervals, occupiedRanges } from '@/lib/calendar/travel';
@@ -187,6 +188,12 @@ export const POST = secureApiRoute(
                 conversation_id: conversation.id, user_id: user.id, role: 'assistant', content: summary,
                 mode: options ? 'propose' : 'acknowledge', options,
             });
+            // So "yes" and "the second one" work here too
+            if (options || pendingOf(conversation)) {
+                await saveMetadata(supabase, user.id, conversation, {
+                    pending: options && reply ? { request: null, asked: ['open'], message_id: reply.id } : null,
+                });
+            }
             await touchConversation(supabase, user.id, conversation.id);
             return { conversation_id: conversation.id, day: coachDay.day, messages: [userMessage, reply].filter(Boolean) };
         };

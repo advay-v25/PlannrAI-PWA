@@ -10,8 +10,9 @@ import {
 } from '@/lib/calendar/flow-protocol';
 
 import { CoachResponse, ProposedOption, MutationLedger } from '@/types/coach-v4';
-import { BusyWindow, getBusyWindows } from '@/lib/coach/busy-window';
-import { BlockResolution, isImmutableTarget, resolveByTime, resolveTargetDay } from '@/lib/coach/block-resolver';
+import type { BusyWindow } from '@/lib/coach/busy-window';
+import { MAX_QUESTIONS } from '@/lib/coach/next-step';
+import { hhmm, timeAndDay, whenLabel } from '@/lib/coach/wording';
 
 type PatchOperation =
     | { type: 'create_block'; data: NewBlockData }
@@ -443,6 +444,25 @@ ${prefsText}
 ${flowContext}`;
 }
 
+/** How Donna decides between doing something and asking. `decideNextStep` enforces the same rules on what comes back. */
+function actOrAskRules(coachCtx: CoachContext): string {
+    const left = coachCtx.questions_left ?? MAX_QUESTIONS;
+    return `WHEN TO JUST DO IT:
+- Do it when it is clear which block or task is meant, the user said where it goes or left that to you, and nothing else gets removed, shortened or moved. This covers moving or cancelling one named block, to any day, adding a block or task, marking something done, and saving a preference.
+- Fill small gaps with a sensible default and say so: "Added groceries, 18:00 to 19:00."
+- If the user asked for exactly that ("replace Reading with Gym"), do not ask them to confirm it.
+
+WHEN TO ASK:
+Only when the answer changes what happens and you cannot find it in the calendar, the goals, the saved preferences or this conversation:
+- two or more blocks fit equally well,
+- there is no destination and the user did not leave it to you. Offer times, not an open question,
+- it would remove, replace or shorten something the user did not mention,
+- it changes a fixed commitment, a goal, or several blocks at once.
+One question per message. Never ask the same thing twice. Never ask "are you sure?" about something Undo can reverse.
+${left > 0 ? `You may ask ${left} more ${left === 1 ? 'question' : 'questions'} about this request.`
+        : 'You have asked enough about this request. Do NOT ask anything: act on your best reading of it. If a wrong guess would delete something or change a goal or commitment, say in one line what is missing and stop.'}`;
+}
+
 // Intent categories
 const SCHEDULE_MODIFICATION_INTENTS = new Set([
     CoachIntent.MOVE_BLOCK,
@@ -468,238 +488,27 @@ const INFORMATION_INTENTS = new Set([
     CoachIntent.GOAL_PROGRESS,
 ]);
 
-/**
- * Detect the duration of the block that the user is trying to reschedule (missed block).
- */
-function findMissedBlockDuration(
-    userMessage: string,
-    classification: IntentClassification,
-    coachCtx: CoachContext
-): number {
-    // 0. Use the duration of the block being rescheduled, if we know which one it is
-    const target = findMissedBlock(userMessage, classification, coachCtx);
-    if (target?.start_time && target?.end_time) {
-        const dur = timeToMinutes(target.end_time) - timeToMinutes(target.start_time);
-        if (dur > 0) return dur;
-    }
-
-    const todayBlocks = coachCtx.schedule.today || [];
-    const weekBlocks = coachCtx.schedule.this_week || [];
-    const allBlocks = [...todayBlocks, ...weekBlocks];
-
-    // 1. Try to match by classification block_reference first
-    const ref = classification.entities?.block_reference?.toLowerCase().trim();
-    if (ref) {
-        // Look for a missed block with this reference
-        const missedMatch = allBlocks.find(b => 
-            b.status === 'missed' && 
-            (((b as any).title || '').toLowerCase().includes(ref) || (b.context || '').toLowerCase().includes(ref))
-        );
-        if (missedMatch) {
-            const duration = timeToMinutes(missedMatch.end_time) - timeToMinutes(missedMatch.start_time);
-            if (duration > 0) return duration;
-        }
-
-        // Look for any block with this reference
-        const anyMatch = allBlocks.find(b => 
-            ((b as any).title || '').toLowerCase().includes(ref) || (b.context || '').toLowerCase().includes(ref)
-        );
-        if (anyMatch) {
-            const duration = timeToMinutes(anyMatch.end_time) - timeToMinutes(anyMatch.start_time);
-            if (duration > 0) return duration;
-        }
-    }
-
-    // 2. Try to match by any missed blocks in the schedule
-    const missedBlocks = allBlocks.filter(b => b.status === 'missed');
-    if (missedBlocks.length > 0) {
-        // If we can find one whose title is in the user message
-        const msgLower = userMessage.toLowerCase();
-        const messageMatch = missedBlocks.find(b => 
-            msgLower.includes(((b as any).title || '').toLowerCase()) || 
-            msgLower.includes((b.context || '').toLowerCase())
-        );
-        if (messageMatch) {
-            const duration = timeToMinutes(messageMatch.end_time) - timeToMinutes(messageMatch.start_time);
-            if (duration > 0) return duration;
-        }
-
-        // Fallback to the first missed block
-        const firstMissed = missedBlocks[0];
-        const duration = timeToMinutes(firstMissed.end_time) - timeToMinutes(firstMissed.start_time);
-        if (duration > 0) return duration;
-    }
-
-    // 3. Try to scan user message for block names that exist in our schedule
-    const msgLower = userMessage.toLowerCase();
-    const titleMatch = allBlocks.find(b => {
-        const t = ((b as any).title || '').toLowerCase().trim();
-        const c = (b.context || '').toLowerCase().trim();
-        return (t && msgLower.includes(t)) || (c && msgLower.includes(c));
-    });
-    if (titleMatch) {
-        const duration = timeToMinutes(titleMatch.end_time) - timeToMinutes(titleMatch.start_time);
-        if (duration > 0) return duration;
-    }
-
-    // 4. Word-level partial match for duration lookup (same logic as findMissedBlock step 4)
-    const msgWords = msgLower.split(/\W+/).filter(w => w.length >= 3);
-    const wordMatch = allBlocks
-        .map(b => {
-            const t = ((b as any).title || b.context || '').toLowerCase();
-            const tWords = t.split(/\W+/).filter((w: string) => w.length >= 3);
-            const hits = tWords.filter((w: string) => msgWords.includes(w)).length;
-            return { block: b, hits };
-        })
-        .filter(x => x.hits > 0)
-        .sort((a, b) => b.hits - a.hits)[0]?.block;
-    if (wordMatch) {
-        const duration = timeToMinutes(wordMatch.end_time) - timeToMinutes(wordMatch.start_time);
-        if (duration > 0) return duration;
-    }
-
-    // Default fallback: 30 minutes
-    return 30;
-}
-
-/**
- * What the message's time (or a protected block it names) settles about the target.
- * The message route's answer wins; otherwise the same helper runs on the coach context.
- */
-function getBlockResolution(userMessage: string, coachCtx: CoachContext): BlockResolution<any> {
-    const fromRoute = (coachCtx as any).block_resolution as BlockResolution<any> | null | undefined;
-    if (fromRoute && fromRoute.kind !== 'none') return fromRoute;
-
-    const blocks = [...(coachCtx.schedule.today || []), ...(coachCtx.schedule.this_week || [])];
-    const { targetDate } = resolveTargetDay(userMessage, coachCtx.current.date);
-    return resolveByTime(userMessage, blocks as any[], targetDate);
-}
-
-/**
- * Find the missed block itself from the calendar context using user message and entity classification.
- */
-function findMissedBlock(
-    userMessage: string,
-    classification: IntentClassification,
-    coachCtx: CoachContext
-): any {
-    // 0. Use server-side pre-resolved block if available — highest confidence match
-    const preResolved = (coachCtx as any).pre_resolved_block;
-    if (preResolved) return preResolved;
-
-    const todayBlocks = coachCtx.schedule.today || [];
-    const weekBlocks = coachCtx.schedule.this_week || [];
-    // Sleep, meals, anchors and routines are never what gets moved
-    const allBlocks = [...todayBlocks, ...weekBlocks].filter(b => !isImmutableTarget(b as any));
-
-    // 0b. A time in the message decides; if it cannot, the caller asks rather than guessing by name
-    const resolution = getBlockResolution(userMessage, coachCtx);
-    if (resolution.kind === 'resolved') return resolution.block;
-    if (resolution.kind !== 'none') return null;
-
-    // 1. Try to match by classification block_reference first
-    const ref = classification.entities?.block_reference?.toLowerCase().trim();
-    if (ref) {
-        // Look for a missed block with this reference
-        const missedMatch = allBlocks.find(b => 
-            b.status === 'missed' && 
-            (((b as any).title || '').toLowerCase().includes(ref) || (b.context || '').toLowerCase().includes(ref))
-        );
-        if (missedMatch) return missedMatch;
-
-        // Look for any block with this reference
-        const anyMatch = allBlocks.find(b => 
-            ((b as any).title || '').toLowerCase().includes(ref) || (b.context || '').toLowerCase().includes(ref)
-        );
-        if (anyMatch) return anyMatch;
-    }
-
-    // 2. Try to match by any missed blocks in the schedule
-    const missedBlocks = allBlocks.filter(b => b.status === 'missed');
-    if (missedBlocks.length > 0) {
-        // If we can find one whose title is in the user message
-        const msgLower = userMessage.toLowerCase();
-        const messageMatch = missedBlocks.find(b => {
-            const t = ((b as any).title || '').toLowerCase().trim();
-            const c = (b.context || '').toLowerCase().trim();
-            return (t && msgLower.includes(t)) || (c && msgLower.includes(c));
-        });
-        if (messageMatch) return messageMatch;
-    }
-
-    // 3. Try to scan user message for block names that exist in our schedule
-    const msgLower = userMessage.toLowerCase();
-    const titleMatch = allBlocks.find(b => {
-        const t = ((b as any).title || '').toLowerCase().trim();
-        const c = (b.context || '').toLowerCase().trim();
-        return (t && msgLower.includes(t)) || (c && msgLower.includes(c));
-    });
-    if (titleMatch) return titleMatch;
-
-    // 4. Word-level partial match: any meaningful word (≥3 chars) from a block title appears
-    // in the message. This catches "move my workout" → "Gym Session" (word "gym" matches).
-    // Only considers planned/future blocks and sorts by match quality (most matching words first).
-    const msgWords = msgLower.split(/\W+/).filter(w => w.length >= 3);
-    const scored = allBlocks
-        .filter(b => b.status === 'planned' || b.status === 'missed')
-        .map(b => {
-            const t = ((b as any).title || b.context || '').toLowerCase();
-            const tWords = t.split(/\W+/).filter((w: string) => w.length >= 3);
-            const hits = tWords.filter((w: string) => msgWords.includes(w)).length;
-            return { block: b, hits };
-        })
-        .filter(x => x.hits > 0)
-        .sort((a, b) => b.hits - a.hits);
-    if (scored.length > 0) return scored[0].block;
-
-    return null;
-}
-
 const MAX_LISTED_BLOCKS = 5;
 
-function blockTimeRange(b: any): string {
-    return `${(b.start_time || '').substring(0, 5)}–${(b.end_time || '').substring(0, 5)}`;
-}
-
 /** Ask which block the user means, listing the ones it could be. */
-function describeWhichBlock(candidates: any[]): string {
-    if (candidates.length === 0) {
-        return `Tell me the block name and time you'd like to reschedule — I'll find the best available slot for it.`;
-    }
+export function describeWhichBlock(candidates: any[], today: string): string {
+    if (candidates.length === 0) return 'Which one do you mean?';
     const spansDays = new Set(candidates.map(b => b.date)).size > 1;
-    const listed = candidates.slice(0, MAX_LISTED_BLOCKS)
-        .map(b => `"${b.title || b.context}" at ${(b.start_time || '').substring(0, 5)}${spansDays ? ` on ${dayLabel(b.date)}` : ''}`)
-        .join(', ');
-    const more = candidates.length > MAX_LISTED_BLOCKS ? ` and ${candidates.length - MAX_LISTED_BLOCKS} more` : '';
-    return `Which block would you like to reschedule? I can see: ${listed}${more}. Mention the block name or time and I'll find the best slot.`;
+    const listed = candidates.slice(0, MAX_LISTED_BLOCKS).map(b =>
+        `${b.title || b.context} at ${spansDays ? timeAndDay(b.date, b.start_time, today) : hhmm(b.start_time)}`);
+    return `Which one, ${listed.length > 1 ? `${listed.slice(0, -1).join(', ')} or ${listed[listed.length - 1]}` : listed[0]}?`;
 }
 
 /** Say which protected block the user pointed at, instead of moving the next-best one. */
-function describeImmutableBlock(block: any, time?: string): string {
-    const name = block.title || block.context || 'protected';
-    const followUp = time ? `Did you mean something else at ${time}?` : 'Did you mean a different block?';
+export function describeImmutableBlock(block: any, time?: string, verb: string = 'move'): string {
+    const name = block.title || block.context || 'That block';
+    const does = verb === 'cancel' || verb === 'replace' ? verb : verb === 'done' ? 'change' : 'move';
+    const range = `${hhmm(block.start_time)} to ${hhmm(block.end_time)}`;
     if ((block.block_type || '').toLowerCase() === 'anchor') {
-        return `"${name}" (${blockTimeRange(block)}) is a fixed commitment — I can't move that. ${followUp}`;
+        return `${name}, ${range}, is a fixed commitment, so I can't ${does} it.`;
     }
-    return `That's your ${name} block (${blockTimeRange(block)}) — I can't move that. ${followUp}`;
+    return `${time ? `At ${time} you've got ${name}` : `That's your ${name}`}, ${range}. I can't ${does} that one.`;
 }
-
-function buildUnresolvedBlockResponse(
-    resolution: Extract<BlockResolution<any>, { kind: 'immutable' | 'ambiguous' }>
-): CoachResponse {
-    return {
-        dialogue_response: resolution.kind === 'immutable'
-            ? describeImmutableBlock(resolution.block, resolution.time)
-            : describeWhichBlock(resolution.candidates),
-        system_state_flag: 'NORMAL',
-        execution_mode: 'AUTO_EXECUTE',
-        executed_ledger: null,
-        proposed_options: null,
-        contextual_options: [],
-        focus_node_id: null
-    };
-}
-
 
 // ============ DETERMINISTIC SINGLE-BLOCK RESCHEDULE ENGINE ============
 // Computes the 3 reschedule options in code (find_time / find_empty_time / find_block).
@@ -712,11 +521,6 @@ interface ComputedReschedule {
     end: string;        // HH:MM
     shrunk: boolean;    // true if we had to shorten the block to fit (min 30 min)
     replacedBlock?: any; // option 3 only
-}
-
-function dayLabel(date: string): string {
-    const d = getDayOfWeek(date);
-    return d.charAt(0).toUpperCase() + d.slice(1);
 }
 
 function getWeekDaysFrom(startDate: string): string[] {
@@ -961,144 +765,33 @@ export function computeRescheduleOptions(
     return { opt1, opt2, opt3 };
 }
 
-// Build the patch operations for one computed option.
-// move_block "picks up" the block and relocates it (start/end/date) — the original spot
-// is left as empty space. compress (update_block) is emitted first when the block is shortened.
-function buildOpsForComputed(comp: ComputedReschedule, missedBlock: any): PatchOperation[] {
-    const ops: PatchOperation[] = [];
-    if (comp.kind === 'replace' && comp.replacedBlock) {
-        ops.push({ type: 'delete_block', block_id: comp.replacedBlock.id, title: comp.replacedBlock.title } as any);
-    }
-    if (comp.shrunk) {
-        const newDur = timeToMinutes(comp.end) - timeToMinutes(comp.start);
-        ops.push({
-            type: 'update_block',
-            block_id: missedBlock.id,
-            changes: {
-                start_time: missedBlock.start_time,
-                end_time: minutesToTime(timeToMinutes(missedBlock.start_time) + newDur),
-            },
-        } as any);
-    }
-    ops.push({
-        type: 'move_block',
-        block_id: missedBlock.id,
-        title: missedBlock.title || missedBlock.context,
-        new_date: comp.date,
-        new_start: comp.start,
-        new_end: comp.end,
-    } as any);
-    return ops;
-}
-
-function buildCoachOption(
-    opt: ComputedReschedule,
-    idx: number,
-    missedName: string,
-    missedBlock: any,
-    duration: number,
-    coachCtx: CoachContext,
-    isRecommended: boolean
+export function buildCoachOption(
+    opt: ComputedReschedule, idx: number, block: any, minutes: number, today: string, recommended: boolean
 ): ProposedOption {
-    const { date: targetDate, start, end } = opt;
-    // §3a: "today" must mean today to the USER. During an active wake cycle
-    // past midnight the coach's logical date and the wall-clock date differ by
-    // a day, and an option on either one is still today as far as the person
-    // reading it is concerned — showing them "Wednesday 02/09" for the day
-    // they are currently living in is simply wrong.
-    const sameDay = targetDate === coachCtx.current.date
-        || (!!coachCtx.current.calendar_date && targetDate === coachCtx.current.calendar_date);
-
-    const [yyyy, mm, dd] = targetDate.split('-');
-    const dateObj = new Date(parseInt(yyyy), parseInt(mm) - 1, parseInt(dd));
-    const dayOfWeek = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][dateObj.getDay()];
-    const formattedDate = `${dayOfWeek} ${dd}/${mm}`;
-
-    const patchOps: any[] = [];
-    if (opt.replacedBlock) {
-        patchOps.push({
-            type: 'delete_block' as const,
-            block_id: opt.replacedBlock.id,
-            title: opt.replacedBlock.title || opt.replacedBlock.context,
-        });
-    }
-    patchOps.push({
-        type: 'move_block' as const,
-        block_id: missedBlock.id,
-        new_start: start,
-        new_end: end,
-        new_date: targetDate,
-    });
-
-    const replaceText = opt.replacedBlock ? ` (Replaces "${opt.replacedBlock.title || opt.replacedBlock.context}")` : '';
-    const displayStart = start.substring(0, 5);
-    const shortened = opt.shrunk
-        ? `${timeToMinutes(end) - timeToMinutes(start)} min instead of ${duration}`
-        : undefined;
-
+    const { date, start, end, replacedBlock } = opt;
+    const title = whenLabel(date, start, today);
+    const replaces = replacedBlock && (replacedBlock.title || replacedBlock.context);
+    const shortened = opt.shrunk ? `${timeToMinutes(end) - timeToMinutes(start)} min instead of ${minutes}` : undefined;
+    const description = [replaces && `Replaces ${replaces}`, shortened].filter(Boolean).join(', ') || undefined;
     return {
         id: `opt_${idx}`,
-        title: sameDay ? `Move to ${displayStart} today${replaceText}` : `Move to ${formattedDate} at ${displayStart}${replaceText}`,
-        description: shortened,
-        impact: `Moved "${missedName}" to ${formattedDate}${replaceText}${shortened ? `, ${shortened}` : ''}`,
-        recommended: isRecommended,
+        title,
+        description,
+        replaces,
+        shortened,
+        impact: [title, description].filter(Boolean).join('. '),
+        recommended,
         ledger: {
-            ops: patchOps,
-            reason: `Moved "${missedName}"`
-        }
-    };
-}
-
-async function narrateReschedule(
-    missedName: string, duration: number, coachCtx: CoachContext,
-    opt1: ComputedReschedule | null, opt2: ComputedReschedule | null, opt3: ComputedReschedule | null
-): Promise<string> {
-    const now = coachCtx.current;
-    return `It's currently ${now.time} on ${now.day_of_week}, and you want to reschedule ${missedName} for ${duration} minutes. Here are your options.`;
-}
-
-// Entry point for deterministic single-block rescheduling.
-async function buildDeterministicRescheduleResponse(
-    userMessage: string,
-    _conversationHistory: Array<{ role: string; content: string }>,
-    coachCtx: CoachContext,
-    classification: IntentClassification,
-    missedBlock: any
-): Promise<CoachResponse> {
-    const duration = findMissedBlockDuration(userMessage, classification, coachCtx);
-    const missedName = missedBlock.title || missedBlock.context || 'that block';
-
-    // "I have a meeting at 2:30pm" — whatever moves must not land on the meeting
-    const busy = getBusyWindows(userMessage, missedBlock, coachCtx.current.date);
-    const { opt1, opt2, opt3 } = computeRescheduleOptions(missedBlock, duration, coachCtx, busy);
-
-    // If literally nothing is available, tell them plainly and offer a manual move.
-    if (!opt1 && !opt2 && !opt3) {
-        return {
-            dialogue_response: `I can't find a single free gap for "${missedName}" anywhere this week, and there's no lower-priority block to swap it with. Your safest move is to drag it onto the calendar manually where you know you'll have time.`,
-            system_state_flag: 'NORMAL',
-            execution_mode: 'AUTO_EXECUTE',
-            executed_ledger: null,
-            proposed_options: null,
-            contextual_options: [],
-            focus_node_id: null
-        };
-    }
-
-    // Full-length options first, so the recommended one is only shortened if they all are
-    const available = [opt1, opt2, opt3].filter((o): o is ComputedReschedule => o !== null);
-    const ranked = [...available.filter(o => !o.shrunk), ...available.filter(o => o.shrunk)];
-    const finalOptions = ranked.map((opt, i) =>
-        buildCoachOption(opt, i + 1, missedName, missedBlock, duration, coachCtx, i === 0));
-
-    return {
-        dialogue_response: await narrateReschedule(missedName, duration, coachCtx, opt1, opt2, opt3),
-        system_state_flag: 'NORMAL',
-        execution_mode: 'PROPOSE_OPTIONS',
-        executed_ledger: null,
-        proposed_options: finalOptions,
-        contextual_options: [],
-        focus_node_id: null
+            // Named as the patch service's callers expect; `ops` is typed for the model's format
+            ops: ([
+                ...(replacedBlock ? [{ type: 'delete_block', block_id: replacedBlock.id, title: replaces }] : []),
+                {
+                    type: 'move_block', block_id: block.id, title: block.title || block.context,
+                    new_start: hhmm(start), new_end: hhmm(end), new_date: date,
+                },
+            ] as any[]),
+            reason: title,
+        },
     };
 }
 
@@ -1113,31 +806,7 @@ async function generateAIScheduleResponse(
     classification: IntentClassification,
     calCtx?: CalendarContext | null
 ): Promise<CoachResponse> {
-    // ── DETERMINISTIC SINGLE-BLOCK RESCHEDULE INTERCEPT ───────────────
-    // Only for "move/reschedule THIS block" style prompts. Does NOT touch
-    // replan_day / replan_week / reduce_load (minimal_os) — those fall through.
-    const isBlockRescheduleIntent = classification.primary_intent === CoachIntent.MOVE_BLOCK;
-    const isRejectionMsg = /none|neither|don't like|dont like|manual|myself|reject|stop/i.test(userMessage);
-    if (isBlockRescheduleIntent && !isRejectionMsg) {
-        const resolution = getBlockResolution(userMessage, coachCtx);
-        if (resolution.kind === 'immutable' || resolution.kind === 'ambiguous') {
-            return buildUnresolvedBlockResponse(resolution);
-        }
-        const targetBlock = findMissedBlock(userMessage, classification, coachCtx);
-        if (targetBlock && targetBlock.id) {
-            try {
-                return await buildDeterministicRescheduleResponse(
-                    userMessage, conversationHistory, coachCtx, classification, targetBlock
-                );
-            } catch (e) {
-                console.error('[CoachAI] Deterministic reschedule failed, falling back to LLM path:', e);
-                // fall through to the existing LLM path below
-            }
-        }
-    }
-
-    const missedBlockDuration = findMissedBlockDuration(userMessage, classification, coachCtx);
-    const scheduleContext = buildScheduleContextForAI(coachCtx, calCtx, missedBlockDuration);
+    const scheduleContext = buildScheduleContextForAI(coachCtx, calCtx);
 
 const userName = coachCtx.user.first_name || 'there';
 const analyticsText = coachCtx.analytics ? `
@@ -1168,11 +837,7 @@ ${analyticsText}
 - In Active Wake Cycle (Late Night): ${coachCtx.current.in_active_wake_cycle ? 'TRUE' : 'FALSE'}
 ${coachCtx.current.in_active_wake_cycle ? '> WARNING: The user is awake past midnight. They have not slept yet. Treat references to "tonight" and "today" as belonging to the Behavioral Day. Do NOT schedule "morning" blocks in the immediate coming hours.' : ''}
 
-🧠 CONTEXT BEFORE CLARIFICATION (CRITICAL DECISION RULE):
-Before you ask the user for more information, you MUST attempt to solve the problem yourself using the context provided.
-Step 1: Can I answer from existing context (Calendar, Goals, Tasks)? If YES -> Answer & provide options.
-Step 2: Can I generate options (e.g., searching for a free slot myself)? If YES -> Generate.
-Step 3: Am I genuinely missing information? If YES -> Ask.
+${actOrAskRules(coachCtx)}
 
 🧠 CONVERSATION CONTINUITY & MEMORY:
 - Read the RECENT CONVERSATION carefully.
@@ -1212,21 +877,6 @@ STRATEGIC DIRECTIVES:
 7. GOAL AUTO-TUNING CONSENT (ABSOLUTE RULE):
    - Normally, NEVER generate an \`update_goal\` operation to lower a goal's time commitment UNLESS the user explicitly asks for it.
    - **BURNOUT EXCEPTION**: If the user is in severe energy debt (energy ≤ 3) or explicitly burned out, you MAY propose an \`update_goal\` operation to temporarily reduce their \`minutes_per_day\` or \`days_per_week\`. However, you must ask for their explicit consent in the \`tradeoff\` or \`scenario_analysis\` string before they apply it.
-
-8. AUTO-EXECUTION VS PROPOSAL:
-   - SELECT "suggested_mode": "execute" ONLY for:
-     * Single block MOVE of < 60 minutes for a non-anchor block.
-     * Single block CREATION of a 'flex' block.
-     * Single to-do task creation (\`create_todo\`).
-     * Status updates for existing blocks.
-     * Settings updates (\`update_settings\`).
-     * Memory updates (\`update_memory\`).
-   - SELECT "suggested_mode": "propose" ALWAYS for:
-     * ANY change involving 'anchor' blocks.
-     * Multi-block rescheduling (> 1 block moved/created).
-     * Any change spanning multiple days.
-     * Large-scale optimizations or deletions.
-     * Goal modifications (\`create_goal\`, \`update_goal\`, \`delete_goal\`).
 
 🎯 GOAL TIME ENFORCEMENT (CRITICAL):
 - Each goal has a minutes_per_day and days_per_week constraint shown in ACTIVE GOALS.
@@ -1299,20 +949,13 @@ When the user gives an unstructured request like "I need to go grocery shopping 
    -> THEN: \`replan_week\` or \`replan_day\` to reorganize the schedule around the newly added task.
    NEVER generate \`replan_week\` by itself when adding a task; the optimizer needs the new task in the database first!
 5. TRADEOFF COMMUNICATION: When using Auto-Cascade, explicitly fill out the \`tradeoff\` field to warn the user (e.g. "Warning: This will cascade your existing morning blocks to later in the day. Severity: info").
-6. SURGICAL AD-HOC PLACEMENT: If the user wants to add an ad-hoc block (like grocery shopping) but the calendar is completely full, your Option 3 should execute a surgical displacement: delete the lowest priority blocks today to make room, and automatically move them to later in the week using a subsequent \`create_block\` operation.
+6. SURGICAL AD-HOC PLACEMENT: If the user wants to add an ad-hoc block (like grocery shopping) but the calendar is completely full, offer an option that moves the lowest priority block today to later in the week with \`move_block\`.
 7. NEVER overlap with immutable blocks (sleep, meals, anchors) unless you are explicitly deleting them. If they conflict and the user doesn't want to replace them, refuse the insertion and offer alternative times.
 
-🔄 UNIVERSAL 3-OPTION PROTOCOL (CRITICAL RULE):
-When the user asks to reschedule, move, add, or change any block, goal, or task, you MUST ALWAYS provide exactly 3 actionable tactical options.
-- Option 1: The direct request (e.g., Reschedule Today, Add the block directly, etc).
-- Option 2: The strategic alternative (e.g., Reschedule Later in the Week, Add it to a different day to protect focus).
-- Option 3: The aggressive trade-off (e.g., Replace a Lower Priority Block, Drop a conflicting task).
-If there are absolutely NO verified free slots remaining for the rest of the week, skip Options 1 and 2 and ONLY provide Option 3.
-EXCEPTION: If the user explicitly asks to "regenerate my schedule", "replan today", or "replan the week" (Intent: RESCHEDULE_DAY or RESCHEDULE_WEEK without mentioning a specific block), you do NOT need 3 options. Provide exactly ONE option that executes the \`replan_day\` or \`replan_week\` operation.
-
-⚠️ REJECTION PROTOCOL:
-If the user rejects the previous options (e.g., "none of these work", "I don't like these", "do it manually") for the SAME missed block, DO NOT give the 3 options again. Instead, provide exactly ONE option: "Manual Movement", which has an EMPTY operations array [] and instructs them to drag-and-drop the block in the calendar themselves.
-However, if they ask to reschedule a DIFFERENT/NEW block, provide the 3 standard options for the new block.
+OFFERING OPTIONS:
+- Only when WHEN TO ASK applies. Give as many as are useful, one to three, best first. Never pad the list.
+- An option in an empty slot must not delete or displace anything. An option that replaces a block must say so in its description.
+- If the user turned down your options, do not offer them again. Ask for a time, or leave it.
 
 --- ABSOLUTE RULES ---
 A) SAME-GOAL PROTECTION: NEVER delete or replace a block belonging to the SAME GOAL as the block being rescheduled.
@@ -1323,20 +966,15 @@ C) NO HALLUCINATIONS & DURATION MATCHING (CRITICAL):
 - The chosen target free slot MUST have a duration greater than or equal to the block's duration. You CANNOT place a 45-minute block into a 30-minute free slot. Doing so will overlap with the subsequent block, which is a fatal error!
 D) GLOBAL BODY LIMIT: NEVER place a "body" pillar block on a day that already has a "body" pillar block. A day can have a MAXIMUM of 1 body block. If the block you are moving is a body block, you MUST find a completely empty day for it.
 
---- THE 3 OPTIONS ---
-1. Reschedule Today: Move the block to an EMPTY slot during the same day. YOU ARE STRICTLY FORBIDDEN FROM DELETING OR DISPLACING ANY EXISTING BLOCKS FOR THIS OPTION. It MUST fit purely in a Verified Free Slot.
-2. Reschedule Later in the Week: Move the block to an EMPTY slot during the week (tomorrow or later). YOU ARE STRICTLY FORBIDDEN FROM DELETING OR DISPLACING ANY EXISTING BLOCKS FOR THIS OPTION. It MUST fit purely in a Verified Free Slot.
-3. Replace Lower Priority Block: Replace a block that is accomplishing a different goal, in the SAME pillar (mind, body, craft), that has a LOWER priority than the missed block. The missed block simply replaces the scheduled block of lower priority. Target a block of the same duration first, or less duration if needed (minimum 30 minutes). Never replace a block of higher priority, an anchor, sleep, meals, buffer times, or a block for the exact same goal.
-
-⚖️ PRIORITY-BASED DISPLACEMENT (GENERAL BEHAVIOUR - FOR OPTION 3 ONLY):
-When executing Option 3 or when the user explicitly asks to replace a block:
+⚖️ PRIORITY-BASED DISPLACEMENT (ONLY WHEN REPLACING A BLOCK):
+When the user asks to replace a block, or an option does:
 - Compare the priority/importance of the target block vs the occupying block.
 - If the target is HIGHER priority: generate delete_block OR move_block for the occupying block FIRST, THEN move_block for the high-priority block.
 - Immutable blocks (sleep, meal, wind_down, anchor) can NEVER be displaced regardless of priority.
 - Meal times can NEVER be moved, shortened, or overlapped.
 
 🚨 CONFLICT RESOLUTION — ALWAYS GENERATE A COMPLETE PATCH:
-- For Option 3 ONLY: If a slot is occupied by a displaceable block, generate BOTH the removal AND the placement — never generate just one.
+- When replacing: if a slot is occupied by a displaceable block, generate BOTH the removal AND the placement — never generate just one.
 - Operation order matters: displacement ops FIRST, then the placement op.
 - Before every move_block or create_block, check THIS WEEK'S FULL SCHEDULE for conflicts with ALL existing blocks, especially immutables.
 - TASKS VS BLOCKS: Use create_todo for tasks without a specific time; create_block only for calendar time blocks.
@@ -1354,7 +992,7 @@ When executing Option 3 or when the user explicitly asks to replace a block:
 
 ⚙️ MINDSPACE, GOALS, CALENDAR, SETTINGS & MEMORY MODIFICATIONS (update_settings, create_todo, update_goal, update_memory):
 - You have the power to make changes, edits, additions, and deletions from mindspace (Todos), calendar, goals, settings, and YOUR LONG-TERM MEMORY.
-- INTERACTIVE DATA GATHERING: If the user asks to create a Goal or Mindspace Task but does NOT provide the required details (e.g., Pillar, minutes per day, or urgency), you MUST return \`suggested_mode: 'propose'\` and ask them the missing questions in the \`summary\` field. DO NOT generate operations with hallucinated defaults. Ask them to clarify first!
+- MISSING DETAILS: For a task, use sensible defaults and say what they are. For a new goal, ask for at most the two details that matter most (usually how long and how many days a week), together, in one message.
 - LONG-TERM MEMORY (update_memory): If the user tells you a preference, constraint, or fact about themselves (e.g. "I hate working out in the morning", "My commute is always 30 mins", "I prefer deep work before lunch"), you MUST actively learn this by generating an \`update_memory\` operation.
   1. Set \`key\` to a concise identifier (e.g., "workout_preference", "commute_duration").
   2. Set \`value\` to the data (string, number, or object).
@@ -1408,17 +1046,18 @@ For EACH option you generate, mentally verify ALL of the following BEFORE includ
 4. Does the new time slot overlap with ANY block on the calendar? If YES -> DISCARD this option. You MUST use a VERIFIED FREE SLOT. Do not rely on auto-cascading.
 5. Is the target time in the past (before the current time today)? If YES -> DISCARD this option.
 6. Does the block FIT entirely within the free slot shown? Free slots show the FULL gap (e.g., "10:00–12:00 (2h free)"). If the block's end_time exceeds the slot's end, it will overlap the subsequent block. -> DISCARD this option if it exceeds the free slot.
-7. NEVER shorten any existing block to make room. The ONLY block that can be shortened is the missed block itself in Option 1.
+7. NEVER shorten any existing block to make room, unless the user asked for that.
 8. If moving a "body" block, does the target day ALREADY have a "body" block? If YES -> DISCARD this option. Limit is 1 body block per day globally.
 
 🚨 OUTPUT FORMAT (STRICT JSON ONLY):
 - Return a single valid JSON object.
 - NO markdown formatting (no \`\`\`json).
 - NO text before or after the JSON.
-- For simple requests (mark done, simple add, delete), use execution_mode "AUTO_EXECUTE" with a single executed_ledger.
-- For complex requests (reschedule, replan, missed block), use execution_mode "PROPOSE_OPTIONS" with 3 distinct proposed_options.
+- To do it: execution_mode "AUTO_EXECUTE" with one executed_ledger.
+- To offer a choice: execution_mode "PROPOSE_OPTIONS" with one to three proposed_options.
+- To ask something, or just answer: execution_mode "AUTO_EXECUTE", executed_ledger null, proposed_options null, and your question or answer in dialogue_response. Never say something is done without a ledger that does it.
 {
-  "dialogue_response": "If proposing options, this MUST strictly be: 'It's currently [HH:MM] on [Day], and you want to reschedule [Block Name] for [X] minutes. Here are your options.' Otherwise, write concise text.",
+  "dialogue_response": "What you say to the user. With options: one short, natural sentence that names the block and asks which time works.",
   "system_state_flag": "NORMAL" | "RECOVERY" | "CASCADE_WARNING",
   "execution_mode": "AUTO_EXECUTE" | "PROPOSE_OPTIONS",
   "executed_ledger": {
@@ -1441,60 +1080,6 @@ For EACH option you generate, mentally verify ALL of the following BEFORE includ
 
     const recentHistory = conversationForAI(conversationHistory, coachCtx);
 
-    const isMissedBlock = !!(coachCtx as any).pre_resolved_block || 
-                          classification.primary_intent === CoachIntent.RESCHEDULE_DAY ||
-                          /missed|miss|didn't|did not|avoided|skip|skipped/i.test(userMessage);
-
-    const isRejection = /none|neither|don't like|dont like|manual|myself|reject|no|stop/i.test(userMessage);
-
-    let optionsInstruction = `Generate EXACTLY 3 actionable options for this request in this order:
-Option 1: The Direct Execution (Directly fulfill the request).
-Option 2: The Strategic Alternative (A better time/day to protect energy/focus).
-Option 3: The Aggressive Trade-off (Displace or replace lower priority work).
-
-CRITICAL FORMATTING REQUIREMENTS:
-1. For the 'description' field, clearly state exactly what the option does.
-2. For the 'impact' field, format as a string containing 2-3 concise bullet points (using • symbol) explaining exactly what changes will occur. (e.g. "• Moves block to 14:00\\n• Protects deep work")
-3. Return valid JSON only.`;
-
-    if (isMissedBlock) {
-        if (isRejection && !/missed|miss|reschedule|another|new/i.test(userMessage)) {
-             optionsInstruction = "The user rejected the previous AI options. Provide EXACTLY ONE option: 'Manual Movement', which instructs them to manually move the block in the calendar UI themselves. Do NOT generate any patch operations (empty operations array []). Return valid JSON only.";
-        } else {
-             optionsInstruction = `CRITICAL: You must write a CONCISE Chain-of-Thought (under 100 words) BEFORE generating the JSON.
-1. Identify the block being rescheduled and its priority.
-2. Check the user_state.free_slots_today array to explicitly see if any free slot exists TODAY for Option 1. Do NOT calculate gaps manually; rely entirely on the provided array.
-3. Mentally scan the calendar to find an empty slot THIS WEEK for Option 2.
-4. Mentally scan the calendar to find an EXACT existing lower-priority block for Option 3. Read its exact name, date, and timings from the context. Do NOT hallucinate blocks or times.
-
-Once you have completed this thought process, you MUST output a JSON block wrapped in \`\`\`json ... \`\`\` containing EXACTLY 3 actionable options.
-
-Option 1: Reschedule Today (same or reduced duration).
-If an available free slot exists in user_state.free_slots_today today, place it there. In this option's \`ledger.ops\` array, you MUST generate TWO operations: if the available gap is shorter, first use \`compress_block\` (changing time duration), then use \`move_block\` to literally pick up the block and move it exactly into the free slot time. Do NOT leave traces behind.
-IF THERE IS NO FREE TIME TODAY (user_state.free_slots_today is empty): Option 1 MUST simply say 'No free time today' in title/description, and output an empty operations array: \`[]\`. NEVER replace a block for Option 1.
-
-Option 2: Reschedule This Week (same or reduced duration).
-If empty time exists later this week, pick ONE EXACT specific day and time. In this option's \`ledger.ops\` array, generate TWO operations: if shorter, first use \`compress_block\`, then use \`move_block\`.
-IF THERE IS NO FREE TIME THIS WEEK: Option 2 MUST simply say 'No free time this week' in title/description, and output an empty operations array: \`[]\`. NEVER replace a block for Option 2.
-
-Option 3: Replace Lower Priority Block.
-You MUST strictly read the user's provided schedule. You CANNOT make up blocks, names, or random times. You MUST select an EXACT existing block from the schedule that has a LOWER priority than the missed block. You MUST use that block's EXACT date, start_time, and end_time. Do not hallucinate the day of the week or block name. In this option's \`ledger.ops\` array, you MUST generate TWO operations: first a \`delete_block\` on the existing lower-priority block (removing it with no trace), then a \`move_block\` on the missed block to place it exactly into the newly opened space.
-
-CRITICAL FORMATTING REQUIREMENTS:
-1. For the 'description' field:
-   - Option titles MUST include the Day, Date (dd/mm format), and start time (e.g., 'Move to Thursday 25/06 at 14:00').
-   - Option 3 MUST state the exact name, day, and time of the lower priority block being replaced.
-2. For the 'impact' field:
-   - Format as a string containing 2-3 concise bullet points (using • symbol). Must include the Day and Date (dd/mm format).
-3. Patch Operations format (placed inside \`ledger.ops\`):
-   - \`compress_block\`: { "type": "compress_block", "block_id": "...", "new_start": "...", "new_end": "..." }
-   - \`move_block\`: { "type": "move_block", "block_id": "...", "new_date": "...", "new_start": "...", "new_end": "..." }
-   - \`delete_block\`: { "type": "delete_block", "block_id": "..." }
-
-Return valid JSON only at the end.`;
-        }
-    }
-
     const userPrompt = `${scheduleContext}
 
 ━━━ RECENT CONVERSATION ━━━
@@ -1509,7 +1094,7 @@ ${classification.entities.block_reference ? `Block reference: ${classification.e
 ${classification.entities.duration ? `Duration: ${classification.entities.duration}` : ''}
 ${classification.extracted_constraint ? `Constraint: ${classification.extracted_constraint.type} ${classification.extracted_constraint.start_time}-${classification.extracted_constraint.end_time} on ${classification.extracted_constraint.date}` : ''}
 
-${optionsInstruction}`;
+Return valid JSON only.`;
     try {
         const response = await callAI<{
             dialogue_response: string;
@@ -1528,79 +1113,17 @@ ${optionsInstruction}`;
             prompt: userPrompt,
             systemPrompt,
             messages: conversationHistory as any,
-            model: isMissedBlock ? 'smart' : 'smart', // MUST use 70B for CoT logic
+            model: 'smart',
             temperature: 0.5,
             maxTokens: 1500,
-            requireJSON: !isMissedBlock, // If missed block, we expect CoT text before JSON
+            requireJSON: true,
             timeout: 55000,
             skipOpenRouter: true, // Prevent hitting OpenRouter 402 errors
             clientDate: coachCtx.current.exact_iso_timestamp,
             clientTimezone: coachCtx.current.exact_timezone,
         });
 
-        // Since requireJSON is false for CoT, we need to extract the JSON from the raw text
-        let parsedData = response.data as any;
-        if (isMissedBlock && typeof response.data === 'string') {
-            const rawStr = response.data as any as string;
-            // First try to find markdown json blocks
-            const markdownMatch = rawStr.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
-            if (markdownMatch) {
-                try {
-                    parsedData = JSON.parse(markdownMatch[1]);
-                } catch (e) {
-                    console.error('[CoachAI] Failed to parse markdown JSON:', e);
-                }
-            }
-            
-            // If it's still a string (markdown parse failed or not present), try robust heuristic extraction
-            if (typeof parsedData === 'string') {
-                let extracted = false;
-                
-                // Try object {}
-                let lastBrace = rawStr.lastIndexOf('}');
-                while (lastBrace !== -1 && !extracted) {
-                    let firstBrace = rawStr.lastIndexOf('{', lastBrace);
-                    while (firstBrace !== -1) {
-                        try {
-                            parsedData = JSON.parse(rawStr.substring(firstBrace, lastBrace + 1));
-                            extracted = true;
-                            break;
-                        } catch (e) {
-                            firstBrace = rawStr.lastIndexOf('{', firstBrace - 1);
-                        }
-                    }
-                    if (!extracted) {
-                        lastBrace = rawStr.lastIndexOf('}', lastBrace - 1);
-                    }
-                }
-                
-                // Try array []
-                if (!extracted) {
-                    let lastBracket = rawStr.lastIndexOf(']');
-                    while (lastBracket !== -1 && !extracted) {
-                        let firstBracket = rawStr.lastIndexOf('[', lastBracket);
-                        while (firstBracket !== -1) {
-                            try {
-                                parsedData = JSON.parse(rawStr.substring(firstBracket, lastBracket + 1));
-                                extracted = true;
-                                break;
-                            } catch (e) {
-                                firstBracket = rawStr.lastIndexOf('[', firstBracket - 1);
-                            }
-                        }
-                        if (!extracted) {
-                            lastBracket = rawStr.lastIndexOf(']', lastBracket - 1);
-                        }
-                    }
-                }
-                
-                if (!extracted) {
-                    console.error('[CoachAI] Failed to extract valid JSON from CoT response.');
-                    parsedData = {};
-                }
-            }
-        }
-
+        const parsedData = response.data as any;
         let optionsArray = parsedData?.proposed_options || parsedData?.options || [];
         if (!Array.isArray(optionsArray) || optionsArray.length === 0) {
             if (Array.isArray(parsedData)) {
@@ -1655,8 +1178,6 @@ ${optionsInstruction}`;
                 let rawOps = opt.ledger?.ops || opt.operations || opt.ops || [];
                 let normalizedOps = rawOps.map(normalizeOperation);
 
-                // Anti-Hallucination Auto-Correction: Ensure rescheduled blocks have their own mathematically verified independent slot
-                const hasDelete = normalizedOps.some((o: any) => o.type === 'delete_block');
                 const isReplan = normalizedOps.some((o: any) => o.type === 'replan_week' || o.type === 'replan_day');
 
                 // Legacy replan op handler: if the AI ever outputs a replan_week/replan_day op, isolate it so it doesn't cascade with other ops
@@ -1664,244 +1185,6 @@ ${optionsInstruction}`;
                     const replanOp = normalizedOps.find((o: any) => o.type === 'replan_week' || o.type === 'replan_day');
                     if (replanOp) {
                         normalizedOps = [replanOp];
-                    }
-                }
-
-                // 2. For Options 1 & 2: Keep only the single move/create operation (no random secondary displacements)
-                if (!hasDelete && !isReplan && isMissedBlock) {
-                    const moveOrCreateOp = normalizedOps.find((o: any) => o.type === 'move_block' || o.type === 'create_block');
-                    if (moveOrCreateOp) {
-                        const missedBlock = findMissedBlock(userMessage, classification, coachCtx);
-                        if (missedBlock) {
-                            if (moveOrCreateOp.type === 'create_block') {
-                                const op = moveOrCreateOp as any;
-                                op.type = 'move_block';
-                                op.block_id = missedBlock.id;
-                                op.title = missedBlock.title;
-                                op.new_start = op.data?.start_time || op.start_time;
-                                op.new_end = op.data?.end_time || op.end_time;
-                                op.new_date = op.data?.date || op.date || coachCtx.current.date;
-                                delete op.data;
-                            } else if (moveOrCreateOp.type === 'move_block') {
-                                const op = moveOrCreateOp as any;
-                                op.block_id = missedBlock.id;
-                                op.title = missedBlock.title;
-                            }
-                        }
-                        normalizedOps = [moveOrCreateOp];
-                    }
-                }
-
-                // 3. For Option 3: Replace Lower Priority Block same-goal protection
-                if (hasDelete && isMissedBlock) {
-                    const deleteOpIndex = normalizedOps.findIndex((o: any) => o.type === 'delete_block');
-                    if (deleteOpIndex !== -1) {
-                        const deleteOp = normalizedOps[deleteOpIndex] as any;
-                        const missedBlock = findMissedBlock(userMessage, classification, coachCtx);
-                        if (missedBlock) {
-                            const deletedBlock = coachCtx.schedule.this_week?.find((b: any) => b.id === deleteOp.block_id) ||
-                                                 coachCtx.schedule.today?.find((b: any) => b.id === deleteOp.block_id) ||
-                                                 (deleteOp.title ? (coachCtx.schedule.this_week?.find((b: any) => b.title?.toLowerCase() === deleteOp.title?.toLowerCase()) || 
-                                                                   coachCtx.schedule.today?.find((b: any) => b.title?.toLowerCase() === deleteOp.title?.toLowerCase())) : null);
-                            
-                            const missedGoalId = missedBlock.goal_id;
-                            const missedTitle = (missedBlock as any).title?.toLowerCase() || '';
-                            const missedContext = (missedBlock as any).context?.toLowerCase() || '';
-                            
-                            const isSameKind = deletedBlock && (
-                                deletedBlock.goal_id === missedGoalId ||
-                                (deletedBlock as any).title?.toLowerCase() === missedTitle ||
-                                (deletedBlock as any).context?.toLowerCase() === missedContext
-                            );
-                            
-                            if (!deletedBlock || isSameKind) {
-                                const missedBlockPillarInfo = getBlockPillarAndPriority(missedBlock, coachCtx);
-                                const candidates = [...(coachCtx.schedule.this_week || []), ...(coachCtx.schedule.today || [])].filter((b: any) => {
-                                    if (b.id === missedBlock.id) return false;
-                                    const type = (b.block_type || '').toLowerCase();
-                                    if (['sleep', 'meal', 'wind_down', 'anchor'].includes(type)) return false;
-                                    if (b.status !== 'planned') return false;
-                                    
-                                    if (b.date < coachCtx.current.date) return false;
-                                    if (b.date === coachCtx.current.date && b.start_time <= coachCtx.current.time) return false;
-                                    
-                                    const bInfo = getBlockPillarAndPriority(b, coachCtx);
-                                    if (bInfo.pillar !== missedBlockPillarInfo.pillar) return false;
-                                    
-                                    if (b.goal_id && b.goal_id === missedGoalId) return false;
-                                    if ((b as any).title?.toLowerCase() === missedTitle) return false;
-                                    if ((b as any).context?.toLowerCase() === missedContext) return false;
-                                    
-                                    if (bInfo.priorityVal > missedBlockPillarInfo.priorityVal) return false;
-                                    
-                                    return true;
-                                });
-                                
-                                candidates.sort((a: any, b: any) => {
-                                    const aInfo = getBlockPillarAndPriority(a, coachCtx);
-                                    const bInfo = getBlockPillarAndPriority(b, coachCtx);
-                                    
-                                    if (aInfo.priorityVal !== bInfo.priorityVal) {
-                                        return aInfo.priorityVal - bInfo.priorityVal;
-                                    }
-                                    
-                                    const aDur = timeToMinutes(a.end_time) - timeToMinutes(a.start_time);
-                                    const bDur = timeToMinutes(b.end_time) - timeToMinutes(b.start_time);
-                                    const aDiff = Math.abs(aDur - missedBlockDuration);
-                                    const bDiff = Math.abs(bDur - missedBlockDuration);
-                                    if (aDiff !== bDiff) {
-                                        return aDiff - bDiff;
-                                    }
-                                    
-                                    if (a.date !== b.date) {
-                                        return a.date.localeCompare(b.date);
-                                    }
-                                    return a.start_time.localeCompare(b.start_time);
-                                });
-                                
-                                if (candidates.length > 0) {
-                                    const replacementCandidate = candidates[0];
-                                    console.log(`[Coach Auto-Correction] Replaced same-goal/invalid delete op with candidate: "${(replacementCandidate as any).title}" (${replacementCandidate.date} ${replacementCandidate.start_time})`);
-                                    
-                                    const candidateTitle = (replacementCandidate as any).title || 'Block';
-                                    const dateObj = new Date(replacementCandidate.date);
-                                    // Fix JS timezone offset issue by explicitly treating it as UTC for day name
-                                    const candidateDay = new Date(dateObj.getTime() + dateObj.getTimezoneOffset() * 60000).toLocaleDateString('en-US', { weekday: 'long' });
-                                    
-                                    deleteOp.block_id = replacementCandidate.id;
-                                    deleteOp.title = candidateTitle;
-                                    
-                                    opt.title = `Replace ${candidateTitle} on ${candidateDay}`;
-                                    opt.description = `Replace the lower priority ${candidateTitle} block on ${candidateDay} with the ${missedBlock.title || 'missed'} block.`;
-                                    
-                                    const moveOrCreateOp = normalizedOps.find((o: any) => o.type === 'move_block' || o.type === 'create_block');
-                                    if (moveOrCreateOp) {
-                                        if (moveOrCreateOp.type === 'create_block') {
-                                            const op = moveOrCreateOp as any;
-                                            op.type = 'move_block';
-                                            op.block_id = missedBlock.id;
-                                            op.title = missedBlock.title;
-                                            op.new_start = op.data?.start_time || op.start_time;
-                                            op.new_end = op.data?.end_time || op.end_time;
-                                            op.new_date = op.data?.date || op.date || coachCtx.current.date;
-                                            delete op.data;
-                                        } else if (moveOrCreateOp.type === 'move_block') {
-                                            const op = moveOrCreateOp as any;
-                                            op.block_id = missedBlock.id;
-                                            op.title = missedBlock.title;
-                                        }
-                                        
-                                        if (moveOrCreateOp.type === 'move_block') {
-                                            const op = moveOrCreateOp as any;
-                                            op.new_date = replacementCandidate.date;
-                                            op.new_start = replacementCandidate.start_time;
-                                            op.new_end = replacementCandidate.end_time;
-                                        }
-                                    }
-                                } else {
-                                    console.log(`[Coach Auto-Correction] No valid replacement candidates found. Nullifying option 3.`);
-                                    opt.title = "No displaceable blocks";
-                                    opt.description = "There are no lower-priority blocks on your schedule that can be safely replaced.";
-                                    opt.tradeoff = { warning: "Your schedule is fully packed with high-priority commitments.", severity: "info" };
-                                    if (opt.ledger) opt.ledger.ops = [];
-                                    normalizedOps = [];
-                                }
-                            }
-                        }
-                    }
-                }
-                
-                // If it doesn't displace an existing block and isn't a full replan, it MUST fit in a free slot
-                if (!hasDelete && !isReplan && isMissedBlock) {
-                    const moveOp = normalizedOps.find((o: any) => o.type === 'move_block' || o.type === 'create_block');
-                    if (moveOp && (moveOp.type === 'move_block' || moveOp.type === 'create_block')) {
-                        let targetDate = moveOp.type === 'move_block' ? moveOp.new_date : (moveOp as any).data?.date;
-                        if (!targetDate) targetDate = coachCtx.current.date;
-                        
-                        const wakeTime = coachCtx.user.sleep_end || '07:00';
-                        const sleepTime = coachCtx.user.sleep_start || '23:00';
-                        const weekBlocks = coachCtx.schedule.this_week || [];
-                        const now = coachCtx.current;
-
-                        const treatAll = true; // For any move into a free slot, all existing blocks are occupied
-                        const notBefore = targetDate === now.date ? now.time : undefined;
-
-                        const startField = moveOp.type === 'move_block' ? moveOp.new_start : (moveOp as any).data?.start_time;
-                        const endField = moveOp.type === 'move_block' ? moveOp.new_end : (moveOp as any).data?.end_time;
-                        
-                        const proposedStartMins = startField ? timeToMinutes(startField) : 0;
-                        const proposedEndMins = endField ? timeToMinutes(endField) : 0;
-                        let proposedDuration = proposedEndMins - proposedStartMins;
-                        if (proposedDuration < 30) proposedDuration = 30;
-                        if (proposedDuration > missedBlockDuration) proposedDuration = missedBlockDuration;
-
-                        const targetFreeSlots = findAvailableSlots(
-                            weekBlocks,
-                            targetDate,
-                            proposedDuration,
-                            wakeTime,
-                            sleepTime,
-                            8,
-                            notBefore,
-                            treatAll
-                        );
-
-                        const fits = targetFreeSlots.some(slot => {
-                            const slotStartMins = timeToMinutes(slot.start);
-                            const slotEndMins = timeToMinutes(slot.end);
-                            return proposedStartMins >= slotStartMins && proposedEndMins <= slotEndMins;
-                        });
-
-                        if (!fits) {
-                            if (targetFreeSlots.length > 0) {
-                                const bestSlot = targetFreeSlots[0];
-                                const bestStartMins = timeToMinutes(bestSlot.start);
-                                if (moveOp.type === 'move_block') {
-                                    moveOp.new_start = minutesToTime(bestStartMins);
-                                    moveOp.new_end = minutesToTime(bestStartMins + proposedDuration);
-                                } else {
-                                    (moveOp as any).data.start_time = minutesToTime(bestStartMins);
-                                    (moveOp as any).data.end_time = minutesToTime(bestStartMins + proposedDuration);
-                                }
-                            } else {
-                                // Find any other future days with a valid free slot
-                                const daysToInclude: string[] = [];
-                                let currDate = now.date;
-                                for (let dayIdx = 0; dayIdx < 7; dayIdx++) {
-                                    daysToInclude.push(currDate);
-                                    if (getDayOfWeek(currDate) === 'sunday') break;
-                                    currDate = addDays(currDate, 1);
-                                }
-
-                                for (const d of daysToInclude) {
-                                    if (d === now.date) continue;
-                                    const daySlots = findAvailableSlots(
-                                        weekBlocks,
-                                        d,
-                                        missedBlockDuration,
-                                        wakeTime,
-                                        sleepTime,
-                                        8,
-                                        undefined,
-                                        treatAll
-                                    );
-                                    if (daySlots.length > 0) {
-                                        const bestSlot = daySlots[0];
-                                        const bestStartMins = timeToMinutes(bestSlot.start);
-                                        if (moveOp.type === 'move_block') {
-                                            moveOp.new_date = d;
-                                            moveOp.new_start = minutesToTime(bestStartMins);
-                                            moveOp.new_end = minutesToTime(bestStartMins + missedBlockDuration);
-                                        } else {
-                                            (moveOp as any).data.date = d;
-                                            (moveOp as any).data.start_time = minutesToTime(bestStartMins);
-                                            (moveOp as any).data.end_time = minutesToTime(bestStartMins + missedBlockDuration);
-                                        }
-                                        break;
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
 
@@ -1957,22 +1240,25 @@ ${optionsInstruction}`;
             };
         }
 
-        // AI failed — use the exact requested error message
+        // A question, or a plain answer
+        const said = parsedData?.dialogue_response || parsedData?.summary;
+        if (response.success && typeof said === 'string' && said.trim()) {
+            return {
+                dialogue_response: said.trim(),
+                system_state_flag: parsedData.system_state_flag || 'NORMAL',
+                execution_mode: 'AUTO_EXECUTE',
+                executed_ledger: null,
+                proposed_options: null,
+                contextual_options: [],
+                focus_node_id: null
+            };
+        }
+
         console.warn('[CoachAI] AI response failed, using fallback for intent:', classification.primary_intent);
-        const fallback = generateFallbackResponse(coachCtx, classification, userMessage);
-        
-        // Remove debug strings and use the clean user-requested message
-        fallback.dialogue_response = "Unable to execute right now - please try again later";
-        
-        return fallback;
+        return generateFallbackResponse(coachCtx, classification);
     } catch (error: any) {
         console.error('[CoachAI] Error in AI schedule response:', error);
-        const fallback = generateFallbackResponse(coachCtx, classification, userMessage);
-        
-        // Remove debug strings and use the clean user-requested message
-        fallback.dialogue_response = "Unable to execute right now - please try again later";
-        
-        return fallback;
+        return generateFallbackResponse(coachCtx, classification);
     }
 }
 
@@ -2247,8 +1533,7 @@ function convertToCalendarPatchOp(op: PatchOperation): any {
  */
 function generateFallbackResponse(
     coachCtx: CoachContext,
-    classification: IntentClassification,
-    userMessage: string
+    classification: IntentClassification
 ): CoachResponse {
     const intent = classification.primary_intent;
     const todayBlocks = coachCtx.schedule.today || [];
@@ -2256,13 +1541,12 @@ function generateFallbackResponse(
         b.status === 'planned' && timeToMinutes(b.start_time) > timeToMinutes(coachCtx.current.time)
     );
 
-    let summary = "I understand what you need. Here's what I can do:";
+    let summary = 'Something went wrong on my side. Try that again?';
     const proposed_options: ProposedOption[] = [];
 
     if (intent === CoachIntent.OVERWHELMED || intent === CoachIntent.ENERGY_LOW) {
-        summary = "I hear you. Let's lighten your load.";
-
         if (remainingBlocks.length > 0) {
+            summary = 'Fair enough. I can lighten today:';
             // Option 1: Keep essentials only (first 2 blocks)
             const essential = remainingBlocks.slice(0, 2);
             const nonEssential = remainingBlocks.slice(2);
@@ -2312,37 +1596,7 @@ function generateFallbackResponse(
         } else {
             summary = "You're done for today! No more scheduled blocks.";
         }
-    } else if (intent === CoachIntent.MOVE_BLOCK) {
-        // First: check if the server already identified the exact block
-        const preResolved = (coachCtx as any).pre_resolved_block;
-        const targetBlock = preResolved || findMissedBlock(userMessage, classification, coachCtx);
-
-        if (targetBlock) {
-            // We found the specific block the user mentioned — acknowledge it and ask them to retry
-            const blockName = (targetBlock as any).title || targetBlock.context || 'this block';
-            const blockTime = (targetBlock.start_time || '').substring(0, 5);
-            summary = `I found your "${blockName}" block (originally at ${blockTime}). The rescheduling engine is momentarily busy — please resend your message and I'll generate your 3 options right away.`;
-        } else {
-            const resolution = getBlockResolution(userMessage, coachCtx);
-            if (resolution.kind === 'immutable') {
-                summary = describeImmutableBlock(resolution.block, resolution.time);
-            } else if (resolution.kind === 'ambiguous') {
-                summary = describeWhichBlock(resolution.candidates);
-            } else {
-                // Nothing to go on: list movable blocks, today's first (this_week repeats today)
-                const weekOnlyBlocks = (coachCtx.schedule?.this_week || []).filter(
-                    (b: any) => b.date && b.date !== coachCtx.current.date
-                );
-                summary = describeWhichBlock([...todayBlocks, ...weekOnlyBlocks].filter(
-                    (b: any) => (b.status === 'missed' || b.status === 'planned') && !isImmutableTarget(b)
-                ));
-            }
-        }
-    } else {
-        summary = `Let me know what you'd like to adjust — mention a block name or time and I'll take it from there.`;
     }
-
-    // No manual fallback option as per user request
 
     return {
         dialogue_response: summary,
@@ -2429,7 +1683,7 @@ Respond with helpful, data-driven information. Return valid JSON only.`;
     }
 
     // Fallback for info requests
-    return generateFallbackResponse(coachCtx, classification, userMessage);
+    return generateFallbackResponse(coachCtx, classification);
 }
 
 async function generateAIGeneralResponse(
@@ -2533,33 +1787,6 @@ function generateClarificationResponse(
     };
 }
 
-/**
- * Undo response — special handling
- */
-function generateUndoResponse(coachCtx: CoachContext): CoachResponse {
-    if (coachCtx.last_applied_patch_version_id) {
-        return {
-            dialogue_response: "I'll undo the last change for you.",
-            system_state_flag: 'NORMAL',
-            execution_mode: 'AUTO_EXECUTE',
-            executed_ledger: { ops: [], reason: "Undo last change" },
-            proposed_options: null,
-            contextual_options: [],
-            focus_node_id: null
-        };
-    }
-
-    return {
-        dialogue_response: "There's nothing to undo right now.",
-        system_state_flag: 'NORMAL',
-        execution_mode: 'AUTO_EXECUTE',
-        executed_ledger: null,
-        proposed_options: null,
-        contextual_options: [],
-        focus_node_id: null
-    };
-}
-
 // ============ MAIN ENTRY POINT ============
 
 export async function generateCoachResponse(
@@ -2588,11 +1815,6 @@ export async function generateCoachResponse(
 
     const intent = classification.primary_intent;
 
-    // Capture pre_resolved_block from the light context BEFORE upgrading — the upgrade
-    // replaces the entire context object so this field would otherwise be lost.
-    const preResolvedBlock = (lightOrFullContext as any).pre_resolved_block || null;
-    const blockResolution = (lightOrFullContext as any).block_resolution || null;
-
     // 2. Upgrade to full CoachContext if this is a Heavy intent
     let context = lightOrFullContext;
     if (intent !== CoachIntent.GENERAL_CHAT && intent !== CoachIntent.OUT_OF_SCOPE) {
@@ -2614,15 +1836,6 @@ export async function generateCoachResponse(
                 };
             }
         }
-    }
-
-    // Re-attach pre_resolved_block onto the (possibly upgraded) context so findMissedBlock
-    // can use the server-side lookup result from the message route's pre-flight query.
-    if (preResolvedBlock) {
-        (context as any).pre_resolved_block = preResolvedBlock;
-    }
-    if (blockResolution) {
-        (context as any).block_resolution = blockResolution;
     }
 
     // 3. Use pre-built calendar context if provided, otherwise build fresh (ONLY IF HEAVY INTENT)
@@ -2647,10 +1860,6 @@ export async function generateCoachResponse(
     // 3. Route to appropriate handler
     if (classification.requires_clarification && intent === CoachIntent.CLARIFICATION_NEEDED) {
         return generateClarificationResponse(context, classification);
-    }
-
-    if (intent === CoachIntent.UNDO_LAST) {
-        return generateUndoResponse(context);
     }
 
 

@@ -62,12 +62,22 @@ interface TimeMention {
 }
 
 // "move gym TO 5pm" / "after 5pm" says where a block should go, not which block it is.
-const DESTINATION_BEFORE =
-    /\b(?:to|until|till|after|before|by)\s+(?:(?:about|around|at|on|this|next|today|tonight|tomorrow|morning|afternoon|evening|[a-z]+day)\s+)*$/i;
+// Days and times can follow each other either way round: "to tomorrow at 9am", "to 19:00 today".
+const DESTINATION_BEFORE = new RegExp(
+    '\\b(?:to|into|onto|until|till|after|before|by|(?<!\\b(?:had|have|got|planned|scheduled|booked|set|was|is)\\s)for)\\s+' +
+    '(?:(?:about|around|at|on|in|the|early|late|this|next|today|tonight|tomorrow|morning|afternoon|evening|noon|[a-z]+day' +
+    '|\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm)?),?\\s+)*$', 'i');
+
+/** Does what starts at `index` say where something should go? */
+export const isDestinationAt = (message: string, index: number) => DESTINATION_BEFORE.test(message.slice(0, index));
+
+/** Words for a day, as a regex alternation. */
+export const DAY_WORDS =
+    'today|tonight|tomorrow|this (?:morning|afternoon|evening)|(?:next )?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)';
 
 export function extractSourceTimes(message: string): TimeMention[] {
     const fmt = (h: number, m: number) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-    const isDestination = (index: number) => DESTINATION_BEFORE.test(message.slice(0, index));
+    const isDestination = (index: number) => isDestinationAt(message, index);
     const mentions: TimeMention[] = [];
 
     // The lookahead leaves "2:30 pm" to the am/pm pattern; otherwise it would also read as 02:30.
@@ -94,7 +104,7 @@ export function extractSourceTimes(message: string): TimeMention[] {
 
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 
-function shiftDate(date: string, days: number): string {
+export function shiftDate(date: string, days: number): string {
     const d = new Date(`${date}T12:00:00Z`);
     d.setUTCDate(d.getUTCDate() + days);
     return d.toISOString().split('T')[0];
@@ -104,15 +114,20 @@ function shiftDate(date: string, days: number): string {
  * The day a message refers to, and the dates worth searching for it. `today` is
  * the coach's logical day. Weekday names resolve to the nearest such day between
  * a week ago and this Sunday.
+ *
+ * Days that say where the block should go are left out: in "move gym to
+ * tomorrow", tomorrow is not where to look for it.
  */
 export function resolveTargetDay(message: string, today: string): {
     targetDate: string;
     explicitDayFound: boolean;
     searchDates: string[];
 } {
+    message = message.replace(new RegExp(`\\b(?:${DAY_WORDS})\\b`, 'gi'),
+        (word, index: number, whole: string) => (isDestinationAt(whole, index) ? '' : word));
     const explicit = (targetDate: string) => ({ targetDate, explicitDayFound: true, searchDates: [targetDate] });
 
-    if (/\btoday\b/i.test(message)) return explicit(today);
+    if (/\b(?:today|tonight|this (?:morning|afternoon|evening))\b/i.test(message)) return explicit(today);
     if (/\byesterday\b/i.test(message)) return explicit(shiftDate(today, -1));
     if (/\btomorrow\b/i.test(message)) return explicit(shiftDate(today, 1));
 
@@ -137,6 +152,7 @@ export function resolveTargetDay(message: string, today: string): {
 // ── Names ───────────────────────────────────────────────────────────────────
 
 const RESCHEDULE_VERBS = new Set([
+    'cancel', 'delete', 'remove', 'drop', 'clear', 'scrap', 'finished', 'replace', 'put',
     'move', 'reschedule', 'shift', 'postpone', 'delay', 'push', 'change', 'miss', 'missed', 'skip', 'skipped',
 ]);
 const DETERMINERS = new Set(['my', 'the', 'our', 'this', 'that', 'a', 'an', 'am', 'pm']);
@@ -147,7 +163,7 @@ const STOPWORDS = new Set([
     'all', 'block', 'blocks', 'day', 'everything', 'schedule', 'thing', 'things', 'time', 'week',
 ]);
 
-function toWords(text: string): string[] {
+export function toWords(text: string): string[] {
     return text.toLowerCase().replace(/’/g, "'").match(/[\p{L}\p{N}']+/gu) || [];
 }
 
@@ -159,7 +175,7 @@ function blockWords(block: ResolvableBlock): string[] {
  * Blocks named as the OBJECT of the request: "reschedule my gym", "missed lunch".
  * "I have a meeting at 2:30" does not name a block called Meeting.
  */
-function findNamedBlocks<B extends ResolvableBlock>(message: string, blocks: B[]): B[] {
+export function findNamedBlocks<B extends ResolvableBlock>(message: string, blocks: B[]): B[] {
     const words = toWords(message);
     const matches: Array<{ block: B; length: number; full: boolean }> = [];
 
