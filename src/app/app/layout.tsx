@@ -15,7 +15,8 @@ import { QuickCaptureFAB } from '@/components/home/quick-capture-fab';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { RealtimeSync } from '@/components/realtime-sync';
 import { isReviewPage } from '@/components/daily-review/review-tabs';
-import { MondayReviewPrompt } from '@/components/weekly-review/monday-prompt';
+import { ReviewPrompts } from '@/components/daily-review/review-prompts';
+import { useDailyReview } from '@/hooks/use-daily-review';
 
 type NavItem = {
     href: string;
@@ -40,6 +41,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     const { profile } = useUserStore();
     const displayName = profile?.full_name?.split(' ')[0] || profile?.full_name || 'User';
 
+    const dailyReview = useDailyReview();
+
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
     const [isPreview, setIsPreview] = useState(false);
@@ -52,9 +55,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <div className="flex h-screen h-dvh w-full overflow-hidden text-[var(--text-primary)]">
                 <RealtimeSync />
             <CommandMenu />
-            {/* Prompt 54 §2: on a Monday the review is the first thing seen,
-                on every /app route. A dismissible prompt, never a redirect. */}
-            <MondayReviewPrompt />
+            {/* A review that is due is the first thing seen, on every /app route.
+                A dismissible prompt, never a redirect. */}
+            <ReviewPrompts daily={dailyReview} />
 
             {/* Desktop Sidebar */}
             <motion.aside 
@@ -189,7 +192,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                         <div className="flex items-center gap-3">
                             <Link
                                 href="/app/daily-review"
-                                aria-label="Review"
+                                aria-label={dailyReview.isWaiting ? "Review, yesterday's is ready" : 'Review'}
                                 aria-current={isReviewPage(pathname) ? 'page' : undefined}
                                 className={cn(
                                     "relative w-8 h-8 flex items-center justify-center rounded-full border after:absolute after:-inset-1.5",
@@ -199,6 +202,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                                 )}
                             >
                                 <Activity className="w-4 h-4" />
+                                {dailyReview.isWaiting && (
+                                    <span aria-hidden className="absolute top-0 right-0 w-2.5 h-2.5 rounded-full bg-[var(--color-primary)] border-2 border-[var(--color-bg-primary)]" />
+                                )}
                             </Link>
                             <button
                                 onClick={() => window.dispatchEvent(new Event('open-command-menu'))}

@@ -19,7 +19,6 @@ export interface UnmarkedBlock {
 
 export interface UnmarkedPayload {
     date: string;
-    is_yesterday: boolean;
     blocks: UnmarkedBlock[];
 }
 
@@ -112,7 +111,7 @@ export function DaySweep({
                         <header className="flex items-start justify-between gap-4 p-5 border-b border-[var(--glass-border)]">
                             <div>
                                 <h2 className="text-lg font-bold text-[var(--text-primary)] tracking-tight">
-                                    {unmarked.is_yesterday ? 'Yesterday still needs marking' : 'How did today go?'}
+                                    How did today go?
                                 </h2>
                                 <p className="text-sm text-[var(--text-tertiary)] mt-0.5">
                                     {remaining.length} {remaining.length === 1 ? 'block' : 'blocks'} left. Tap what

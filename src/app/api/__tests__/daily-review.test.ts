@@ -8,6 +8,8 @@ jest.mock('@/lib/security/api-protection', () => ({
 
 import { POST as opened } from '../daily-review/opened/route';
 import { GET } from '../daily-review/route';
+import { GET as status } from '../daily-review/status/route';
+import { GET as home } from '../home/state/route';
 
 type Row = Record<string, unknown>;
 const [MON, TUE, WED, THU] = ['21', '22', '23', '24'].map(d => `2026-12-${d}`);
@@ -83,4 +85,36 @@ describe('remembering that it was opened', () => {
     it('never goes back to an earlier day, for instance after flying west', async () => {
         expect((await open(WED, { daily_review_opened: THU })).bio).toEqual({ daily_review_opened: THU });
     });
+});
+
+describe('is it waiting to be opened?', () => {
+    const waiting = async (blocks: Row[], bio: Row = {}, profile: Row = {}) => {
+        const tables = setup(blocks, bio);
+        Object.assign(tables.profiles[0], profile);
+        return (await call(status, tables)).data;
+    };
+
+    it('is, with something to look back at', async () => {
+        expect(await waiting([block(WED, 'missed'), block(WED, 'done')])).toEqual({
+            user: 'u1', date: WED, waiting: true, line: 'Wednesday: 1 of 2 done. You can reschedule the other one.',
+        });
+        expect((await waiting([block(WED, 'planned', { goal_id: null, pillar: null })])).waiting).toBe(true);
+        expect((await waiting([block(WED, 'missed')], { daily_review_opened: TUE })).waiting).toBe(true);
+    });
+
+    it('is not once it was opened, before onboarding is done, or with nothing on that day', async () => {
+        expect((await waiting([block(WED, 'missed')], { daily_review_opened: WED })).waiting).toBe(false);
+        expect((await waiting([block(WED, 'missed')], {}, { onboarding_complete: false })).waiting).toBe(false);
+        expect((await waiting([block(TUE, 'missed'), block(WED, 'done', { block_type: 'meal', goal_id: null })])).waiting).toBe(false);
+    });
+});
+
+it('leaves yesterday to the daily review: the evening question is about today only', async () => {
+    const asked = async (now: string) => {
+        jest.setSystemTime(new Date(now));
+        const tables = { ...setup([block(WED, 'planned'), block(THU, 'planned', { id: 'today' })]), commitments: [] };
+        return (await call(home, tables)).data.unmarked;
+    };
+    expect(await asked('2026-12-24T08:00:00+05:30')).toBeNull();
+    expect(await asked('2026-12-24T21:00:00+05:30')).toMatchObject({ date: THU, blocks: [{ id: 'today' }] });
 });

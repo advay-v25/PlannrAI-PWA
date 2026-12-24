@@ -39,7 +39,8 @@ interface StatusLite {
     should_prompt: boolean;
 }
 
-export function MondayReviewPrompt() {
+/** `isHeld`: something else goes first. ReviewPrompts decides that, and the place on the page. */
+export function MondayReviewPrompt({ isHeld, place }: { isHeld: boolean; place: string }) {
     const pathname = usePathname();
     const router = useRouter();
     const [status, setStatus] = useState<StatusLite | null>(null);
@@ -73,7 +74,7 @@ export function MondayReviewPrompt() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [pathname]);
 
-    const show = !!status?.should_prompt && !dismissed && !onReviewPage;
+    const show = !!status?.should_prompt && !dismissed && !onReviewPage && !isHeld;
 
     const dismiss = () => {
         if (status) markDismissed(status.window.last_monday);
@@ -98,7 +99,7 @@ export function MondayReviewPrompt() {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: 24 }}
                     transition={{ type: 'spring', stiffness: 300, damping: 28 }}
-                    className="fixed z-[60] left-4 right-4 bottom-24 md:bottom-6 md:left-auto md:right-6 md:w-[420px]"
+                    className={place}
                 >
                     <div className="relative p-5 rounded-3xl border border-[var(--color-primary)]/40 bg-[var(--color-bg-primary)] shadow-2xl shadow-[var(--color-primary)]/20 backdrop-blur-xl">
                         <button

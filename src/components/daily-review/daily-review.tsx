@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { format, parseISO } from 'date-fns';
-import { AlertTriangle, ChevronLeft, ChevronRight, Star } from 'lucide-react';
+import { AlertTriangle, ArrowRight, ChevronLeft, ChevronRight, Star } from 'lucide-react';
 import type { DailyReviewResponse } from '@/app/api/daily-review/route';
 import { RescheduleList, type Choice } from '@/components/daily-review/reschedule-list';
 import { ReviewTabs } from '@/components/daily-review/review-tabs';
@@ -102,7 +102,25 @@ function Day({ asked }: { asked: string | null }) {
             {review.empty
                 ? <p className="text-[var(--text-secondary)]">Nothing was planned on {review.weekday}.</p>
                 : <Review key={review.date} review={review} canReschedule={review.date === yesterday} reload={load} />}
+            {review.date === yesterday && review.weekday === 'Sunday' && <ContinueToWeekly />}
         </>
+    );
+}
+
+/** At the end of Sunday's review, while the weekly one is open and still to be done. */
+function ContinueToWeekly() {
+    const [isDue, setIsDue] = useState(false);
+    useEffect(() => {
+        apiClient.get<{ should_prompt: boolean }>('/api/weekly-review/status').then(
+            res => setIsDue(res.should_prompt),
+            error => console.warn('[DailyReview] Weekly status unavailable:', error),
+        );
+    }, []);
+    if (!isDue) return null;
+    return (
+        <Link href="/app/weekly-review" className="mt-6 min-h-12 px-4 flex items-center justify-center gap-2 rounded-xl border border-[var(--glass-border-hover)] bg-[var(--color-bg-primary)] text-sm font-bold hover:bg-[var(--glass-bg-hover)]">
+            Continue to your weekly review <ArrowRight aria-hidden className="w-4 h-4" />
+        </Link>
     );
 }
 
