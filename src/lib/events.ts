@@ -4,6 +4,7 @@ export type AppEvent =
     | { type: 'calendar-refresh' }
     | { type: 'goals-refresh' }
     | { type: 'coach-refresh' }
+    | { type: 'daily-review-opened'; payload: { date: string } }
     | { type: 'schedule-recompute'; payload: { trigger: string; targetDate?: string; autoApply?: boolean; should_reoptimize?: boolean; suggestion?: string | null; banner?: any; [key: string]: any } }
     | { type: 'trigger'; payload: string };
 

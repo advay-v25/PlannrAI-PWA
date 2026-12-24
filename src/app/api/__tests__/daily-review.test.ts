@@ -6,6 +6,7 @@ jest.mock('@/lib/security/api-protection', () => ({
     secureApiRoute: (handler: unknown) => handler,
 }));
 
+import { POST as opened } from '../daily-review/opened/route';
 import { GET } from '../daily-review/route';
 
 type Row = Record<string, unknown>;
@@ -60,5 +61,26 @@ describe('GET /api/daily-review', () => {
         const context = { userId: 'u1', request: { nextUrl: new URL('http://x/') }, supabase: fakeSupabase(setup([]), { [table]: ['id'] }) };
         const res = await (GET as unknown as (c: unknown) => Promise<Response>)(context);
         expect(res.status).toBe(500);
+    });
+});
+
+describe('remembering that it was opened', () => {
+    const open = async (date: unknown, before: Row = {}) => {
+        const tables = setup([], before);
+        const res = await call(opened, tables, '', { date });
+        return { status: res.status, bio: tables.profiles[0].bio_data };
+    };
+
+    it("remembers yesterday's and keeps the rest of the profile's data", async () => {
+        expect((await open(WED, { coach_name: 'Max', daily_review_opened: TUE })).bio).toEqual({ coach_name: 'Max', daily_review_opened: WED });
+    });
+
+    it('never remembers an older day, today, or nonsense', async () => {
+        for (const date of [TUE, THU, 'x']) expect((await open(date, { daily_review_opened: MON })).bio).toEqual({ daily_review_opened: MON });
+        expect((await open(5)).status).toBe(400);
+    });
+
+    it('never goes back to an earlier day, for instance after flying west', async () => {
+        expect((await open(WED, { daily_review_opened: THU })).bio).toEqual({ daily_review_opened: THU });
     });
 });

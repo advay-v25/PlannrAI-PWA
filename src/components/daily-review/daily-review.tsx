@@ -12,6 +12,7 @@ import { PageBackground } from '@/components/ui/PageBackground';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCoachName } from '@/hooks/use-coach-name';
 import { apiClient } from '@/lib/api-client';
+import { dispatchAppEvent } from '@/lib/events';
 import type { DayReview, MissedRow } from '@/lib/daily-review/day';
 import { lengthText } from '@/lib/daily-review/text';
 import { shiftIsoDate } from '@/lib/weekly-review/window';
@@ -58,6 +59,16 @@ function Day({ asked }: { asked: string | null }) {
         document.addEventListener('visibilitychange', onReturn);
         return () => document.removeEventListener('visibilitychange', onReturn);
     }, [load]);
+
+    // Yesterday's review is on the screen, however the user got here
+    const seen = data && data.review.date === data.yesterday ? data.yesterday : null;
+    useEffect(() => {
+        if (!seen) return;
+        apiClient.post<{ opened: boolean }>('/api/daily-review/opened', { date: seen }).then(
+            ({ opened }) => { if (opened) dispatchAppEvent({ type: 'daily-review-opened', payload: { date: seen } }); },
+            error => console.error('[DailyReview] Not remembered as opened:', error),
+        );
+    }, [seen]);
 
     if (!data && hasFailed) {
         return (
