@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { buildCoachContext } from '@/lib/coach/context-builder';
 import { classifyIntent, CoachIntent } from '@/lib/coach/intent-classifier';
 import { generateCoachResponse } from '@/lib/coach/response-generator';
+import { BlockResolution, resolveTargetBlock, resolveTargetDay } from '@/lib/coach/block-resolver';
 import { secureApiRoute, SecureApiContext } from '@/lib/security/api-protection';
 import { ConflictService } from '@/lib/scheduling/conflict-service';
 import { DEFAULT_TIMEZONE } from '@/lib/timezone';
@@ -141,108 +142,32 @@ export const POST = secureApiRoute(
         // ── Pre-flight block lookup for MOVE_BLOCK intents ───────────────────
         // When the user says "I missed my [BlockName] at [time] today/on [day]",
         // find the block server-side so the AI gets the exact ID and doesn't hallucinate.
-        let preResolvedBlock: any = null;
+        let blockResolution: BlockResolution<any> | null = null;
         if (intentClassification.primary_intent === 'move_block' || intentClassification.primary_intent === 'busy_at_time') {
-            const msgLower = message.toLowerCase();
-            const searchDates: string[] = [];
-            const currentDayOfWeek = new Date(today + 'T12:00:00').getDay();
-            const daysUntilSunday = currentDayOfWeek === 0 ? 0 : 7 - currentDayOfWeek;
-            
-            for (let i = -7; i <= daysUntilSunday; i++) {
-                const dt = new Date(today + 'T12:00:00');
-                dt.setDate(dt.getDate() + i);
-                searchDates.push(dt.toISOString().split('T')[0]);
-            }
-
-            let targetDate = today;
-            let explicitDayFound = false;
-
-            if (/\btoday\b/i.test(message)) {
-                explicitDayFound = true;
-                targetDate = today;
-            } else if (/\byesterday\b/i.test(message)) {
-                const yd = new Date(now.getTime() - 86400000);
-                targetDate = dateFormatter.format(yd);
-                explicitDayFound = true;
-            } else if (/\btomorrow\b/i.test(message)) {
-                const tm = new Date(now.getTime() + 86400000);
-                targetDate = dateFormatter.format(tm);
-                explicitDayFound = true;
-            } else {
-                const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-                for (let di = 0; di < days.length; di++) {
-                    if (new RegExp(`\\b${days[di]}\\b`, 'i').test(message)) {
-                        let closestMatch = null;
-                        let minDiff = Infinity;
-                        for (const d of searchDates) {
-                            if (new Date(d + 'T12:00:00').getDay() === di) {
-                                const diff = Math.abs(new Date(d + 'T12:00:00').getTime() - new Date(today + 'T12:00:00').getTime());
-                                if (diff < minDiff) {
-                                    minDiff = diff;
-                                    closestMatch = d;
-                                }
-                            }
-                        }
-                        if (closestMatch) {
-                            targetDate = closestMatch;
-                            explicitDayFound = true;
-                        }
-                        break;
-                    }
-                }
-            }
-
-            const nearbyDates = explicitDayFound
-                ? [targetDate]
-                : searchDates.filter(d => Math.abs(new Date(d).getTime() - new Date(targetDate).getTime()) <= 3 * 86400000);
+            const day = resolveTargetDay(message, today);
 
             const { data: candidates } = await supabase
                 .from('schedule_blocks')
                 .select('id, title, context, date, start_time, end_time, status, block_type, goal_id')
                 .eq('user_id', user.id)
-                .in('date', nearbyDates);
+                .in('date', day.searchDates)
+                .order('date')
+                .order('start_time');
 
-            if (candidates && candidates.length > 0) {
-                const scored = candidates.map((b: any) => {
-                    let score = 0;
-                    const bTitle = (b.title || b.context || '').toLowerCase();
-                    const bWords = bTitle.split(/\s+/);
-                    for (const word of bWords) {
-                        // Match any word ≥ 2 chars so short block names like "Gym" still score
-                        if (word.length >= 2 && msgLower.includes(word)) score += 2;
-                    }
-                    // Exact block title as substring scores extra (stronger signal)
-                    if (bTitle.length >= 2 && msgLower.includes(bTitle)) score += 3;
-                    const timeMatches = message.match(/\b(\d{1,2}):(\d{2})\b/g) || [];
-                    for (const t of timeMatches) {
-                        if (b.start_time?.startsWith(t.padStart(5, '0'))) score += 5;
-                    }
-                    const ampmMatches = message.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/gi) || [];
-                    for (const t of ampmMatches) {
-                        const parts = t.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i);
-                        if (parts) {
-                            let h = parseInt(parts[1]);
-                            const m = parseInt(parts[2] || '0');
-                            if (parts[3].toLowerCase() === 'pm' && h < 12) h += 12;
-                            if (parts[3].toLowerCase() === 'am' && h === 12) h = 0;
-                            const t24 = `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
-                            if (b.start_time?.startsWith(t24)) score += 5;
-                        }
-                    }
-                    if (b.status === 'missed') score += 3;
-                    if (b.date === today) score += 1;
-                    if (b.date === targetDate) score += 10; // Massive bonus for matching the requested day
-                    return { block: b, score };
-                });
-                scored.sort((a: any, b: any) => b.score - a.score);
-                // Accept the top-scoring block as long as it has any signal at all
-                if (scored[0].score > 0) preResolvedBlock = scored[0].block;
-            }
+            blockResolution = resolveTargetBlock(message, candidates || [], day);
+            const trace = 'scores' in blockResolution && blockResolution.scores
+                ? ` scores=${blockResolution.scores.map(s => `${s.block.id}:${s.score}`).join(',')}`
+                : '';
+            const chosen = 'block' in blockResolution ? ` block=${blockResolution.block.id}` : '';
+            console.log(`[Coach] block resolution: ${blockResolution.kind} day=${day.targetDate}${chosen}${trace}`);
         }
+        // Only a clear winner is pre-resolved; ambiguous and immutable targets get a question back.
+        const preResolvedBlock = blockResolution?.kind === 'resolved' ? blockResolution.block : null;
 
         // Actually build the FULL coach context for the response generation
         const fullCoachContext = await buildCoachContext(user.id, supabase);
         (fullCoachContext as any).pre_resolved_block = preResolvedBlock;
+        (fullCoachContext as any).block_resolution = blockResolution;
         fullCoachContext.current.exact_iso_timestamp = clientDate;
         fullCoachContext.current.exact_timezone = timezone;
 

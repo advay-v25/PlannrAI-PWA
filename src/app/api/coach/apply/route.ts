@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isImmutableTarget } from '@/lib/coach/block-resolver';
 import { createClient } from '@supabase/supabase-js';
 import { PatchService } from '@/lib/services/patch-service';
 import { buildCoachContext } from '@/lib/coach/context-builder';
@@ -470,7 +471,6 @@ async function validateCoachOps(patch: any, userId: string, supabase: any): Prom
     if (!patch.ops || !Array.isArray(patch.ops)) return [];
 
     const errors: string[] = [];
-    const IMMUTABLE_TYPES = ['sleep', 'meal', 'wind_down', 'anchor', 'routine'];
 
     // Collect all move/create target slots
     const targetSlots: Array<{ op: string; date: string; start: string; end: string; title: string; blockId?: string }> = [];
@@ -584,7 +584,7 @@ async function validateCoachOps(patch: any, userId: string, supabase: any): Prom
             
             // Check for overlaps: Coach patches can cascade flexible blocks,
             // so we ONLY reject overlaps with IMMUTABLE blocks (sleep, meal, wind_down, anchor).
-            if (IMMUTABLE_TYPES.includes(block.block_type)) {
+            if (isImmutableTarget(block)) {
                 if (overlaps(slot.start, slot.end, block.start_time, block.end_time)) {
                     errors.push(
                         `Cannot ${slot.op} "${slot.title}" at ${slot.start}-${slot.end} — overlaps with immutable ${block.block_type} block "${block.title}" (${block.start_time}-${block.end_time})`

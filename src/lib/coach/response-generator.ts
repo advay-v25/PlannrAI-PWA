@@ -10,6 +10,7 @@ import {
 } from '@/lib/calendar/flow-protocol';
 
 import { CoachResponse, ProposedOption, MutationLedger } from '@/types/coach-v4';
+import { BlockResolution, isImmutableTarget, resolveByTime, resolveTargetDay } from '@/lib/coach/block-resolver';
 
 type PatchOperation =
     | { type: 'create_block'; data: NewBlockData }
@@ -465,10 +466,10 @@ function findMissedBlockDuration(
     classification: IntentClassification,
     coachCtx: CoachContext
 ): number {
-    // 0. Use pre-resolved block duration directly if available
-    const preResolved = (coachCtx as any).pre_resolved_block;
-    if (preResolved?.start_time && preResolved?.end_time) {
-        const dur = timeToMinutes(preResolved.end_time) - timeToMinutes(preResolved.start_time);
+    // 0. Use the duration of the block being rescheduled, if we know which one it is
+    const target = findMissedBlock(userMessage, classification, coachCtx);
+    if (target?.start_time && target?.end_time) {
+        const dur = timeToMinutes(target.end_time) - timeToMinutes(target.start_time);
         if (dur > 0) return dur;
     }
 
@@ -552,6 +553,19 @@ function findMissedBlockDuration(
 }
 
 /**
+ * What the message's time (or a protected block it names) settles about the target.
+ * The message route's answer wins; otherwise the same helper runs on the coach context.
+ */
+function getBlockResolution(userMessage: string, coachCtx: CoachContext): BlockResolution<any> {
+    const fromRoute = (coachCtx as any).block_resolution as BlockResolution<any> | null | undefined;
+    if (fromRoute && fromRoute.kind !== 'none') return fromRoute;
+
+    const blocks = [...(coachCtx.schedule.today || []), ...(coachCtx.schedule.this_week || [])];
+    const { targetDate } = resolveTargetDay(userMessage, coachCtx.current.date);
+    return resolveByTime(userMessage, blocks as any[], targetDate);
+}
+
+/**
  * Find the missed block itself from the calendar context using user message and entity classification.
  */
 function findMissedBlock(
@@ -565,7 +579,13 @@ function findMissedBlock(
 
     const todayBlocks = coachCtx.schedule.today || [];
     const weekBlocks = coachCtx.schedule.this_week || [];
-    const allBlocks = [...todayBlocks, ...weekBlocks];
+    // Sleep, meals, anchors and routines are never what gets moved
+    const allBlocks = [...todayBlocks, ...weekBlocks].filter(b => !isImmutableTarget(b as any));
+
+    // 0b. A time in the message decides; if it cannot, the caller asks rather than guessing by name
+    const resolution = getBlockResolution(userMessage, coachCtx);
+    if (resolution.kind === 'resolved') return resolution.block;
+    if (resolution.kind !== 'none') return null;
 
     // 1. Try to match by classification block_reference first
     const ref = classification.entities?.block_reference?.toLowerCase().trim();
@@ -589,10 +609,11 @@ function findMissedBlock(
     if (missedBlocks.length > 0) {
         // If we can find one whose title is in the user message
         const msgLower = userMessage.toLowerCase();
-        const messageMatch = missedBlocks.find(b => 
-            msgLower.includes(((b as any).title || '').toLowerCase()) || 
-            msgLower.includes((b.context || '').toLowerCase())
-        );
+        const messageMatch = missedBlocks.find(b => {
+            const t = ((b as any).title || '').toLowerCase().trim();
+            const c = (b.context || '').toLowerCase().trim();
+            return (t && msgLower.includes(t)) || (c && msgLower.includes(c));
+        });
         if (messageMatch) return messageMatch;
     }
 
@@ -622,6 +643,51 @@ function findMissedBlock(
     if (scored.length > 0) return scored[0].block;
 
     return null;
+}
+
+const MAX_LISTED_BLOCKS = 5;
+
+function blockTimeRange(b: any): string {
+    return `${(b.start_time || '').substring(0, 5)}–${(b.end_time || '').substring(0, 5)}`;
+}
+
+/** Ask which block the user means, listing the ones it could be. */
+function describeWhichBlock(candidates: any[]): string {
+    if (candidates.length === 0) {
+        return `Tell me the block name and time you'd like to reschedule — I'll find the best available slot for it.`;
+    }
+    const spansDays = new Set(candidates.map(b => b.date)).size > 1;
+    const listed = candidates.slice(0, MAX_LISTED_BLOCKS)
+        .map(b => `"${b.title || b.context}" at ${(b.start_time || '').substring(0, 5)}${spansDays ? ` on ${dayLabel(b.date)}` : ''}`)
+        .join(', ');
+    const more = candidates.length > MAX_LISTED_BLOCKS ? ` and ${candidates.length - MAX_LISTED_BLOCKS} more` : '';
+    return `Which block would you like to reschedule? I can see: ${listed}${more}. Mention the block name or time and I'll find the best slot.`;
+}
+
+/** Say which protected block the user pointed at, instead of moving the next-best one. */
+function describeImmutableBlock(block: any, time?: string): string {
+    const name = block.title || block.context || 'protected';
+    const followUp = time ? `Did you mean something else at ${time}?` : 'Did you mean a different block?';
+    if ((block.block_type || '').toLowerCase() === 'anchor') {
+        return `"${name}" (${blockTimeRange(block)}) is a fixed commitment — I can't move that. ${followUp}`;
+    }
+    return `That's your ${name} block (${blockTimeRange(block)}) — I can't move that. ${followUp}`;
+}
+
+function buildUnresolvedBlockResponse(
+    resolution: Extract<BlockResolution<any>, { kind: 'immutable' | 'ambiguous' }>
+): CoachResponse {
+    return {
+        dialogue_response: resolution.kind === 'immutable'
+            ? describeImmutableBlock(resolution.block, resolution.time)
+            : describeWhichBlock(resolution.candidates),
+        system_state_flag: 'NORMAL',
+        execution_mode: 'AUTO_EXECUTE',
+        executed_ledger: null,
+        proposed_options: null,
+        contextual_options: [],
+        focus_node_id: null
+    };
 }
 
 
@@ -1037,6 +1103,10 @@ async function generateAIScheduleResponse(
     const isBlockRescheduleIntent = classification.primary_intent === CoachIntent.MOVE_BLOCK;
     const isRejectionMsg = /none|neither|don't like|dont like|manual|myself|reject|stop/i.test(userMessage);
     if (isBlockRescheduleIntent && !isRejectionMsg) {
+        const resolution = getBlockResolution(userMessage, coachCtx);
+        if (resolution.kind === 'immutable' || resolution.kind === 'ambiguous') {
+            return buildUnresolvedBlockResponse(resolution);
+        }
         const targetBlock = findMissedBlock(userMessage, classification, coachCtx);
         if (targetBlock && targetBlock.id) {
             try {
@@ -2232,23 +2302,19 @@ function generateFallbackResponse(
             const blockTime = (targetBlock.start_time || '').substring(0, 5);
             summary = `I found your "${blockName}" block (originally at ${blockTime}). The rescheduling engine is momentarily busy — please resend your message and I'll generate your 3 options right away.`;
         } else {
-            // Block not found — show a de-duplicated list (today only, not today+this_week which causes duplicates)
-            const todayBlocks = coachCtx.schedule?.today || [];
-            const weekOnlyBlocks = (coachCtx.schedule?.this_week || []).filter(
-                (b: any) => b.date && b.date !== coachCtx.current.date
-            );
-            const allUnique = [...todayBlocks, ...weekOnlyBlocks];
-            const relevant = allUnique
-                .filter((b: any) => b.status === 'missed' || b.status === 'planned')
-                .slice(0, 3);
-
-            if (relevant.length > 0) {
-                const blockList = relevant
-                    .map((b: any) => `"${(b as any).title || b.context}" at ${(b.start_time || '').substring(0, 5)}`)
-                    .join(', ');
-                summary = `Which block would you like to reschedule? I can see: ${blockList}. Mention the block name or time and I'll find the best slot.`;
+            const resolution = getBlockResolution(userMessage, coachCtx);
+            if (resolution.kind === 'immutable') {
+                summary = describeImmutableBlock(resolution.block, resolution.time);
+            } else if (resolution.kind === 'ambiguous') {
+                summary = describeWhichBlock(resolution.candidates);
             } else {
-                summary = `Tell me the block name and time you'd like to reschedule — I'll find the best available slot for it.`;
+                // Nothing to go on: list movable blocks, today's first (this_week repeats today)
+                const weekOnlyBlocks = (coachCtx.schedule?.this_week || []).filter(
+                    (b: any) => b.date && b.date !== coachCtx.current.date
+                );
+                summary = describeWhichBlock([...todayBlocks, ...weekOnlyBlocks].filter(
+                    (b: any) => (b.status === 'missed' || b.status === 'planned') && !isImmutableTarget(b)
+                ));
             }
         }
     } else {
@@ -2501,6 +2567,7 @@ export async function generateCoachResponse(
     // Capture pre_resolved_block from the light context BEFORE upgrading — the upgrade
     // replaces the entire context object so this field would otherwise be lost.
     const preResolvedBlock = (lightOrFullContext as any).pre_resolved_block || null;
+    const blockResolution = (lightOrFullContext as any).block_resolution || null;
 
     // 2. Upgrade to full CoachContext if this is a Heavy intent
     let context = lightOrFullContext;
@@ -2529,6 +2596,9 @@ export async function generateCoachResponse(
     // can use the server-side lookup result from the message route's pre-flight query.
     if (preResolvedBlock) {
         (context as any).pre_resolved_block = preResolvedBlock;
+    }
+    if (blockResolution) {
+        (context as any).block_resolution = blockResolution;
     }
 
     // 3. Use pre-built calendar context if provided, otherwise build fresh (ONLY IF HEAVY INTENT)
