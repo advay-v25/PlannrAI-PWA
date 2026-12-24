@@ -286,204 +286,209 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
     const isEmpty = prompts === 'cards';
     const nudge = !isPast && !isTyping && !isFirstLoad ? proactiveSuggestion : null;
     const startsNew = (i: number) => i === 0 || entries[i].at - entries[i - 1].at >= HOUR;
+    const plain = theme.background === 'none';
     const chatList = (
-        <ChatList chats={chats} today={today || calendarToday} openId={conversationId} loading={isLoadingChats} onOpen={open} onDelete={deleteChat} />
+        <ChatList chats={chats} today={today || calendarToday} openId={conversationId} loading={isLoadingChats} plain={plain} onOpen={open} onDelete={deleteChat} />
     );
 
     return (
-        <div className="flex flex-col md:flex-row h-full bg-[var(--color-bg-primary)]">
-            <aside className={cn('w-56 shrink-0 hidden flex-col border-r border-[var(--glass-border)]', showThemes ? 'lg:flex' : 'md:flex')}>
-                <h2 className="px-5 h-14 shrink-0 flex items-center text-[15px] font-semibold text-[var(--text-primary)]">Chats</h2>
-                <div className="flex-1 overflow-y-auto">{chatList}</div>
-            </aside>
-
-            <div className="chat-look flex-1 min-w-0 min-h-0 flex flex-col relative isolate" style={chatThemeVars(theme, mode, picture.url) as CSSProperties}>
-                {/* Stays still while the messages scroll. On a phone it runs on behind the navigation. */}
+        <>
+            <div className="chat-look relative isolate flex flex-col md:flex-row h-full" style={chatThemeVars(theme, mode, picture.url) as CSSProperties}>
+                {/* One for the chats and the messages. Stays still while either scrolls. On a phone it runs on behind the navigation. */}
                 <div aria-hidden="true" className="absolute inset-x-0 top-0 -bottom-28 md:bottom-0 -z-10" style={{ background: 'var(--chat-background)' }} />
-                <header className="h-14 shrink-0 pl-4 pr-2 flex items-center gap-1 border-b border-[var(--bubble-line)] bg-[var(--chat-surface)]">
-                    <DonnaAvatar />
-                    <h1 className="ml-1.5 flex-1 min-w-0 truncate text-[15px] font-semibold text-[var(--text-primary)]">{coachName}</h1>
-                    <button
-                        ref={themeButton}
-                        onClick={() => {
-                            setShowChats(false);
-                            setShowThemes(!showThemes);
-                        }}
-                        aria-expanded={showThemes}
-                        aria-label="Chat theme"
-                        title="Chat theme"
-                        className={ICON_BUTTON}
-                    >
-                        <Palette className="w-5 h-5" aria-hidden="true" />
-                    </button>
-                    <button
-                        ref={chatsButton}
-                        onClick={() => {
-                            setShowThemes(false);
-                            setShowChats(!showChats);
-                        }}
-                        aria-expanded={showChats}
-                        aria-label="Past chats"
-                        className={cn(ICON_BUTTON, 'md:hidden')}
-                    >
-                        {showChats ? <X className="w-5 h-5" aria-hidden="true" /> : <History className="w-5 h-5" aria-hidden="true" />}
-                    </button>
-                </header>
+                {/* The line on the right is drawn by both parts, so that in the title bar it lies on the bar's own colour */}
+                <aside className={cn('w-56 shrink-0 hidden flex-col', showThemes ? 'lg:flex' : 'md:flex')}>
+                    <h2 className={cn('px-5 h-14 shrink-0 flex items-center border-r text-[15px] font-semibold text-[var(--text-primary)]', plain ? 'border-[var(--glass-border)]' : 'border-b border-[var(--bubble-line)] bg-[var(--chat-surface)]')}>Chats</h2>
+                    <div className={cn('flex-1 overflow-y-auto border-r', plain ? 'border-[var(--glass-border)]' : 'border-[var(--bubble-line)]')}>{chatList}</div>
+                </aside>
 
-                {showChats && (
-                    <div
-                        className="md:hidden absolute inset-x-0 top-14 -bottom-28 z-20 overflow-y-auto bg-[var(--color-bg-primary)] pt-2 pb-28"
-                        onKeyDown={e => {
-                            if (e.key !== 'Escape') return;
-                            setShowChats(false);
-                            chatsButton.current?.focus();
-                        }}
-                    >
-                        <h2 className="px-5 pb-2 text-[15px] font-semibold text-[var(--text-primary)]">Chats</h2>
-                        {chatList}
-                    </div>
-                )}
+                <div className="flex-1 min-w-0 min-h-0 flex flex-col relative">
+                    <header className="h-14 shrink-0 pl-4 pr-2 flex items-center gap-1 border-b border-[var(--bubble-line)] bg-[var(--chat-surface)]">
+                        <DonnaAvatar />
+                        <h1 className="ml-1.5 flex-1 min-w-0 truncate text-[15px] font-semibold text-[var(--text-primary)]">{coachName}</h1>
+                        <button
+                            ref={themeButton}
+                            onClick={() => {
+                                setShowChats(false);
+                                setShowThemes(!showThemes);
+                            }}
+                            aria-expanded={showThemes}
+                            aria-label="Chat theme"
+                            title="Chat theme"
+                            className={ICON_BUTTON}
+                        >
+                            <Palette className="w-5 h-5" aria-hidden="true" />
+                        </button>
+                        <button
+                            ref={chatsButton}
+                            onClick={() => {
+                                setShowThemes(false);
+                                setShowChats(!showChats);
+                            }}
+                            aria-expanded={showChats}
+                            aria-label="Past chats"
+                            className={cn(ICON_BUTTON, 'md:hidden')}
+                        >
+                            {showChats ? <X className="w-5 h-5" aria-hidden="true" /> : <History className="w-5 h-5" aria-hidden="true" />}
+                        </button>
+                    </header>
 
-                <div ref={thread} onScroll={onScroll} tabIndex={-1} className="outline-none! shadow-none! flex-1 min-h-0 overflow-y-auto overscroll-contain [overflow-anchor:none]">
-                    <div role="log" aria-label={`Chat with ${coachName}`} className={cn('relative mx-auto w-full max-w-[720px] min-h-full px-4 py-4 flex flex-col', isEmpty ? 'justify-center' : 'justify-end')}>
-                        {hasMore && (
-                            <button onClick={showEarlier} disabled={isLoadingHistory} className={`chat-note ${LINK} self-center`}>Earlier messages</button>
-                        )}
+                    {showChats && (
+                        <div
+                            className="md:hidden absolute inset-x-0 top-14 -bottom-28 z-20 overflow-y-auto pt-2 pb-28"
+                            style={{ background: 'var(--chat-background)' }}
+                            onKeyDown={e => {
+                                if (e.key !== 'Escape') return;
+                                setShowChats(false);
+                                chatsButton.current?.focus();
+                            }}
+                        >
+                            <h2 className="chat-note mx-[11px] mb-1"><span className="text-[15px] font-semibold text-[var(--text-primary)]">Chats</span></h2>
+                            {chatList}
+                        </div>
+                    )}
 
-                        {isEmpty && (
-                            <DonnaRow avatar={!nudge}>
-                                <CoachMessageBubble from="assistant" last={!nudge}>
-                                    {firstName ? `Hey ${firstName}, what do you need?` : 'Hey, what do you need?'}
-                                </CoachMessageBubble>
-                            </DonnaRow>
-                        )}
+                    <div ref={thread} onScroll={onScroll} tabIndex={-1} className="outline-none! shadow-none! flex-1 min-h-0 overflow-y-auto overscroll-contain [overflow-anchor:none]">
+                        <div role="log" aria-label={`Chat with ${coachName}`} className={cn('relative mx-auto w-full max-w-[720px] min-h-full px-4 py-4 flex flex-col', isEmpty ? 'justify-center' : 'justify-end')}>
+                            {hasMore && (
+                                <button onClick={showEarlier} disabled={isLoadingHistory} className={`chat-note ${LINK} self-center`}>Earlier messages</button>
+                            )}
 
-                        {entries.map((entry, i) => {
-                            const { message, from } = entry;
-                            const last = i === entries.length - 1 || entries[i + 1].from !== from || startsNew(i + 1);
-                            const options = message?.role === 'assistant' && !message.selected_option_id ? message.options || [] : [];
-                            const canUndo = from === 'assistant' && message?.undoToken && !isPast;
-                            const replies = i === entries.length - 1 && !isPast ? message?.suggestedActions || [] : [];
+                            {isEmpty && (
+                                <DonnaRow avatar={!nudge}>
+                                    <CoachMessageBubble from="assistant" last={!nudge}>
+                                        {firstName ? `Hey ${firstName}, what do you need?` : 'Hey, what do you need?'}
+                                    </CoachMessageBubble>
+                                </DonnaRow>
+                            )}
 
-                            const bubble = entry.text && <CoachMessageBubble from={from} last={last}>{entry.text}</CoachMessageBubble>;
-                            const below = (
-                                <>
-                                    {options.length > 0 && (
-                                        <CoachOptions
-                                            options={options}
-                                            disabled={isPast || isTyping}
-                                            expired={!isPast && now - entry.at > HOUR}
-                                            onChoose={option => choose(option, entry.key)}
-                                        />
-                                    )}
-                                    {canUndo && (
-                                        <button onClick={() => handleUndo(entry.key)} disabled={isTyping} className={`chat-note ${LINK} mt-1`}>Undo</button>
-                                    )}
-                                    {message?.failed && (
-                                        <p className="chat-note mt-1 ml-auto">
-                                            <span className="text-[var(--chat-note-error)]">Not sent.</span>{' '}
-                                            <button onClick={() => retryMessage(entry.key)} disabled={isTyping} className={LINK}>Try again</button>
-                                        </p>
-                                    )}
-                                    {replies.length > 0 && (
-                                        <div className="mt-2 flex flex-wrap gap-2">
-                                            {replies.map(reply => (
-                                                <button key={reply} onClick={() => sendMessage(reply)} disabled={isTyping} className={CHIP}>{reply}</button>
-                                            ))}
-                                        </div>
-                                    )}
-                                </>
-                            );
+                            {entries.map((entry, i) => {
+                                const { message, from } = entry;
+                                const last = i === entries.length - 1 || entries[i + 1].from !== from || startsNew(i + 1);
+                                const options = message?.role === 'assistant' && !message.selected_option_id ? message.options || [] : [];
+                                const canUndo = from === 'assistant' && message?.undoToken && !isPast;
+                                const replies = i === entries.length - 1 && !isPast ? message?.suggestedActions || [] : [];
 
-                            return (
-                                <div key={entry.key} className={startsNew(i) ? '' : entries[i - 1].from === from ? 'mt-0.5' : 'mt-3'}>
-                                    {startsNew(i) && entry.at > 0 && (
-                                        <p className="chat-note mx-auto my-3">
-                                            {chatDay(localDate(entry.at), calendarToday)} {clock(entry.at)}
-                                        </p>
-                                    )}
-                                    {from === 'user' ? <>{bubble}{below}</> : (
-                                        <>
-                                            {bubble && <DonnaRow avatar={last}>{bubble}</DonnaRow>}
-                                            <div className="pl-9">{below}</div>
-                                        </>
-                                    )}
+                                const bubble = entry.text && <CoachMessageBubble from={from} last={last}>{entry.text}</CoachMessageBubble>;
+                                const below = (
+                                    <>
+                                        {options.length > 0 && (
+                                            <CoachOptions
+                                                options={options}
+                                                disabled={isPast || isTyping}
+                                                expired={!isPast && now - entry.at > HOUR}
+                                                onChoose={option => choose(option, entry.key)}
+                                            />
+                                        )}
+                                        {canUndo && (
+                                            <button onClick={() => handleUndo(entry.key)} disabled={isTyping} className={`chat-note ${LINK} mt-1`}>Undo</button>
+                                        )}
+                                        {message?.failed && (
+                                            <p className="chat-note mt-1 ml-auto">
+                                                <span className="text-[var(--chat-note-error)]">Not sent.</span>{' '}
+                                                <button onClick={() => retryMessage(entry.key)} disabled={isTyping} className={LINK}>Try again</button>
+                                            </p>
+                                        )}
+                                        {replies.length > 0 && (
+                                            <div className="mt-2 flex flex-wrap gap-2">
+                                                {replies.map(reply => (
+                                                    <button key={reply} onClick={() => sendMessage(reply)} disabled={isTyping} className={CHIP}>{reply}</button>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </>
+                                );
+
+                                return (
+                                    <div key={entry.key} className={startsNew(i) ? '' : entries[i - 1].from === from ? 'mt-0.5' : 'mt-3'}>
+                                        {startsNew(i) && entry.at > 0 && (
+                                            <p className="chat-note mx-auto my-3">
+                                                {chatDay(localDate(entry.at), calendarToday)} {clock(entry.at)}
+                                            </p>
+                                        )}
+                                        {from === 'user' ? <>{bubble}{below}</> : (
+                                            <>
+                                                {bubble && <DonnaRow avatar={last}>{bubble}</DonnaRow>}
+                                                <div className="pl-9">{below}</div>
+                                            </>
+                                        )}
+                                    </div>
+                                );
+                            })}
+
+                            {nudge && (
+                                <div className={isEmpty ? 'mt-0.5' : 'mt-3'}>
+                                    <ProactiveBanner suggestion={nudge} standsOut={isEmpty} onAct={actOnProactive} onDismiss={dismissProactive} />
                                 </div>
-                            );
-                        })}
+                            )}
+                            <AnimatePresence initial={false} mode="popLayout">
+                                {isEmpty && <QuickCards key="cards" onChoose={quick} />}
+                            </AnimatePresence>
+                            {isTyping && <div className="mt-3"><TypingBubble slow={isSlow} /></div>}
+                        </div>
+                    </div>
 
-                        {nudge && (
-                            <div className={isEmpty ? 'mt-0.5' : 'mt-3'}>
-                                <ProactiveBanner suggestion={nudge} standsOut={isEmpty} onAct={actOnProactive} onDismiss={dismissProactive} />
+                    <p role="status" className="sr-only">{isTyping ? `${coachName} is typing` : ''}</p>
+
+                    <div className="relative shrink-0 mx-auto w-full max-w-[720px] px-4 pt-2 pb-3">
+                        {hasNewBelow && (
+                            <button
+                                onClick={toBottom}
+                                className="chat-surface absolute -top-10 left-1/2 -translate-x-1/2 z-10 min-h-9 px-3.5 flex items-center gap-1 rounded-full text-[13px] text-[var(--text-primary)]"
+                            >
+                                New message <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
+                        )}
+
+                        {error && (
+                            <div role="alert" className="chat-note mb-2 flex items-center gap-2">
+                                <span className="flex-1 text-[13px] text-[var(--chat-note-error)]">{error}</span>
+                                <button onClick={clearError} aria-label="Dismiss error" className="w-9 h-9 -my-1 flex items-center justify-center rounded-full">
+                                    <X className="w-4 h-4" aria-hidden="true" />
+                                </button>
                             </div>
                         )}
-                        <AnimatePresence initial={false} mode="popLayout">
-                            {isEmpty && <QuickCards key="cards" onChoose={quick} />}
-                        </AnimatePresence>
-                        {isTyping && <div className="mt-3"><TypingBubble slow={isSlow} /></div>}
+
+                        {isPast ? (
+                            <div className="py-2 flex justify-center">
+                                <button onClick={backToToday} className={CHIP}>Back to today</button>
+                            </div>
+                        ) : (
+                            <>
+                                {prompts === 'row' && <div className={cn('coach-fade mb-2 flex flex-wrap gap-2', roomForThemes)}>
+                                    {(Object.keys(QUICK_ACTION_LABELS) as QuickAction[]).map(action => (
+                                        <button key={action} onClick={() => quick(action)} disabled={isTyping} className={CHIP}>{QUICK_ACTION_LABELS[action]}</button>
+                                    ))}
+                                </div>}
+                                <form onSubmit={submit} className={cn('flex items-end gap-2', roomForThemes)}>
+                                    <textarea
+                                        ref={textarea}
+                                        rows={1}
+                                        value={input}
+                                        onChange={e => setInput(e.target.value)}
+                                        onKeyDown={onKeyDown}
+                                        maxLength={MAX_LENGTH}
+                                        placeholder={`Message ${coachName}`}
+                                        aria-label={`Message ${coachName}`}
+                                        className="flex-1 min-w-0 min-h-11 resize-none chat-surface chat-focus-inside rounded-[22px] px-4 py-[10px] text-base md:text-[15px] leading-[22px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] placeholder:truncate"
+                                    />
+                                    {isLoading && abortController ? (
+                                        <button type="button" onClick={stop} aria-label="Stop" className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center bg-[var(--text-primary)] text-[var(--color-bg-primary)]">
+                                            <Square className="w-3.5 h-3.5" fill="currentColor" aria-hidden="true" />
+                                        </button>
+                                    ) : (
+                                        <button type="submit" disabled={isTyping || !input.trim()} aria-label="Send" className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center border border-[var(--bubble-line)] bg-[var(--color-primary-soft)] text-white disabled:bg-[var(--chat-surface)] disabled:text-[var(--text-tertiary)]">
+                                            <ArrowUp className="w-5 h-5" aria-hidden="true" />
+                                        </button>
+                                    )}
+                                </form>
+                            </>
+                        )}
                     </div>
                 </div>
 
-                <p role="status" className="sr-only">{isTyping ? `${coachName} is typing` : ''}</p>
-
-                <div className="relative shrink-0 mx-auto w-full max-w-[720px] px-4 pt-2 pb-3">
-                    {hasNewBelow && (
-                        <button
-                            onClick={toBottom}
-                            className="chat-surface absolute -top-10 left-1/2 -translate-x-1/2 z-10 min-h-9 px-3.5 flex items-center gap-1 rounded-full text-[13px] text-[var(--text-primary)]"
-                        >
-                            New message <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
-                        </button>
-                    )}
-
-                    {error && (
-                        <div role="alert" className="chat-note mb-2 flex items-center gap-2">
-                            <span className="flex-1 text-[13px] text-[var(--chat-note-error)]">{error}</span>
-                            <button onClick={clearError} aria-label="Dismiss error" className="w-9 h-9 -my-1 flex items-center justify-center rounded-full">
-                                <X className="w-4 h-4" aria-hidden="true" />
-                            </button>
-                        </div>
-                    )}
-
-                    {isPast ? (
-                        <div className="py-2 flex justify-center">
-                            <button onClick={backToToday} className={CHIP}>Back to today</button>
-                        </div>
-                    ) : (
-                        <>
-                            {prompts === 'row' && <div className={cn('coach-fade mb-2 flex flex-wrap gap-2', roomForThemes)}>
-                                {(Object.keys(QUICK_ACTION_LABELS) as QuickAction[]).map(action => (
-                                    <button key={action} onClick={() => quick(action)} disabled={isTyping} className={CHIP}>{QUICK_ACTION_LABELS[action]}</button>
-                                ))}
-                            </div>}
-                            <form onSubmit={submit} className={cn('flex items-end gap-2', roomForThemes)}>
-                                <textarea
-                                    ref={textarea}
-                                    rows={1}
-                                    value={input}
-                                    onChange={e => setInput(e.target.value)}
-                                    onKeyDown={onKeyDown}
-                                    maxLength={MAX_LENGTH}
-                                    placeholder={`Message ${coachName}`}
-                                    aria-label={`Message ${coachName}`}
-                                    className="flex-1 min-w-0 min-h-11 resize-none chat-surface chat-focus-inside rounded-[22px] px-4 py-[10px] text-base md:text-[15px] leading-[22px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] placeholder:truncate"
-                                />
-                                {isLoading && abortController ? (
-                                    <button type="button" onClick={stop} aria-label="Stop" className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center bg-[var(--text-primary)] text-[var(--color-bg-primary)]">
-                                        <Square className="w-3.5 h-3.5" fill="currentColor" aria-hidden="true" />
-                                    </button>
-                                ) : (
-                                    <button type="submit" disabled={isTyping || !input.trim()} aria-label="Send" className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center border border-[var(--bubble-line)] bg-[var(--color-primary-soft)] text-white disabled:bg-[var(--chat-surface)] disabled:text-[var(--text-tertiary)]">
-                                        <ArrowUp className="w-5 h-5" aria-hidden="true" />
-                                    </button>
-                                )}
-                            </form>
-                        </>
-                    )}
-                </div>
+                {showThemes && <ChatThemePanel theme={theme} picture={picture} mode={mode} onChoose={onChooseTheme} onClose={closeThemes} />}
             </div>
-
-            {showThemes && <ChatThemePanel theme={theme} picture={picture} mode={mode} onChoose={onChooseTheme} onClose={closeThemes} />}
 
             {asking && (
                 <ConfirmationModal
@@ -495,6 +500,6 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
                     }}
                 />
             )}
-        </div>
+        </>
     );
 }

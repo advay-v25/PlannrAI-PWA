@@ -19,7 +19,7 @@ interface ChatThemePanelProps {
 type Plain = Exclude<ChatBackground, 'picture'>;
 const BACKGROUND_NAMES: Record<Plain, string> = { solid: 'Solid', gradient: 'Gradient', none: 'None' };
 
-const RING = 'ring-2 ring-[var(--text-primary)] ring-offset-2 ring-offset-[var(--color-bg-primary)]';
+const RING = 'ring-2 ring-[var(--text-primary)] ring-offset-2 ring-offset-[var(--chat-surface)]';
 
 /** The background, with one bubble from each side. */
 function Preview({ color, background, mode, chosen }: { color: ChatThemeId; background: Plain; mode: ChatMode; chosen: boolean }) {
@@ -35,7 +35,7 @@ function Preview({ color, background, mode, chosen }: { color: ChatThemeId; back
             )}
             style={{ background: plain ? 'var(--color-bg-primary)' : background === 'solid' ? solid : gradient }}
         >
-            <span className="h-3 w-3/5 rounded-full border" style={{ background: plain ? 'var(--bubble-them)' : them, borderColor: line }} />
+            <span className="h-3 w-3/5 rounded-full border" style={{ background: plain ? 'var(--bubble-them-plain)' : them, borderColor: line }} />
             <span className="h-3 w-1/2 self-end rounded-full border" style={{ background: me, borderColor: line }} />
         </span>
     );
@@ -55,7 +55,7 @@ export function ChatThemePanel({ theme, picture, mode, onChoose, onClose }: Chat
             const page = panel.current?.parentElement;
             const isOurs = e.target === document.body || page?.contains(e.target as Node);
             // Something open on top closes first
-            if (e.key === 'Escape' && isOurs && !e.defaultPrevented && !page?.querySelector('dialog[open]')) close.current();
+            if (e.key === 'Escape' && isOurs && !e.defaultPrevented && !document.querySelector('dialog[open]')) close.current();
         };
         // A picture dropped beside the panel would open in place of the app
         const ignore = (e: DragEvent) => e.preventDefault();
@@ -69,6 +69,7 @@ export function ChatThemePanel({ theme, picture, mode, onChoose, onClose }: Chat
         };
     }, []);
 
+    const line = theme.background === 'none' ? 'border-[var(--glass-border-hover)]' : 'border-[var(--bubble-line)]';
     /** The picture behind the chat now. Null when it should be there and is not. */
     const shown = theme.background === 'picture' ? picture.url : undefined;
     const button = 'min-w-0 scroll-mt-16 flex flex-col items-center gap-1.5 rounded-xl p-1 text-xs text-[var(--text-primary)]';
@@ -84,9 +85,12 @@ export function ChatThemePanel({ theme, picture, mode, onChoose, onClose }: Chat
                 const dropped = e.dataTransfer.files[0];
                 if (dropped) picture.choose(dropped);
             }}
-            className="relative z-10 shrink-0 max-h-[55%] md:max-h-none md:w-72 overflow-y-auto overscroll-contain bg-[var(--color-bg-primary)] border-t md:border-t-0 md:border-l border-[var(--glass-border-hover)] rounded-t-2xl md:rounded-none outline-none!"
+            className={cn(
+                'relative z-10 shrink-0 max-h-[55%] md:max-h-none md:w-72 overflow-y-auto overscroll-contain bg-[var(--chat-surface)] border-t md:border-t-0 md:border-l rounded-t-2xl md:rounded-none outline-none! shadow-none!',
+                line,
+            )}
         >
-            <div className="sticky top-0 z-10 h-14 pl-4 pr-2 flex items-center bg-[var(--color-bg-primary)]">
+            <div className={cn('sticky top-0 z-10 h-14 pl-4 pr-2 flex items-center bg-[var(--chat-surface)]', line, theme.background !== 'none' && 'border-b')}>
                 <h2 id="chat-theme-title" className="flex-1 text-[15px] font-semibold text-[var(--text-primary)]">Chat theme</h2>
                 <button onClick={() => onChoose(null)} className="min-h-11 px-3 rounded-full text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]">Reset</button>
                 <button onClick={onClose} aria-label="Close" className="w-11 h-11 flex items-center justify-center rounded-full text-[var(--text-secondary)] hover:text-[var(--text-primary)]">

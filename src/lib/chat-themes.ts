@@ -230,7 +230,7 @@ export function contrast(a: string, b: string): number {
 export type ChatVars = Record<`--${string}`, string>;
 
 /**
- * The CSS variables for the chat column. Everything in the chat gets its colours from these.
+ * The CSS variables for the chat, its history and the theme panel. Everything there gets its colours from these.
  * `picture` is an object URL: undefined while it is being looked up, null when this browser has none.
  */
 export function chatThemeVars({ color, background, dim = DEFAULT_DIM }: ChatTheme, mode: ChatMode, picture?: string | null): ChatVars {

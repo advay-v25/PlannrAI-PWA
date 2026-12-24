@@ -58,6 +58,15 @@ export function chatDay(date: string, today: string): string {
     return ago > 1 && ago < 7 ? WEEKDAYS[utcNoon(date).getUTCDay()] : capital(dayName(date, today));
 }
 
+/** The chats' names. Chats without a day can share a name with another one; those get their time as well. */
+export function chatNames(chats: { day: string | null; last_message_at: string }[], today: string): string[] {
+    const names = chats.map(c => chatDay(c.day || new Date(c.last_message_at).toLocaleDateString('en-CA'), today));
+    return chats.map((c, i) => {
+        if (c.day || names.filter(n => n === names[i]).length < 2) return names[i];
+        return `${names[i]} ${new Date(c.last_message_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
+    });
+}
+
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** "Today at 18:30" */

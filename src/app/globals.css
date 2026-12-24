@@ -12,7 +12,8 @@
   --color-primary: hsl(16, 95%, 54%);       /* slightly muted, less bright */
   --color-primary-hover: hsl(16, 95%, 60%);
   --color-primary-soft: hsl(16, 95%, 40%);
-  --bubble-them: #ebe7e2; /* Donna's side of the chat */
+  --bubble-them-plain: #ebe7e2;
+  --bubble-them: var(--bubble-them-plain); /* Donna's side of the chat, unless a theme sets its own */
   --color-primary-muted: hsla(16, 95%, 54%, 0.1);
   --color-primary-glow: hsla(16, 95%, 54%, 0.35);
 
@@ -189,7 +190,8 @@
 }
 
 .dark {
-  --bubble-them: #1c1c22;
+  --bubble-them-plain: #1c1c22;
+  --bubble-them: var(--bubble-them-plain);
   --color-bg-primary: #050508;
   --color-bg-secondary: #0A0A0E;
   --color-bg-tertiary: #121218;
@@ -310,13 +312,14 @@ body::before {
   .coach-fade, .coach-dot { animation: none; }
 }
 
-/* Its colours are the variables that src/lib/chat-themes.ts sets on the chat column.
+/* Its colours are the variables that src/lib/chat-themes.ts sets on the whole coach page.
    Everything in it is opaque, because the background can be any colour at any point. */
 .chat-surface {
   background: var(--chat-surface);
   border: 1px solid var(--bubble-line);
 }
-button.chat-surface:hover:enabled {
+button.chat-surface:hover:enabled,
+li.chat-surface:hover {
   background: color-mix(in srgb, var(--chat-surface), var(--text-primary) 10%);
 }
 .chat-note {

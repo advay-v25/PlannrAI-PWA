@@ -1,7 +1,7 @@
 import { weigh } from '../judge';
 import { busyThen } from '../response-generator';
 import { readRequest } from '../understand';
-import { chatDay } from '../wording';
+import { chatDay, chatNames } from '../wording';
 
 const TODAY = '2026-12-24'; // Thursday
 
@@ -12,6 +12,22 @@ it.each([
     ['2026-12-18', 'Friday'],
     ['2026-12-17', 'Thu 17 Dec'],
 ])('names the chat of %s "%s"', (day, name) => expect(chatDay(day, TODAY)).toBe(name));
+
+describe('chats with the same name', () => {
+    const at = (day: number, hour: number, minute: number) => new Date(2026, 11, day, hour, minute).toISOString();
+    const dated = { day: '2026-12-24', last_message_at: at(24, 18, 5) };
+    const old = { day: null, last_message_at: at(24, 9, 12) };
+
+    it('the one without a day gets its time', () => expect(chatNames([dated, old], TODAY)).toEqual(['Today', 'Today 09:12']));
+    it('two without a day both get it', () => {
+        const older = { day: null, last_message_at: at(24, 0, 7) };
+        expect(chatNames([dated, old, older], TODAY)).toEqual(['Today', 'Today 09:12', 'Today 00:07']);
+    });
+    it('a name of its own stays as it is', () => {
+        const yesterday = { day: null, last_message_at: at(23, 9, 12) };
+        expect(chatNames([dated, yesterday], TODAY)).toEqual(['Today', 'Yesterday']);
+    });
+});
 
 it.each([
     ['Redo my week.', false],
