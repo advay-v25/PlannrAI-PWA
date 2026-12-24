@@ -10,6 +10,7 @@ import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protect
 import { z } from 'zod';
 import { writeWeek, addDaysIso } from '@/lib/services/week-writer';
 import { getUserToday } from '@/lib/timezone';
+import { clearNeedsRescheduling } from '@/lib/bio-data';
 
 const ApplyScheduleSchema = z.object({
     action: z.enum(['plan_week', 'optimize_day', 'manual']).default('manual'),
@@ -66,15 +67,7 @@ export const POST = secureApiRoute(
             // actually been applied (not merely previewed/generated) — matches
             // the flag's intent: "there's a pending plan the user hasn't acted on".
             if ((action === 'optimize_day' || action === 'plan_week') && result.added > 0) {
-                try {
-                    const { data: profile } = await supabase.from('profiles').select('bio_data').eq('id', userId).single();
-                    const bioData = (profile?.bio_data as any) || {};
-                    if (bioData.needs_rescheduling) {
-                        await supabase.from('profiles').update({
-                            bio_data: { ...bioData, needs_rescheduling: false }
-                        }).eq('id', userId);
-                    }
-                } catch (e) { /* non-blocking */ }
+                await clearNeedsRescheduling(supabase, userId);
             }
 
             return apiSuccess({

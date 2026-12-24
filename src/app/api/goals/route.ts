@@ -272,7 +272,7 @@ export const PUT = secureApiRoute(
         let blocksRemoved = 0;
         if (updates.status === 'paused' || updates.status === 'archived' || updates.is_paused === true) {
             const today = await getUserToday(supabase, context.userId);
-            const { data: deleted } = await supabase
+            const { data: deleted, error: clearError } = await supabase
                 .from('schedule_blocks')
                 .delete()
                 .eq('user_id', context.userId)
@@ -280,6 +280,10 @@ export const PUT = secureApiRoute(
                 .gte('date', today)
                 .neq('status', 'done')
                 .select('id');
+            if (clearError) {
+                console.error(`[Goals] Could not clear blocks of goal ${data.id}: ${clearError.message}`);
+                return apiError('The goal was saved, but its blocks could not be taken off your calendar.', 500);
+            }
             blocksRemoved = deleted?.length || 0;
             console.log(`[Goals PUT] Removed ${blocksRemoved} future blocks for paused goal ${data.id}`);
         }
@@ -314,11 +318,13 @@ export const DELETE = secureApiRoute(
         const supabase = await createClient();
 
         // 1. Find all subgoals to prevent orphaned calendar blocks for subgoals
-        const { data: subgoals } = await supabase
+        const { data: subgoals, error: subgoalError } = await supabase
             .from('goals')
             .select('id')
             .eq('parent_id', id)
             .eq('user_id', context.userId);
+
+        if (subgoalError) return apiError('Failed to delete goal', 500);
 
         const subgoalIds = subgoals?.map(g => g.id) || [];
         const allGoalIds = [id, ...subgoalIds];
@@ -336,6 +342,8 @@ export const DELETE = secureApiRoute(
 
         if (blockDeleteError) {
             console.error(`[Goals DELETE] Failed to delete future blocks for goal ${id}:`, blockDeleteError.message);
+            // Without the goal, nothing would ever clear those blocks
+            return apiError('Failed to delete goal', 500);
         }
 
         // 3. Delete the goal itself (cascades to subgoals in DB)

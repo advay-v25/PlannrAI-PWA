@@ -73,6 +73,7 @@ export class CalendarEngine {
             .from('schedule_blocks')
             .select('*')
             .eq('id', blockId)
+            .eq('user_id', userId)
             .single();
 
         if (!original) throw new Error("Block not found");
@@ -116,6 +117,7 @@ export class CalendarEngine {
             .from('schedule_blocks')
             .update(updates)
             .eq('id', blockId)
+            .eq('user_id', userId)
             .select()
             .single();
 
@@ -164,17 +166,20 @@ export class CalendarEngine {
     }
 
     static async deleteBlock(userId: string, blockId: string, supabase: SupabaseClient) {
-        const { data: original } = await supabase
+        const { data: original, error: readError } = await supabase
             .from('schedule_blocks')
             .select('*')
             .eq('id', blockId)
-            .single();
+            .eq('user_id', userId)
+            .maybeSingle();
+        if (readError) throw new Error(readError.message);
 
         if (original?.commitment_id) {
             throw new Error("Cannot delete a locked Anchor. Edit the Commitment.");
         }
 
-        await supabase.from('schedule_blocks').delete().eq('id', blockId);
+        const { error } = await supabase.from('schedule_blocks').delete().eq('id', blockId).eq('user_id', userId);
+        if (error) throw new Error(error.message);
     }
 
     // --- Internal Schema Helpers ---
@@ -438,7 +443,8 @@ export class CalendarEngine {
                 await supabase
                     .from('schedule_blocks')
                     .delete()
-                    .eq('id', blockId);
+                    .eq('id', blockId)
+                    .eq('user_id', userId);
 
                 if (original) {
                     inverseChanges.unshift({
@@ -491,7 +497,7 @@ export class CalendarEngine {
     }
 
     static async autoPlace(userId: string, blockId: string, durationMinutes: number, targetDate: string, supabase: SupabaseClient) {
-        const { data: original } = await supabase.from('schedule_blocks').select('*').eq('id', blockId).single();
+        const { data: original } = await supabase.from('schedule_blocks').select('*').eq('id', blockId).eq('user_id', userId).single();
         if (!original) throw new Error("Inbox item not found");
 
         const currentSchedule = await this.fetchDaySchedule(userId, targetDate, supabase);

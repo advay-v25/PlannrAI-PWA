@@ -425,7 +425,9 @@ export function useCalendar(initialDate: Date = new Date()) {
             if (result.version_id) setLastUndoToken(result.version_id);
             await loadData();
             const total = (result.added || 0);
-            showToast(`✅ Plan applied! ${total} blocks created.`, 'success');
+            const failed = result.failed?.length || 0;
+            if (failed > 0) showToast(`Plan applied, but ${failed} block${failed === 1 ? '' : 's'} could not be saved.`, 'error');
+            else showToast(`✅ Plan applied! ${total} blocks created.`, 'success');
         } catch (e: any) {
             showToast(e?.message || "Failed to apply option", "error");
             throw e;

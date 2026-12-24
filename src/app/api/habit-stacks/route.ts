@@ -164,6 +164,7 @@ export const PUT = secureApiRoute(
                     .from('habit_instances')
                     .select('schedule_block_id')
                     .eq('habit_stack_id', id)
+                    .eq('user_id', context.userId)
                     .eq('date', today)
                     .single();
 
@@ -178,6 +179,7 @@ export const PUT = secureApiRoute(
                         .from('habit_instances')
                         .update({ status: 'done' })
                         .eq('habit_stack_id', id)
+                        .eq('user_id', context.userId)
                         .eq('date', today);
                 }
             } catch (e) {

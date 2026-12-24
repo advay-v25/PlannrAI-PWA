@@ -76,7 +76,9 @@ export const PUT = secureApiRoute(
 
         // If biological anchors changed, flag for rescheduling
         if (updates.sleep_start || updates.sleep_end || updates.timezone) {
-            const { data: currentProfile } = await supabase.from('profiles').select('bio_data').eq('id', context.userId).single();
+            const { data: currentProfile, error: readError } = await supabase.from('profiles').select('bio_data').eq('id', context.userId).maybeSingle();
+            // bio_data is saved whole: without the current value this would wipe it
+            if (readError) return apiError('Failed to update profile', 500);
             const bioData = (currentProfile?.bio_data as any) || {};
             updates.bio_data = {
                 ...bioData,

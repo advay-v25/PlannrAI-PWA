@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { NextResponse } from 'next/server';
 import { normalizeTravelMins } from '@/lib/calendar/travel';
 import { getUserToday } from '@/lib/timezone';
+import { addDays, parseISO } from 'date-fns';
 
 // POST - Create a new anchor (commitment)
 // POST - Create a new anchor (commitment)
@@ -109,9 +110,8 @@ export const POST = secureApiRoute(
         let materializationWarning = null;
         try {
             const { AnchorService } = await import('@/lib/calendar/anchor-service'); // dynamic import or top-level is fine
-            const today = new Date();
-            const future = new Date();
-            future.setDate(today.getDate() + 30);
+            const today = parseISO(await getUserToday(supabase, context.userId));
+            const future = addDays(today, 30);
 
             await AnchorService.materialize(context.userId, data, today, future, supabase);
             console.log("ANCHOR MATERIALIZED");
@@ -141,17 +141,19 @@ export const DELETE = secureApiRoute(
 
         const supabase = await createClient();
         
-        // 1. Delete associated materialized blocks (future only or all?)
-        // Let's delete all planned blocks associated with this anchor
+        // 1. Take its blocks off the calendar, from today on. Past days stay as they were
         const { error: blockError } = await supabase
             .from('schedule_blocks')
             .delete()
+            .eq('user_id', context.userId)
             .eq('commitment_id', id)
+            .gte('date', await getUserToday(supabase, context.userId))
             .eq('status', 'planned');
 
         if (blockError) {
-            console.warn("FAILED TO DELETE MATERIALIZED BLOCKS FOR ANCHOR", id, blockError);
-            // We continue anyway to delete the parent anchor
+            // Deleting the commitment now would leave its blocks behind with nothing to remove them
+            console.error("FAILED TO DELETE MATERIALIZED BLOCKS FOR ANCHOR", id, blockError);
+            return apiError('Could not remove this commitment. Nothing was changed.', 500);
         }
 
         const { error } = await supabase

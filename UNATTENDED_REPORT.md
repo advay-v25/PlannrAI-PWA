@@ -4,6 +4,8 @@ Work in progress. Nothing has been pushed, merged or deployed, and the live data
 
 ## 1. Needs you
 
+- **Two deletes were not limited to the signed-in user in the code.** Removing a commitment (`api/anchors`) and deleting a block through `calendar-engine.ts`. Only the database's row-level security stood in the way. Both are fixed on `chore/unattended-sweep`. Please check in Supabase that row-level security is on for `schedule_blocks`; I could not look.
+- **Planning the week again removes blocks you ticked off today.** Earlier days are kept. An existing test says this is intended (it also covers future days, where a tick makes no sense), so I left it. Should today's finished blocks stay?
 - **Most backup AI providers fail.** Seen on 24 Dec at about 14:30: OpenRouter is out of credit, the Cerebras model `llama3.1-70b` does not exist, and Groq's `gpt-oss-120b` refuses the scheduling prompt as too long (8,376 tokens against a limit of 8,000). Gemini was sometimes overloaded. When it is, Donna can only say something went wrong.
 - **"Ask before changing" in Settings does nothing.** Donna acts without asking when a request is clear (Prompt 57), and never reads that setting. Decide: make her follow it, or remove it.
 
@@ -26,6 +28,12 @@ Signed in, on your own account. None of this has been tested against it.
 - Prompt 59, custom coach name: `2f46bb5`
 - Prompt 60, Donna reads the whole message before acting: see `prompt-queue/STATUS.md`
 - Prompt 58 task 1, a second look at 56, 57 and 60: 20 problems fixed, with 43 new tests (commit: "fix(coach): what a second look at the coach found"). The worst: "maybe later" could carry out what she had asked about, "cancel gym on Monday" could delete last Monday's, and a made-up block id could delete a finished block of the same name.
+
+On `chore/unattended-sweep`:
+
+- Task 2, columns the database does not have: "fix: queries that name columns the database does not have". The Undo after applying a plan never worked because of this; now it does. A test compares every query with the migrations.
+- Task 3, "today" by the UTC date: "fix: "today" is the user's date, not the UTC one"
+- Task 4, routes that delete or replace: "fix: deletes and replacements lose nothing". Removing a commitment also wiped its past days. A failed write could leave a day empty. 41 new tests.
 
 ## 4. Not done
 

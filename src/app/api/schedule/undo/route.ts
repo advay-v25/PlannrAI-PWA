@@ -1,5 +1,7 @@
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { createClient } from '@/lib/supabase/server';
+import { getUserToday } from '@/lib/timezone';
+import { addDays, format, parseISO, startOfWeek } from 'date-fns';
 
 /**
  * POST /api/schedule/undo
@@ -10,13 +12,10 @@ export const POST = secureApiRoute(
         const supabase = await createClient();
         const userId = context.userId;
 
-        // 1. Find the current week start (Monday)
-        const now = new Date();
-        const dayOfWeek = now.getDay(); // 0=Sun
-        const diff = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-        const monday = new Date(now);
-        monday.setDate(now.getDate() + diff);
-        const weekStart = monday.toISOString().split('T')[0];
+        // 1. Find the current week start (Monday), in the user's timezone
+        const today = await getUserToday(supabase, userId);
+        const monday = startOfWeek(parseISO(today), { weekStartsOn: 1 });
+        const weekStart = format(monday, 'yyyy-MM-dd');
 
         // 2. Find the most recent version for this week
         const { data: versions, error: fetchErr } = await supabase
@@ -43,52 +42,33 @@ export const POST = secureApiRoute(
         }
 
         // 3. Snapshot current state before undo (so user can re-do)
-        const endDate = new Date(monday);
-        endDate.setDate(monday.getDate() + 6);
-        const endDateStr = endDate.toISOString().split('T')[0];
+        const endDateStr = format(addDays(monday, 6), 'yyyy-MM-dd');
 
-        const { data: currentBlocks } = await supabase
+        const { data: currentBlocks, error: readErr } = await supabase
             .from('schedule_blocks')
             .select('*')
             .eq('user_id', userId)
             .gte('date', weekStart)
             .lte('date', endDateStr);
+        if (readErr) throw readErr;
 
         if (currentBlocks && currentBlocks.length > 0) {
-            await supabase
+            const { error: snapshotErr } = await supabase
                 .from('schedule_versions')
                 .insert({
                     user_id: userId,
                     week_start: weekStart,
                     source: 'undo',
                     snapshot: currentBlocks,
+                    snapshot_before: currentBlocks,
                 });
+            if (snapshotErr) throw snapshotErr;
         }
 
-        // 4. Clear current planned blocks
-        await supabase
-            .from('schedule_blocks')
-            .delete()
-            .eq('user_id', userId)
-            .gte('date', weekStart)
-            .lte('date', endDateStr)
-            .eq('status', 'planned')
-            .neq('is_fixed', true);
-
-        // 5. Restore from snapshot
+        // 4. Restore from snapshot, from today on. New rows first, so a failure loses nothing
         const blocksToRestore = snapshot
-            .filter((b: any) => b.status === 'planned')
-            .map((b: any) => ({
-                user_id: userId,
-                date: b.date,
-                start_time: b.start_time,
-                end_time: b.end_time,
-                goal_id: b.goal_id || null,
-                title: b.title || b.context || 'Restored',
-                context: b.context || b.title || 'Restored',
-                status: 'planned',
-                block_type: b.block_type || 'goal',
-            }));
+            .filter((b: any) => b.status === 'planned' && b.date >= today)
+            .map(({ id, created_at, ...b }: any) => ({ ...b, user_id: userId }));
 
         let restoredCount = 0;
         if (blocksToRestore.length > 0) {
@@ -101,11 +81,20 @@ export const POST = secureApiRoute(
             restoredCount = restored?.length || 0;
         }
 
+        // 5. Take off what was planned until now
+        const replaced = (currentBlocks || []).filter((b: any) => b.status === 'planned' && b.date >= today).map((b: any) => b.id);
+        if (replaced.length > 0) {
+            const { error: deleteErr } = await supabase
+                .from('schedule_blocks').delete().eq('user_id', userId).in('id', replaced);
+            if (deleteErr) throw deleteErr;
+        }
+
         // 6. Mark the restored version as inactive
         await supabase
             .from('schedule_versions')
             .update({ is_active: false })
-            .eq('id', restoreVersion.id);
+            .eq('id', restoreVersion.id)
+            .eq('user_id', userId);
 
         return apiSuccess({
             success: true,

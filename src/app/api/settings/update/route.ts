@@ -2,6 +2,7 @@ import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protect
 import { ProfilePreferences } from '@/lib/types/settings';
 import { cleanCoachName, COACH_NAME_HELP } from '@/lib/coach/coach-name';
 import { getUserToday } from '@/lib/timezone';
+import { updateBioData } from '@/lib/bio-data';
 import { z } from 'zod';
 import { validateWithZod } from '@/lib/security/zod-validator';
 
@@ -87,19 +88,10 @@ export const POST = secureApiRoute(
             }
 
             // Flag needs_rescheduling in profiles table bio_data
-            const { data: profile } = await supabase.from('profiles').select('bio_data').eq('id', userId).single();
-            const bioData = (profile?.bio_data as any) || {};
-
-            await supabase
-                .from('profiles')
-                .update({
-                    bio_data: {
-                        ...bioData,
-                        needs_rescheduling: true,
-                        pending_goal_update: 'your cleared calendar'
-                    }
-                })
-                .eq('id', userId);
+            await updateBioData(supabase, userId, () => ({
+                needs_rescheduling: true,
+                pending_goal_update: 'your cleared calendar',
+            }));
 
             console.log(`[Settings] Cleared schedule and flagged needs_rescheduling for user ${userId}`);
             return apiSuccess({ success: true, message: 'Schedule cleared' });

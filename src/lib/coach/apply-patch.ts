@@ -1,3 +1,4 @@
+import { clearNeedsRescheduling } from '@/lib/bio-data';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isImmutableTarget } from '@/lib/coach/block-resolver';
 import { PatchService } from '@/lib/services/patch-service';
@@ -35,12 +36,7 @@ export async function applyCoachPatch(userId: string, patch: any, supabase: Supa
         return { ok: false, reason: result.changes === 0 ? 'failed' : 'partial', errors: result.errors || [] };
     }
 
-    // The schedule was just worked on, so stop suggesting it needs to be
-    const { data: profile } = await supabase.from('profiles').select('bio_data').eq('id', userId).maybeSingle();
-    const bioData = (profile?.bio_data as any) || {};
-    if (bioData.needs_rescheduling) {
-        await supabase.from('profiles').update({ bio_data: { ...bioData, needs_rescheduling: false } }).eq('id', userId);
-    }
+    await clearNeedsRescheduling(supabase, userId);
 
     return {
         ok: true,

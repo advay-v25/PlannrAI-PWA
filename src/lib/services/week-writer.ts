@@ -253,7 +253,8 @@ export async function writeWeek(opts: WriteWeekOptions): Promise<WeekWriteResult
             .from('schedule_blocks')
             // start/end/title are here for §1's overlap check, which needs the
             // blocks that SURVIVE this clear step, not just the ones removed.
-            .select('id, date, start_time, end_time, title, block_type, status, is_locked')
+            // All columns, so they can be put back if nothing can be written.
+            .select('*')
             .eq('user_id', userId)
             .gte('date', clearRange.start)
             .lte('date', clearRange.end);
@@ -303,11 +304,12 @@ export async function writeWeek(opts: WriteWeekOptions): Promise<WeekWriteResult
 
     // ── 3. Explicit removals ─────────────────────────────────────────
     if (remove.length > 0) {
-        const { count } = await supabase
+        const { error, count } = await supabase
             .from('schedule_blocks')
             .delete({ count: 'exact' })
             .eq('user_id', userId)
             .in('id', remove);
+        if (error) throw new Error(`WeekWriter could not remove blocks: ${error.message}`);
         result.removed += count || 0;
     }
 
@@ -539,6 +541,7 @@ export async function writeWeek(opts: WriteWeekOptions): Promise<WeekWriteResult
         };
     });
 
+    let rejected = 0;
     for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
         const chunk = rows.slice(i, i + INSERT_CHUNK);
         const { data, error } = await supabase.from('schedule_blocks').insert(chunk).select('id');
@@ -552,9 +555,20 @@ export async function writeWeek(opts: WriteWeekOptions): Promise<WeekWriteResult
         console.error(`[WeekWriter] Chunk insert failed (${chunk.length} rows): ${error.message} — retrying individually`);
         for (const row of chunk) {
             const { error: rowErr } = await supabase.from('schedule_blocks').insert(row);
-            if (rowErr) result.failed.push({ title: row.title, date: row.date, error: rowErr.message });
+            if (rowErr) {
+                rejected++;
+                result.failed.push({ title: row.title, date: row.date, error: rowErr.message });
+            }
             else result.added++;
         }
+    }
+
+    // Not one new block could be saved: an empty week is worse than the old one
+    if (rows.length > 0 && rejected === rows.length) {
+        const cleared = inRangeRows.filter((b: any) => clearedIds.has(b.id));
+        const { error } = cleared.length > 0 ? await supabase.from('schedule_blocks').insert(cleared) : { error: null };
+        if (error) console.error(`[WeekWriter] Could not put ${cleared.length} cleared block(s) back: ${error.message}`);
+        throw new Error(`None of the new blocks could be saved (${result.failed[result.failed.length - 1].error})`);
     }
 
     if (result.skipped.length > 0) {

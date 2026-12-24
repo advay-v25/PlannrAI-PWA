@@ -276,10 +276,13 @@ export class PatchService {
             .lte('date', range.end);
         if (readError) throw new Error(`Undo could not read the calendar: ${readError.message}`);
 
+        // What was ticked off or missed since then really happened, so it keeps its mark
+        const marks = new Map((currentBlocks || []).filter(b => b.status && b.status !== 'planned').map(b => [b.id, b.status]));
+
         // 3.2 Put the old blocks back first, so a failure here leaves the calendar as it was
         if (snapshot.length > 0) {
             const { error: upsertError } = await supabase.from('schedule_blocks')
-                .upsert(snapshot.map(b => ({ ...b, user_id: userId })));
+                .upsert(snapshot.map(b => ({ ...b, user_id: userId, status: marks.get(b.id) ?? b.status })));
 
             if (upsertError) throw new Error(`Undo restore failed: ${upsertError.message}`);
         }
