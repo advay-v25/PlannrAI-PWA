@@ -234,10 +234,12 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick, viewMode = 'week', planningPhase = null, incomingBlocks, wakeTime, windDownTime }: WeekGridProps) {
-    const weekStart = startOfWeek(date, { weekStartsOn: 1 });
-    const days = viewMode === 'week'
-        ? Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
-        : [date]; // Day view = single column
+    const days = useMemo(() => {
+        const weekStart = startOfWeek(date, { weekStartsOn: 1 });
+        return viewMode === 'week'
+            ? Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
+            : [date]; // Day view = single column
+    }, [date, viewMode]);
     const gridRef = useRef<HTMLDivElement>(null);
 
     // Current time marker
@@ -697,19 +699,14 @@ function BlockCard({ block, travel: resolvedTravel, layout, onClick, isDayView, 
 
     const animatingBlocks = usePremiumCalendar(state => state.animatingBlocks);
     const animBlock = animatingBlocks.find(b => b.id === block.id);
-    const [isHidden, setIsHidden] = useState(() => {
-        return animBlock ? Date.now() < animBlock.showAfter : false;
-    });
+    /** The animation whose waiting time is over. Until then the block stays hidden. */
+    const [shown, setShown] = useState(() => (animBlock && Date.now() >= animBlock.showAfter ? animBlock : null));
+    const isHidden = !!animBlock && shown !== animBlock;
 
     useEffect(() => {
-        if (animBlock && Date.now() < animBlock.showAfter) {
-            setIsHidden(true);
-            const delay = animBlock.showAfter - Date.now();
-            const timer = setTimeout(() => setIsHidden(false), delay);
-            return () => clearTimeout(timer);
-        } else {
-            setIsHidden(false);
-        }
+        if (!animBlock) return;
+        const timer = setTimeout(() => setShown(animBlock), Math.max(0, animBlock.showAfter - Date.now()));
+        return () => clearTimeout(timer);
     }, [animBlock]);
 
     return (

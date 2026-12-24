@@ -526,7 +526,7 @@ function computeFreeSlots(blocks: any[], currentTime: string, sleepStart: string
     const currentMin = timeToMin(currentTime);
     const endOfDayMin = timeToMin(sleepStart) < 12 * 60 ? timeToMin(sleepStart) + 24 * 60 : timeToMin(sleepStart);
 
-    let freeSlots: string[] = [];
+    const freeSlots: string[] = [];
     let currentMarker = currentMin;
 
     for (const range of sortedRanges) {

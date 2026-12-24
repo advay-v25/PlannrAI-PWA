@@ -56,7 +56,7 @@ export function readRequest(message: string, clock: Clock): ReadRequest | null {
     });
     if (found.length !== 1 || TOO_BIG.test(text.replace(/\bthis week\b/i, 'week'))) return null;
 
-    let [{ kind, object }] = found;
+    const [{ kind, object }] = found;
     const { clause } = found[0];
     if (!object) return null;
     // Every other part has to be a reason, or add nothing: "and shorten it" is a second request

@@ -1211,7 +1211,7 @@ Return valid JSON only.`;
             }
 
             const drafted_options: ProposedOption[] = sourceOptions.map((opt: any, i: number) => {
-                let rawOps = opt.ledger?.ops || opt.operations || opt.ops || [];
+                const rawOps = opt.ledger?.ops || opt.operations || opt.ops || [];
                 let normalizedOps = rawOps.map(normalizeOperation);
 
                 const isReplan = normalizedOps.some((o: any) => o.type === 'replan_week' || o.type === 'replan_day');

@@ -2708,7 +2708,7 @@ function generateVariant(
                 for (const win of windows) {
                     if (remainingToPlace <= 0) break;
                     let winStart = win.start;
-                    let winEnd = win.end;
+                    const winEnd = win.end;
                     let availableInWin = winEnd - winStart;
 
                     while (remainingToPlace > 0 && availableInWin >= minBlockFloor) {

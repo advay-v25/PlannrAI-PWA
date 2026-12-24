@@ -1,5 +1,6 @@
 'use client';
 
+import { useMounted } from '@/hooks/use-mounted';
 import DOMPurify from 'dompurify';
 
 import { useState, useMemo, useEffect, useRef } from 'react';
@@ -39,45 +40,33 @@ const COLOR_DOT_CLASSES = {
   pink: 'bg-pink-400 text-pink-400'
 };
 
+/** The user's own names for the colours. They are only in the browser. */
+function readLabels(): typeof DEFAULT_LABELS {
+    let parsed = null;
+    const stored = localStorage.getItem('plannrai_mindspace_labels') || localStorage.getItem('plannrai_color_labels');
+    try { parsed = stored && JSON.parse(stored); } catch { }
+    if (!parsed) return DEFAULT_LABELS;
+
+    // Clean up old emojis that might be stuck in local storage
+    Object.keys(parsed).forEach(key => {
+        if (typeof parsed[key] === 'string') {
+            parsed[key] = parsed[key].replace('📝', '').replace('💡', '').replace('🔥', '').replace('💼', '').replace('🏠', '').trim();
+        }
+    });
+    // Fix specific user typo as requested
+    if (parsed.teal === 'sdalsd') parsed.teal = 'Notes';
+    return { ...DEFAULT_LABELS, ...parsed };
+}
+
 function useColorLabels() {
-    const [labels, setLabels] = useState(DEFAULT_LABELS);
-    
-    useEffect(() => {
-        let parsed = null;
-        const stored = localStorage.getItem('plannrai_mindspace_labels');
-        const oldStored = localStorage.getItem('plannrai_color_labels');
-
-        if (stored) {
-            try { parsed = JSON.parse(stored); } catch (e) {}
-        } else if (oldStored) {
-            try { parsed = JSON.parse(oldStored); } catch (e) {}
-        }
-
-        if (parsed) {
-            // Clean up old emojis that might be stuck in local storage
-            Object.keys(parsed).forEach(key => {
-                if (typeof parsed[key] === 'string') {
-                    parsed[key] = parsed[key].replace('📝', '').replace('💡', '').replace('🔥', '').replace('💼', '').replace('🏠', '').trim();
-                }
-            });
-            
-            // Fix specific user typo as requested
-            if (parsed.teal === 'sdalsd') {
-                parsed.teal = 'Notes';
-                // Update both storages to ensure it's gone
-                localStorage.setItem('plannrai_mindspace_labels', JSON.stringify(parsed));
-                localStorage.setItem('plannrai_color_labels', JSON.stringify(parsed));
-            }
-            // Ensure any undefined keys fall back to defaults
-            const finalLabels = { ...DEFAULT_LABELS, ...parsed };
-            if (parsed.teal === 'sdalsd') finalLabels.teal = 'Notes'; // Double check
-            setLabels(finalLabels);
-        }
-    }, []);
+    const mounted = useMounted();
+    const saved = useMemo(() => (mounted ? readLabels() : DEFAULT_LABELS), [mounted]);
+    const [edited, setEdited] = useState<typeof DEFAULT_LABELS | null>(null);
+    const labels = edited ?? saved;
 
     const updateLabel = (color: keyof typeof DEFAULT_LABELS, newLabel: string) => {
-        setLabels(prev => {
-            const next = { ...prev, [color]: newLabel };
+        setEdited(prev => {
+            const next = { ...(prev ?? saved), [color]: newLabel };
             localStorage.setItem('plannrai_mindspace_labels', JSON.stringify(next));
             return next;
         });

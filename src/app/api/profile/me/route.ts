@@ -21,11 +21,12 @@ export const GET = secureApiRoute(
         }
 
         // 2. Fetch Preferences
-        let { data: preferences, error: prefError } = await supabase
+        const { data: saved, error: prefError } = await supabase
             .from('profile_preferences')
             .select('*')
             .eq('user_id', userId)
             .single();
+        let preferences = saved;
 
         // 3. Auto-Bootstrap if missing
         if (!preferences && (prefError?.code === 'PGRST116' || !prefError)) { // PGRST116 is "Row not found"

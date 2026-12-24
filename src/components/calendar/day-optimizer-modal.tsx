@@ -22,6 +22,31 @@ interface DayOptimizerProps {
     optimizeDay: (focus?: string) => Promise<any>;
 }
 
+const LOADING_TEXTS = [
+    "Reading constraints & commitments...",
+    "Analyzing flow state & energy arc...",
+    "Generating optimized blocks...",
+    "Finalizing schedule options..."
+];
+
+const ModeCard = ({ mode, icon: Icon, title, desc, selectedMode, onSelect }: any) => (
+    <button
+        onClick={() => onSelect(mode)}
+        className={`w-full p-4 rounded-xl text-left transition-all duration-300 hover:scale-[1.02] ${selectedMode === mode
+            ? 'glass-panel bg-[var(--color-primary)]/10 border-[var(--color-primary)] shadow-lg shadow-[var(--color-primary)]/20'
+            : 'glass-panel hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/[0.08] hover:border-[var(--color-primary)]/20 dark:hover:border-white/[0.15]'
+            }`}
+    >
+        <div className="flex items-center gap-3 mb-2">
+            <div className={`p-2 rounded-lg ${selectedMode === mode ? 'bg-[var(--color-primary)] text-white' : 'bg-[var(--glass-bg)] dark:bg-white/10 text-[var(--text-tertiary)]'}`}>
+                <Icon className="w-5 h-5" />
+            </div>
+            <span className="font-bold capitalize">{title}</span>
+        </div>
+        <p className="text-sm text-[var(--text-secondary)]">{desc}</p>
+    </button>
+);
+
 export function DayOptimizerModal({ date, onClose, onApply, optimizeDay }: DayOptimizerProps) {
     const [step, setStep] = useState<'mode' | 'analyzing' | 'review'>('mode');
     const [selectedMode, setSelectedMode] = useState<'balanced' | 'momentum' | 'recovery'>('balanced');
@@ -31,21 +56,17 @@ export function DayOptimizerModal({ date, onClose, onApply, optimizeDay }: DayOp
     // Stable refs to avoid re-firing the effect when parent re-renders
     const optimizeDayRef = useRef(optimizeDay);
     const onCloseRef = useRef(onClose);
-    optimizeDayRef.current = optimizeDay;
-    onCloseRef.current = onClose;
+    useEffect(() => {
+        optimizeDayRef.current = optimizeDay;
+        onCloseRef.current = onClose;
+    });
 
-    const loadingTexts = [
-        "Reading constraints & commitments...",
-        "Analyzing flow state & energy arc...",
-        "Generating optimized blocks...",
-        "Finalizing schedule options..."
-    ];
     const [loadingStage, setLoadingStage] = useState(0);
 
     useEffect(() => {
         if (step !== 'analyzing') return;
         const interval = setInterval(() => {
-            setLoadingStage(prev => (prev + 1) % loadingTexts.length);
+            setLoadingStage(prev => (prev + 1) % LOADING_TEXTS.length);
         }, 4000);
         return () => clearInterval(interval);
     }, [step]);
@@ -74,24 +95,6 @@ export function DayOptimizerModal({ date, onClose, onApply, optimizeDay }: DayOp
             onApply(selectedOption);
         }
     };
-
-    const ModeCard = ({ mode, icon: Icon, title, desc }: any) => (
-        <button
-            onClick={() => setSelectedMode(mode)}
-            className={`w-full p-4 rounded-xl text-left transition-all duration-300 hover:scale-[1.02] ${selectedMode === mode
-                ? 'glass-panel bg-[var(--color-primary)]/10 border-[var(--color-primary)] shadow-lg shadow-[var(--color-primary)]/20'
-                : 'glass-panel hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/[0.08] hover:border-[var(--color-primary)]/20 dark:hover:border-white/[0.15]'
-                }`}
-        >
-            <div className="flex items-center gap-3 mb-2">
-                <div className={`p-2 rounded-lg ${selectedMode === mode ? 'bg-[var(--color-primary)] text-white' : 'bg-[var(--glass-bg)] dark:bg-white/10 text-[var(--text-tertiary)]'}`}>
-                    <Icon className="w-5 h-5" />
-                </div>
-                <span className="font-bold capitalize">{title}</span>
-            </div>
-            <p className="text-sm text-[var(--text-secondary)]">{desc}</p>
-        </button>
-    );
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xl" onClick={onClose}>
@@ -135,18 +138,24 @@ export function DayOptimizerModal({ date, onClose, onApply, optimizeDay }: DayOp
                                 <div className="space-y-3">
                                     <ModeCard
                                         mode="balanced"
+                                        selectedMode={selectedMode}
+                                        onSelect={setSelectedMode}
                                         icon={Activity}
                                         title="Balanced Flow"
                                         desc="Sustainable mix of deep work and rest. Recommended."
                                     />
                                     <ModeCard
                                         mode="momentum"
+                                        selectedMode={selectedMode}
+                                        onSelect={setSelectedMode}
                                         icon={Zap}
                                         title="Momentum"
                                         desc="Maximize output. Tighten the schedule and push harder."
                                     />
                                     <ModeCard
                                         mode="recovery"
+                                        selectedMode={selectedMode}
+                                        onSelect={setSelectedMode}
                                         icon={Battery}
                                         title="Recovery Mode"
                                         desc="Reduce overwhelm. Focus on essentials and active recovery."
@@ -179,7 +188,7 @@ export function DayOptimizerModal({ date, onClose, onApply, optimizeDay }: DayOp
                                     exit={{ opacity: 0, y: -5 }}
                                     className="text-sm font-medium animate-crossfade-in"
                                 >
-                                    {loadingTexts[loadingStage]}
+                                    {LOADING_TEXTS[loadingStage]}
                                 </motion.p>
                             </motion.div>
                         )}

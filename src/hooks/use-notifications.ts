@@ -1,5 +1,6 @@
 'use client';
 
+import { useMounted } from '@/hooks/use-mounted';
 import { useState, useEffect, useCallback } from 'react';
 import { apiClient } from '@/lib/api-client';
 
@@ -146,19 +147,18 @@ export async function removePushSubscription(): Promise<void> {
 }
 
 export function useNotifications() {
-    const [permission, setPermission] = useState<NotifPermission>('default');
-    const [supported, setSupported] = useState(false);
+    const mounted = useMounted();
+    const supported = mounted && 'Notification' in window && 'serviceWorker' in navigator;
+    /** What the user just answered. Before that, what the browser remembers. */
+    const [answer, setAnswer] = useState<NotifPermission | null>(null);
+    const permission: NotifPermission = answer ?? (supported ? Notification.permission as NotifPermission : 'default');
     const [swRegistration, setSwRegistration] = useState<ServiceWorkerRegistration | null>(null);
     const [pushStatus, setPushStatus] = useState<PushStatus>('checking');
 
     useEffect(() => {
         if (typeof window === 'undefined' || !('Notification' in window) || !('serviceWorker' in navigator)) {
-            setPushStatus('inactive');
             return;
         }
-
-        setSupported(true);
-        setPermission(Notification.permission as NotifPermission);
 
         let cancelled = false;
 
@@ -180,7 +180,7 @@ export function useNotifications() {
         if (!supported) return false;
         try {
             const result = await Notification.requestPermission();
-            setPermission(result as NotifPermission);
+            setAnswer(result as NotifPermission);
             if (result !== 'granted') return false;
 
             setPushStatus((await ensurePushSubscription()) ? 'active' : 'inactive');
@@ -205,7 +205,7 @@ export function useNotifications() {
     return {
         supported,
         permission,
-        pushStatus,
+        pushStatus: mounted && !supported ? 'inactive' as const : pushStatus,
         requestPermission,
         sendLocal,
     };

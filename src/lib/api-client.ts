@@ -95,7 +95,7 @@ export const apiClient = {
         if (typeof document !== 'undefined') {
             const method = (rest.method || 'GET').toUpperCase();
             if (['POST', 'PUT', 'DELETE', 'PATCH'].includes(method)) {
-                let match = document.cookie.match(new RegExp('(^| )csrf_token=([^;]+)'));
+                const match = document.cookie.match(new RegExp('(^| )csrf_token=([^;]+)'));
                 let csrfToken = match ? match[2] : null;
 
                 if (!csrfToken) {

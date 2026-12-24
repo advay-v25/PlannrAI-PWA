@@ -1,5 +1,6 @@
 'use client';
 
+import { useMounted } from '@/hooks/use-mounted';
 import { useState, useEffect } from 'react';
 import { apiClient } from '@/lib/api-client';
 import { GlassCard } from '@/components/ui/glass-card';
@@ -9,15 +10,11 @@ import { createClient } from '@/lib/supabase/client';
 export function ApiDiagnostics() {
     const [health, setHealth] = useState<{ ok: boolean; env?: string; status?: string; time?: string } | null>(null);
     const [auth, setAuth] = useState<{ status: string; userId?: string } | null>(null);
-    const [isVisible, setIsVisible] = useState(false);
+    // Toggle visibility with ?debug=1 in URL
+    const [closed, setClosed] = useState(false);
+    const isVisible = useMounted() && !closed && new URLSearchParams(window.location.search).get('debug') === '1';
 
     useEffect(() => {
-        // Toggle visibility with ?debug=1 in URL
-        const params = new URLSearchParams(window.location.search);
-        if (params.get('debug') === '1') {
-            setIsVisible(true);
-        }
-
         const checkSystem = async () => {
             // Health
             const h = await apiClient.checkHealth();
@@ -32,10 +29,8 @@ export function ApiDiagnostics() {
             });
         };
 
-        if (params.get('debug') === '1') {
-            checkSystem();
-        }
-    }, []);
+        if (isVisible) checkSystem();
+    }, [isVisible]);
 
     if (!isVisible) return null;
 
@@ -99,7 +94,7 @@ export function ApiDiagnostics() {
                         Force Refresh
                     </button>
                     <button
-                        onClick={() => setIsVisible(false)}
+                        onClick={() => setClosed(true)}
                         className="py-1.5 px-2 text-[10px] uppercase font-bold text-red-400 hover:text-red-300 transition-colors"
                     >
                         Close

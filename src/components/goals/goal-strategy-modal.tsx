@@ -70,18 +70,19 @@ export function GoalStrategyModal({
         "Drafting actionable checklists...",
         `Checking with ${coachName}...`
     ];
+    const lastStage = loadingMessages.length - 1;
 
     useEffect(() => {
         let interval: NodeJS.Timeout;
         if (isLoading) {
             interval = setInterval(() => {
-                setLoadingStage(prev => (prev < loadingMessages.length - 1 ? prev + 1 : prev));
+                setLoadingStage(prev => (prev < lastStage ? prev + 1 : prev));
             }, 1200);
         } else {
             setLoadingStage(0);
         }
         return () => clearInterval(interval);
-    }, [isLoading]);
+    }, [isLoading, lastStage]);
 
     const handleDecompose = async () => {
         setIsLoading(true);

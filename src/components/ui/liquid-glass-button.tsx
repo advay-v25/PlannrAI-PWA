@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import { useMounted } from '@/hooks/use-mounted';
+import React, { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { motion } from 'framer-motion';
 import Link from 'next/link';
@@ -46,11 +47,7 @@ export function LiquidGlassButton({
   title,
 }: LiquidGlassButtonProps) {
   const [isHovered, setIsHovered] = useState(false);
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useMounted();
 
   const buttonClasses = cn(
     'relative overflow-hidden font-medium cursor-pointer flex items-center justify-center text-[var(--text-primary)]',

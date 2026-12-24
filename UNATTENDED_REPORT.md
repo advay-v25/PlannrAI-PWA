@@ -21,6 +21,9 @@ Signed in, on your own account. None of this has been tested against it.
 6. On a phone: the input stays above the keyboard.
 7. Rename the coach in Settings (try 20 characters on a phone). The chat should change without a reload. Ask "what's your name?", then reset.
 8. "remove the last 30 minutes of gym", and two requests in one message. Both now go to the AI, so they take a second or two.
+9. After the lint changes, which no test covers because the test setup has no browser: switch the theme and reload; open Plan Week and Optimize Day and pick a mode; open a goal and generate its strategy; use a dropdown; rename a colour on the to-do board; check notifications in Settings; apply a plan and watch the blocks appear.
+10. Onboarding with a new test account, including at least one commitment and goal.
+11. Apply a plan on the calendar, then use Undo there. It never worked before, so nobody has seen it work.
 
 ## 3. Done
 
@@ -35,9 +38,11 @@ On `chore/unattended-sweep`:
 - Task 3, "today" by the UTC date: "fix: "today" is the user's date, not the UTC one"
 - Task 4, routes that delete or replace: "fix: deletes and replacements lose nothing". Removing a commitment also wiped its past days. A failed write could leave a day empty. 37 new tests.
 - Task 5, writes that failed silently: "fix: say so when a save fails". Onboarding was the important one: it could say "done" with no goals or commitments saved. It now fails, and trying again adds nothing twice. Bookkeeping failures (streak, audit log, memory) are logged.
+- Task 6, lint: "chore: fix the React hook and prefer-const warnings". 43 of 49 fixed. The six left are in components nothing uses.
 
 ## 4. Not done
 
+- Task 6 warnings left, because the files are unused: `goal-interpret.tsx`, `habit-stacks.tsx`, `habit-stack-tile.tsx` (2), `undo-toast.tsx`, `real-time-indicator.tsx`.
 - Task 5 left about 20 silent writes alone, all in routes and files nothing uses (see the dead code list): `ai/translate`, `deviation`, `goals/execute`, `goals/generate-strategy`, `habit-stacks/assist`, `habit-stacks/[id]/complete`, `routines/apply-to-calendar`, `week-service.ts`, `session-manager.ts`, `operation-logger.ts`, `optimization-service.ts`, and `applyPatch` in `calendar-engine.ts`.
 - The first plan after onboarding assumes the commitments are on the calendar. If only that step fails, it is logged and the next planned week repairs it.
 

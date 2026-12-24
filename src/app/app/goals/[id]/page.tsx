@@ -24,8 +24,7 @@ export default function GoalDetailPage() {
     const params = useParams();
     const router = useRouter();
     const { goals, fetchGoals, updateGoal } = useGoalsManager();
-    const [goal, setGoal] = useState<Goal | null>(null);
-    const [notFound, setNotFound] = useState(false);
+    const [strategy, setStrategy] = useState<{ of: Goal; value: Goal['ai_strategy'] } | null>(null);
     const [isEditing, setIsEditing] = useState(false);
     const [isWizardOpen, setIsWizardOpen] = useState(false);
 
@@ -35,20 +34,12 @@ export default function GoalDetailPage() {
         }
     }, [goals.length, fetchGoals]);
 
-    useEffect(() => {
-        if (params.id && goals.length > 0) {
-            const found = goals.find(g => g.id === params.id);
-            if (found) {
-                setGoal(found);
-                setNotFound(false);
-            } else {
-                // Goals have loaded but this id isn't among them — deleted
-                // goal or a stale/incorrect link. Without this, the page
-                // showed "Loading Goal Physics..." forever with no way out.
-                setNotFound(true);
-            }
-        }
-    }, [params.id, goals]);
+    const found = params.id ? goals.find(g => g.id === params.id) : undefined;
+    // Goals have loaded but this id isn't among them: a deleted goal or a stale
+    // link. Without this, the page showed "Loading Goal Physics..." forever.
+    const notFound = !!params.id && goals.length > 0 && !found;
+    // A new strategy shows at once, until the goals are loaded again
+    const goal = found && strategy?.of === found ? { ...found, ai_strategy: strategy.value } : found;
 
     if (notFound) return (
         <div className="flex flex-col justify-center items-center py-10 md:py-20 gap-4 text-center">
@@ -229,7 +220,7 @@ export default function GoalDetailPage() {
                 isOpen={isWizardOpen}
                 onClose={() => setIsWizardOpen(false)}
                 onStrategyApplied={(strategy) => {
-                    setGoal((prev) => prev ? { ...prev, ai_strategy: strategy } : prev);
+                    if (found) setStrategy({ of: found, value: strategy });
                 }}
             />
 

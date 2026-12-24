@@ -61,7 +61,7 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
                 // Mind Keywords
                 else if (lowerTitle.match(/read|study|learn|code|book|course|math|science/)) {
                     setCategory('mind');
-                    if (energy === 'heavy') setEnergy('medium'); // Optional adjustment
+                    setEnergy(prev => (prev === 'heavy' ? 'medium' : prev)); // Optional adjustment
                 }
                 // Craft / Life Admin Keywords
                 else if (lowerTitle.match(/finance|budget|plan|invest|tax|work|project|business|build|create|write|app/)) {

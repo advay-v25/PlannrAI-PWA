@@ -21,10 +21,7 @@ export default function HistoryDatePage() {
     const displayDate = isValidDate ? format(parsedDate, 'MMMM do, yyyy') : 'Unknown Date';
 
     useEffect(() => {
-        if (!isValidDate) {
-            setLoading(false);
-            return;
-        }
+        if (!isValidDate) return;
 
         // Attempt to fetch data for this specific date
         apiClient.get(`/api/home/summary?date=${dateParam}`)
@@ -41,7 +38,7 @@ export default function HistoryDatePage() {
             });
     }, [dateParam, isValidDate]);
 
-    if (loading) {
+    if (loading && isValidDate) {
         return (
             <div className="flex-1 h-full flex flex-col items-center justify-center relative overflow-hidden">
                 <PageBackground variant="aurora" intensity="strong" />

@@ -1,13 +1,13 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React from 'react';
+import { useMounted } from '@/hooks/use-mounted';
 import { motion } from 'framer-motion';
 import { Lock, Sparkles, Calendar, Activity, Target, Compass } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export function OrbitalScheduleEngine({ className }: { className?: string }) {
-    const [mounted, setMounted] = useState(false);
-    useEffect(() => setMounted(true), []);
+    const mounted = useMounted();
 
     // Premium nodes inspired by Stitch generation
     const nodes = [

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState, useMemo } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState, useMemo, useSyncExternalStore } from 'react';
 
 interface ThemeContextType {
   theme: string | undefined;
@@ -18,6 +18,15 @@ const ThemeContext = createContext<ThemeContextType>({
   systemTheme: 'dark',
 });
 
+const DARK = '(prefers-color-scheme: dark)';
+const onSystemChange = (changed: () => void) => {
+  const media = window.matchMedia(DARK);
+  media.addEventListener('change', changed);
+  return () => media.removeEventListener('change', changed);
+};
+const systemNow = () => (window.matchMedia(DARK).matches ? 'dark' : 'light');
+const never = () => () => {};
+
 export function ThemeProvider({
   children,
   defaultTheme = 'system',
@@ -32,24 +41,11 @@ export function ThemeProvider({
   disableTransitionOnChange?: boolean;
   [key: string]: any;
 }) {
-  const [theme, setThemeState] = useState<string>(defaultTheme);
-  const [systemTheme, setSystemTheme] = useState<'light' | 'dark'>('dark');
-
-  useEffect(() => {
-    const saved = localStorage.getItem(storageKey);
-    if (saved) {
-      setThemeState(saved);
-    }
-    const media = window.matchMedia('(prefers-color-scheme: dark)');
-    setSystemTheme(media.matches ? 'dark' : 'light');
-
-    const listener = (e: MediaQueryListEvent) => {
-      setSystemTheme(e.matches ? 'dark' : 'light');
-    };
-
-    media.addEventListener('change', listener);
-    return () => media.removeEventListener('change', listener);
-  }, [storageKey]);
+  // Neither is known on the server, so the page starts with the defaults there
+  const systemTheme = useSyncExternalStore<'light' | 'dark'>(onSystemChange, systemNow, () => 'dark');
+  const saved = useSyncExternalStore(never, () => localStorage.getItem(storageKey), () => null);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const theme = chosen ?? (saved || defaultTheme);
 
   const resolvedTheme: 'light' | 'dark' = useMemo(() => {
     if (theme === 'system') {
@@ -68,14 +64,14 @@ export function ThemeProvider({
     }
   }, [resolvedTheme, attribute]);
 
-  const setTheme = (newTheme: string) => {
-    setThemeState(newTheme);
+  const setTheme = useCallback((newTheme: string) => {
+    setChosen(newTheme);
     try {
       localStorage.setItem(storageKey, newTheme);
     } catch {
       // ignore
     }
-  };
+  }, [storageKey]);
 
   const value = useMemo(
     () => ({
@@ -85,7 +81,7 @@ export function ThemeProvider({
       themes: ['light', 'dark', 'system'],
       systemTheme,
     }),
-    [theme, resolvedTheme, systemTheme]
+    [theme, setTheme, resolvedTheme, systemTheme]
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

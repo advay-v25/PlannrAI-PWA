@@ -215,7 +215,7 @@ export async function copyWeekForward(args: {
             continue;
         }
 
-        let start = timeToMin(b.start_time);
+        const start = timeToMin(b.start_time);
         let mins = durationOf(b);
 
         const wasMissed = b.status === 'missed' || b.status === 'skipped';
