@@ -348,7 +348,7 @@ async function writePlan(
     const moving = update.filter(u => u.changes.date || u.changes.start_time || u.changes.end_time).map(u => u.id);
     const [{ data: moved }, { data: owner }] = moving.length > 0
         ? await Promise.all([
-            supabase.from('schedule_blocks').select('id, date, start_time, end_time, status').eq('user_id', userId).in('id', moving),
+            supabase.from('schedule_blocks').select('*').eq('user_id', userId).in('id', moving),
             supabase.from('profiles').select('timezone').eq('id', userId).maybeSingle(),
         ])
         : [{ data: [] }, { data: null }];

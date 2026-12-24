@@ -11,7 +11,7 @@ import { AnchorService } from '@/lib/calendar/anchor-service';
 import { getCommitmentTravel, occupiedRanges } from '@/lib/calendar/travel';
 import { SchedulingProtocol } from '@/lib/scheduling/protocol';
 import { DEFAULT_TIMEZONE, getUserTimezone, getUserToday, nowInTimezone } from '@/lib/timezone';
-import { markAfterMove, markOf } from '@/lib/calendar/moved-block';
+import { clearedTimes, markAfterMove, markOf } from '@/lib/calendar/moved-block';
 import crypto from 'crypto';
 import { orLog } from '@/lib/or-log';
 
@@ -634,7 +634,7 @@ export class PatchService {
                             ...(sb.meta !== original.meta ? { meta: sb.meta } : {}),
                             // Cleared together with the mark
                             ...(sb.status !== original.status && sb.actual_start_time === null
-                                ? { actual_start_time: null, actual_end_time: null } : {}),
+                                ? clearedTimes(original) : {}),
                         }
                     });
                 }
@@ -1317,7 +1317,7 @@ export class PatchService {
                 // Protect immutable blocks from modification
                 const { data: existing } = await supabase
                     .from('schedule_blocks')
-                    .select('id, block_type, goal_id, start_time, end_time, date, status, actual_start_time, actual_end_time')
+                    .select('*')
                     .eq('id', id)
                     .eq('user_id', userId)
                     .maybeSingle();
@@ -1412,7 +1412,7 @@ export class PatchService {
                 // Verify block exists and check immutability
                 const { data: moveTarget } = await supabase
                     .from('schedule_blocks')
-                    .select('id, block_type, goal_id, start_time, end_time, date, status, actual_start_time, actual_end_time, meta')
+                    .select('*')
                     .eq('id', id)
                     .eq('user_id', userId)
                     .maybeSingle();

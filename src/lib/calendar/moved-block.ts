@@ -10,11 +10,22 @@ interface Marked extends Placed {
 
 const hhmm = (time: string) => (time || '').slice(0, 5);
 
+/**
+ * The actual times, for as far as the row that was read has them. Not every database
+ * does, and one unknown column makes it refuse the whole change. So pass the row itself.
+ */
+function actualTimes(was: Marked, value: (time: string | null) => string | null) {
+    return {
+        ...('actual_start_time' in was ? { actual_start_time: value(was.actual_start_time ?? null) } : {}),
+        ...('actual_end_time' in was ? { actual_end_time: value(was.actual_end_time ?? null) } : {}),
+    };
+}
+/** What to write when the mark goes. */
+export const clearedTimes = (was: object) => actualTimes(was as Marked, () => null);
+
 /** A marked block's mark, for putting it back with Undo. Nothing for a block a move never changes. */
-export function markOf({ status, actual_start_time, actual_end_time }: Marked) {
-    return OLD_TIME_MARKS.includes(status || '')
-        ? { status, actual_start_time: actual_start_time ?? null, actual_end_time: actual_end_time ?? null }
-        : {};
+export function markOf(was: Marked) {
+    return OLD_TIME_MARKS.includes(was.status || '') ? { status: was.status, ...actualTimes(was, time => time) } : {};
 }
 
 /**
@@ -34,5 +45,5 @@ export function markAfterMove(was: Marked, to: Placed, now: { date: string; time
     // One that ends "before" it starts runs to the end of the day
     const end = hhmm(to.end_time) <= hhmm(to.start_time) ? '24:00' : hhmm(to.end_time);
     if (to.date < now.date || (to.date === now.date && end <= now.time)) return {};
-    return { status: 'planned' as const, actual_start_time: null, actual_end_time: null };
+    return { status: 'planned' as const, ...clearedTimes(was) };
 }
