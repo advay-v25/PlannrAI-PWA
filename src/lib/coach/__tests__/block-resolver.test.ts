@@ -144,7 +144,7 @@ describe('what Donna says about the block', () => {
             schedule_blocks: blocks.map(b => ({ user_id: 'u1', ...b })), profiles: [{ id: 'u1', ...context.user }], coach_messages: [],
         });
         return (await handleMessage({
-            supabase, userId: 'u1', conversation: { id: 'c', metadata: {} }, today: TODAY, calendarDate: TODAY, time: '09:00',
+            supabase, userId: 'u1', conversation: { id: 'c', metadata: {} }, today: TODAY, calendarDate: TODAY, coachName: 'Donna', time: '09:00',
             context: async () => context,
         }, message))!;
     };

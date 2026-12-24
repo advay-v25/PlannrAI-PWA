@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
 import { orLog } from '@/lib/or-log';
+import { getCoachName } from './coach-name';
 
 export interface CoachDay {
     /** The day this chat belongs to. Until 06:00 it is still yesterday, unless the user has ended it. */
@@ -9,6 +10,8 @@ export interface CoachDay {
     /** Wall-clock HH:MM */
     time: string;
     inActiveWakeCycle: boolean;
+    /** From the same profile query */
+    coachName: string;
 }
 
 /**
@@ -18,9 +21,10 @@ export interface CoachDay {
 export async function getCoachDay(
     supabase: SupabaseClient, userId: string, clientTimezone?: string | null, now = new Date()
 ): Promise<CoachDay> {
-    const { data: profile, error } = await supabase.from('profiles').select('timezone').eq('id', userId).maybeSingle();
+    const { data: profile, error } = await supabase.from('profiles').select('timezone, bio_data').eq('id', userId).maybeSingle();
     if (error) console.error('[Coach] Timezone query failed:', error.message);
 
+    const coachName = getCoachName(profile);
     let timezone = profile?.timezone || clientTimezone || DEFAULT_TIMEZONE;
     let local;
     try {
@@ -41,10 +45,10 @@ export async function getCoachDay(
         if (!ended) {
             const yesterday = new Date(`${local.date}T12:00:00Z`);
             yesterday.setUTCDate(yesterday.getUTCDate() - 1);
-            return { day: yesterday.toISOString().slice(0, 10), timezone, time: local.time, inActiveWakeCycle: true };
+            return { day: yesterday.toISOString().slice(0, 10), timezone, time: local.time, inActiveWakeCycle: true, coachName };
         }
     }
-    return { day: local.date, timezone, time: local.time, inActiveWakeCycle: false };
+    return { day: local.date, timezone, time: local.time, inActiveWakeCycle: false, coachName };
 }
 
 export interface DayConversation { id: string; metadata: Record<string, any> }

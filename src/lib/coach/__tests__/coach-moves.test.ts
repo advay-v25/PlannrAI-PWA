@@ -30,7 +30,7 @@ async function reply(message: string, blocks: any[], user: any = {}, current: an
     });
     return (await handleMessage({
         supabase, userId: 'u1', conversation: { id: 'c', metadata: {} },
-        today: ctx.current.date, calendarDate: ctx.current.calendar_date, time: ctx.current.time, context: async () => ctx,
+        today: ctx.current.date, calendarDate: ctx.current.calendar_date, coachName: 'Donna', time: ctx.current.time, context: async () => ctx,
     }, message))!;
 }
 const moveOf = (option: any) => option.ledger.ops.find((o: any) => o.type === 'move_block');

@@ -23,7 +23,7 @@ Signed in, on your own account. None of this has been tested against it.
 4. Type a request, use a chip, follow "Do more today" from Home. Then open the coach in a second browser: one chat, in order.
 5. Leave the tab open overnight. The next day should start empty, with yesterday read-only.
 6. On a phone: the input stays above the keyboard.
-7. Rename the coach in Settings, ask "what's your name?", then reset.
+7. Rename the coach in Settings to "Max", try "Max, move reading to 5pm" (it should answer straight away), ask "what's your name?", then reset.
 8. "remove the last 30 minutes of gym", and two requests in one message. Both now go to the AI, so they take a second or two.
 9. Onboarding with a new test account, including at least one commitment and goal.
 10. Apply a plan on the calendar, then use Undo there. It never worked before, so nobody has seen it work.
@@ -44,7 +44,8 @@ On `chore/unattended-sweep`:
 - Task 6, lint: `d470fa5`. 43 of 49 fixed. The six left are in components nothing uses.
 - Task 7, dead code: see `DEAD_CODE.md`. 44 routes and 84 files look unused. Nothing was deleted.
 - Prompt 61, chat: `e165f75`. "Thanks" gets an answer at once, and "my next block" means the next one. 34 new tests.
-- Prompt 61, screens: "fix(calendar): buttons cut off on phones, blocks fading in twice". Theme, Plan Week, Optimize Day, dropdowns, calendar, goal page, to-do board, notification switch and coach were checked at 1280px and 390px. The lint changes broke nothing. Two older faults turned up and are fixed: on a phone the calendar's last buttons, including "add a block", were off the screen, and every block faded in twice when the calendar opened.
+- Prompt 61, screens: `695a227`. Theme, Plan Week, Optimize Day, dropdowns, calendar, goal page, to-do board, notification switch and coach were checked at 1280px and 390px. The lint changes broke nothing. Two older faults turned up and are fixed: on a phone the calendar's last buttons, including "add a block", were off the screen, and every block faded in twice when the calendar opened.
+- Prompt 62, "fix(coach): answer to the name the user chose": "Max, move reading to 5pm" and "thanks Max" no longer wait for the AI. "Add call with Max" keeps the name. 70 new tests. If something on the calendar or to-do list starts with that name, messages with the name go to the AI as before.
 
 ## 4. Not done
 
@@ -58,11 +59,11 @@ On `chore/unattended-sweep`:
 
 ## 5. Final results
 
-On `chore/unattended-sweep`, 24 Dec 2026, 15:32 IST. `npm test`:
+On `chore/unattended-sweep`, 24 Dec 2026, 15:36 IST. `npm test`:
 
 ```
-Test Suites: 39 passed, 39 total
-Tests:       616 passed, 616 total
+Test Suites: 40 passed, 40 total
+Tests:       686 passed, 686 total
 Snapshots:   1 passed, 1 total
 ```
 

@@ -17,7 +17,7 @@ import {
 } from './response-generator';
 import { suggestImprovement, takeSuggestion } from './suggestions';
 import { undoableChanges, undoCoachChange } from './undo';
-import { asksForLater, isThanks, mergeDestination, NEXT_BLOCK, nextDay, readAnswer, readRequest, readTakeBack, unread, type ReadRequest } from './understand';
+import { asksForLater, isThanks, mergeDestination, NEXT_BLOCK, nextDay, readAnswer, readRequest, readTakeBack, unread, withoutName, type ReadRequest } from './understand';
 import { describeApplied, hhmm, lengthOf, minutesOf, nameIs, timeAndDay, dayName, whenLabel } from './wording';
 import { toHHMM } from '@/lib/calendar/travel';
 
@@ -31,6 +31,8 @@ export interface CoachEnv {
     calendarDate: string;
     /** HH:MM */
     time: string;
+    /** What the user calls her */
+    coachName: string;
     /** Built on first use: only some requests need all of it. */
     context: () => Promise<CoachContext>;
 }
@@ -63,7 +65,8 @@ const endAt = (start: number, minutes: number) => toHHMM(Math.min(start + minute
  * Handles a message without the model when it is a plain request, or an answer
  * to what Donna last asked. Null hands it to the model.
  */
-export async function handleMessage(env: CoachEnv, message: string): Promise<Outcome | null> {
+export async function handleMessage(env: CoachEnv, typed: string): Promise<Outcome | null> {
+    const message = await unaddressed(env, typed);
     const pending = pendingOf(env.conversation);
 
     const takeBack = readTakeBack(message);
@@ -80,6 +83,23 @@ export async function handleMessage(env: CoachEnv, message: string): Promise<Out
 
     const request = readRequest(message, clockOf(env));
     return request && startRequest(env, request, pending);
+}
+
+/** "Max, move gym" is "move gym", unless something of the user's own is called Max. */
+async function unaddressed(env: CoachEnv, message: string): Promise<string> {
+    const rest = withoutName(message, env.coachName);
+    if (rest === message) return message;
+    const [blocks, todos] = await Promise.all([
+        env.supabase.from('schedule_blocks').select('title, context').eq('user_id', env.userId).gte('date', shiftDate(env.today, -7)),
+        env.supabase.from('todos').select('title').eq('user_id', env.userId).eq('is_completed', false),
+    ]);
+    if (blocks.error || todos.error) {
+        console.error('[Coach] Could not check the name against titles:', (blocks.error || todos.error)!.message);
+        return message;
+    }
+    const name = toWords(env.coachName);
+    const titles = [...(blocks.data || []).map(b => b.title || b.context), ...(todos.data || []).map(t => t.title)];
+    return titles.some(t => { const words = toWords(t || ''); return name.every((w, i) => words[i] === w); }) ? message : rest;
 }
 
 async function lastReply(env: CoachEnv): Promise<{ content: string; patch_applied: AppliedRecord | null } | undefined> {

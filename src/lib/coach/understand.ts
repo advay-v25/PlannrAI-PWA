@@ -15,6 +15,34 @@ interface Clock { today: string; calendarDate: string }
 // ── Requests ────────────────────────────────────────────────────────────────
 
 const LEAD_IN = /^(?:(?:actually|ok(?:ay)?|hey|hi|donna|please|pls|also|and|then|now|no|yes|yeah|wait|sorry|oh|um|hmm|just|so|can you|could you|can i|could i|can we|could we|would you|will you|i want to|i'd like to|i need to|i have to|i|let's|lets|go ahead and)\b[,!.]?\s*)+/i;
+/** What can come before a name when someone is spoken to. */
+const BEFORE_NAME = String.raw`(?:(?:hey|hi|hello|yo|good (?:morning|afternoon|evening)|ok|okay|alright|well|so|actually|sorry|wait|oh|um|hmm|please|yes|yeah|yep|sure|no|nope|great|cool|perfect|nice|awesome|thanks|thank you|thx|ty|cheers)[\s,.!]+)*`;
+const THANK_YOU = String.raw`(?<!\b(?:say|send|write|a|my|to)\s+)\b(?:thanks|thank you|thx|ty|cheers)(?: (?:so much|very much|a lot|again))?`;
+/** "Max is ill" is about someone called Max. "Max will you…" is not. */
+const ABOUT_THEM = String.raw`(?:is|isn['’]t|was|has|had|and|or|will(?!\s+you\b)|wants?|needs?|said|says|asked|called|cancell?ed|moved)\b`;
+
+/** The message without the coach's name, where it is only there to address the coach. Otherwise unchanged. */
+export function withoutName(message: string, name: string): string {
+    const text = message.normalize('NFC').trim();
+    // A full stop at the end of the name is easily left out
+    const spelled = name.replace(/[.\s]+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/['’]/g, "['’]").replace(/ /g, '\\s+');
+    // Whole words: not "Maxine", "Max's" or "max-effort"
+    const word = String.raw`(?<![\p{L}\p{M}\p{N}]|[\p{L}\p{N}]['’\-])${spelled}(?![\p{L}\p{M}\p{N}]|['’\-][\p{L}\p{N}])\.*`;
+
+    let rest = text;
+    const first = text.match(new RegExp(`^(${BEFORE_NAME})${word}(\\s*[,!:;.]+)?\\s*`, 'iu'));
+    if (first) {
+        const [all, before, mark] = first;
+        const after = text.slice(all.length);
+        // A coach called Mark, and "mark gym as done"; one called Will, and "will you move gym"
+        const itself = (text.match(LEAD_IN)?.[0].length ?? 0) > before.length || VERBS.some(([, verb]) => verb.test(text.slice(before.length)));
+        if (mark || !(itself || new RegExp(`^${ABOUT_THEM}`, 'i').test(after))) rest = before + after;
+    }
+    rest = rest.replace(new RegExp(`(?:\\s*,\\s*|(${THANK_YOU})\\s+)${word}([\\s.!?\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\uFE0F]*)$`, 'iu'),
+        (_, thanks = '', end) => thanks + end).trim();
+    return rest !== text && /[\p{L}\p{N}]/u.test(rest) ? rest : message;
+}
+
 const VERBS: Array<[CoachRequest['kind'], RegExp]> = [
     ['replace', /^(?:replace\s+(?=.+\s(?:with|for)\s)|swap\s+(?=.+\sfor\s))/i],
     ['cancel', /^(?:cancel|delete|remove|drop|scrap|skip)\b/i],

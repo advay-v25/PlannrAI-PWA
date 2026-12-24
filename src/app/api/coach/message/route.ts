@@ -53,7 +53,7 @@ export const POST = secureApiRoute(
         }
 
         const now = new Date();
-        const { day: today, timezone, time: currentTime, inActiveWakeCycle } = await getCoachDay(supabase, user.id, clientTimezone, now);
+        const { day: today, timezone, time: currentTime, inActiveWakeCycle, coachName } = await getCoachDay(supabase, user.id, clientTimezone, now);
         // The server picks the chat. Whatever conversation the browser had open does not matter.
         const conversation = await getOrCreateDayConversation(supabase, user.id, today);
         const conversationId = conversation.id;
@@ -97,7 +97,7 @@ export const POST = secureApiRoute(
 
         let coachContext: Promise<CoachContext> | null = null;
         const env: CoachEnv = {
-            supabase, userId: user.id, conversation, today,
+            supabase, userId: user.id, conversation, today, coachName,
             calendarDate: nowInTimezone(timezone, now).date, time: currentTime,
             context: () => (coachContext ??= buildCoachContext(user.id, supabase, undefined, timezone)),
         };
