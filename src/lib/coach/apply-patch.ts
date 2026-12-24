@@ -148,6 +148,7 @@ export function normalizePatchForService(patch: any): any {
                         to_start: operation.new_start || operation.to_start,
                         to_end: operation.new_end || operation.to_end,
                         date: operation.new_date || operation.date,
+                        ...(operation.rescheduled_from ? { rescheduled_from: operation.rescheduled_from } : {}),
                     };
                 case 'update_block':
                 case 'update':

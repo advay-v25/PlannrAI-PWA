@@ -8,6 +8,7 @@ import { POST as apply } from '../coach/apply/route';
 import { mostImportantFirst } from '@/lib/coach/reschedule-missed';
 import { handleMessage } from '@/lib/coach/requests';
 import { findDayConversation } from '@/lib/coach/day-conversation';
+import { PatchService } from '@/lib/services/patch-service';
 import { undoCoachChange } from '@/lib/coach/undo';
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -22,7 +23,7 @@ const GOALS = [
 let n = 0;
 const block = (title: string, date: string, start_time: string, end_time: string, extra: any = {}) => ({
     id: uuid(++n), user_id: 'u1', title, date, start_time, end_time, status: 'missed', block_type: 'goal',
-    goal_id: GOALS.find(g => g.title === title)?.id ?? null, actual_start_time: null, actual_end_time: null, ...extra,
+    goal_id: GOALS.find(g => g.title === title)?.id ?? null, actual_start_time: null, actual_end_time: null, meta: null, ...extra,
 });
 const busy = (date: string, start_time: string, end_time: string, extra: any = {}) =>
     block('Busy', date, start_time, end_time, { status: 'planned', ...extra });
@@ -194,7 +195,7 @@ describe('plan, Do it, Undo', () => {
     const missed = () => [
         block('Gym', WED, '09:00', '10:00', { actual_start_time: '09:02' }),
         block('Reading', WED, '20:00', '21:00', { status: 'in_progress', actual_start_time: '20:01' }),
-        block('Assignments', WED, '15:00', '17:00', { status: 'planned' }),
+        block('Assignments', WED, '15:00', '17:00', { status: 'planned', meta: { energy: 'high' } }),
     ];
     it('moves them, wipes the marks, and puts everything back', async () => {
         const blocks = missed();
@@ -210,6 +211,25 @@ describe('plan, Do it, Undo', () => {
         }
         await undoCoachChange(db, 'u1', done.undo_token, THU);
         expect(db.tables.schedule_blocks).toEqual(before);
+    });
+    it('keeps where each came from, next to what else was known, and the newest day when missed again', async () => {
+        const blocks = missed();
+        const db = setup(`${THU}T12:00`, blocks);
+        const row = (i: number) => db.tables.schedule_blocks.find((b: any) => b.id === blocks[i].id);
+        const { messages } = await ask(db, blocks.map(b => b.id));
+        const { reply } = await doIt(db, messages[1]);
+        expect(reply.content).toMatch(/^Done\. I moved /);
+        expect(row(0).meta).toEqual({ rescheduled_from: WED, rescheduled_first: { date: WED, start_time: '09:00', end_time: '10:00' } });
+        expect(row(2).meta).toEqual({ energy: 'high', rescheduled_from: WED, rescheduled_first: { date: WED, start_time: '15:00', end_time: '17:00' } });
+
+        // Dragged, missed again, and rescheduled again
+        await PatchService.applyPatch('u1', { ops: [{ op: 'move_event', event_id: blocks[0].id, to_start: '21:00', to_end: '22:00', date: THU }] }, db, 'manual');
+        expect(row(0)).toMatchObject({ start_time: '21:00', meta: { rescheduled_from: WED } });
+        row(0).status = 'missed';
+        jest.setSystemTime(new Date(`${FRI}T08:00:00+05:30`));
+        const again = await ask(db, [blocks[0].id]);
+        await doIt(db, again.messages[again.messages.length - 1]);
+        expect(row(0)).toMatchObject({ status: 'planned', meta: { rescheduled_from: THU, rescheduled_first: { date: WED } } });
     });
     it('"yes" works as well', async () => {
         const blocks = missed();

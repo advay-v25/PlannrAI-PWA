@@ -115,7 +115,7 @@ export function planMoves(
     return { moves, left };
 }
 
-interface MoveOp { type: 'move_block'; block_id: string; title: string; new_date: string; new_start: string; new_end: string }
+interface MoveOp { type: 'move_block'; block_id: string; title: string; new_date: string; new_start: string; new_end: string; rescheduled_from: string }
 export interface MissedPlan { said: string; reply: string; ops: MoveOp[] }
 
 /** What Donna answers when these blocks were picked to be rescheduled. Changes nothing. */
@@ -146,7 +146,7 @@ export async function rescheduleMissed(
             moves.length > 0 && `I can move ${moves.length === 1 ? 'this' : 'these'}:\n${moves.map(m => moveLine(m.block, m.date, m.start, m.end, now.date)).join('\n')}`,
             left.length > 0 && `There's no room for ${listNames(left.map(name))} this week, so ${left.length === 1 ? 'it stays where it is' : 'they stay where they are'}.`,
         ].filter(Boolean).join('\n'),
-        ops: moves.map(m => ({ type: 'move_block' as const, block_id: m.block.id, title: name(m.block), new_date: m.date, new_start: m.start, new_end: m.end })),
+        ops: moves.map(m => ({ type: 'move_block' as const, block_id: m.block.id, title: name(m.block), new_date: m.date, new_start: m.start, new_end: m.end, rescheduled_from: m.block.date })),
     };
 }
 

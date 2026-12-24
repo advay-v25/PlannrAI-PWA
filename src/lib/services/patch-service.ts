@@ -3,6 +3,7 @@ import sanitizeHtml from 'sanitize-html';
 import { CalendarEngine } from '@/lib/calendar/calendar-engine';
 import { buildCalendarContext } from '@/lib/calendar/context-builder';
 import { generateWeekPlan } from '@/lib/calendar/ai/plan-week';
+import { metaWhenRescheduled } from '@/lib/calendar/rescheduled';
 import { writeWeek } from './week-writer';
 import { copyWeekForward, BIO_TYPES } from './week-copy';
 import { repairGoalValue, validateGoalFields } from '@/lib/goals/schema';
@@ -53,6 +54,8 @@ export interface PatchOp {
     to_start?: string;
     to_end?: string;
     date?: string;
+    /** On a move of a missed block to a new time: the day it was missed on. */
+    rescheduled_from?: string;
     // create_anchor fields
     title?: string;
     start_time?: string;
@@ -535,6 +538,7 @@ export class PatchService {
                     }
                 }
 
+                if (op.rescheduled_from) block.meta = metaWhenRescheduled(block, op.rescheduled_from);
                 place(block, cascadeDate, sTime, eTime);
                 modifiedBlockIds.add(block.id);
 
@@ -627,6 +631,7 @@ export class PatchService {
                             goal_id: sb.goal_id,
                             checklist: sb.checklist,
                             status: sb.status,
+                            ...(sb.meta !== original.meta ? { meta: sb.meta } : {}),
                             // Cleared together with the mark
                             ...(sb.status !== original.status && sb.actual_start_time === null
                                 ? { actual_start_time: null, actual_end_time: null } : {}),
@@ -1398,7 +1403,7 @@ export class PatchService {
                 // Verify block exists and check immutability
                 const { data: moveTarget } = await supabase
                     .from('schedule_blocks')
-                    .select('id, block_type, goal_id, start_time, end_time, date, status, actual_start_time, actual_end_time')
+                    .select('id, block_type, goal_id, start_time, end_time, date, status, actual_start_time, actual_end_time, meta')
                     .eq('id', id)
                     .eq('user_id', userId)
                     .maybeSingle();
@@ -1421,6 +1426,7 @@ export class PatchService {
 
                 const updateData: any = { start_time: sTime, end_time: eTime };
                 if (op.date) updateData.date = op.date;
+                if (op.rescheduled_from) updateData.meta = metaWhenRescheduled(moveTarget, op.rescheduled_from);
                 if (source !== 'undo') {
                     const to = { date: op.date || moveTarget.date, start_time: sTime, end_time: eTime };
                     Object.assign(updateData, markAfterMove(moveTarget, to, await this.userNow(userId, supabase)));
@@ -2115,11 +2121,11 @@ export class PatchService {
 
     // --- Inverse Calculation ---
 
-    /** Puts a moved block back where it was, with the mark it had there. */
-    private static moveBack(id: string, was: any): PatchOp {
+    /** Puts a moved block back where it was, with the mark and, if that changed, the `meta` it had there. */
+    private static moveBack(id: string, was: any, withMeta = false): PatchOp {
         const { start_time, end_time, date } = was;
-        const mark = markOf(was);
-        return 'status' in mark
+        const mark = { ...markOf(was), ...(withMeta ? { meta: was.meta ?? null } : {}) };
+        return Object.keys(mark).length > 0
             ? { op: 'update_event', event_id: id, fields: { start_time, end_time, date, ...mark } }
             : { op: 'move_event', event_id: id, to_start: start_time, to_end: end_time, date };
     }
@@ -2168,7 +2174,7 @@ export class PatchService {
             } else if (opType === 'move' || opType === 'move_event') {
                 // Inverse of Move = Move back to original position
                 const original = preExecState[op.event_id!];
-                if (original) inverseOps.push(this.moveBack(op.event_id!, original));
+                if (original) inverseOps.push(this.moveBack(op.event_id!, original, !!op.rescheduled_from));
             } else if (opType === 'create_todo') {
                 const id = op.todo_id;
                 if (id) {
