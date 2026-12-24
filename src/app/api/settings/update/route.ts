@@ -1,5 +1,6 @@
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { ProfilePreferences } from '@/lib/types/settings';
+import { getUserToday } from '@/lib/timezone';
 import { z } from 'zod';
 import { validateWithZod } from '@/lib/security/zod-validator';
 
@@ -66,14 +67,17 @@ export const POST = secureApiRoute(
 
         // 1. Check for schedule reset action first
         if (body && typeof body === 'object' && 'reset_schedule' in body && (body as any).reset_schedule === true) {
-            const today = new Date().toISOString().split('T')[0];
-            
-            // Delete all future non-anchor schedule blocks to keep past history for analytics
+            const today = await getUserToday(supabase, userId);
+
+            // Past days are the weekly review's data, and today's finished work is
+            // history too. Only what is still ahead gets cleared.
             const { error: deleteError } = await supabase
                 .from('schedule_blocks')
                 .delete()
                 .eq('user_id', userId)
-                .neq('block_type', 'anchor');
+                .gte('date', today)
+                .neq('block_type', 'anchor')
+                .neq('status', 'done');
 
             if (deleteError) {
                 console.error("[Settings Reset] Failed to clear schedule:", deleteError.message);

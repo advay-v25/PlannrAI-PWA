@@ -454,7 +454,7 @@ function DangerZone() {
                     <div>
                         <h3 className="text-sm font-semibold text-[var(--text-primary)]">Clear Schedule</h3>
                         <p className="text-xs text-[var(--text-tertiary)] mt-0.5">
-                            Deletes all scheduled blocks. Goals and settings are preserved. You can regenerate from Calendar.
+                            Clears today&apos;s remaining blocks and everything after. Past weeks are kept.
                         </p>
                     </div>
                 </div>
@@ -465,7 +465,7 @@ function DangerZone() {
                         className="w-full py-2.5 rounded-xl text-sm font-semibold text-[var(--color-error)]
                             border border-[var(--color-error)]/20 hover:bg-[var(--color-error)]/5 transition-all"
                     >
-                        Clear All Schedule Blocks
+                        Clear Schedule
                     </button>
                 ) : (
                     <div className="flex gap-2">

@@ -1,3 +1,4 @@
+import { getUserToday } from '@/lib/timezone';
 import { NextRequest } from 'next/server';
 import { secureApiRoute, apiSuccess, apiError, validateRequiredFields } from '@/lib/security/api-protection';
 import { validateGoalTitle, validateInput } from '@/lib/security/input-validator';
@@ -272,13 +273,14 @@ export const PUT = secureApiRoute(
         // otherwise — archived goals had the same gap as paused ones).
         let blocksRemoved = 0;
         if (updates.status === 'paused' || updates.status === 'archived' || updates.is_paused === true) {
-            const today = new Date().toISOString().split('T')[0];
+            const today = await getUserToday(supabase, context.userId);
             const { data: deleted } = await supabase
                 .from('schedule_blocks')
                 .delete()
                 .eq('user_id', context.userId)
                 .eq('goal_id', data.id)
                 .gte('date', today)
+                .neq('status', 'done')
                 .select('id');
             blocksRemoved = deleted?.length || 0;
             console.log(`[Goals PUT] Removed ${blocksRemoved} future blocks for paused goal ${data.id}`);
@@ -323,14 +325,16 @@ export const DELETE = secureApiRoute(
         const subgoalIds = subgoals?.map(g => g.id) || [];
         const allGoalIds = [id, ...subgoalIds];
 
-        // 2. Delete all future schedule blocks associated with these goals
-        const today = new Date().toISOString().split('T')[0];
+        // 2. Delete unfinished blocks from today onward. Finished ones stay as history
+        // (the foreign key clears their goal_id).
+        const today = await getUserToday(supabase, context.userId);
         const { error: blockDeleteError } = await supabase
             .from('schedule_blocks')
             .delete()
             .eq('user_id', context.userId)
             .in('goal_id', allGoalIds)
-            .gte('date', today);
+            .gte('date', today)
+            .neq('status', 'done');
 
         if (blockDeleteError) {
             console.error(`[Goals DELETE] Failed to delete future blocks for goal ${id}:`, blockDeleteError.message);

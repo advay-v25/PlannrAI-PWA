@@ -1,0 +1,84 @@
+/**
+ * In-memory stand-in for the Supabase query builder, for route tests.
+ *
+ * It applies filters for real, so a missing `.gte('date', …)` shows up as
+ * deleted rows. Pass `columns` for a table and selecting anything else fails the
+ * whole query with `data: null`, which is how PostgREST behaves.
+ */
+type Row = Record<string, any>;
+
+export function fakeSupabase(tables: Record<string, Row[]>, columns: Record<string, string[]> = {}) {
+    let nextId = 1;
+
+    function from(table: string) {
+        const rows = (tables[table] ||= []);
+        const filters: Array<(r: Row) => boolean> = [];
+        const orders: Array<{ column: string; ascending: boolean }> = [];
+        let action: 'select' | 'insert' | 'update' | 'delete' = 'select';
+        let payload: any;
+        let error: { message: string } | null = null;
+        let limit = Infinity;
+        let single = false;
+
+        const run = () => {
+            if (error) return { data: null, error, count: null };
+            const matches = (r: Row) => filters.every(f => f(r));
+            let result: Row[];
+            if (action === 'insert') {
+                result = (Array.isArray(payload) ? payload : [payload]).map(r => ({ id: `new-${nextId++}`, ...r }));
+                rows.push(...result);
+            } else if (action === 'delete') {
+                result = rows.filter(matches);
+                tables[table] = rows.filter(r => !result.includes(r));
+            } else {
+                result = rows.filter(matches);
+                if (action === 'update') result.forEach(r => Object.assign(r, payload));
+            }
+            result = [...result].sort((a, b) => {
+                for (const { column, ascending } of orders) {
+                    if (a[column] === b[column]) continue;
+                    return (a[column] < b[column] ? -1 : 1) * (ascending ? 1 : -1);
+                }
+                return 0;
+            }).slice(0, limit);
+            return { data: single ? result[0] ?? null : result, error: null, count: result.length };
+        };
+
+        const filter = (test: (value: any, arg: any) => boolean) => (column: string, arg: any) => {
+            filters.push(r => test(r[column], arg));
+            return query;
+        };
+        const query: any = {
+            select(list = '*') {
+                const known = columns[table];
+                if (known && list !== '*') {
+                    const unknown = list.split(',').map((c: string) => c.trim()).find((c: string) => !known.includes(c));
+                    if (unknown) error = { message: `column ${table}.${unknown} does not exist` };
+                }
+                return query;
+            },
+            insert(value: any) { action = 'insert'; payload = value; return query; },
+            update(value: any) { action = 'update'; payload = value; return query; },
+            delete() { action = 'delete'; return query; },
+            eq: filter((v, a) => v === a),
+            // SQL semantics: NULL matches neither side of <>
+            neq: filter((v, a) => v != null && v !== a),
+            gt: filter((v, a) => v > a),
+            gte: filter((v, a) => v >= a),
+            lt: filter((v, a) => v < a),
+            lte: filter((v, a) => v <= a),
+            in: filter((v, a) => a.includes(v)),
+            order(column: string, opts?: { ascending?: boolean }) {
+                orders.push({ column, ascending: opts?.ascending !== false });
+                return query;
+            },
+            limit(n: number) { limit = n; return query; },
+            single() { single = true; return query; },
+            maybeSingle() { single = true; return query; },
+            then: (resolve: any, reject: any) => Promise.resolve().then(run).then(resolve, reject),
+        };
+        return query;
+    }
+
+    return { from, tables } as any;
+}
