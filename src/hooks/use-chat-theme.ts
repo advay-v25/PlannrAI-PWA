@@ -17,11 +17,11 @@ interface Copy {
 }
 
 const SAVE_AFTER = 500;
-const keyFor = (userId: string) => `plannrai-chat-theme:${userId}`;
+export const chatThemeKey = (userId: string) => `plannrai-chat-theme:${userId}`;
 
 function readCopy(userId: string): Copy | null {
     try {
-        const saved = JSON.parse(localStorage.getItem(keyFor(userId)) || 'null');
+        const saved = JSON.parse(localStorage.getItem(chatThemeKey(userId)) || 'null');
         return saved && { theme: cleanChatTheme(saved.theme), unsaved: saved.unsaved === true };
     } catch {
         return null;
@@ -34,7 +34,7 @@ const useCopies = create<Record<string, Copy | null>>(() => ({}));
 function setCopy(userId: string, copy: Copy) {
     useCopies.setState({ [userId]: copy });
     try {
-        localStorage.setItem(keyFor(userId), JSON.stringify(copy));
+        localStorage.setItem(chatThemeKey(userId), JSON.stringify(copy));
     } catch {
         // Only costs the head start on the next visit
     }
@@ -45,6 +45,9 @@ function loadCopy(userId: string): Copy | null {
     if (!(userId in known)) useCopies.setState({ [userId]: readCopy(userId) });
     return useCopies.getState()[userId];
 }
+
+const themeOf = (copy: Copy | null, profile: Parameters<typeof getChatTheme>[0]): ChatTheme =>
+    (profile && !copy?.unsaved ? getChatTheme(profile) : copy?.theme ?? DEFAULT_CHAT_THEME);
 
 function setOnProfile(userId: string, theme: ChatTheme | null) {
     const { profile, updateProfile } = useUserStore.getState();
@@ -88,6 +91,12 @@ function saveSoon(userId: string) {
     timer = setTimeout(() => void save(userId), SAVE_AFTER);
 }
 
+/** As it is now, for something that took a while. */
+export function currentChatTheme(userId: string): ChatTheme {
+    const { profile } = useUserStore.getState();
+    return themeOf(loadCopy(userId), profile?.id === userId ? profile : null);
+}
+
 /** Null goes back to the default. */
 export function chooseChatTheme(userId: string, theme: ChatTheme | null) {
     setCopy(userId, { theme, unsaved: true });
@@ -115,7 +124,7 @@ export function useChatTheme() {
     const profile = useUserStore(state => state.profile);
     const held = useCopies(state => (userId ? state[userId] : null));
     const copy = held === undefined && userId ? readCopy(userId) : held;
-    const theme = profile && !copy?.unsaved ? getChatTheme(profile) : copy?.theme ?? DEFAULT_CHAT_THEME;
+    const theme = themeOf(copy, profile);
 
     // One that never reached the server gets another try
     const hasProfile = !!profile;
@@ -135,7 +144,7 @@ export function useChatTheme() {
     useEffect(() => {
         if (!userId) return;
         const onStorage = (e: StorageEvent) => {
-            if (e.key !== keyFor(userId)) return;
+            if (e.key !== chatThemeKey(userId)) return;
             const theirs = readCopy(userId);
             if (theirs && !theirs.unsaved) setOnProfile(userId, theirs.theme);
             useCopies.setState({ [userId]: theirs });
@@ -145,6 +154,7 @@ export function useChatTheme() {
     }, [userId]);
 
     return {
+        userId,
         theme,
         ready: userId !== undefined,
         choose: (next: ChatTheme | null) => { if (userId) chooseChatTheme(userId, next); },

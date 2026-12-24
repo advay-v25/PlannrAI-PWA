@@ -1,5 +1,6 @@
 'use client';
 
+import { forgetChatLook } from '@/hooks/use-chat-picture';
 import { useMounted } from '@/hooks/use-mounted';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -450,6 +451,9 @@ function DangerZone() {
         setIsLoading(true);
         try {
             await apiClient.post('/api/auth/delete-account', { confirm: 'delete' });
+
+            const userId = useUserStore.getState().profile?.id;
+            if (userId) await forgetChatLook(userId);
 
             toast.success('Account deleted. Goodbye!');
             // Sign out client and redirect

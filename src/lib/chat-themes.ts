@@ -180,25 +180,32 @@ export type ChatThemeId = (typeof CHAT_THEMES)[number]['id'];
 
 /** `none` is the normal page background. */
 export const CHAT_BACKGROUNDS = ['solid', 'gradient', 'none'] as const;
-export type ChatBackground = (typeof CHAT_BACKGROUNDS)[number];
+/** `picture` is the user's own, kept in the browser where it was added. */
+export type ChatBackground = (typeof CHAT_BACKGROUNDS)[number] | 'picture';
 
 export interface ChatTheme {
     color: ChatThemeId;
     background: ChatBackground;
+    /** How far the picture is dimmed, in percent. */
+    dim?: number;
 }
+
+export const MAX_DIM = 70;
+export const DEFAULT_DIM = 20;
 
 export const DEFAULT_CHAT_THEME: ChatTheme = { color: 'midnight', background: 'gradient' };
 
 /**
  * The theme, or null if it is not one. Checked when it is saved and again whenever
- * it is read: only ids from the table above get any further, never a saved value.
+ * it is read: only ids from the table above and a whole number get any further.
  */
 export function cleanChatTheme(input: unknown): ChatTheme | null {
     if (!input || typeof input !== 'object') return null;
-    const { color, background } = input as Record<string, unknown>;
+    const { color, background, dim } = input as Record<string, unknown>;
     const theme = CHAT_THEMES.find(t => t.id === color);
-    const kind = CHAT_BACKGROUNDS.find(b => b === background);
-    return theme && kind ? { color: theme.id, background: kind } : null;
+    const kind = [...CHAT_BACKGROUNDS, 'picture' as const].find(b => b === background);
+    if (dim !== undefined && !(Number.isInteger(dim) && Number(dim) >= 0 && Number(dim) <= MAX_DIM)) return null;
+    return theme && kind ? { color: theme.id, background: kind, ...(dim !== undefined && { dim: Number(dim) }) } : null;
 }
 
 export const getChatTheme = (profile: { bio_data?: unknown } | null | undefined): ChatTheme =>
@@ -209,14 +216,27 @@ export const chatColours = (color: ChatThemeId, mode: ChatMode): Colours =>
 
 export type ChatVars = Record<`--${string}`, string>;
 
-/** The CSS variables for the chat column. Everything in the chat gets its colours from these. */
-export function chatThemeVars({ color, background }: ChatTheme, mode: ChatMode): ChatVars {
+/**
+ * The CSS variables for the chat column. Everything in the chat gets its colours from these.
+ * `picture` is an object URL: undefined while it is being looked up, null when this browser has none.
+ */
+export function chatThemeVars({ color, background, dim = DEFAULT_DIM }: ChatTheme, mode: ChatMode, picture?: string | null): ChatVars {
     const dark = mode === 'dark';
     const { me, meText, them, solid, gradient } = chatColours(color, mode);
     const themText = dark ? '#ffffff' : '#18181b';
     const line = dark ? 'rgba(255,255,255,.26)' : 'rgba(0,0,0,.14)';
     const onSolid = dark ? '#ffffff' : '#111114';
     const plain = background === 'none';
+    const labelled = background === 'gradient' || background === 'picture';
+    const shade = `rgba(${dark ? '0,0,0' : '255,255,255'},${dim / 100})`;
+    // The gradient shows through the see-through parts of a picture, and stands in for a missing one
+    const behind = {
+        none: 'var(--color-bg-primary)',
+        solid,
+        gradient,
+        picture: picture ? `linear-gradient(${shade}, ${shade}), url("${picture}") center / cover no-repeat, ${gradient}`
+            : picture === null ? gradient : 'var(--color-bg-primary)',
+    }[background];
 
     return {
         '--bubble-me': me,
@@ -227,12 +247,12 @@ export function chatThemeVars({ color, background }: ChatTheme, mode: ChatMode):
         ...(plain ? {} : { '--bubble-them': them }),
         '--bubble-them-text': themText,
         '--bubble-line': line,
-        '--chat-background': plain ? 'var(--color-bg-primary)' : background === 'solid' ? solid : gradient,
+        '--chat-background': behind,
         '--chat-surface': plain ? 'var(--color-bg-primary)' : them,
         '--chat-ring': onSolid,
-        // Small text between the bubbles: on its own on one colour, on a label over a gradient
-        '--chat-note': background === 'gradient' ? them : 'transparent',
-        '--chat-note-line': background === 'gradient' ? line : 'transparent',
+        // Small text between the bubbles: on its own on one colour, on a label over anything else
+        '--chat-note': labelled ? them : 'transparent',
+        '--chat-note-line': labelled ? line : 'transparent',
         '--chat-note-text': plain ? 'var(--text-tertiary)' : background === 'solid' ? onSolid : themText,
         '--chat-note-error': background === 'solid' ? onSolid : dark ? '#fca5a5' : '#b91c1c',
     };

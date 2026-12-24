@@ -12,11 +12,11 @@ const contrast = (a: string, b: string) => {
 /** What globals.css has where the theme leaves it alone. */
 const PAGE = { dark: { them: '#1c1c22' }, light: { them: '#ebe7e2' } };
 
-const looks = CHAT_THEMES.flatMap(t => CHAT_BACKGROUNDS.flatMap(background =>
+const looks = CHAT_THEMES.flatMap(t => [...CHAT_BACKGROUNDS, 'picture' as const].flatMap(background =>
     (['dark', 'light'] as ChatMode[]).map(mode => ({ color: t.id, background, mode }))));
 
-it('has seven colours, each with three backgrounds and two modes', () => {
-    expect(looks).toHaveLength(7 * 3 * 2);
+it('has seven colours, each with three backgrounds or a picture, and two modes', () => {
+    expect(looks).toHaveLength(7 * 4 * 2);
     expect(new Set(CHAT_THEMES.map(t => t.id)).size).toBe(7);
 });
 
@@ -29,25 +29,40 @@ it.each(looks)('$color, $background, $mode is readable', ({ color, background, m
         expect(contrast(vars['--chat-background'], vars['--chat-note-text'])).toBeGreaterThanOrEqual(4.5);
         expect(contrast(vars['--chat-background'], vars['--chat-note-error'])).toBeGreaterThanOrEqual(4.5);
     }
-    if (background === 'gradient') {
+    if (background === 'gradient' || background === 'picture') {
         // No loose text: an opaque label under it
         expect(vars['--chat-note']).toBe(them);
         expect(contrast(them, vars['--chat-note-text'])).toBeGreaterThanOrEqual(4.5);
         expect(contrast(them, vars['--chat-note-error'])).toBeGreaterThanOrEqual(4.5);
-        expect(vars['--chat-background'].match(/radial-gradient/g)).toHaveLength(4);
+        const behind = chatThemeVars({ color, background }, mode, null)['--chat-background'];
+        expect(behind.match(/radial-gradient/g)).toHaveLength(4);
     }
 });
 
 it.each([
     null, undefined, 'midnight', 7, [], {}, { color: 'midnight' }, { background: 'solid' },
     { color: 'pink', background: 'solid' }, { color: 'plum', background: 'url(https://example.com/x)' },
+    { color: 'plum', background: 'picture', dim: 71 }, { color: 'plum', background: 'picture', dim: -1 },
+    { color: 'plum', background: 'picture', dim: 1.5 }, { color: 'plum', background: 'picture', dim: '20' }, { color: 'plum', background: 'picture', dim: null },
     { color: 'constructor', background: 'solid' }, { color: ['plum'], background: 'solid' },
 ])('%j is not a theme, so it means the default', junk => {
     expect(cleanChatTheme(junk)).toBeNull();
     expect(getChatTheme({ bio_data: { chat_theme: junk } })).toEqual(DEFAULT_CHAT_THEME);
 });
 
-it('keeps only the two ids', () => {
+it('keeps only the ids and the dim value', () => {
     expect(cleanChatTheme({ color: 'gold', background: 'none', css: 'red' })).toEqual({ color: 'gold', background: 'none' });
+    expect(cleanChatTheme({ color: 'gold', background: 'picture', dim: 0, url: 'https://example.com' })).toEqual({ color: 'gold', background: 'picture', dim: 0 });
     expect(getChatTheme(null)).toEqual(DEFAULT_CHAT_THEME);
+});
+
+it('dims a picture with black in dark mode and white in light mode', () => {
+    const show = (mode: ChatMode, dim?: number) => chatThemeVars({ color: 'plum', background: 'picture', dim }, mode, 'blob:x')['--chat-background'];
+    expect(show('dark')).toContain('rgba(0,0,0,0.2)');
+    expect(show('light', 70)).toContain('rgba(255,255,255,0.7)');
+    expect(show('dark')).toContain('url("blob:x") center / cover');
+});
+
+it('shows the plain page, not the gradient, while the picture is being looked up', () => {
+    expect(chatThemeVars({ color: 'plum', background: 'picture' }, 'dark')['--chat-background']).toBe('var(--color-bg-primary)');
 });

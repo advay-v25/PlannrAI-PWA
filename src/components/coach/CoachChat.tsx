@@ -12,6 +12,7 @@ import { chatDay, QUICK_ACTION_LABELS } from '@/lib/coach/wording';
 import { getFirstName } from '@/lib/profile-name';
 import { cn } from '@/lib/utils';
 import { useCoach, type CoachMessage, type QuickAction } from '@/hooks/use-coach';
+import type { ChatPicture } from '@/hooks/use-chat-picture';
 import { useCoachName } from '@/hooks/use-coach-name';
 import { useUserStore } from '@/stores';
 import type { ProposedOption } from '@/types/coach-v4';
@@ -24,6 +25,7 @@ import { CHIP, ProactiveBanner } from './ProactiveBanner';
 
 interface CoachChatProps {
     theme: ChatTheme;
+    picture: ChatPicture;
     /** Null goes back to the default. */
     onChooseTheme: (theme: ChatTheme | null) => void;
     onCalendarUpdate?: () => void;
@@ -54,7 +56,7 @@ const entriesOf = (messages: CoachMessage[]): Entry[] => messages.flatMap(messag
     return message.choice ? [{ key: `${message.id}-choice`, from: 'user' as const, text: message.choice, at }, entry] : [entry];
 });
 
-export function CoachChat({ theme, onChooseTheme, onCalendarUpdate }: CoachChatProps) {
+export function CoachChat({ theme, picture, onChooseTheme, onCalendarUpdate }: CoachChatProps) {
     const { showToast } = useToast();
     const profile = useUserStore(state => state.profile);
     const {
@@ -284,7 +286,7 @@ export function CoachChat({ theme, onChooseTheme, onCalendarUpdate }: CoachChatP
                 <div className="flex-1 overflow-y-auto">{chatList}</div>
             </aside>
 
-            <div className="chat-look flex-1 min-w-0 min-h-0 flex flex-col relative isolate" style={chatThemeVars(theme, mode) as CSSProperties}>
+            <div className="chat-look flex-1 min-w-0 min-h-0 flex flex-col relative isolate" style={chatThemeVars(theme, mode, picture.url) as CSSProperties}>
                 {/* Stays still while the messages scroll. On a phone it runs on behind the navigation. */}
                 <div aria-hidden="true" className="absolute inset-x-0 top-0 -bottom-28 md:bottom-0 -z-10" style={{ background: 'var(--chat-background)' }} />
                 <header className="h-14 shrink-0 pl-4 pr-2 flex items-center gap-1 border-b border-[var(--bubble-line)] bg-[var(--chat-surface)]">
@@ -467,7 +469,7 @@ export function CoachChat({ theme, onChooseTheme, onCalendarUpdate }: CoachChatP
                 </div>
             </div>
 
-            {showThemes && <ChatThemePanel theme={theme} mode={mode} onChoose={onChooseTheme} onClose={closeThemes} />}
+            {showThemes && <ChatThemePanel theme={theme} picture={picture} mode={mode} onChoose={onChooseTheme} onClose={closeThemes} />}
 
             {asking && (
                 <ConfirmationModal
