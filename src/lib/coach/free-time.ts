@@ -25,6 +25,9 @@ export async function loadCalendarDays(supabase: SupabaseClient, userId: string,
         supabase.from('profile_preferences').select('wake_time, sleep_start, morning_routine_min, wind_down_min').eq('user_id', userId).maybeSingle(),
     ]);
     if (blocks.error) throw new Error(`Could not read the calendar: ${blocks.error.message}`);
+    // With made-up hours a block could end up in the night, or be said to fit nowhere
+    const settings = profile.error || prefs.error;
+    if (settings) throw new Error(`Could not read the user's hours: ${settings.message}`);
     if (commitments.error) throw new Error(`Could not read commitments: ${commitments.error.message}`);
 
     const projected = dates.flatMap(date => {

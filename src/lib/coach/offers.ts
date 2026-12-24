@@ -71,7 +71,8 @@ export type OfferCheck =
 export async function checkOffer(
     supabase: SupabaseClient, userId: string,
     message: { created_at: string; selected_option_id?: string | null }, option: any,
-    now: { today: string; time: string }
+    /** `today` is the coach's day, for the wording. `date` and `time` are the clock's: until 06:00 those differ. */
+    now: { today: string; date: string; time: string }
 ): Promise<OfferCheck> {
     const again: string = option.again || "Ask me again and I'll check.";
     if (message.selected_option_id) {
@@ -101,7 +102,7 @@ export async function checkOffer(
     }
 
     const targets = targetsOf(option);
-    const gone = targets.find(t => t.date < now.today || (t.date === now.today && now.time >= '06:00' && hhmm(t.start) < now.time));
+    const gone = targets.find(t => t.date < now.date || (t.date === now.date && hhmm(t.start) < now.time));
     if (gone) return { ok: false, reason: 'expired', say: `${hhmm(gone.start)} has already gone. ${again}` };
     if (!offered.free || targets.length === 0) return { ok: true };
     const calendar = await loadCalendarDays(supabase, userId, [...new Set(targets.map(t => t.date))]);
@@ -115,7 +116,7 @@ export async function checkOffer(
 
     const [start, end] = minutesRange(t);
     const free = nearestFree(calendar, t.date, end - start, start,
-        { ignore: own, notBefore: t.date === now.today ? minutesOf(now.time) : 0 });
+        { ignore: own, notBefore: t.date === now.date ? minutesOf(now.time) : 0 });
     if (free === null) return { ok: false, reason: 'taken', say: `${taken}, and nothing else is free that day.`, option: null };
 
     const newStart = toHHMM(free);

@@ -251,6 +251,36 @@ describe('plan, Do it, Undo', () => {
         expect(db.tables.schedule_blocks.every((b: any) => b.date >= THU && b.status === 'planned')).toBe(true);
     });
 
+    it.each([['done', "You've already done Gym"], ['partial', "You've already done part of Gym"]])('marked as %s since: Undo leaves it', async (status, say) => {
+        const blocks = [block('Gym', WED, '09:00', '10:00')];
+        const db = setup(`${THU}T12:00`, blocks);
+        const { messages } = await ask(db, [blocks[0].id]);
+        const { undo_token } = await doIt(db, messages[1]);
+        Object.assign(db.tables.schedule_blocks[0], { status, actual_end_time: '13:20' });
+        const before = structuredClone(db.tables.schedule_blocks);
+        const res = await undoCoachChange(db, 'u1', undo_token, THU);
+        expect(JSON.stringify(res)).toContain(say);
+        expect(db.tables.schedule_blocks).toEqual(before);
+    });
+    it('a plan from before midnight is not carried out after it', async () => {
+        // Bed at 02:00, so at 00:01 it is still Wednesday to Donna
+        const gym = block('Reading', TUE, '23:00', '23:30');
+        const db = setup(`${WED}T23:02`, [gym], { sleep_start: '02:00' });
+        const { messages, ops } = await ask(db, [gym.id]);
+        expect(ops[0]).toMatchObject({ new_date: WED, new_start: '23:15' });
+        jest.setSystemTime(new Date(`${THU}T00:01:00+05:30`));
+        expect(await doIt(db, messages[1])).toMatchObject({ success: false, error: expect.stringMatching(/^23:15 has already gone/) });
+        expect(db.tables.schedule_blocks[0]).toEqual(gym);
+    });
+    it('the hours cannot be read: no plan with made-up ones', async () => {
+        const gym = block('Gym', WED, '09:00', '10:00');
+        const db = setup(`${THU}T12:00`, [gym]);
+        const from = db.from;
+        db.from = (table: string) => (table === 'profile_preferences'
+            ? { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: { message: 'down' } }) }) }) } : from(table));
+        await expect(ask(db, [gym.id])).rejects.toThrow("Could not read the user's hours");
+    });
+
     const again = 'Open your daily review again and pick them there.';
     it.each([
         ['one was moved', (db: any) => { db.tables.schedule_blocks[0].date = FRI; }, `Gym has moved since I offered that. ${again}`],

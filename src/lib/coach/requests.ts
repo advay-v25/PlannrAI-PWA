@@ -198,7 +198,7 @@ async function handleAnswer(env: CoachEnv, pending: Pending, message: string): P
 
 /** An option picked in words. The same checks as a tap. */
 async function chooseOption(env: CoachEnv, offer: any, option: any, pending: Pending): Promise<Outcome> {
-    const check = await checkOffer(env.supabase, env.userId, offer, option, { today: env.today, time: env.time });
+    const check = await checkOffer(env.supabase, env.userId, offer, option, { today: env.today, date: env.calendarDate, time: env.time });
     if (check.ok) {
         // Claimed first: a tap at the same moment would do it twice
         if (!(await claimOption(env.supabase, env.userId, offer.id, option.id))) return say("You've already picked one of those.");

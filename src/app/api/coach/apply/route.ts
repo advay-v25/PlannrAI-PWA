@@ -5,6 +5,7 @@ import { claimOption, recordChoice, releaseOption, saveCoachMessage } from '@/li
 import { answeredByTap } from '@/lib/coach/pending';
 import { checkOffer, withOfferState } from '@/lib/coach/offers';
 import { secureApiRoute } from '@/lib/security/api-protection';
+import { nowInTimezone } from '@/lib/timezone';
 
 export const maxDuration = 60;
 
@@ -37,7 +38,9 @@ export const POST = secureApiRoute(
             if (!message || !option?.ledger?.ops?.length) return refuse("I can't find that option any more. Ask me again.", 404);
 
             const now = await getCoachDay(supabase, user.id, clientTimezone);
-            const offer = await checkOffer(supabase, user.id, message, option, { today: now.day, time: now.time });
+            const offer = await checkOffer(supabase, user.id, message, option, {
+                today: now.day, date: nowInTimezone(now.timezone).date, time: now.time,
+            });
             if (!offer.ok) {
                 if (offer.reason !== 'taken') return refuse(offer.say, 409, { reason: offer.reason });
                 const options = offer.option ? await withOfferState(supabase, user.id, [offer.option]) : null;

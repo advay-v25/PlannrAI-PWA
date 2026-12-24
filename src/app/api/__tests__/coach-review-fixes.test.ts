@@ -200,7 +200,7 @@ describe('6: only times that are still ahead', () => {
     it('and an old offer for a time that has gone is refused', async () => {
         const db = setup();
         const option = { offered: { blocks: [], free: true }, ledger: { ops: [{ type: 'move_block', block_id: 'Gym', new_date: TODAY, new_start: '11:30', new_end: '12:30' }] } };
-        expect(await checkOffer(db, 'u1', { created_at: new Date().toISOString() }, option, { today: TODAY, time: '12:00' }))
+        expect(await checkOffer(db, 'u1', { created_at: new Date().toISOString() }, option, { today: TODAY, date: TODAY, time: '12:00' }))
             .toMatchObject({ ok: false, say: "11:30 has already gone. Ask me again and I'll check." });
     });
 });
