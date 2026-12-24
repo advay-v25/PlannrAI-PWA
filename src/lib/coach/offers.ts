@@ -8,7 +8,7 @@ export const OFFER_LIFETIME_MS = 60 * 60 * 1000;
 
 /** The calendar an option was made for, stored with it. */
 interface OfferState {
-    blocks: Array<{ id: string; title: string; date: string; start_time: string }>;
+    blocks: Array<{ id: string; title: string; date: string; start_time: string; end_time?: string; status?: string }>;
     /** Whether the time was empty. If it never was, finding something there later proves nothing. */
     free: boolean;
 }
@@ -32,7 +32,7 @@ const minutesRange = (t: { start: string; end: string }) => {
 async function readBlocks(supabase: SupabaseClient, userId: string, ids: string[]) {
     if (ids.length === 0) return [];
     const { data, error } = await supabase
-        .from('schedule_blocks').select('id, title, date, start_time, end_time').eq('user_id', userId).in('id', ids);
+        .from('schedule_blocks').select('id, title, date, start_time, end_time, status').eq('user_id', userId).in('id', ids);
     if (error) throw new Error(`Could not read the calendar: ${error.message}`);
     return data || [];
 }
@@ -49,7 +49,7 @@ export async function withOfferState(supabase: SupabaseClient, userId: string, o
         return options.map(option => {
             const own = opsOf(option).map(idOf).filter(Boolean) as string[];
             const offered: OfferState = {
-                blocks: blocks.filter(b => own.includes(b.id)).map(({ id, title, date, start_time }) => ({ id, title, date, start_time })),
+                blocks: blocks.filter(b => own.includes(b.id)).map(({ id, title, date, start_time, end_time, status }) => ({ id, title, date, start_time, end_time, status })),
                 free: targetsOf(option).every(t => !whatIsAt(calendar, t.date, ...minutesRange(t), own)),
             };
             return { ...option, offered };
@@ -73,11 +73,12 @@ export async function checkOffer(
     message: { created_at: string; selected_option_id?: string | null }, option: any,
     now: { today: string; time: string }
 ): Promise<OfferCheck> {
+    const again: string = option.again || "Ask me again and I'll check.";
     if (message.selected_option_id) {
         return { ok: false, reason: 'used', say: "You've already picked one of those." };
     }
     if (Date.now() - new Date(message.created_at).getTime() > OFFER_LIFETIME_MS) {
-        return { ok: false, reason: 'expired', say: 'Those times are over an hour old. Ask me again and I\'ll check.' };
+        return { ok: false, reason: 'expired', say: `Those times are over an hour old. ${again}` };
     }
     const offered: OfferState | undefined = option.offered;
     if (!offered) return { ok: true };
@@ -85,15 +86,23 @@ export async function checkOffer(
     const current = await readBlocks(supabase, userId, offered.blocks.map(b => b.id));
     for (const was of offered.blocks) {
         const is = current.find(b => b.id === was.id);
-        if (!is) return { ok: false, reason: 'changed', say: `${was.title} isn't on your calendar any more.` };
+        if (!is) return { ok: false, reason: 'changed', say: `${was.title} isn't on your calendar any more.${option.again ? ` ${again}` : ''}` };
         if (is.date !== was.date || hhmm(is.start_time) !== hhmm(was.start_time)) {
-            return { ok: false, reason: 'changed', say: `${was.title} has moved since I offered that. Ask me again and I'll check.` };
+            return { ok: false, reason: 'changed', say: `${was.title} has moved since I offered that. ${again}` };
+        }
+        // Moving something that is finished or called off by now would put it on the calendar again
+        if (was.status && is.status !== was.status && ['done', 'partial', 'skipped', 'cancelled'].includes(is.status)) {
+            const how = is.status === 'done' ? 'done' : is.status === 'partial' ? 'partly done' : is.status;
+            return { ok: false, reason: 'changed', say: `${was.title} has been marked as ${how} since I offered that. ${again}` };
+        }
+        if (was.end_time && hhmm(is.end_time) !== hhmm(was.end_time)) {
+            return { ok: false, reason: 'changed', say: `${was.title} has a different length now. ${again}` };
         }
     }
 
     const targets = targetsOf(option);
     const gone = targets.find(t => t.date < now.today || (t.date === now.today && now.time >= '06:00' && hhmm(t.start) < now.time));
-    if (gone) return { ok: false, reason: 'expired', say: `${hhmm(gone.start)} has already gone. Ask me again and I'll check.` };
+    if (gone) return { ok: false, reason: 'expired', say: `${hhmm(gone.start)} has already gone. ${again}` };
     if (!offered.free || targets.length === 0) return { ok: true };
     const calendar = await loadCalendarDays(supabase, userId, [...new Set(targets.map(t => t.date))]);
     const own = opsOf(option).map(idOf).filter(Boolean) as string[];
@@ -102,7 +111,7 @@ export async function checkOffer(
 
     const { t, block } = clash;
     const taken = `${block.title || 'Something'} is at ${hhmm(block.start_time)} now`;
-    if (targets.length > 1) return { ok: false, reason: 'taken', say: `${taken}, so that no longer fits. Ask me again and I'll check.`, option: null };
+    if (targets.length > 1) return { ok: false, reason: 'taken', say: `${taken}, so that no longer fits. ${again}`, option: null };
 
     const [start, end] = minutesRange(t);
     const free = nearestFree(calendar, t.date, end - start, start,

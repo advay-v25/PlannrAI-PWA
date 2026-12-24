@@ -1,13 +1,17 @@
 import { NextResponse } from 'next/server';
 import { secureApiRoute, SecureApiContext } from '@/lib/security/api-protection';
-import { DEFAULT_TIMEZONE } from '@/lib/timezone';
+import { z } from 'zod';
+import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
 import { getCoachDay, getOrCreateDayConversation } from '@/lib/coach/day-conversation';
 import { saveCoachMessage, touchConversation } from '@/lib/coach/messages';
 import { pendingOf, saveMetadata } from '@/lib/coach/pending';
 import { withOfferState } from '@/lib/coach/offers';
-import { dayName, listNames, QUICK_ACTION_LABELS } from '@/lib/coach/wording';
+import { rescheduleMissed } from '@/lib/coach/reschedule-missed';
+import { listNames, moveLine as describeMove, QUICK_ACTION_LABELS, shortenedNote } from '@/lib/coach/wording';
 import { resolveDaySettings } from '@/lib/calendar/context-builder';
 import { getCommitmentTravel, mergeIntervals, occupiedRanges } from '@/lib/calendar/travel';
+
+const BlockIds = z.array(z.string().uuid()).min(1).max(20);
 
 export const maxDuration = 30; // Well within Vercel's limit — pure TS, no AI
 
@@ -32,14 +36,6 @@ function getDayName(dateStr: string): string {
 }
 
 function fmt24(t: string): string { return t.substring(0, 5); }
-
-/** " (43 min instead of 120)" when a move shortens the block, otherwise nothing. */
-function shortenedNote(block: { start_time: string; end_time: string }, start: string, end: string): string {
-    const length = (s: string, e: string) => (timeToMinutes(e) - timeToMinutes(s) + 1440) % 1440;
-    const before = length(block.start_time, block.end_time);
-    const after = length(start, end);
-    return after < before ? ` (${after} min instead of ${before})` : '';
-}
 
 interface Block {
     id: string;
@@ -149,18 +145,24 @@ function hasBodyBlockOnDay(allBlocks: Block[], goals: Goal[], date: string): boo
 export const POST = secureApiRoute(
     async (context: SecureApiContext, body: any) => {
         const { user, supabase } = context;
-        const { action, clientDate, clientTime, clientTimezone } = body as {
+        const { action, block_ids, clientDate, clientTime, clientTimezone } = body as {
             action: string;
+            block_ids?: unknown;     // only for reschedule_missed
             clientDate?: string;     // "YYYY-MM-DD" in user's local timezone — sent by browser
             clientTime?: string;     // "HH:MM" 24h in user's local timezone — sent by browser
             clientTimezone?: string; // IANA timezone string e.g. "Asia/Kolkata"
         };
 
-        if (!action || !['reduce_today_load', 'fix_today_schedule', 'do_more_today'].includes(action)) {
+        if (!action || !['reduce_today_load', 'fix_today_schedule', 'do_more_today', 'reschedule_missed'].includes(action)) {
             return NextResponse.json({ success: false, error: 'Invalid action' }, { status: 400 });
         }
 
-        const quickLabel = QUICK_ACTION_LABELS[action as keyof typeof QUICK_ACTION_LABELS];
+        const missed = action === 'reschedule_missed' ? BlockIds.safeParse(block_ids) : null;
+        if (missed && !missed.success) {
+            return NextResponse.json({ success: false, error: 'Invalid block_ids' }, { status: 400 });
+        }
+
+        let quickLabel = QUICK_ACTION_LABELS[action as keyof typeof QUICK_ACTION_LABELS];
 
         const coachDay = await getCoachDay(supabase, user.id, clientTimezone);
 
@@ -193,6 +195,22 @@ export const POST = secureApiRoute(
             await touchConversation(supabase, user.id, conversation.id);
             return { conversation_id: conversation.id, day: coachDay.day, messages: [userMessage, reply].filter(Boolean) };
         };
+
+        // ── BRANCH: reschedule_missed ─────────────────────────────────────────
+        if (missed) {
+            const { date } = nowInTimezone(coachDay.timezone);
+            const plan = await rescheduleMissed(supabase, user.id, [...new Set(missed.data)], { date, time: coachDay.time });
+            quickLabel = plan.said;
+            const options = plan.ops.length === 0 ? undefined : [{
+                id: 'opt_quick_1', title: 'Do it', plan: true, recommended: true,
+                impact: `${plan.ops.length} block${plan.ops.length === 1 ? '' : 's'} rescheduled`,
+                // Asking again in words would lose which blocks they were
+                again: 'Open your daily review again and pick them there.',
+                ledger: { ops: plan.ops, reason: plan.said },
+            }];
+            const saved = await persistQuickChat(plan.reply, plan.ops, '', options);
+            return NextResponse.json({ success: true, summary: plan.reply, ops: plan.ops, ...saved });
+        }
 
         // ── Profile: timezone + sleep/routine settings ────────────────────────
         const [profileRes, prefsRes] = await Promise.all([
@@ -285,9 +303,7 @@ export const POST = secureApiRoute(
         const allBlocks: Block[] = [...(weekBlocksRes.data || []), ...commitmentAnchors];
         const todayBlocks = allBlocks.filter(b => b.date === today);
 
-        /** "Reading: tomorrow at 10:00 (43 min instead of 120)" */
-        const moveLine = (block: Block, date: string, start: string, end: string) =>
-            `${block.title || block.context}: ${dayName(date, today)} at ${fmt24(start)}${shortenedNote(block, start, end)}`;
+        const moveLine = (block: Block, date: string, start: string, end: string) => describeMove(block, date, start, end, today);
 
         // ── BRANCH: reduce_today_load ─────────────────────────────────────────
         if (action === 'reduce_today_load') {

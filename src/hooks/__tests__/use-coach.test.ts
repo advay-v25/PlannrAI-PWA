@@ -219,3 +219,19 @@ describe('Prompt 67: a past chat that is still opening', () => {
         expect(contents()).toEqual(['Yesterday.']);
     });
 });
+
+describe('Prompt 70: missed blocks picked on another page', () => {
+    it('keeps them for "Try again" when the request fails', async () => {
+        post.mockRejectedValueOnce(new Error('Server Error: 500'));
+        await coach().rescheduleMissed(['a', 'b']);
+        expect(coach()).toMatchObject({ isLoading: false, error: "That didn't work. Try again?" });
+        expect(coach().messages).toEqual([expect.objectContaining({ content: 'Reschedule what I missed', failed: true })]);
+
+        post.mockResolvedValueOnce({ day: DAY, conversation_id: 'c1', messages: [
+            row('q', 'Reschedule what I missed yesterday: Gym', { role: 'user' }), row('r', 'I can move this:')] });
+        await coach().retryMessage(coach().messages[0].id);
+        expect(post.mock.calls.map(c => [c[0], c[1].action, c[1].block_ids])).toEqual(
+            Array(2).fill(['/api/coach/quick-action', 'reschedule_missed', ['a', 'b']]));
+        expect(contents()).toEqual(['Reschedule what I missed yesterday: Gym', 'I can move this:']);
+    });
+});

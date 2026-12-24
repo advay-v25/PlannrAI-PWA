@@ -11,6 +11,7 @@ export interface CalendarDays {
     /** First minute of the day anything may start, after the morning routine. */
     dayStart: number;
     dayEnd: number;
+    windDownStart: number;
     wakeTime: string;
     sleepStart: string;
 }
@@ -20,8 +21,8 @@ export async function loadCalendarDays(supabase: SupabaseClient, userId: string,
     const [blocks, commitments, profile, prefs] = await Promise.all([
         supabase.from('schedule_blocks').select('*').eq('user_id', userId).in('date', dates),
         supabase.from('commitments').select('*').eq('user_id', userId).eq('is_active', true),
-        supabase.from('profiles').select('sleep_start, sleep_end, morning_routine_mins').eq('id', userId).maybeSingle(),
-        supabase.from('profile_preferences').select('wake_time, sleep_start, morning_routine_min').eq('user_id', userId).maybeSingle(),
+        supabase.from('profiles').select('sleep_start, sleep_end, morning_routine_mins, wind_down_mins').eq('id', userId).maybeSingle(),
+        supabase.from('profile_preferences').select('wake_time, sleep_start, morning_routine_min, wind_down_min').eq('user_id', userId).maybeSingle(),
     ]);
     if (blocks.error) throw new Error(`Could not read the calendar: ${blocks.error.message}`);
     if (commitments.error) throw new Error(`Could not read commitments: ${commitments.error.message}`);
@@ -48,14 +49,16 @@ export async function loadCalendarDays(supabase: SupabaseClient, userId: string,
 }
 
 /** The part of the day things can be put in. A bedtime after midnight ends it at midnight. */
-export function dayHours(settings: { sleep_start?: string; sleep_end?: string; morning_routine_mins?: number }) {
+export function dayHours(settings: { sleep_start?: string; sleep_end?: string; morning_routine_mins?: number; wind_down_mins?: number }) {
     const wakeTime = settings.sleep_end || '07:00';
     const sleepStart = settings.sleep_start || '23:00';
     const bed = minutesOf(sleepStart);
+    const dayBed = bed <= minutesOf(wakeTime) ? bed + 1440 : bed;
     return {
         wakeTime, sleepStart,
         dayStart: minutesOf(wakeTime) + (settings.morning_routine_mins || 0),
-        dayEnd: bed <= minutesOf(wakeTime) ? 1440 : bed,
+        dayEnd: Math.min(dayBed, 1440),
+        windDownStart: Math.min(dayBed - (settings.wind_down_mins || 0), 1440),
     };
 }
 

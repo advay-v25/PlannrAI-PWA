@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { apiClient } from '@/lib/api-client';
 import { dispatchAppEvent } from '@/lib/events';
-import { QUICK_ACTION_LABELS } from '@/lib/coach/wording';
+import { QUICK_ACTION_LABELS, RESCHEDULE_MISSED } from '@/lib/coach/wording';
 import { createClient } from '@/lib/supabase/client';
 import type { ProposedOption, ProactiveSuggestion } from '@/types/coach-v4';
 
@@ -27,6 +27,8 @@ export interface CoachMessage {
   choice?: string | null;
   /** A user message that never got a reply. Shown with "Try again". */
   failed?: boolean;
+  /** The missed blocks it asks to reschedule, for "Try again". */
+  blockIds?: string[];
   timestamp?: number;
 }
 
@@ -60,6 +62,8 @@ interface CoachState extends SavedChat {
   loadEarlier: () => Promise<void>;
   sendMessage: (text: string) => Promise<{ success: boolean; error?: string }>;
   runQuickAction: (action: QuickAction) => Promise<{ success: boolean; error?: string }>;
+  /** Picked in the daily review. Donna answers with a plan. */
+  rescheduleMissed: (blockIds: string[]) => Promise<{ success: boolean; error?: string }>;
   stopGenerating: () => Promise<string>;
   retryMessage: (messageId: string) => Promise<{ success: boolean; error?: string }>;
   applyOption: (messageId: string, optionId: string) => Promise<ProposedOption | false>;
@@ -237,6 +241,10 @@ export const useCoach = create<CoachState>()(
           const message = get().messages.find(m => m.id === messageId);
           if (!message || get().isLoading) return { success: false };
           stayHere();
+          if (message.blockIds) {
+            set(state => ({ messages: state.messages.filter(m => m.id !== messageId) }));
+            return askQuick(message.content, { action: 'reschedule_missed', block_ids: message.blockIds });
+          }
           update(messageId, { failed: false });
           return deliver(message);
         },
@@ -245,33 +253,14 @@ export const useCoach = create<CoachState>()(
           if (get().isLoading) return { success: false, error: 'Still replying' };
           stayHere();
           if (get().isPast) await get().openToday();
-          // The server saves its own copy; this one only fills the wait
-          const asked: CoachMessage = { id: crypto.randomUUID(), role: 'user', content: QUICK_ACTION_LABELS[action], timestamp: Date.now() };
-          append(asked);
-          const drop = () => set(state => ({ messages: state.messages.filter(m => m.id !== asked.id) }));
-          set({ isLoading: true, error: null });
-          try {
-            const now = new Date();
-            const res = await apiClient.post<any>('/api/coach/quick-action', {
-              action,
-              clientDate: localDate(),
-              clientTime: now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }),
-              clientTimezone: timezone(),
-            });
-            set({ isLoading: false });
-            drop();
-            if (belongsHere(res.day)) {
-              append(...(res.messages || []).map(fromServer));
-              set({ conversationId: res.conversation_id, day: res.day, today: res.day });
-            }
-            return { success: true };
-          } catch (error: any) {
-            console.error('[Coach] Quick action failed:', error);
-            const message = "That didn't work. Try again?";
-            drop();
-            set({ isLoading: false, error: message });
-            return { success: false, error: message };
-          }
+          return askQuick(QUICK_ACTION_LABELS[action], { action });
+        },
+
+        rescheduleMissed: async (blockIds: string[]) => {
+          if (get().isLoading) return { success: false, error: 'Still replying' };
+          stayHere();
+          if (get().isPast) await get().openToday();
+          return askQuick(RESCHEDULE_MISSED, { action: 'reschedule_missed', block_ids: blockIds });
         },
 
         applyOption: async (messageId: string, optionId: string) => {
@@ -407,6 +396,40 @@ export const useCoach = create<CoachState>()(
           }
         } finally {
           if (load === loads) set({ isLoadingHistory: false });
+        }
+      }
+
+      async function askQuick(
+        content: string, request: { action: string; block_ids?: string[] }
+      ): Promise<{ success: boolean; error?: string }> {
+        // The server saves its own copy; this one only fills the wait
+        const asked: CoachMessage = { id: crypto.randomUUID(), role: 'user', content, blockIds: request.block_ids, timestamp: Date.now() };
+        append(asked);
+        const drop = () => set(state => ({ messages: state.messages.filter(m => m.id !== asked.id) }));
+        set({ isLoading: true, error: null });
+        try {
+          const now = new Date();
+          const res = await apiClient.post<any>('/api/coach/quick-action', {
+            ...request,
+            clientDate: localDate(),
+            clientTime: now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }),
+            clientTimezone: timezone(),
+          });
+          set({ isLoading: false });
+          drop();
+          if (belongsHere(res.day)) {
+            append(...(res.messages || []).map(fromServer));
+            set({ conversationId: res.conversation_id, day: res.day, today: res.day });
+          }
+          return { success: true };
+        } catch (error: any) {
+          console.error('[Coach] Quick action failed:', error);
+          const message = "That didn't work. Try again?";
+          // A chip can be tapped again; the blocks picked on another page would be lost
+          if (request.block_ids) update(asked.id, { failed: true });
+          else drop();
+          set({ isLoading: false, error: message });
+          return { success: false, error: message };
         }
       }
 

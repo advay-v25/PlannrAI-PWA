@@ -23,6 +23,9 @@ export const QUICK_ACTION_LABELS = {
     do_more_today: "I've got time",
 };
 
+/** Asked from the daily review, never a chip. The server's own wording, with the names, replaces it. */
+export const RESCHEDULE_MISSED = 'Reschedule what I missed';
+
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -66,6 +69,19 @@ export function chatNames(chats: { day: string | null; last_message_at: string }
         return `${names[i]} ${new Date(c.last_message_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
     });
 }
+
+/** " (43 min instead of 120)" when a move shortens the block, otherwise nothing. */
+export function shortenedNote(block: { start_time: string; end_time: string }, start: string, end: string): string {
+    const before = lengthOf(block.start_time, block.end_time);
+    const after = lengthOf(start, end);
+    return after < before ? ` (${after} min instead of ${before})` : '';
+}
+
+/** "Reading: tomorrow at 10:00 (43 min instead of 120)" */
+export const moveLine = (
+    block: { title?: string | null; context?: string | null; start_time: string; end_time: string },
+    date: string, start: string, end: string, today: string
+) => `${block.title || block.context}: ${dayName(date, today)} at ${hhmm(start)}${shortenedNote(block, start, end)}`;
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
