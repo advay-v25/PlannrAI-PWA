@@ -122,11 +122,14 @@ describe.each(PATHS)('%s', (_name, run, kind) => {
     });
 });
 
-it.each([['keeps its place', '11:00'], ['has to move', '08:00']])('a mark of its own comes back with undo when it %s', async (_name, start) => {
+it.each([['keeps its place', '21:15', true], ['has to move', '08:00', false]])('a mark of its own comes back with undo when it %s', async (_name, start, stays) => {
     // Marked as missed ahead of time. At 08:00 the plan has breakfast.
-    setup(`${MON}T10:05`, [...lastWeek(), moved('Reading', TUE, start, `${start.slice(0, 2)}:45`, { status: 'missed' })]);
+    const reading = moved('Reading', TUE, start, `${start.slice(0, 2)}:45`, { status: 'missed' });
+    setup(`${MON}T10:05`, [...lastWeek(), reading]);
     const before = rows();
     const { undo: takeBack } = await donna('replan_week')();
+    const now = supabase.tables.schedule_blocks.find((b: any) => b.id === reading.id);
+    expect(now.date === TUE && now.start_time.slice(0, 5) === start).toBe(stays);
     await takeBack();
     expect(rows()).toEqual(before);
 });
