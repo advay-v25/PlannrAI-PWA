@@ -16,7 +16,7 @@ export const POST = secureApiRoute(
             }
 
             const { error } = await updateBioData(supabase, user.id, current => {
-                const dismissed: string[] = current.dismissed_suggestions || [];
+                const dismissed = (current.dismissed_suggestions as string[] | undefined) || [];
                 return {
                     // The last 20 are enough
                     dismissed_suggestions: dismissed.includes(suggestion_id) ? dismissed : [...dismissed, suggestion_id].slice(-20),

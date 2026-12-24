@@ -3,7 +3,7 @@ import { ProfilePreferences } from '@/lib/types/settings';
 import { cleanChatTheme } from '@/lib/chat-themes';
 import { cleanCoachName, COACH_NAME_HELP } from '@/lib/coach/coach-name';
 import { getUserToday } from '@/lib/timezone';
-import { updateBioData } from '@/lib/bio-data';
+import { updateBioData, updateProfileRow } from '@/lib/bio-data';
 import { z } from 'zod';
 import { validateWithZod } from '@/lib/security/zod-validator';
 import { orLog } from '@/lib/or-log';
@@ -199,28 +199,23 @@ export const POST = secureApiRoute(
         // 5. Everything kept on the profile, in one write: bio_data is saved whole, so
         // a second write could wipe what the first one added
         if (affectsSchedule || coachNameInput !== undefined) {
-            const { data: profile, error: readError } = await supabase
-                .from('profiles').select('bio_data, body_preferences').eq('id', userId).single();
-
-            let profileError = readError;
-            if (!readError) {
-                const bioData: any = { ...((profile?.bio_data as any) || {}) };
-                const profileUpdate: any = { bio_data: bioData };
+            const { error: profileError } = await updateProfileRow(supabase, userId, ({ bio_data, body_preferences }) => {
+                const bioData = { ...bio_data };
                 if (coachName) bioData.coach_name = coachName;
                 else if (coachNameInput !== undefined) delete bioData.coach_name;
                 if (affectsSchedule) {
                     bioData.needs_rescheduling = true;
                     bioData.pending_goal_update = 'your updated constraints';
                 }
-                if (patch.wake_time) profileUpdate.sleep_end = patch.wake_time;
-                if (patch.sleep_start) profileUpdate.sleep_start = patch.sleep_start;
-                if (chronotypePatch) {
-                    profileUpdate.body_preferences = { ...((profile?.body_preferences as any) || {}), chronotype: chronotypePatch };
-                }
-                ({ error: profileError } = await supabase.from('profiles').update(profileUpdate).eq('id', userId));
-            }
+                return {
+                    bio_data: bioData,
+                    ...(patch.wake_time && { sleep_end: patch.wake_time }),
+                    ...(patch.sleep_start && { sleep_start: patch.sleep_start }),
+                    ...(chronotypePatch && { body_preferences: { ...body_preferences, chronotype: chronotypePatch } }),
+                };
+            });
             if (profileError) {
-                console.error('[Settings] Failed to update the profile:', profileError.message);
+                console.error('[Settings] Failed to update the profile:', profileError);
                 return apiError('Failed to update settings', 500);
             }
         }

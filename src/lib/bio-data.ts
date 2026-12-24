@@ -1,29 +1,63 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+interface Current {
+    bio_data: Record<string, unknown>;
+    body_preferences: Record<string, unknown>;
+}
+
+const TRIES = 5;
+
 /**
- * Changes some keys of `profiles.bio_data` and keeps the rest. The column is
- * saved whole, so writing after a failed read would wipe the AI profile, the
- * coach's name and everything else in it. Nothing is written in that case.
+ * Changes the user's profile from its current values. JSON columns are saved whole, so
+ * two things can go wrong: writing after a failed read would wipe them, and of two writes
+ * at the same moment the second would undo the first. So nothing is written when the read
+ * fails, and the write only counts if the row is still the one that was read. If it is
+ * not, it starts again from the new one. The last try writes regardless: losing one of
+ * two changes is better than refusing every one.
  *
- * `change` gets the current value and returns the new keys, or null to leave it.
+ * `change` can run more than once. It returns the columns to write, or null for none.
  */
-export async function updateBioData(
+export async function updateProfileRow(
     supabase: SupabaseClient,
     userId: string,
-    change: (current: Record<string, any>) => Record<string, any> | null,
+    change: (current: Current) => Record<string, unknown> | null,
 ): Promise<{ error: string | null }> {
-    const { data, error } = await supabase.from('profiles').select('bio_data').eq('id', userId).single();
-    if (error) {
-        console.error('[bio_data] Read failed, nothing changed:', error.message);
-        return { error: error.message };
+    for (let i = 1; ; i++) {
+        const { data, error } = await supabase
+            .from('profiles').select('bio_data, body_preferences, updated_at').eq('id', userId).single();
+        if (error) {
+            console.error('[profile] Read failed, nothing changed:', error.message);
+            return { error: error.message };
+        }
+        const columns = change({
+            bio_data: (data?.bio_data as Record<string, unknown>) || {},
+            body_preferences: (data?.body_preferences as Record<string, unknown>) || {},
+        });
+        if (!columns) return { error: null };
+
+        const readAt = data?.updated_at ?? null;
+        const isLast = i === TRIES;
+        const write = supabase.from('profiles').update({ ...columns, updated_at: new Date().toISOString() }).eq('id', userId);
+        const { data: written, error: writeError } = await (
+            isLast ? write : readAt === null ? write.is('updated_at', null) : write.eq('updated_at', readAt)
+        ).select('id');
+        if (writeError) {
+            console.error('[profile] Write failed:', writeError.message);
+            return { error: writeError.message };
+        }
+        if (written?.length || isLast) return { error: null };
     }
-    const current = (data?.bio_data as Record<string, any>) || {};
-    const changes = change(current);
-    if (!changes) return { error: null };
-    const { error: writeError } = await supabase.from('profiles').update({ bio_data: { ...current, ...changes } }).eq('id', userId);
-    if (writeError) console.error('[bio_data] Write failed:', writeError.message);
-    return { error: writeError?.message ?? null };
 }
+
+/** Changes some keys of `profiles.bio_data` and keeps the rest. Return null to leave it. */
+export const updateBioData = (
+    supabase: SupabaseClient,
+    userId: string,
+    change: (current: Record<string, unknown>) => Record<string, unknown> | null,
+) => updateProfileRow(supabase, userId, ({ bio_data }) => {
+    const changes = change(bio_data);
+    return changes && { bio_data: { ...bio_data, ...changes } };
+});
 
 /** The schedule was just worked on, so stop suggesting it needs to be. */
 export const clearNeedsRescheduling = (supabase: SupabaseClient, userId: string) =>

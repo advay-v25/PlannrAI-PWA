@@ -63,12 +63,13 @@ export const GET = secureApiRoute(
         // chronotype lives on profiles.body_preferences, not profile_preferences —
         // merge it in so the Settings UI can read/write it through the same
         // `preferences` object as everything else.
+        const bioData = profile?.bio_data as Record<string, unknown> | null | undefined;
         const mergedPreferences = {
             ...preferences,
             chronotype: (profile?.body_preferences as any)?.chronotype || 'bear',
             // Likewise on profiles.bio_data. Empty when it has not been changed.
-            coach_name: cleanCoachName((profile?.bio_data as any)?.coach_name) ?? '',
-            chat_theme: cleanChatTheme((profile?.bio_data as any)?.chat_theme),
+            coach_name: cleanCoachName(bioData?.coach_name) ?? '',
+            chat_theme: cleanChatTheme(bioData?.chat_theme),
         };
 
         return apiSuccess({
