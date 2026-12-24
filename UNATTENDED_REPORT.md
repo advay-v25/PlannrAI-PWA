@@ -12,7 +12,7 @@ Finished. Nothing has been pushed, merged or deployed, and the live database was
   - The table `context_snapshots` was never created: its migration is saved as `.txt`. Only code nothing calls uses it.
 - **`test-delete-auth.js` in the repo root deletes a real account when run.** Consider removing it.
 - **"Ask before changing" in Settings does nothing.** Donna acts without asking when a request is clear (Prompt 57), and never reads that setting. Decide: make her follow it, or remove it.
-- **Rescheduling stops at Sunday (Prompt 70).** The planner does not see what is already in the week it plans. I put a locked block at five different times in a test week: each time the planner put something on top of it, and saving then dropped the planned block without a word, once lunch. So Donna only moves missed blocks to days up to the coming Sunday. On a Sunday that is only the same day. To allow the full seven days, the planner has to count locked blocks as taken; that is a small change, but it moves where blocks land, so it is yours to decide.
+- **Planning only today again can drop a rescheduled block (Prompt 72).** Planning a week or a day now keeps what you rescheduled, so missed blocks can go anywhere in the next seven days. One case is left: "redo my day" (or a new plan for one day) can only use that day, and there is at most one body block a day. If the new plan has its own Gym, the rescheduled one is taken off, and she says "There was no room left for Gym." Undo brings it back. Should it move to another day instead?
 
 ## 2. Check by hand
 
@@ -56,6 +56,7 @@ On `chore/unattended-sweep`:
 - Prompt 69, the chat history follows the chat theme: `de1aa72`. 3 new tests, and 632 checks in a browser at 1440, 1024, 768 and 390px.
 - Prompt 70, rescheduling missed blocks: `a4ce4c5` (a block moved ahead loses its mark, however it is moved, and Undo puts the mark back) and `b3f3e50` (Donna's plan for a list of missed blocks, without AI). 61 new tests, and 24 checks in a browser at 1280px and 390px.
 - Prompt 71, the daily review: `184e4f7`, `aac3d76`, `35ec4a4`, `f539664`, `eb8f5e1`, `334c3f0`. The Day page inside Review, the card in the morning, and "Day by day" in the weekly review. No AI. 78 new tests, and 208 checks in a browser at 1280, 768 and 390px, dark and light.
+- Prompt 72, planning keeps what was rescheduled: `f53618b`, `f6effcd`, `5824db6`, `0e4396e`. The weekly review, "redo my week", "redo my day" and the calendar's plans write the new plan first and then find the rescheduled blocks a place around it. If there is none, you are told. Copying last week counts such a block once, on its own day. 40 new tests, and 14 checks in a browser at 1280px and 390px.
 
 ## 4. Not done
 
@@ -70,11 +71,11 @@ On `chore/unattended-sweep`:
 
 ## 5. Final results
 
-On `chore/unattended-sweep`, 24 Dec 2026, after Prompt 69. `npm test`:
+On `chore/unattended-sweep`, 25 Dec 2026, after Prompt 72. `npm test`:
 
 ```
-Test Suites: 46 passed, 46 total
-Tests:       826 passed, 826 total
+Test Suites: 56 passed, 56 total
+Tests:       1005 passed, 1005 total
 Snapshots:   1 passed, 1 total
 ```
 
