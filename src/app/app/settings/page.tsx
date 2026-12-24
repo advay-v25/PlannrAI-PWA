@@ -1,5 +1,6 @@
 'use client';
 
+import { leaveFor } from '@/hooks/use-account-watch';
 import { forgetChatLook } from '@/hooks/use-chat-picture';
 import { useMounted } from '@/hooks/use-mounted';
 import { useState, useEffect } from 'react';
@@ -160,7 +161,7 @@ export default function SettingsPage() {
             await apiClient.post('/api/auth/logout', {});
             await supabase.auth.signOut();
             useUserStore.getState().setProfile(null);
-            window.location.href = '/login';
+            leaveFor('/login');
         } catch (err) {
             toast.error('Failed to sign out');
             setIsSigningOut(false);
@@ -459,7 +460,7 @@ function DangerZone() {
             const supabase = createClient();
             await supabase.auth.signOut();
             useUserStore.getState().setProfile(null);
-            window.location.href = '/login';
+            leaveFor('/login');
         } catch (err: any) {
             toast.error(err.message || 'Failed to delete account');
             setIsLoading(false);

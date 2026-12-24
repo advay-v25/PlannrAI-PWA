@@ -6,10 +6,12 @@ import { createClient } from '@/lib/supabase/client';
 import { apiClient } from '@/lib/api-client';
 import { toast } from 'sonner';
 import { dispatchAppEvent } from '@/lib/events';
+import { useAccountWatch } from '@/hooks/use-account-watch';
 
 export function RealtimeSync() {
     const { profile, setProfile } = useUserStore();
     const supabase = useMemo(() => createClient(), []);
+    useAccountWatch();
 
     // 1. Initial State Hydration (Profile, Goals, Stacks)
     useEffect(() => {
