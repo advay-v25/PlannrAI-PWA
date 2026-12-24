@@ -77,7 +77,7 @@ const donna = (op: string) => async () => {
 };
 const review = async () => {
     const res = await post(reviewWeek, { mode: 'auto', changes: [], weekStart: LAST_MON, weekEnd: LAST_SUN });
-    expect(res).toMatchObject({ replanned: true, plan_error: null });
+    expect(res).toMatchObject({ replanned: true, plan_error: null, plan: { week_start: MON, week_end: SUN } });
     return { note: res.blocks_dropped, undo: () => post(undo, { token: res.undo_token }) };
 };
 const calendarPlan = (body: any) => async () => {
@@ -120,6 +120,15 @@ describe.each(PATHS)('%s', (_name, run, kind) => {
         await takeBack();
         expect(rows()).toEqual(before);
     });
+});
+
+it.each([['keeps its place', '11:00'], ['has to move', '08:00']])('a mark of its own comes back with undo when it %s', async (_name, start) => {
+    // Marked as missed ahead of time. At 08:00 the plan has breakfast.
+    setup(`${MON}T10:05`, [...lastWeek(), moved('Reading', TUE, start, `${start.slice(0, 2)}:45`, { status: 'missed' })]);
+    const before = rows();
+    const { undo: takeBack } = await donna('replan_week')();
+    await takeBack();
+    expect(rows()).toEqual(before);
 });
 
 it('Donna says what no longer fitted', async () => {

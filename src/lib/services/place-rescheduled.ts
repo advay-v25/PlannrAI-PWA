@@ -29,11 +29,8 @@ export async function placeRescheduled(
 
         for (const { block, date, start, end } of moves) {
             const stays = date === block.date && start === block.start_time.slice(0, 5) && end === block.end_time.slice(0, 5);
-            const changes = stays
-                // Its time is still to come, so it cannot have been missed there
-                ? (block.status === 'missed' ? { status: 'planned', actual_start_time: null, actual_end_time: null } : null)
-                : { ...markAfterMove(block, { date, start_time: start, end_time: end }, now), date, start_time: start, end_time: end };
-            if (!changes) continue;
+            if (stays) continue;
+            const changes = { ...markAfterMove(block, { date, start_time: start, end_time: end }, now), date, start_time: start, end_time: end };
             const { error } = await supabase.from('schedule_blocks').update(changes).eq('id', block.id).eq('user_id', userId);
             if (error) console.error(`[WeekWriter] "${block.title}" stays where it is: ${error.message}`);
             else result.updated++;

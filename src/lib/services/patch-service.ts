@@ -1060,6 +1060,12 @@ export class PatchService {
             const block = current.get(op.event_id!);
             if (!block) return `${op.title || op.payload?.title || op.event?.title || 'That block'} isn't on your calendar any more, so there's nothing to put back.`;
             if (isCreate && block.status === 'done') return `You've already done ${block.title}, so I've left it.`;
+            // Putting the old mark back would wipe what the user has finished since
+            const restoresMark = inverseOps.some(o => o.event_id === op.event_id && o.fields?.status !== undefined);
+            const setMark = (op.fields || op.payload)?.status !== undefined;
+            if (restoresMark && !setMark && ['done', 'partial'].includes(block.status)) {
+                return `You've ${block.status === 'done' ? 'already done' : 'already done part of'} ${block.title}, so I've left it.`;
+            }
             const f = (isCreate ? op.payload || op.event : op.fields) || {};
             const left = isMove ? { date: op.date, start: op.to_start, end: op.to_end } : { date: f.date, start: f.start_time, end: f.end_time };
             // An end past midnight is stored as the end of the day
@@ -1194,8 +1200,8 @@ export class PatchService {
             ...snapshot.map(b => {
                 const { created_at, updated_at, ...rest } = b;
                 const since = now.get(b.id);
-                // Planned again only because it was given another time: back there, its old mark is true again
-                const replaced = since?.status === 'planned' && placeOf(since) !== placeOf(b);
+                // A mark other than "done" belongs to the time it had. Back at its old time, the old one is true again
+                const replaced = !!since && ['planned', 'missed', 'in_progress'].includes(since.status) && placeOf(since) !== placeOf(b);
                 return { ...rest, user_id: userId, ...(since ? { checklist: since.checklist, ...(replaced ? {} : { status: since.status }) } : {}) };
             }).filter(b => b.status === 'done' || !finished.some((f: any) => overlaps(f, b))),
             ...finished,
@@ -1974,6 +1980,7 @@ export class PatchService {
                 );
 
                 return {
+                    week_start: currentMondayStr,
                     week_end: currentSundayStr,
                     blocks_created: write.added,
                     blocks_cleared: write.removed,
