@@ -12,6 +12,7 @@ Finished. Nothing has been pushed, merged or deployed, and the live database was
   - The table `context_snapshots` was never created: its migration is saved as `.txt`. Only code nothing calls uses it.
 - **`test-delete-auth.js` in the repo root deletes a real account when run.** Consider removing it.
 - **"Ask before changing" in Settings does nothing.** Donna acts without asking when a request is clear (Prompt 57), and never reads that setting. Decide: make her follow it, or remove it.
+- **Rescheduling stops at Sunday (Prompt 70).** The planner does not see what is already in the week it plans. I put a locked block at five different times in a test week: each time the planner put something on top of it, and saving then dropped the planned block without a word, once lunch. So Donna only moves missed blocks to days up to the coming Sunday. On a Sunday that is only the same day. To allow the full seven days, the planner has to count locked blocks as taken; that is a small change, but it moves where blocks land, so it is yours to decide.
 
 ## 2. Check by hand
 
@@ -53,6 +54,7 @@ On `chore/unattended-sweep`:
 - Prompt 67, a round of fixes on the three above: `169b197`, `db298ee`. See section 6.
 - Prompt 68, an open tab notices that someone else signed in: `7636496`. 11 new tests, and 33 checks with two tabs in a browser.
 - Prompt 69, the chat history follows the chat theme: `de1aa72`. 3 new tests, and 632 checks in a browser at 1440, 1024, 768 and 390px.
+- Prompt 70, rescheduling missed blocks: `a4ce4c5` (a block moved ahead loses its mark, however it is moved, and Undo puts the mark back) and `b3f3e50` (Donna's plan for a list of missed blocks, without AI). 61 new tests, and 24 checks in a browser at 1280px and 390px.
 
 ## 4. Not done
 
@@ -62,6 +64,7 @@ On `chore/unattended-sweep`:
 - The first plan after onboarding assumes the commitments are on the calendar. If only that step fails, it is logged and the next planned week repairs it.
 - Saying "undo" when the newest change can't be undone still stops there and says why. It does not go on to an older change, because that would be a guess.
 - Dragging a block on the calendar works, but the block stays put until you let go. It was like that before this work.
+- The "Locked" button on a block does nothing: the change is not saved. Found while doing Prompt 70; it is older. Fixing it would also lock every block that is edited by hand, because the app sends "locked" with each edit.
 - "Next Friday" said on a Thursday means tomorrow, not the week after. Also not new.
 
 ## 5. Final results
