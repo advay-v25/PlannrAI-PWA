@@ -9,6 +9,7 @@ import { Loader2, ArrowRight, ArrowLeft, Brain, Zap, Target, Star, AlertTriangle
 import ProductivityProfile, { type ProfileAnalysis } from '@/components/weekly-review/productivity-profile';
 import { DayChain, type ChainResponse } from '@/components/weekly-review/day-chain';
 import { ConfirmChangesModal } from '@/components/weekly-review/confirm-changes-modal';
+import { DayByDay } from '@/components/daily-review/day-by-day';
 import { ReviewTabs } from '@/components/daily-review/review-tabs';
 import { ReviewStatePanel, type ServerRefusal } from '@/components/weekly-review/review-state-panel';
 import {
@@ -20,6 +21,7 @@ import {
     type ReviewWindow,
 } from '@/lib/weekly-review/window';
 import type { WeekReviewInfo } from '@/app/api/weekly-review/status/route';
+import type { WeekStats } from '@/lib/chain/week-stats';
 import { format } from 'date-fns';
 
 /** Prompt 38: the same hours, arranged differently. There is nothing else. */
@@ -109,6 +111,7 @@ interface StatsResponse {
     total_missed_minutes?: number;
     /** Facts about the week, computed from Postgres. Never AI-dependent. */
     wins?: string[];
+    by_day?: WeekStats['by_day'];
     /** What the scheduler said when asked to place next week. */
     scheduling?: {
         week_start: string;
@@ -928,6 +931,7 @@ export default function WeeklyReviewPage() {
 
                             {/* 2. The Day Chain, from the same payload. */}
                             <DayChain chain={stats.chain} />
+                            <DayByDay days={stats.by_day ?? []} />
 
                             {/* 3. The AI summary — one optional card with three
                                 states. Its failure is contained here. */}

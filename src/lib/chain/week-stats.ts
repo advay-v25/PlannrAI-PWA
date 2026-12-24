@@ -16,6 +16,8 @@ import { dayCompletion, isPending, scoredBlocks, type DayCompletion } from './co
 import { buildProposals, untouchedGoals, type GoalUsage, type ProposedChange, type TimeOfDay } from './proposals';
 import { dryRunWeek, reviewPlanWeek, type DryRunResult } from '@/lib/scheduling/dry-run';
 import { DEFAULT_TIMEZONE } from '@/lib/timezone';
+import { DAY_BLOCK_FIELDS, reviewDay, type DayBlock, type DayReview } from '@/lib/daily-review/day';
+import { canBeReviewed, reviewDays } from '@/lib/daily-review/which-day';
 
 /**
  * Deterministic weekly-review statistics.
@@ -197,6 +199,8 @@ export interface WeekStats {
     untouched_goals: Array<{ goal_id: string; title: string; weekly_minutes: number }>;
     /** Facts about the week. Rendered whether or not the AI responds. */
     wins: string[];
+    /** The week's days so far, each as the daily review shows it. */
+    by_day: Array<DayReview & { can_open: boolean }>;
 }
 
 /** A well-formed, all-zero payload. Returned instead of ever throwing a 500. */
@@ -249,6 +253,7 @@ export function emptyWeekStats(weekStart: string, weekEnd: string): WeekStats {
         unplaceable_notices: [],
         untouched_goals: [],
         wins: [],
+        by_day: [],
     };
 }
 
@@ -380,7 +385,7 @@ export function completionByTimeOfDay(
  * Null-safe, per Prompt 27 §1: a goal counts unless it is explicitly paused.
  */
 export const REVIEW_GOAL_FIELDS =
-    'id, title, category, pillar, importance, minutes_per_day, days_per_week, is_paused, created_at, status, preferred_windows';
+    'id, title, category, pillar, importance, priority, minutes_per_day, days_per_week, is_paused, created_at, status, preferred_windows';
 
 export async function fetchReviewGoals(
     supabase: SupabaseClient,
@@ -546,20 +551,21 @@ export async function computeWeekStats(
 
     // One block query covers the week plus a day either side (the chain's edge
     // behaviour), and one goals query covers the metrics.
-    const [blocksRes, goalsRes] = await Promise.all([
+    const [blocksRes, goalsRes, openDays] = await Promise.all([
         supabase
             .from('schedule_blocks')
-            .select('id, date, start_time, end_time, status, block_type, pillar, goal_id, title')
+            .select(DAY_BLOCK_FIELDS)
             .eq('user_id', userId)
             .gte('date', shiftDate(weekStart, -1))
             .lte('date', shiftDate(weekEnd, 1))
             .order('date', { ascending: true }),
         fetchReviewGoals(supabase, userId),
+        reviewDays(supabase, userId),
     ]);
 
     if (blocksRes.error) throw blocksRes.error;
 
-    const allBlocks: BlockLike[] = blocksRes.data || [];
+    const allBlocks = (blocksRes.data || []) as DayBlock[];
     const goals = goalsRes.all;
 
     const weekBlocks = allBlocks.filter((b) => (b.date || '') >= weekStart && (b.date || '') <= weekEnd);
@@ -585,6 +591,11 @@ export async function computeWeekStats(
         const date = shiftDate(weekStart, i);
         return dayCompletion(date, blocksByDate.get(date) || [], today);
     });
+
+    const byDay = dayStats.filter((d) => !d.is_future).map(({ date }) => ({
+        ...reviewDay(date, blocksByDate.get(date) as DayBlock[] || [], goals, today),
+        can_open: canBeReviewed(date, openDays),
+    }));
 
     // ── Profile (Prompt 16 §3) ────────────────────────────────────────
     // Pending blocks leave the denominator so an in-progress week is not
@@ -804,6 +815,7 @@ export async function computeWeekStats(
             streak: chainState.current_streak,
             longest: chainState.longest_streak,
         }),
+        by_day: byDay,
         chain: {
             days,
             streak: chainState.current_streak,
