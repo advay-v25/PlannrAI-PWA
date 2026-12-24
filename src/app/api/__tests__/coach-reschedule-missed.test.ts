@@ -14,6 +14,7 @@ import { undoCoachChange } from '@/lib/coach/undo';
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 // The week of Monday 21 December 2026
 const [, TUE, WED, THU, FRI, SAT, SUN, NEXT_MON] = ['21', '22', '23', '24', '25', '26', '27', '28'].map(d => `2026-12-${d}`);
+const [NEXT_TUE, NEXT_WED] = ['2026-12-29', '2026-12-30'];
 const GOALS = [
     { id: 'study', title: 'Assignments', pillar: 'mind', importance: 'high' },
     { id: 'gym', title: 'Gym', pillar: 'body', importance: 'medium' },
@@ -134,16 +135,17 @@ describe('finding a time', () => {
     });
     it('shorter when the full length fits nowhere, in the longest gap, and says so', async () => {
         const gym = block('Gym', WED, '18:00', '19:30');
-        const full = [FRI, SAT, SUN].map(d => busy(d, '07:30', d === SAT ? '21:45' : '22:30'));
+        const full = [FRI, SAT, SUN, NEXT_MON, NEXT_TUE, NEXT_WED].map(d => busy(d, '07:30', d === SAT ? '21:45' : '22:30'));
         const db = setup(`${THU}T12:00`, [gym, busy(THU, '12:45', '22:30'), ...full]);
         const { summary, ops } = await ask(db, [gym.id]);
         expect(ops[0]).toMatchObject({ new_date: SAT, new_start: '21:45', new_end: '22:30' });
         expect(summary).toBe('I can move this:\nGym: Saturday at 21:45 (45 min instead of 90)');
     });
     it('at most two a day while another day has room, then more', async () => {
-        const blocks = ['09:00', '10:00', '11:00', '12:00', '13:00'].map(t => block('Reading', FRI, t, `${+t.slice(0, 2) + 1}:00`));
+        const blocks = Array.from({ length: 15 }, (_, i) => `${String(i + 7).padStart(2, '0')}:00`).map(t => block('Reading', FRI, t, `${String(+t.slice(0, 2) + 1).padStart(2, '0')}:00`));
+        const days = [SAT, SUN, NEXT_MON, NEXT_TUE, NEXT_WED, '2026-12-31', '2027-01-01'];
         expect((await plan(setup(`${SAT}T08:00`, blocks), blocks)).map((l: string) => l.split(' ')[1]))
-            .toEqual([SAT, SAT, SUN, SUN, SAT]);
+            .toEqual([...days.flatMap(d => [d, d]), SAT]);
     });
     it('one body block a day', async () => {
         const blocks = [block('Gym', TUE, '09:00', '10:00'), block('Run', TUE, '10:00', '11:00')];
@@ -172,22 +174,28 @@ describe('finding a time', () => {
         expect(await plan(db, [gym])).toEqual([`Gym ${THU} 20:00-21:00`]);
     });
     it.each([
-        ['Saturday evening', `${SAT}T20:00`, FRI, [SAT, SAT, SUN]],
-        ['Sunday', `${SUN}T10:00`, SAT, [SUN, SUN, SUN]],
-        ['Monday', `${NEXT_MON}T10:00`, SUN, [NEXT_MON, NEXT_MON, '2026-12-29']],
-    ])('%s: never past the coming Sunday', async (_name, now, missedOn, expected) => {
-        const blocks = [1, 2, 3].map(i => block('Reading', missedOn, '09:00', '09:45', { goal_id: `g${i}` }));
+        ['Saturday evening', `${SAT}T20:00`, FRI, [SAT, SAT, SUN, SUN, NEXT_MON]],
+        ['Sunday', `${SUN}T10:00`, SAT, [SUN, SUN, NEXT_MON, NEXT_MON, NEXT_TUE]],
+        ['Monday', `${NEXT_MON}T10:00`, SUN, [NEXT_MON, NEXT_MON, NEXT_TUE, NEXT_TUE, NEXT_WED]],
+    ])('%s: the days to come, also into next week', async (_name, now, missedOn, expected) => {
+        const blocks = [1, 2, 3, 4, 5].map(i => block('Reading', missedOn, '09:00', '09:45', { goal_id: `g${i}` }));
         expect((await plan(setup(now, blocks), blocks)).map((l: string) => l.split(' ')[1])).toEqual(expected);
+    });
+    it('six days from now is the last one', async () => {
+        const gym = block('Gym', WED, '18:00', '19:00');
+        const full = [THU, FRI, SAT, SUN, NEXT_MON, NEXT_TUE].map(d => busy(d, '07:30', '22:30'));
+        expect(await plan(setup(`${THU}T08:00`, [gym, ...full]), [gym])).toEqual([`Gym ${NEXT_WED} 18:00-19:00`]);
+        expect(await plan(setup(`${THU}T08:00`, [gym, ...full, busy(NEXT_WED, '07:30', '22:30')]), [gym])).toEqual([]);
     });
     it('a full week: it stays where it is, and she says so', async () => {
         const [a, b] = [block('Gym', WED, '18:00', '19:00'), block('Reading', WED, '18:00', '18:20')];
-        const full = [THU, FRI, SAT, SUN].map(d => busy(d, '07:30', '22:30'));
+        const full = [THU, FRI, SAT, SUN, NEXT_MON, NEXT_TUE, NEXT_WED].map(d => busy(d, '07:30', '22:30'));
         const none = await ask(setup(`${THU}T08:00`, [a, b, ...full]), [a.id, b.id]);
-        expect(none.messages[1]).toMatchObject({ content: "There's no room for Gym and Reading this week, so they stay where they are.", options: null });
+        expect(none.messages[1]).toMatchObject({ content: "There's no room for Gym and Reading in the next seven days, so they stay where they are.", options: null });
 
         full[1].end_time = '22:00'; // half an hour, for the first in order
         const some = await ask(setup(`${THU}T08:00`, [a, b, ...full]), [a.id, b.id]);
-        expect(some.summary).toBe("I can move this:\nGym: tomorrow at 22:00 (30 min instead of 60)\nThere's no room for Reading this week, so it stays where it is.");
+        expect(some.summary).toBe("I can move this:\nGym: tomorrow at 22:00 (30 min instead of 60)\nThere's no room for Reading in the next seven days, so it stays where it is.");
     });
 });
 

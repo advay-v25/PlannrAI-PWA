@@ -49,10 +49,10 @@ export function isOver(block: Pick<MissedBlock, 'date' | 'start_time' | 'end_tim
     return end <= `${now.date} ${now.time}`;
 }
 
-/** Today up to and including Sunday. Planning a week does not work around what is already in it, so not beyond. */
-export function daysThisWeek(today: string): string[] {
+/** Today up to and including six days from now. Planning a week keeps what was put there. */
+export function comingWeek(today: string): string[] {
     const days = [today];
-    while (new Date(`${days[days.length - 1]}T12:00:00Z`).getUTCDay() !== 0) days.push(nextDay(days[days.length - 1]));
+    while (days.length < 7) days.push(nextDay(days[days.length - 1]));
     return days;
 }
 
@@ -136,7 +136,7 @@ export async function rescheduleMissed(
     const missed = (rows || []).filter((b: MissedBlock) => canBeRescheduled(b) && isOver(b, now));
     if (missed.length === 0) return { said: RESCHEDULE_MISSED, reply: 'Those have already been taken care of.', ops: [] };
 
-    const days = daysThisWeek(now.date);
+    const days = comingWeek(now.date);
     const [goalsRes, calendar] = await Promise.all([
         supabase.from('goals').select('id, pillar, importance, priority').eq('user_id', userId),
         loadCalendarDays(supabase, userId, days),
@@ -152,7 +152,7 @@ export async function rescheduleMissed(
         said: `${RESCHEDULE_MISSED}${onDay(ordered, now.date)}: ${listNames(ordered.map(name))}`,
         reply: [
             moves.length > 0 && `I can move ${moves.length === 1 ? 'this' : 'these'}:\n${moves.map(m => moveLine(m.block, m.date, m.start, m.end, now.date)).join('\n')}`,
-            left.length > 0 && `There's no room for ${listNames(left.map(name))} this week, so ${left.length === 1 ? 'it stays where it is' : 'they stay where they are'}.`,
+            left.length > 0 && `There's no room for ${listNames(left.map(name))} in the next seven days, so ${left.length === 1 ? 'it stays where it is' : 'they stay where they are'}.`,
         ].filter(Boolean).join('\n'),
         ops: moves.map(m => ({ type: 'move_block' as const, block_id: m.block.id, title: name(m.block), new_date: m.date, new_start: m.start, new_end: m.end, rescheduled_from: m.block.date })),
     };
