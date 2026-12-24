@@ -52,6 +52,7 @@ On `chore/unattended-sweep`:
 - Prompt 66, large quick prompts in a new chat. They shrink into the small row once the chat starts, and come back if the message is stopped. They sit side by side when the chat is wide enough and are stacked otherwise, for example on a tablet with both sidebars open. 13 new tests, and 354 checks in a browser at 1280, 768, 390 and 360px.
 - Prompt 67, a round of fixes on the three above: `169b197`, `db298ee`. See section 6.
 - Prompt 68, an open tab notices that someone else signed in: `7636496`. 11 new tests, and 33 checks with two tabs in a browser.
+- Prompt 69, the chat history follows the chat theme: `de1aa72`. 3 new tests, and 632 checks in a browser at 1440, 1024, 768 and 390px.
 
 ## 4. Not done
 
@@ -65,11 +66,11 @@ On `chore/unattended-sweep`:
 
 ## 5. Final results
 
-On `chore/unattended-sweep`, 24 Dec 2026, after Prompt 68. `npm test`:
+On `chore/unattended-sweep`, 24 Dec 2026, after Prompt 69. `npm test`:
 
 ```
 Test Suites: 46 passed, 46 total
-Tests:       823 passed, 823 total
+Tests:       826 passed, 826 total
 Snapshots:   1 passed, 1 total
 ```
 
@@ -94,6 +95,8 @@ A second look at the chat themes, your own picture and the quick prompts (Prompt
 - The keyboard focus got lost after choosing a quick prompt.
 
 Fixed later, in Prompt 68 (`7636496`): a tab left open under the previous account kept showing that person's data, and what was done there landed in the new person's account. When someone else signs in, the tab now loads the app again as that person. When you sign out in one tab, the others go to the login page. Being offline throws nobody out.
+
+Changed later, in Prompt 69 (`de1aa72`): the list of past chats and the theme panel now follow the chat theme, with one background behind all of it. The open chat has the colour of your own bubbles. With the background "None" only the open chat looks different. Two chats both called "Today" are told apart by the time, as in "Today 09:12".
 
 Also fixed, from its list of suspicions: a live update of your profile with parts missing could reset the theme, the chat could stay blank for a while when offline, and photos with stray bytes between their sections were refused.
 
