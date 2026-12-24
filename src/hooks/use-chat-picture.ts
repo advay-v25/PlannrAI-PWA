@@ -3,12 +3,14 @@
 import { useEffect } from 'react';
 import { toast } from 'sonner';
 import { create } from 'zustand';
-import { chatThemeKey, chooseChatTheme, currentChatTheme } from '@/hooks/use-chat-theme';
+import { chatThemeKey, chooseChatTheme, currentChatTheme, isSignedIn } from '@/hooks/use-chat-theme';
 import { deletePicture, loadPicture, PictureError, preparePicture, storePicture } from '@/lib/chat-picture';
 
 interface Picture {
     /** Undefined until this browser has been asked, null when there is none. */
     url?: string | null;
+    /** There may be one, but the browser would not say. */
+    unreadable?: boolean;
     preparing?: boolean;
     error?: string | null;
 }
@@ -21,6 +23,19 @@ const update = (userId: string, changes: Picture) =>
 
 /** Counts choices, so that of two pictures chosen quickly the last one wins. */
 let latest = 0;
+
+/** Other tabs look again when the picture changes in this one. A channel does not hear itself. */
+let channel: BroadcastChannel | undefined;
+function otherTabs(): BroadcastChannel | undefined {
+    if (typeof BroadcastChannel === 'undefined') return undefined;
+    if (!channel) {
+        channel = new BroadcastChannel('plannrai-chat-picture');
+        channel.onmessage = ({ data: userId }) => {
+            if (typeof userId === 'string' && userId in usePictures.getState()) void load(userId, true);
+        };
+    }
+    return channel;
+}
 
 /** Decoded first, so that it appears at once and not after a moment of the gradient. */
 async function urlOf(picture: Blob): Promise<string> {
@@ -36,16 +51,21 @@ function show(userId: string, url: string | null) {
     if (old) URL.revokeObjectURL(old);
 }
 
-async function load(userId: string) {
+async function load(userId: string, again = false) {
     const turn = latest;
     let url: string | null = null;
+    let unreadable = false;
     try {
         const picture = await loadPicture(userId);
         url = picture && await urlOf(picture);
     } catch (err) {
         console.error('Failed to read the chat picture', err);
+        unreadable = true;
     }
-    if (turn === latest && !usePictures.getState()[userId]?.url) show(userId, url);
+    if (turn === latest && !(again && unreadable) && (again || !usePictures.getState()[userId]?.url)) {
+        show(userId, url);
+        update(userId, { unreadable });
+    }
     else if (url) URL.revokeObjectURL(url);
 }
 
@@ -55,6 +75,7 @@ async function choose(userId: string, file: Blob) {
     update(userId, { preparing: true, error: null });
     try {
         const picture = await preparePicture(file);
+        if (!await isSignedIn(userId)) return;
         const url = await urlOf(picture);
         if (turn !== latest) {
             URL.revokeObjectURL(url);
@@ -64,12 +85,15 @@ async function choose(userId: string, file: Blob) {
         const theme = currentChatTheme(userId);
         // Another background picked while waiting is the newer wish
         if (theme.background === before) chooseChatTheme(userId, { ...theme, background: 'picture' });
-        await storePicture(userId, picture).catch(err => {
+        await storePicture(userId, picture).catch(async err => {
             console.error('Failed to store the chat picture', err);
+            // Or the one before it would be back on the next visit
+            await deletePicture(userId).catch(() => {});
             if (turn === latest) toast.error("This picture couldn't be saved on this device.");
         });
         // Another one was chosen or it was removed while this was being written
         if (turn !== latest && !usePictures.getState()[userId]?.url) await deletePicture(userId).catch(() => {});
+        otherTabs()?.postMessage(userId);
     } catch (err) {
         if (turn !== latest) return;
         update(userId, { error: (err instanceof PictureError ? err : new PictureError('damaged')).message });
@@ -86,18 +110,30 @@ async function remove(userId: string) {
     update(userId, { preparing: false, error: null });
     const theme = currentChatTheme(userId);
     if (theme.background === 'picture') chooseChatTheme(userId, { color: theme.color, background: 'gradient' });
-    await deletePicture(userId).catch(err => console.error('Failed to delete the chat picture', err));
+    try {
+        await deletePicture(userId);
+        otherTabs()?.postMessage(userId);
+    } catch (err) {
+        console.error('Failed to delete the chat picture', err);
+        toast.error("Couldn't remove the picture from this device. Try again.");
+    }
 }
 
 /** The account is gone, so its look goes from this browser too. */
 export async function forgetChatLook(userId: string) {
-    localStorage.removeItem(chatThemeKey(userId));
+    try {
+        localStorage.removeItem(chatThemeKey(userId));
+    } catch {
+        // Blocked, so there is nothing in it
+    }
     await deletePicture(userId).catch(err => console.error('Failed to delete the chat picture', err));
 }
 
 /** The user's own picture. `wanted` is whether the theme shows it. */
 export function useChatPicture(userId: string | null | undefined, wanted: boolean) {
     const picture = usePictures(state => (userId && state[userId]) || NONE);
+
+    useEffect(() => { otherTabs(); }, []);
 
     // Asked again when the theme starts to want one: another tab may have added it
     useEffect(() => {

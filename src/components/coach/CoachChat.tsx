@@ -65,7 +65,7 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
     const { showToast } = useToast();
     const profile = useUserStore(state => state.profile);
     const {
-        messages, isLoading, isLoadingHistory, error, abortController, hasMore, isPast, isReady, today, conversationId,
+        messages, isLoading, isLoadingHistory, error, abortController, hasMore, isPast, today, conversationId,
         proactiveSuggestion, hasLoadedProactive,
         sendMessage, applyOption, undo, retryMessage, clearError, openToday, openChat, loadEarlier,
         runQuickAction, stopGenerating, loadProactiveInsight, dismissProactive, actOnProactive,
@@ -79,6 +79,7 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
     const [isApplying, setIsApplying] = useState(false);
     const [hasNewBelow, setHasNewBelow] = useState(false);
     const [isSlow, setIsSlow] = useState(false);
+    const [isFirstLoad, setIsFirstLoad] = useState(true);
     const searchParams = useSearchParams();
     const wantsThemes = searchParams.get('panel') === 'theme';
     const [showThemes, setShowThemes] = useState(wantsThemes);
@@ -110,7 +111,7 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
     // Today's chat from the server, and again when the tab comes back: the day may have changed.
     // Anything half-typed lives in this component and is not touched.
     useEffect(() => {
-        void openToday();
+        void openToday().then(() => setIsFirstLoad(false));
         const onFocus = () => {
             const state = useCoach.getState();
             if (document.visibilityState === 'visible' && !state.isPast && !state.isLoading) void state.openToday();
@@ -159,7 +160,7 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
     }, [newest, conversationId]);
     useLayoutEffect(() => {
         if (atBottom.current) toBottom();
-    }, [messages, isTyping, isSlow, proactiveSuggestion, error, showThemes]);
+    }, [messages, isTyping, isSlow, proactiveSuggestion, isFirstLoad, error, showThemes]);
 
     const showEarlier = async () => {
         const el = thread.current;
@@ -267,6 +268,8 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
 
     const quick = (action: QuickAction) => {
         atBottom.current = true;
+        // The card goes, and keyboard focus with it. On a phone the message box would open the keyboard.
+        if (isEmpty) (window.matchMedia('(pointer: coarse)').matches ? thread : textarea).current?.focus();
         void runQuickAction(action);
     };
 
@@ -275,11 +278,13 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
         themeButton.current?.focus();
     };
 
+    /** On a phone the theme panel needs the space. */
+    const roomForThemes = showThemes && 'max-md:hidden';
     const entries = entriesOf(messages);
     const calendarToday = localDate(now);
-    const prompts = quickPromptsAs({ isPast, isReady, isLoadingHistory, today, isTyping, isAsking, hasMessages: entries.length > 0 });
+    const prompts = quickPromptsAs({ isPast, isFirstLoad, isTyping, isAsking, hasMessages: entries.length > 0 });
     const isEmpty = prompts === 'cards';
-    const nudge = !isPast && !isTyping && !isLoadingHistory ? proactiveSuggestion : null;
+    const nudge = !isPast && !isTyping && !isFirstLoad ? proactiveSuggestion : null;
     const startsNew = (i: number) => i === 0 || entries[i].at - entries[i - 1].at >= HOUR;
     const chatList = (
         <ChatList chats={chats} today={today || calendarToday} openId={conversationId} loading={isLoadingChats} onOpen={open} onDelete={deleteChat} />
@@ -339,7 +344,7 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
                     </div>
                 )}
 
-                <div ref={thread} onScroll={onScroll} className="flex-1 min-h-0 overflow-y-auto overscroll-contain [overflow-anchor:none]">
+                <div ref={thread} onScroll={onScroll} tabIndex={-1} className="outline-none! shadow-none! flex-1 min-h-0 overflow-y-auto overscroll-contain [overflow-anchor:none]">
                     <div role="log" aria-label={`Chat with ${coachName}`} className={cn('relative mx-auto w-full max-w-[720px] min-h-full px-4 py-4 flex flex-col', isEmpty ? 'justify-center' : 'justify-end')}>
                         {hasMore && (
                             <button onClick={showEarlier} disabled={isLoadingHistory} className={`chat-note ${LINK} self-center`}>Earlier messages</button>
@@ -421,7 +426,7 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
 
                 <p role="status" className="sr-only">{isTyping ? `${coachName} is typing` : ''}</p>
 
-                <div className={cn('relative shrink-0 mx-auto w-full max-w-[720px] px-4 pt-2 pb-3', showThemes && 'max-md:hidden')}>
+                <div className="relative shrink-0 mx-auto w-full max-w-[720px] px-4 pt-2 pb-3">
                     {hasNewBelow && (
                         <button
                             onClick={toBottom}
@@ -446,12 +451,12 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
                         </div>
                     ) : (
                         <>
-                            {prompts === 'row' && <div className="coach-fade mb-2 flex flex-wrap gap-2">
+                            {prompts === 'row' && <div className={cn('coach-fade mb-2 flex flex-wrap gap-2', roomForThemes)}>
                                 {(Object.keys(QUICK_ACTION_LABELS) as QuickAction[]).map(action => (
                                     <button key={action} onClick={() => quick(action)} disabled={isTyping} className={CHIP}>{QUICK_ACTION_LABELS[action]}</button>
                                 ))}
                             </div>}
-                            <form onSubmit={submit} className="flex items-end gap-2">
+                            <form onSubmit={submit} className={cn('flex items-end gap-2', roomForThemes)}>
                                 <textarea
                                     ref={textarea}
                                     rows={1}

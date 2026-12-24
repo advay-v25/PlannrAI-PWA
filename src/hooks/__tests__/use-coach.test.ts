@@ -187,3 +187,35 @@ it('changes made elsewhere in the app do not post to the chat', async () => {
     await coach().refreshContext();
     expect(post).not.toHaveBeenCalled();
 });
+
+describe('Prompt 67: a past chat that is still opening', () => {
+    const slowPast = () => {
+        let arrive!: () => void;
+        get.mockImplementationOnce(() => new Promise(resolve => {
+            arrive = () => resolve(chat([row('old', 'Yesterday.')], { conversation_id: 'c0', day: '2026-12-23' }));
+        }));
+        return { opening: coach().openChat('c0'), arrive: () => arrive() };
+    };
+
+    it('does not replace the chat in which something was just asked', async () => {
+        for (const ask of [() => coach().sendMessage('hello'), () => coach().runQuickAction('fix_today_schedule')]) {
+            useCoach.setState({ messages: [], isPast: false, day: DAY });
+            const { opening, arrive } = slowPast();
+            post.mockResolvedValueOnce({ ...answer('Sure.'), messages: [row('r', 'Sure.')] });
+            const asking = ask();
+            arrive();
+            await Promise.all([opening, asking]);
+            expect(coach()).toMatchObject({ isPast: false, isLoadingHistory: false, day: DAY });
+            expect(contents()).toContain('Sure.');
+            expect(contents()).not.toContain('Yesterday.');
+        }
+    });
+
+    it('opens as usual when nothing was asked', async () => {
+        const { opening, arrive } = slowPast();
+        arrive();
+        await opening;
+        expect(coach()).toMatchObject({ isPast: true, isLoadingHistory: false });
+        expect(contents()).toEqual(['Yesterday.']);
+    });
+});

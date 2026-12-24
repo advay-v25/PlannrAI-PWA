@@ -58,7 +58,7 @@ export function CoachOptions({ options, disabled, expired, onChoose }: CoachOpti
                             key={option.id}
                             onKeyDown={e => {
                                 if (e.key !== 'Escape' || !open) return;
-                                e.stopPropagation();
+                                e.preventDefault(); // Escape closes only this
                                 close(option.id);
                             }}
                         >

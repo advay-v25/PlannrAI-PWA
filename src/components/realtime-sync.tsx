@@ -49,7 +49,8 @@ export function RealtimeSync() {
                 'postgres_changes',
                 { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${profile.id}` },
                 (payload) => {
-                    setProfile(payload.new as any);
+                    // Large columns that did not change are left out, so add to what is there
+                    useUserStore.getState().updateProfile(payload.new as any);
                 }
             )
             .subscribe();

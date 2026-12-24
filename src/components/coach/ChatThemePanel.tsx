@@ -52,11 +52,21 @@ export function ChatThemePanel({ theme, picture, mode, onChoose, onClose }: Chat
     useEffect(() => {
         panel.current?.focus();
         const onKeyDown = (e: KeyboardEvent) => {
-            // An open dialog closes first
-            if (e.key === 'Escape' && !document.querySelector('dialog[open]')) close.current();
+            const page = panel.current?.parentElement;
+            const isOurs = e.target === document.body || page?.contains(e.target as Node);
+            // Something open on top closes first
+            if (e.key === 'Escape' && isOurs && !e.defaultPrevented && !page?.querySelector('dialog[open]')) close.current();
         };
-        document.addEventListener('keydown', onKeyDown);
-        return () => document.removeEventListener('keydown', onKeyDown);
+        // A picture dropped beside the panel would open in place of the app
+        const ignore = (e: DragEvent) => e.preventDefault();
+        window.addEventListener('keydown', onKeyDown);
+        window.addEventListener('dragover', ignore);
+        window.addEventListener('drop', ignore);
+        return () => {
+            window.removeEventListener('keydown', onKeyDown);
+            window.removeEventListener('dragover', ignore);
+            window.removeEventListener('drop', ignore);
+        };
     }, []);
 
     /** The picture behind the chat now. Null when it should be there and is not. */
@@ -109,7 +119,7 @@ export function ChatThemePanel({ theme, picture, mode, onChoose, onClose }: Chat
                 <div role="group" aria-labelledby="chat-picture-title" className="px-1">
                     <h3 id="chat-picture-title" className="mb-2 text-[13px] font-medium text-[var(--text-secondary)]">Your own picture</h3>
                     {shown === null && !picture.preparing && (
-                        <p className="mb-2 text-[13px] text-[var(--text-primary)]">Your picture is on another device. Add it here too?</p>
+                        <p className="mb-2 text-[13px] text-[var(--text-primary)]">{picture.unreadable ? "Your picture couldn't be read on this device. Choose it again?" : 'Your picture is on another device. Add it here too?'}</p>
                     )}
                     <div className="flex items-center gap-3">
                         {(picture.url || picture.preparing) && (

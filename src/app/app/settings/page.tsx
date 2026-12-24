@@ -450,10 +450,9 @@ function DangerZone() {
         }
         setIsLoading(true);
         try {
+            const { data } = await createClient().auth.getSession();
             await apiClient.post('/api/auth/delete-account', { confirm: 'delete' });
-
-            const userId = useUserStore.getState().profile?.id;
-            if (userId) await forgetChatLook(userId);
+            if (data.session) await forgetChatLook(data.session.user.id);
 
             toast.success('Account deleted. Goodbye!');
             // Sign out client and redirect

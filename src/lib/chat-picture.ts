@@ -40,13 +40,13 @@ interface Header {
     complete: boolean;
 }
 
-function jpegHeader(bytes: Uint8Array, view: DataView): Header | null {
+function jpegHeader(bytes: Uint8Array, view: DataView): Header {
     let pixels = 0;
     let at = 2;
     while (at + 9 < bytes.length) {
-        if (bytes[at] !== 0xff) return null;
         const marker = bytes[at + 1];
-        if (marker === 0xff) { at++; continue; } // padding
+        // Padding, or stray bytes that some cameras leave between the parts
+        if (bytes[at] !== 0xff || marker === 0xff || marker === 0) { at++; continue; }
         // Start of frame, in any of its forms
         if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
             pixels = view.getUint16(at + 5) * view.getUint16(at + 7);

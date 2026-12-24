@@ -116,6 +116,14 @@ export const useCoach = create<CoachState>()(
       /** Counts loads, so a slow one cannot replace the chat opened after it. */
       let loads = 0;
       let opening: Promise<void> | null = null;
+      /** The load that is opening another chat. */
+      let openingChat = 0;
+      /** Something was done in the chat on screen, so the one being opened must not replace it. */
+      const stayHere = () => {
+        if (openingChat !== loads || !openingChat) return;
+        loads++;
+        set({ isLoadingHistory: false });
+      };
       /** The message Donna is replying to. */
       let answering: string | null = null;
 
@@ -153,7 +161,7 @@ export const useCoach = create<CoachState>()(
 
         openChat: async (conversationId: string) => {
           if (get().isLoading) return;
-          const load = ++loads;
+          const load = openingChat = ++loads;
           set({ isLoadingHistory: true });
           try {
             const res = await apiClient.get<any>(
@@ -172,7 +180,10 @@ export const useCoach = create<CoachState>()(
             console.error('[Coach] Failed to open chat:', error);
             if (load === loads) set({ error: "Couldn't open that chat. Try again." });
           } finally {
-            if (load === loads) set({ isLoadingHistory: false });
+            if (load === loads) {
+              openingChat = 0;
+              set({ isLoadingHistory: false });
+            }
           }
         },
 
@@ -213,6 +224,7 @@ export const useCoach = create<CoachState>()(
 
         sendMessage: async (text: string) => {
           if (get().isLoading) return { success: false, error: 'Still replying' };
+          stayHere();
           if (get().isPast) await get().openToday();
           const message: CoachMessage = { id: crypto.randomUUID(), role: 'user', content: text, timestamp: Date.now() };
           append(message);
@@ -224,12 +236,14 @@ export const useCoach = create<CoachState>()(
         retryMessage: async (messageId: string) => {
           const message = get().messages.find(m => m.id === messageId);
           if (!message || get().isLoading) return { success: false };
+          stayHere();
           update(messageId, { failed: false });
           return deliver(message);
         },
 
         runQuickAction: async (action: QuickAction) => {
           if (get().isLoading) return { success: false, error: 'Still replying' };
+          stayHere();
           if (get().isPast) await get().openToday();
           // The server saves its own copy; this one only fills the wait
           const asked: CoachMessage = { id: crypto.randomUUID(), role: 'user', content: QUICK_ACTION_LABELS[action], timestamp: Date.now() };
@@ -265,6 +279,7 @@ export const useCoach = create<CoachState>()(
           const option = message?.options?.find(o => o.id === optionId);
           if (!option || message?.isApplying || message?.selected_option_id) return false;
 
+          stayHere();
           update(messageId, { isApplying: true });
           set({ error: null });
           try {
@@ -296,6 +311,7 @@ export const useCoach = create<CoachState>()(
         undo: async (messageId: string) => {
           const token = get().messages.find(m => m.id === messageId)?.undoToken;
           if (!token) return false;
+          stayHere();
           try {
             const res = await apiClient.post<any>('/api/coach/undo', { undo_token: token, clientTimezone: timezone() });
             if (!res?.success) throw new Error(res?.error);

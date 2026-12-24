@@ -14,6 +14,8 @@ interface Copy {
     theme: ChatTheme | null;
     /** Chosen here and not on the server yet, so it wins over the profile. */
     unsaved: boolean;
+    /** What the server had when it was chosen. If that has changed, another device chose later. */
+    base?: ChatTheme | null;
 }
 
 const SAVE_AFTER = 500;
@@ -22,7 +24,7 @@ export const chatThemeKey = (userId: string) => `plannrai-chat-theme:${userId}`;
 function readCopy(userId: string): Copy | null {
     try {
         const saved = JSON.parse(localStorage.getItem(chatThemeKey(userId)) || 'null');
-        return saved && { theme: cleanChatTheme(saved.theme), unsaved: saved.unsaved === true };
+        return saved && { theme: cleanChatTheme(saved.theme), unsaved: saved.unsaved === true, base: cleanChatTheme(saved.base) };
     } catch {
         return null;
     }
@@ -49,11 +51,25 @@ function loadCopy(userId: string): Copy | null {
 const themeOf = (copy: Copy | null, profile: Parameters<typeof getChatTheme>[0]): ChatTheme =>
     (profile && !copy?.unsaved ? getChatTheme(profile) : copy?.theme ?? DEFAULT_CHAT_THEME);
 
+const savedTheme = (profile: { bio_data?: unknown } | null) =>
+    cleanChatTheme((profile?.bio_data as { chat_theme?: unknown } | null | undefined)?.chat_theme);
+const same = (a: ChatTheme | null | undefined, b: ChatTheme | null | undefined) =>
+    a?.color === b?.color && a?.background === b?.background && a?.dim === b?.dim;
+
 function setOnProfile(userId: string, theme: ChatTheme | null) {
     const { profile, updateProfile } = useUserStore.getState();
     if (profile?.id !== userId) return;
     const bioData = { ...(profile.bio_data as Record<string, Json> | null | undefined), chat_theme: theme && { ...theme } };
     updateProfile({ bio_data: bioData });
+}
+
+/**
+ * Another tab may have signed in as someone else since. Requests go out as whoever is
+ * signed in now, so this one's changes would end up on that account.
+ */
+export async function isSignedIn(userId: string): Promise<boolean> {
+    const { data } = await createClient().auth.getSession();
+    return data.session?.user?.id === userId;
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -62,11 +78,11 @@ let toldAboutFailure = false;
 
 async function save(userId: string) {
     const copy = useCopies.getState()[userId];
-    // A request goes out as whoever is signed in now
     if (saving || !copy?.unsaved || useUserStore.getState().profile?.id !== userId) return;
     saving = true;
     let saved = false;
     try {
+        if (!await isSignedIn(userId)) return;
         await apiClient.post('/api/settings/update', { chat_theme: copy.theme });
         saved = true;
         toldAboutFailure = false;
@@ -77,8 +93,10 @@ async function save(userId: string) {
     } finally {
         saving = false;
     }
-    if (useCopies.getState()[userId] !== copy) {
+    const now = useCopies.getState()[userId];
+    if (now !== copy) {
         // Changed again in the meantime
+        if (now?.unsaved && saved) setCopy(userId, { ...now, base: copy.theme });
         saveSoon(userId);
     } else if (saved) {
         setOnProfile(userId, copy.theme);
@@ -99,7 +117,10 @@ export function currentChatTheme(userId: string): ChatTheme {
 
 /** Null goes back to the default. */
 export function chooseChatTheme(userId: string, theme: ChatTheme | null) {
-    setCopy(userId, { theme, unsaved: true });
+    const { profile } = useUserStore.getState();
+    const copy = loadCopy(userId);
+    const base = copy?.unsaved ? copy.base : profile?.id === userId ? savedTheme(profile) : copy?.theme;
+    setCopy(userId, { theme, unsaved: true, base });
     saveSoon(userId);
 }
 
@@ -110,10 +131,15 @@ function useUserId(): string | null | undefined {
     useEffect(() => {
         if (profileId) return;
         let gone = false;
+        // Offline, renewing an old session can take a while. The chat should not wait for its look.
+        const timer = setTimeout(() => setSessionId(id => id ?? null), 1500);
         createClient().auth.getSession()
             .then(({ data }) => { if (!gone) setSessionId(data.session?.user?.id ?? null); })
             .catch(() => { if (!gone) setSessionId(null); });
-        return () => { gone = true; };
+        return () => {
+            gone = true;
+            clearTimeout(timer);
+        };
     }, [profileId]);
     return profileId ?? sessionId;
 }
@@ -126,18 +152,24 @@ export function useChatTheme() {
     const copy = held === undefined && userId ? readCopy(userId) : held;
     const theme = themeOf(copy, profile);
 
-    // One that never reached the server gets another try
+    // One that never reached the server gets another try, unless another device has chosen since
     const hasProfile = !!profile;
     useEffect(() => {
-        if (userId && hasProfile && loadCopy(userId)?.unsaved) saveSoon(userId);
+        if (!userId || !hasProfile) return;
+        const fromLastVisit = !(userId in useCopies.getState());
+        const waiting = loadCopy(userId);
+        if (!waiting?.unsaved) return;
+        const onServer = savedTheme(useUserStore.getState().profile);
+        if (fromLastVisit && !same(waiting.base, onServer)) setCopy(userId, { theme: onServer, unsaved: false });
+        else saveSoon(userId);
     }, [userId, hasProfile]);
 
     // Keep the copy up to date for the next visit
     useEffect(() => {
         if (!userId || !profile) return;
         const now = loadCopy(userId);
-        const saved = cleanChatTheme((profile.bio_data as { chat_theme?: unknown } | null | undefined)?.chat_theme);
-        if (!now?.unsaved && JSON.stringify(now?.theme ?? null) !== JSON.stringify(saved)) setCopy(userId, { theme: saved, unsaved: false });
+        const saved = savedTheme(profile);
+        if (!now || (!now.unsaved && !same(now.theme, saved))) setCopy(userId, { theme: saved, unsaved: false });
     }, [userId, profile]);
 
     // Changed in another tab, which does the saving
