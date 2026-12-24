@@ -3,6 +3,7 @@ import sanitizeHtml from 'sanitize-html';
 import { CalendarEngine } from '@/lib/calendar/calendar-engine';
 import { buildCalendarContext } from '@/lib/calendar/context-builder';
 import { generateWeekPlan } from '@/lib/calendar/ai/plan-week';
+import { repairGoalValue } from '@/lib/goals/schema';
 import { writeWeek } from './week-writer';
 import { copyWeekForward, BIO_TYPES } from './week-copy';
 import { validateGoalFields } from '@/lib/goals/schema';
@@ -1429,15 +1430,17 @@ export class PatchService {
             }
             case 'create_goal': {
                 const payload = op.payload || {};
+                const pillar = String(payload.pillar || '').toLowerCase();
+                const category = repairGoalValue('category', pillar) ?? pillar;
                 const insertData: any = {
                     user_id: userId,
                     title: payload.title || 'New Goal',
-                    pillar: payload.pillar || 'General',
+                    category,
+                    pillar: category,
                     minutes_per_day: payload.minutes_per_day || 60,
                     days_per_week: payload.days_per_week || 5,
                     weekly_target_minutes: (payload.minutes_per_day || 60) * (payload.days_per_week || 5),
-                    is_active: true,
-                    priority: 5,
+                    status: 'active',
                 };
                 if (payload.preferred_windows !== undefined) insertData.preferred_windows = payload.preferred_windows;
                 const { data, error } = await supabase

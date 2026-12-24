@@ -231,8 +231,6 @@ export const PUT = secureApiRoute(
         if (data.pillar !== undefined) updates.pillar = data.pillar;
         if (data.description !== undefined) updates.description = data.description;
         if (data.priority !== undefined) updates.priority = data.priority;
-        if (data.color !== undefined) updates.color = data.color;
-        if (data.emoji !== undefined) updates.emoji = data.emoji;
         
         if (data.is_paused !== undefined) updates.is_paused = data.is_paused;
         if (data.status !== undefined) updates.status = data.status;

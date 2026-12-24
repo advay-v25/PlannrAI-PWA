@@ -13,7 +13,7 @@ export const POST = secureApiRoute(
         // 1. Gather Context
         const { data: profile } = await supabase.from('profiles').select('full_name, sleep_start, sleep_end, bio_data').eq('id', userId).single();
         const { data: goals } = await supabase.from('goals').select('id, title, category, importance').eq('user_id', userId).eq('status', 'active');
-        const { data: existingStacks } = await supabase.from('habit_stacks').select('id, name, trigger_habit, action_habit').eq('user_id', userId);
+        const { data: existingStacks } = await supabase.from('habit_stacks').select('id, trigger_habit, action_habit').eq('user_id', userId);
 
         const aiContext = {
             target_routine: mode,
@@ -24,7 +24,7 @@ export const POST = secureApiRoute(
                 ai_profile: (profile as any)?.bio_data?.ai_profile || null
             },
             goals: goals?.map(g => ({ title: g.title, category: g.category, importance: g.importance })) || [],
-            existing_stacks: existingStacks?.map(s => s.name || s.trigger_habit) || [],
+            existing_stacks: existingStacks?.map(s => s.trigger_habit) || [],
             constraints
         };
 

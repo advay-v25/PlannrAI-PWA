@@ -41,10 +41,10 @@ export async function buildCoachContext(userId: string, supabase: SupabaseClient
 
         // 4. Recent Logs (Last 3 days for context)
         supabase.from('daily_logs')
-            .select('date, energy_level, mood, notes')
+            .select('date:log_date, energy_level, mood, challenges')
             .eq('user_id', userId)
-            .gte('date', format(subDays(today, 3), 'yyyy-MM-dd'))
-            .order('date', { ascending: false })
+            .gte('log_date', format(subDays(today, 3), 'yyyy-MM-dd'))
+            .order('log_date', { ascending: false })
             .limit(3),
 
         // 5. User Profile (Preferences)

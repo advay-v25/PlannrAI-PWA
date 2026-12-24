@@ -188,25 +188,48 @@ export async function writeWeek(opts: WriteWeekOptions): Promise<WeekWriteResult
     // ── 1. Undo snapshot ─────────────────────────────────────────────
     if (snapshot) {
         try {
-            const from = clearRange?.start || new Date().toISOString().split('T')[0];
-            const { data: rows } = await supabase
-                .from('schedule_blocks')
-                .select('*')
-                .eq('user_id', userId)
-                .gte('date', from)
-                .lte('date', addDaysIso(from, 13));
+            // Every day this write can touch, and no others: undo restores all of them
+            const days = [
+                ...(clearRange ? [clearRange.start, clearRange.end] : []),
+                ...add.map(b => b.date),
+                ...update.map(u => u.changes?.date),
+            ].filter(Boolean) as string[];
+            const existing = [...update.map(u => u.id), ...remove];
+            if (existing.length > 0) {
+                const { data, error } = await supabase.from('schedule_blocks').select('date').eq('user_id', userId).in('id', existing);
+                if (error) throw error;
+                days.push(...(data || []).map((b: any) => b.date));
+            }
+            days.sort();
+            const range = { start: days[0], end: days[days.length - 1] };
 
-            const { data: version } = await supabase
-                .from('schedule_versions')
-                .insert({
-                    user_id: userId,
-                    snapshot: rows || [],
-                    trigger_action: action,
-                    created_at: new Date().toISOString(),
-                })
-                .select('id')
-                .single();
-            result.version_id = version?.id || null;
+            if (range.start) {
+                const { data: rows, error: readError } = await supabase
+                    .from('schedule_blocks')
+                    .select('*')
+                    .eq('user_id', userId)
+                    .gte('date', range.start)
+                    .lte('date', range.end);
+                // An empty snapshot saved after a failed read would make undo delete everything
+                if (readError) throw readError;
+
+                const { data: version, error } = await supabase
+                    .from('schedule_versions')
+                    .insert({
+                        user_id: userId,
+                        week_start: range.start,
+                        source: action === 'manual' ? 'manual' : 'ai_optimize',
+                        reason: action,
+                        snapshot: rows || [],
+                        snapshot_before: rows || [],
+                        patch_json: { range },
+                        created_at: new Date().toISOString(),
+                    })
+                    .select('id')
+                    .single();
+                if (error) throw error;
+                result.version_id = version.id;
+            }
         } catch (e) {
             console.warn('[WeekWriter] Snapshot failed, continuing:', e);
         }

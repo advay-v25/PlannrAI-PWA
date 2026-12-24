@@ -110,7 +110,7 @@ export async function buildFeatureContext(
     let habitStacksPromise = Promise.resolve({ data: [] });
     if (includeHabitStacks) {
         habitStacksPromise = supabase.from('habit_stacks')
-            .select('name, trigger_habit, action_habit, preferred_window, action_duration_mins')
+            .select('trigger_habit, action_habit, preferred_window, action_duration_mins')
             .eq('user_id', userId)
             .eq('enabled', true) as any;
     }

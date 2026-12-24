@@ -15,7 +15,7 @@ export const POST = secureApiRoute(
         const [goalRes, profileRes, habitsRes, otherGoalsRes] = await Promise.all([
             supabase.from('goals').select('*').eq('id', goal_id).single(),
             supabase.from('profiles').select('*').eq('id', userId).single(),
-            supabase.from('habit_stacks').select('name, preferred_window').eq('user_id', userId).eq('enabled', true),
+            supabase.from('habit_stacks').select('trigger_habit, action_habit, preferred_window').eq('user_id', userId).eq('enabled', true),
             supabase.from('goals').select('title, category, minutes_per_day').eq('user_id', userId).eq('is_paused', false).neq('id', goal_id)
         ]);
 

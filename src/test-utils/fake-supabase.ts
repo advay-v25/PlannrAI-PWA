@@ -2,8 +2,8 @@
  * In-memory stand-in for the Supabase query builder, for route tests.
  *
  * It applies filters for real, so a missing `.gte('date', …)` shows up as
- * deleted rows. Pass `columns` for a table and selecting anything else fails the
- * whole query with `data: null`, which is how PostgREST behaves.
+ * deleted rows. Pass `columns` for a table and selecting or writing anything else
+ * fails the whole query with `data: null`, which is how PostgREST behaves.
  */
 type Row = Record<string, any>;
 
@@ -37,17 +37,26 @@ export function fakeSupabase(tables: Record<string, Row[]>, columns: Record<stri
         let error: { message: string } | null = null;
         let limit = Infinity;
         let single = false;
+        let upsertKeys: string[] | null = null;
 
         const run = () => {
             if (error) return { data: null, error, count: null };
             const matches = (r: Row) => filters.every(f => f(r));
             let result: Row[];
             const written = action === 'insert' ? [payload].flat() : action === 'update' ? [payload] : [];
+            const known = columns[table];
+            const extra = known && written.flatMap(r => Object.keys(r)).find(k => !known.includes(k));
+            if (extra) return { data: null, error: { message: `Could not find the '${extra}' column of '${table}'` }, count: null };
             const broken = written.map(r => violation(table, r, tables)).find(Boolean);
             if (broken) return { data: null, error: { message: broken }, count: null };
             if (action === 'insert') {
-                result = (Array.isArray(payload) ? payload : [payload]).map(r => ({ id: `new-${nextId++}`, ...r }));
-                rows.push(...result);
+                result = [payload].flat().map((r: Row) => {
+                    const existing = upsertKeys && rows.find(row => upsertKeys!.every(k => row[k] === r[k]));
+                    if (existing) return Object.assign(existing, r);
+                    const row = { id: `new-${nextId++}`, ...r };
+                    rows.push(row);
+                    return row;
+                });
             } else if (action === 'delete') {
                 result = rows.filter(matches);
                 tables[table] = rows.filter(r => !result.includes(r));
@@ -74,15 +83,22 @@ export function fakeSupabase(tables: Record<string, Row[]>, columns: Record<stri
         const query: any = {
             select(list = '*') {
                 const known = columns[table];
-                if (known && list !== '*') {
-                    const unknown = list.split(',').map((c: string) => c.trim()).find((c: string) => !known.includes(c));
+                if (known && list !== '*' && !list.includes('(')) {
+                    const unknown = list.split(',').map((c: string) => c.trim().split(':').pop()!).find((c: string) => !known.includes(c));
                     if (unknown) error = { message: `column ${table}.${unknown} does not exist` };
                 }
                 return query;
             },
             insert(value: any) { action = 'insert'; payload = value; return query; },
             update(value: any) { action = 'update'; payload = value; return query; },
-            upsert(value: Row, { onConflict = 'user_id' in value ? 'user_id' : 'id' }: { onConflict?: string } = {}) {
+            upsert(value: Row | Row[], { onConflict }: { onConflict?: string } = {}) {
+                if (Array.isArray(value)) {
+                    action = 'insert';
+                    payload = value;
+                    upsertKeys = (onConflict || 'id').split(',').map(k => k.trim());
+                    return query;
+                }
+                onConflict ??= 'user_id' in value ? 'user_id' : 'id';
                 const keys = onConflict.split(',').map(k => k.trim());
                 const existing = rows.find(r => keys.every(k => r[k] === value[k]));
                 payload = value;
@@ -100,6 +116,11 @@ export function fakeSupabase(tables: Record<string, Row[]>, columns: Record<stri
             lte: filter((v, a) => v <= a),
             in: filter((v, a) => a.includes(v)),
             is: filter((v, a) => (v ?? null) === a),
+            not(column: string, operator: string, arg: any) {
+                if (operator !== 'is') throw new Error(`fakeSupabase: .not(…, '${operator}') is not supported`);
+                filters.push(r => (read(r, column) ?? null) !== arg);
+                return query;
+            },
             order(column: string, opts?: { ascending?: boolean }) {
                 orders.push({ column, ascending: opts?.ascending !== false });
                 return query;

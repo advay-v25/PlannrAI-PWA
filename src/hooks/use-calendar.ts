@@ -440,7 +440,7 @@ export function useCalendar(initialDate: Date = new Date()) {
     const undoLastCalendarAction = async () => {
         if (!lastUndoToken) return;
         try {
-            await apiClient.post('/api/patch/undo', { undo_token: lastUndoToken });
+            await apiClient.post('/api/calendar/undo', { version_id: lastUndoToken });
             setLastUndoToken(null);
             await loadData();
             showToast('Undone!', 'success');

@@ -52,7 +52,7 @@ export const GET = secureApiRoute(
         // 4. Fetch Habit Stacks Summary (for dropdowns)
         const { data: stacks } = await supabase
             .from('habit_stacks')
-            .select('id, name, duration_min')
+            .select('id, trigger_habit, action_habit, duration_min')
             .eq('user_id', userId)
             .eq('is_active', true);
 

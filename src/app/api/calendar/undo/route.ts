@@ -51,7 +51,7 @@ export const POST = secureApiRoute(
 
         // 2b. Infer Range if missing (legacy schedule_versions path)
         if (!targetRange) {
-            let query = supabase.from('schedule_versions').select('id, week_start').eq('user_id', userId);
+            let query = supabase.from('schedule_versions').select('id, week_start, patch_json').eq('user_id', userId);
 
             if (version_id) {
                 query = query.eq('id', version_id);
@@ -68,7 +68,7 @@ export const POST = secureApiRoute(
             // Infer proper range
             const start = data.week_start; // DATE string YYYY-MM-DD
             const end = format(addDays(parseISO(start), 6), 'yyyy-MM-dd');
-            targetRange = { start, end };
+            targetRange = data.patch_json?.range || { start, end };
 
             // If we found the latest version, we should use its ID to be explicit
             if (!targetVersionId) {
