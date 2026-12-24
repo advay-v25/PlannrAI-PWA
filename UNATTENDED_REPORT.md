@@ -12,7 +12,7 @@ Finished. Nothing has been pushed, merged or deployed, and the live database was
   - The table `context_snapshots` was never created: its migration is saved as `.txt`. Only code nothing calls uses it.
 - **`test-delete-auth.js` in the repo root deletes a real account when run.** Consider removing it.
 - **"Ask before changing" in Settings does nothing.** Donna acts without asking when a request is clear (Prompt 57), and never reads that setting. Decide: make her follow it, or remove it.
-- **Planning only today again can drop a rescheduled block (Prompt 72).** Planning a week or a day now keeps what you rescheduled, so missed blocks can go anywhere in the next seven days. One case is left: "redo my day" (or a new plan for one day) can only use that day, and there is at most one body block a day. If the new plan has its own Gym, the rescheduled one is taken off, and she says "There was no room left for Gym." Undo brings it back. Should it move to another day instead?
+- **At most one body block a day can cost you a rescheduled one (Prompt 72).** When you plan a week, a rescheduled Gym only gets a day without another body block. If the goal is every day, no such day is left, so it is taken off and you are told "There was no room left for Gym." "Redo my day" does the same when today's new plan has its own Gym, because it can only use today. Undo brings it back. Should such a block be allowed as a second one that day, or move to another day?
 
 ## 2. Check by hand
 
@@ -57,6 +57,8 @@ On `chore/unattended-sweep`:
 - Prompt 70, rescheduling missed blocks: `a4ce4c5` (a block moved ahead loses its mark, however it is moved, and Undo puts the mark back) and `b3f3e50` (Donna's plan for a list of missed blocks, without AI). 61 new tests, and 24 checks in a browser at 1280px and 390px.
 - Prompt 71, the daily review: `184e4f7`, `aac3d76`, `35ec4a4`, `f539664`, `eb8f5e1`, `334c3f0`. The Day page inside Review, the card in the morning, and "Day by day" in the weekly review. No AI. 78 new tests, and 208 checks in a browser at 1280, 768 and 390px, dark and light.
 - Prompt 72, planning keeps what was rescheduled: `f53618b`, `f6effcd`, `5824db6`, `0e4396e`. The weekly review, "redo my week", "redo my day" and the calendar's plans write the new plan first and then find the rescheduled blocks a place around it. If there is none, you are told. Copying last week counts such a block once, on its own day. 40 new tests, and 14 checks in a browser at 1280px and 390px.
+- Prompt 73, faults in the daily review: see section 7. `df08594`, `3da43cf`, `820e3ff`, `437a07f`, `b88b968`, `4154c2e`.
+- Prompt 74, moving a block no longer needs the columns with the actual times: `3923185`. It is not certain that your database has them. Without them every drag, edit and Undo would have failed since Prompt 70. 14 new tests.
 
 ## 4. Not done
 
@@ -71,11 +73,11 @@ On `chore/unattended-sweep`:
 
 ## 5. Final results
 
-On `chore/unattended-sweep`, 25 Dec 2026, after Prompt 72. `npm test`:
+On `chore/unattended-sweep`, 25 Dec 2026, after Prompts 73 and 74. `npm test`:
 
 ```
-Test Suites: 56 passed, 56 total
-Tests:       1005 passed, 1005 total
+Test Suites: 58 passed, 58 total
+Tests:       1027 passed, 1027 total
 Snapshots:   1 passed, 1 total
 ```
 
@@ -136,3 +138,50 @@ Safari, a real phone, your account and the real database were not tested.
 4. Rename the coach right after choosing a theme, then reload. Both should be kept.
 5. Start a new chat, tap a quick prompt, stop it. The large prompts should come back.
 6. Set the phone's text size to the largest and open a new chat.
+
+## 7. Daily review
+
+### What was built (Prompts 70 to 72)
+
+- Review now opens on **Day**: yesterday's figures, wins, losses, and the blocks that did not happen, each with Yes or No. **Week** is the weekly review, with a new "Day by day" card.
+- In the morning a card asks you to open yesterday's review. "Not now" keeps it away until you open the app again. Opening the review ends it on every device.
+- "Reschedule with Donna" gives a plan for the next seven days. "Do it" moves the blocks, and Undo puts them back exactly.
+- Planning a week or a day keeps what you rescheduled, and tells you if something no longer fits.
+- No AI is used in any of this.
+
+### What was found and fixed (Prompt 73)
+
+A reviewer that had not seen the code checked every point of the three prompts. I then went through the prompt's list in Chromium.
+
+- **Undo could wipe finished work.** You rescheduled Gym, did it, and then tapped Undo: it went back to "missed". Undo now leaves it and says so.
+- **"Re-optimize" on Home deleted rescheduled blocks** without a word. It now plans around them.
+- **A plan from before midnight could be carried out after it**, into the past. Only with a bedtime after midnight. It is now refused.
+- **Undo of a planned week lost a "missed" mark** in two rare cases.
+- **If your hours could not be read, default ones were used**, and a block could be called "no room" and removed. Now it stops with an error and nothing changes.
+- **The app did not load at all when the browser blocks storage.** My own fault, from the lint work in Prompt 58 (`d470fa5`).
+- The morning card could say "the other one" about a different block. It could also show the previous day for a moment after a night in the background.
+- The message after planning in the weekly review missed its first date: "(–Jan 3)".
+
+### What was left, and why
+
+- One body block a day: see section 1. It is a rule from Prompts 70 and 72.
+- Missed blocks of a paused or archived goal are still offered. You choose per block, so nothing moves by itself. The prompts do not say.
+- The card does not appear by itself at 06:00 while the app is open. It comes the next time you open it, or after 30 minutes away, as Prompt 71 says.
+- "I'm behind" does not mark what it moves as rescheduled, so planning the week again clears those as before.
+- If "I did this" is saved but the figures cannot be loaded again, the old ones stay until you come back to the page.
+- The weekly card is not checked again in an app that stays open from Sunday to Monday. It was like that before.
+- A session can be missing from next week's copy if you deleted the rescheduled block, or put another goal at its old time.
+- On a day that has sleep or meals on the calendar, Home's "Re-optimize" is probably refused altogether, because it tries to delete those. Read in the code, not tried. It is older than this work.
+- For the streak the app reads up to 400 days of blocks in one go. The database returns 1,000 rows at most by default, so a long history may be cut off. Suspected, not checked.
+
+### Try this by hand
+
+1. In the morning, open the app: the card should be there. Tap "Not now", go to another page, then reload.
+2. Open the review, choose Yes for two blocks, tap "Reschedule with Donna", then "Do it". Look at the calendar, then Undo.
+3. Do it again without Undo, and plan the week: in the weekly review on a Monday, with "Redo my week", and with Plan Week. Your two blocks should still be there.
+4. Mark a rescheduled block as done and tap Undo in the chat. It should refuse.
+5. On your phone: the Review button at the top, and the card above the bottom bar.
+
+Tested with a made-up backend in Chromium only: not in Safari, on a real phone or with your account.
+
+To see all this: Ctrl+C in the terminal where PlannrAI runs, then `npm run build && npm start -- -p 3456`.
