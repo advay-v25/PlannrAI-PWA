@@ -534,7 +534,7 @@ export async function act(env: CoachEnv, ops: any[], wording?: string): Promise<
     if (!result.ok) return say(result.reason === 'rejected' ? FIXED : result.reason === 'partial' ? HALF : BROKEN);
     const done = result.changes.length > 0 ? describeApplied(result.changes, env.today) : wording || 'Done.';
     return {
-        content: result.errors.length > 0 ? `${done} The rest didn't go through.` : done,
+        content: [done, result.errors.length > 0 && "The rest didn't go through.", result.note].filter(Boolean).join(' '),
         mode: 'executed',
         applied: { undo_token: result.undoToken, changes: result.changes },
         pending: null,

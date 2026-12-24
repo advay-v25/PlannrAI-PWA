@@ -3,10 +3,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { isImmutableTarget } from '@/lib/coach/block-resolver';
 import { PatchService } from '@/lib/services/patch-service';
 import { getUserToday } from '@/lib/timezone';
+import { noRoomNote } from '@/lib/calendar/rescheduled';
 import type { ChangeRecord } from './wording';
 
 export type ApplyResult =
-    | { ok: true; undoToken: string | null; changes: ChangeRecord[]; applied: number; errors: string[] }
+    | { ok: true; undoToken: string | null; changes: ChangeRecord[]; applied: number; errors: string[]; /** What the user should know besides: a block that no longer fitted */ note: string | null }
     | { ok: false; reason: 'rejected' | 'failed' | 'partial'; errors: string[] };
 
 /**
@@ -49,6 +50,7 @@ export async function applyCoachPatch(userId: string, patch: any, supabase: Supa
             .filter(Boolean),
         applied: result.changes,
         errors: result.errors || [],
+        note: noRoomNote((result.op_results || []).flatMap((r: any) => r.data?.blocks_skipped || [])),
     };
 }
 

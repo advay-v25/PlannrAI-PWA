@@ -18,6 +18,8 @@ import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
 import { markAfterMove } from '@/lib/calendar/moved-block';
 import { resolveDaySettings } from '@/lib/calendar/context-builder';
 import { resolvedAnchorRanges } from '@/lib/calendar/travel';
+import { isStillWanted } from '@/lib/calendar/rescheduled';
+import { placeRescheduled } from './place-rescheduled';
 
 export type WriteAction = 'plan_week' | 'weekly_review' | 'optimize_day' | 'replan' | 'manual';
 
@@ -77,6 +79,11 @@ export interface WriteWeekOptions {
     add?: BlockDraft[];
     update?: Array<{ id: string; changes: Record<string, any> }>;
     remove?: string[];
+    /**
+     * Rescheduled blocks the caller would otherwise clear by id, and the days they may
+     * go to. The ones in `clearRange` are found here.
+     */
+    setAside?: { blocks: any[]; range: { start: string; end: string } } | null;
     /**
      * On for every planner-driven write. Off only for a caller that has
      * already resolved its blocks against the target week's commitments.
@@ -146,6 +153,24 @@ export function addDaysIso(date: string, days: number): string {
 }
 
 export async function writeWeek(opts: WriteWeekOptions): Promise<WeekWriteResult> {
+    const range = opts.setAside?.range ?? opts.clearRange;
+    if (!range) return writePlan(opts, [], null);
+
+    const { data: owner } = await opts.supabase.from('profiles').select('timezone').eq('id', opts.userId).maybeSingle();
+    const now = nowInTimezone(owner?.timezone || DEFAULT_TIMEZONE);
+    const aside = [...(opts.setAside?.blocks ?? [])];
+    const result = await writePlan(opts, aside, now);
+    if (aside.length > 0) await placeRescheduled(opts.supabase, opts.userId, aside, range, now, result);
+    return result;
+}
+
+/**
+ * Writes the plan as if the rescheduled blocks were not there. The ones it comes
+ * across go in `aside`, still on the calendar, to be given a place afterwards.
+ */
+async function writePlan(
+    opts: WriteWeekOptions, aside: any[], clock: { date: string; time: string } | null
+): Promise<WeekWriteResult> {
     const {
         userId,
         supabase,
@@ -263,8 +288,12 @@ export async function writeWeek(opts: WriteWeekOptions): Promise<WeekWriteResult
         if (selErr) throw new Error(`WeekWriter could not read the target window: ${selErr.message}`);
 
         inRangeRows = inRange || [];
-        const ids = (inRange || [])
+        const clearing = (inRange || [])
             .filter((b: any) => {
+                // The plan covers today as well when today is not cleared, so what is
+                // still to come today has to make way for it too
+                if (clock && isStillWanted(b) && !b.is_locked && b.date === clock.date
+                    && b.start_time.slice(0, 5) > clock.time) return true;
                 if (notBefore && b.date <= notBefore) return false;
                 if (b.is_locked) return false;
                 // §4: a completion mark on a day BEFORE the generation day is a
@@ -284,8 +313,9 @@ export async function writeWeek(opts: WriteWeekOptions): Promise<WeekWriteResult
                 // (The past-day case is already handled above, before this.)
                 if (b.date < markCutoffDate && (b.status === 'done' || b.status === 'in_progress')) return false;
                 return true;
-            })
-            .map((b: any) => b.id);
+            });
+        aside.push(...clearing.filter(isStillWanted));
+        const ids = clearing.filter((b: any) => !isStillWanted(b)).map((b: any) => b.id);
         for (const id of ids) clearedIds.add(id);
 
         if (ids.length > 0) {
@@ -397,11 +427,12 @@ export async function writeWeek(opts: WriteWeekOptions): Promise<WeekWriteResult
         const alreadyByDateGoal = new Map<string, number>();
         const { data: existing } = await supabase
             .from('schedule_blocks')
-            .select('date, goal_id, start_time, end_time')
+            .select('id, date, goal_id, start_time, end_time')
             .eq('user_id', userId)
             .in('date', targetDates)
             .not('goal_id', 'is', null);
         for (const eb of existing || []) {
+            if (aside.some(b => b.id === eb.id)) continue;
             const key = `${eb.date}|${eb.goal_id}`;
             alreadyByDateGoal.set(
                 key,
@@ -501,7 +532,7 @@ export async function writeWeek(opts: WriteWeekOptions): Promise<WeekWriteResult
     // still on the day.
     {
         const survivors = inRangeRows
-            .filter((b: any) => !clearedIds.has(b.id) && b.start_time && b.end_time)
+            .filter((b: any) => !clearedIds.has(b.id) && !aside.some(a => a.id === b.id) && b.start_time && b.end_time)
             .map((b: any) => ({
                 date: b.date, start_time: b.start_time, end_time: b.end_time, title: b.title,
             }));

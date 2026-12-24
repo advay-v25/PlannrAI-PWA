@@ -7,6 +7,7 @@ import type { ScheduleBlock, Goal, Commitment, HabitStack } from '@/types/databa
 import { useToast } from '@/components/ui/toast';
 import { useAppEvent } from '@/lib/events';
 import { markAfterMove } from '@/lib/calendar/moved-block';
+import { noRoomNote } from '@/lib/calendar/rescheduled';
 
 export type ViewMode = 'grid' | 'agenda';
 
@@ -441,8 +442,10 @@ export function useCalendar(initialDate: Date = new Date()) {
             await loadData();
             const total = (result.added || 0);
             const failed = result.failed?.length || 0;
-            if (failed > 0) showToast(`Plan applied, but ${failed} block${failed === 1 ? '' : 's'} could not be saved.`, 'error');
-            else showToast(`✅ Plan applied! ${total} blocks created.`, 'success');
+            const noRoom = noRoomNote(result.skipped);
+            const also = noRoom ? ` ${noRoom}` : '';
+            if (failed > 0) showToast(`Plan applied, but ${failed} block${failed === 1 ? '' : 's'} could not be saved.${also}`, 'error', noRoom ? 8000 : undefined);
+            else showToast(`✅ Plan applied! ${total} blocks created.${also}`, 'success', noRoom ? 8000 : undefined);
         } catch (e: any) {
             showToast(e?.message || "Failed to apply option", "error");
             throw e;

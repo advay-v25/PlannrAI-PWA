@@ -3,7 +3,7 @@ import sanitizeHtml from 'sanitize-html';
 import { CalendarEngine } from '@/lib/calendar/calendar-engine';
 import { buildCalendarContext } from '@/lib/calendar/context-builder';
 import { generateWeekPlan } from '@/lib/calendar/ai/plan-week';
-import { metaWhenRescheduled } from '@/lib/calendar/rescheduled';
+import { isStillWanted, metaWhenRescheduled } from '@/lib/calendar/rescheduled';
 import { writeWeek } from './week-writer';
 import { copyWeekForward, BIO_TYPES } from './week-copy';
 import { repairGoalValue, validateGoalFields } from '@/lib/goals/schema';
@@ -1189,11 +1189,14 @@ export class PatchService {
         const finished = (cleared || []).filter((b: any) => b.status === 'done' && !before.has(b.id));
         const overlaps = (a: any, b: any) => a.date === b.date
             && this.timeToMin(a.start_time) < this.timeToMin(b.end_time) && this.timeToMin(a.end_time) > this.timeToMin(b.start_time);
+        const placeOf = (b: any) => `${b.date} ${this.timeToMin(b.start_time)} ${this.timeToMin(b.end_time)}`;
         const blocksToInsert = [
             ...snapshot.map(b => {
                 const { created_at, updated_at, ...rest } = b;
                 const since = now.get(b.id);
-                return { ...rest, user_id: userId, ...(since ? { status: since.status, checklist: since.checklist } : {}) };
+                // Planned again only because it was given another time: back there, its old mark is true again
+                const replaced = since?.status === 'planned' && placeOf(since) !== placeOf(b);
+                return { ...rest, user_id: userId, ...(since ? { checklist: since.checklist, ...(replaced ? {} : { status: since.status }) } : {}) };
             }).filter(b => b.status === 'done' || !finished.some((f: any) => overlaps(f, b))),
             ...finished,
         ];
@@ -2059,18 +2062,20 @@ export class PatchService {
                 //    never once fired.
                 const { data: todayBlocks, error: readErr } = await supabase
                     .from('schedule_blocks')
-                    .select('id, block_type, start_time, status, date, is_locked')
+                    .select('*')
                     .eq('user_id', userId)
                     .eq('date', todayStr);
                 if (readErr) throw new Error(`Replan failed to read today: ${readErr.message}`);
 
-                const idsToRemove = (todayBlocks || []).filter((b: any) => {
+                const toClear = (todayBlocks || []).filter((b: any) => {
                     if (!withinToday(b.date, b.start_time)) return false; // earlier today is safe
                     if (b.is_locked) return false;
                     if (b.block_type === 'anchor') return false;
                     if (b.status === 'done' || b.status === 'in_progress') return false;
                     return true;
-                }).map((b: any) => b.id);
+                });
+                const rescheduled = toClear.filter(isStillWanted);
+                const idsToRemove = toClear.filter((b: any) => !isStillWanted(b)).map((b: any) => b.id);
 
                 // 5. The replacement set, under the SAME predicate. Bio blocks
                 //    are included now (the BIO_TYPES filter is gone) because the
@@ -2093,6 +2098,7 @@ export class PatchService {
                     action: 'replan',
                     clearRange: null,
                     remove: idsToRemove,
+                    setAside: { blocks: rescheduled, range: { start: todayStr, end: todayStr } },
                     add: dayBlocks,
                     filterCommitmentOverlaps: true,
                     enforceGoalDailyLimits: true,

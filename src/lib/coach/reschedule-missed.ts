@@ -1,5 +1,5 @@
 import { isImmutableTarget } from './block-resolver';
-import { loadCalendarDays, nearestFree, type CalendarDays } from './free-time';
+import { loadCalendarDays, nearestFree, whatIsAt, type CalendarDays } from './free-time';
 import { chatDay, dayName, hhmm, lengthOf, listNames, minutesOf, moveLine, RESCHEDULE_MISSED } from './wording';
 import { nextDay } from './understand';
 import { toHHMM } from '@/lib/calendar/travel';
@@ -58,9 +58,13 @@ export function daysThisWeek(today: string): string[] {
 
 export interface Move { block: MissedBlock; date: string; start: string; end: string }
 
-/** Finds each block a time, in the order given: the first one has first pick. */
+/**
+ * Finds each block a time, in the order given: the first one has first pick.
+ * With `keepPlace` a block has a place already: that one if it is free, then its own day, then the others.
+ */
 export function planMoves(
-    ordered: MissedBlock[], calendar: CalendarDays, goals: GoalRow[], now: { date: string; time: string }, days: string[]
+    ordered: MissedBlock[], calendar: CalendarDays, goals: GoalRow[], now: { date: string; time: string }, days: string[],
+    { keepPlace = false }: { keepPlace?: boolean } = {}
 ): { moves: Move[]; left: MissedBlock[] } {
     const leaving = ordered.map(b => b.id);
     const isBody = (b: Pick<MissedBlock, 'goal_id' | 'pillar' | 'block_type'>) => (goals.find(g => g.id === b.goal_id)?.pillar || b.pillar) === 'body' && b.block_type === 'goal';
@@ -80,12 +84,16 @@ export function planMoves(
     for (const block of ordered) {
         const minutes = lengthOf(block.start_time, block.end_time) || SHORTEST;
         const around = minutesOf(block.start_time);
-        const allowed = days.filter(date => !isBody(block)
+        const own = keepPlace && days.includes(block.date) ? [block.date] : [];
+        const allowed = [...own, ...days.filter(date => !own.includes(date))].filter(date => !isBody(block)
             || !plan.blocks.some(b => b.date === date && !released.includes(b.status) && isBody(b)));
-        const quiet = allowed.filter(date => moves.filter(m => m.date === date).length < A_DAY);
+        const quiet = allowed.filter(date => keepPlace || moves.filter(m => m.date === date).length < A_DAY);
         const start = (date: string, length: number) =>
             nearestFree(plan, date, length, around, { notBefore: notBefore(date), endBy: calendar.windDownStart });
 
+        // Not only on a quarter hour, and one that has begun may finish
+        const free = own.includes(allowed[0]) && !isOver(block, now) && around + minutes <= calendar.windDownStart
+            && !whatIsAt(plan, block.date, around, around + minutes);
         const findIn = (dates: string[]) => {
             for (const date of dates) {
                 const at = start(date, minutes);
@@ -103,7 +111,7 @@ export function planMoves(
             return null;
         };
         const others = allowed.filter(date => !quiet.includes(date));
-        const found = findIn(quiet) ?? findIn(others) ?? longestIn(quiet) ?? longestIn(others);
+        const found = (free ? { date: block.date, at: around, length: minutes } : null) ?? findIn(quiet) ?? findIn(others) ?? longestIn(quiet) ?? longestIn(others);
         if (!found) {
             left.push(block);
             continue;

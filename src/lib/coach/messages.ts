@@ -76,14 +76,16 @@ export async function recordChoice(supabase: SupabaseClient, choice: {
     undoToken: string | null;
     changes: ChangeRecord[];
     today: string;
+    /** Said after it */
+    note?: string | null;
 }): Promise<SavedMessage | null> {
-    const { userId, message, optionId, label, undoToken, changes, today } = choice;
+    const { userId, message, optionId, label, undoToken, changes, today, note } = choice;
 
     const reply = await saveCoachMessage(supabase, {
         conversation_id: message.conversation_id,
         user_id: userId,
         role: 'assistant',
-        content: describeApplied(changes, today),
+        content: [describeApplied(changes, today), note].filter(Boolean).join(' '),
         mode: 'executed',
         applied: { undo_token: undoToken, changes, choice: label },
     });

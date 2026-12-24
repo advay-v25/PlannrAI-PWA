@@ -121,6 +121,17 @@ export function fakeSupabase(tables: Record<string, Row[]>, columns: Record<stri
                 filters.push(r => (read(r, column) ?? null) !== arg);
                 return query;
             },
+            /** Only `column.is.null` and `column.eq.true|false`. */
+            or(list: string) {
+                const parts = list.split(',').map(part => {
+                    const [column, operator, value] = part.split('.');
+                    const arg = ({ null: null, true: true, false: false } as Record<string, boolean | null>)[value];
+                    if (!['is', 'eq'].includes(operator) || arg === undefined) throw new Error(`fakeSupabase: .or('${list}') is not supported`);
+                    return (r: Row) => (read(r, column) ?? null) === arg;
+                });
+                filters.push(r => parts.some(p => p(r)));
+                return query;
+            },
             order(column: string, opts?: { ascending?: boolean }) {
                 orders.push({ column, ascending: opts?.ascending !== false });
                 return query;

@@ -63,7 +63,7 @@ export const POST = secureApiRoute(
 
             const reply = await recordChoice(supabase, {
                 userId: user.id, message, optionId: option_id, label: option.title,
-                undoToken: result.undoToken, changes: result.changes, today: now.day,
+                undoToken: result.undoToken, changes: result.changes, today: now.day, note: result.note,
             });
             await answeredByTap(supabase, user.id, message);
             return NextResponse.json({

@@ -22,6 +22,7 @@ import {
 } from '@/lib/weekly-review/window';
 import type { WeekReviewInfo } from '@/app/api/weekly-review/status/route';
 import type { WeekStats } from '@/lib/chain/week-stats';
+import { noRoomNote } from '@/lib/calendar/rescheduled';
 import { format } from 'date-fns';
 
 /** Prompt 38: the same hours, arranged differently. There is nothing else. */
@@ -162,6 +163,8 @@ interface ExecuteResponse {
         blocks_created: number;
         blocks_cleared: number;
     } | null;
+    /** What the plan had no place for. */
+    blocks_dropped?: { title: string; reason: string }[];
     undo_token?: string | null;
     idempotent?: boolean;
 }
@@ -594,8 +597,9 @@ export default function WeeklyReviewPage() {
     const reportOutcome = (res?: ExecuteResponse | null) => {
         const fmt = (iso?: string) => (iso ? prettyDate(iso) : '');
         if (res?.replanned && res.plan) {
+            const noRoom = noRoomNote(res.blocks_dropped);
             toast.success(
-                `Next week (${fmt(res.plan.week_start)}–${fmt(res.plan.week_end)}) has been rebuilt: ${res.plan.blocks_created} blocks.`,
+                `Next week (${fmt(res.plan.week_start)}–${fmt(res.plan.week_end)}) has been rebuilt: ${res.plan.blocks_created} blocks.${noRoom ? ` ${noRoom}` : ''}`,
                 { id: 'exec', duration: 8000 }
             );
             return;
