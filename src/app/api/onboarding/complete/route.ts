@@ -71,6 +71,11 @@ export const POST = secureApiRoute(
         }
         console.log(`[API] Completing Onboarding for ${effectiveUserId}`);
 
+        // bio_data is saved whole: keep what is already there, such as the coach's name
+        const { data: existing, error: existingError } = await supabase
+            .from('profiles').select('bio_data').eq('id', effectiveUserId).maybeSingle();
+        if (existingError) throw new Error(`Profile read failed: ${existingError.message}`);
+
         // 1. Update Profile (Identity + Rhythm + Failure Modes)
         const { error: profileError } = await supabase
             .from('profiles')
@@ -85,6 +90,7 @@ export const POST = secureApiRoute(
                 meals_per_day,
                 // failure_modes and other rhythm metadata stored in bio_data
                 bio_data: {
+                    ...((existing?.bio_data as any) || {}),
                     failure_modes: failure_modes || [],
                     meal_timing: meal_timing || 'normal',
                     default_buffer_duration: default_buffer_duration || 10,

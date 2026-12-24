@@ -58,7 +58,7 @@ export const POST = secureApiRoute(
               },
               "milestones": ["Milestone 1", "Milestone 2"],
               "checklist": [{"text": "Action item 1"}],
-              "donna_note": "A personal note from Donna the AI coach"
+              "donna_note": "A personal note from the user's coach, without giving the coach a name"
             }`;
 
             const response = await callAI<any>({

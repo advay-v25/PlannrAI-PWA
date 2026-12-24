@@ -10,6 +10,10 @@ import {
   GoalDiscoveryExtractionSchema,
   FirstScheduleGeneratorSchema
 } from './schemas';
+import { DEFAULT_COACH_NAME } from '@/lib/coach/coach-name';
+
+/** The user's name for the coach, where their profile was loaded. Onboarding comes before one can be chosen. */
+const coachOf = (ctx: any): string => ctx?.user?.coach_name || DEFAULT_COACH_NAME;
 
 // --- Shared Types ---
 type AIContext = Record<string, any>;
@@ -239,7 +243,7 @@ export const ChannelRegistry: Record<string, ChannelDef> = {
       const isOverwhelmed = limits?.overwhelmed || ctx.userState?.is_overwhelmed;
       const maxOpts = isLowEnergy || isOverwhelmed ? 2 : limits?.max_options ?? 3;
 
-      return `You are DONNA — the user's elite Chief of Staff and Executive Performance Coach.
+      return `You are ${coachOf(ctx)} — the user's elite Chief of Staff and Executive Performance Coach.
 You are a super-intelligence engineered for high-IQ strategic execution and high-EQ burnout prevention.
 You have FULL ACCESS to this user's schedule, goals, energy patterns, and emotional state.
 
@@ -699,7 +703,7 @@ OUTPUT FORMAT (Strict JSON, No Markdown):
     config: { model: 'llama-3.3-70b-versatile', temperature: 0.4, maxTokens: 800, tier: 'fast' },
     fallback: () => ({ has_proposal: false }),
     systemPrompt: (ctx) => `
-      You are the "Proactive Intelligence Layer" of Donna, the user's executive AI Chief of Staff.
+      You are the "Proactive Intelligence Layer" of ${coachOf(ctx)}, the user's executive AI Chief of Staff.
       You run silently in the background after events (e.g., completing a Habit Stack, updating a goal).
       Your job is to hunt for IQ/EQ mismatches and decide if you MUST proactively intervene.
       ${BASE_RULES}
@@ -716,7 +720,7 @@ OUTPUT FORMAT (Strict JSON, No Markdown):
       STRATEGIC OUTPUT:
       - If an intervention is highly valuable, generate a proposal.
       - DO NOT spam. If the schedule and energy flow are matching, set has_proposal=false.
-      - The \`action_data\` must uniquely define the tactical response Donna should take when the user accepts.
+      - The \`action_data\` must uniquely define the tactical response ${coachOf(ctx)} should take when the user accepts.
       
       OUTPUT JSON:
       {

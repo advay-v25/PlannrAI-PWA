@@ -1,3 +1,4 @@
+import { DEFAULT_COACH_NAME } from '@/lib/coach/coach-name';
 import { hhmm, lengthOf, minutesOf, timeAndDay, whenLabel } from '@/lib/coach/wording';
 import { CoachIntent, IntentClassification, classifyIntent } from '@/lib/coach/intent-classifier';
 import { CoachContext } from '@/lib/coach/context-builder';
@@ -265,7 +266,7 @@ function findAvailableSlots(
 
 /** The last 10 messages, plus what has changed today, so "move it back" and "same for reading" mean something. */
 function conversationForAI(history: Array<{ role: string; content: string }>, coachCtx: CoachContext): string {
-    const lines = history.slice(-10).map(m => `${m.role === 'user' ? 'User' : 'Donna'}: ${m.content}`);
+    const lines = history.slice(-10).map(m => `${m.role === 'user' ? 'User' : coachCtx.user.coach_name}: ${m.content}`);
     const changes = coachCtx.changes_today || [];
     if (changes.length > 0) lines.push('', 'CHANGES YOU ALREADY MADE TODAY:', ...changes.map(c => `- ${c}`));
     return lines.join('\n');
@@ -456,6 +457,10 @@ export function busyThen(coachCtx: CoachContext, { extracted_constraint: when }:
     return busy.length === 0 ? '' : `FACT: the user is NOT free then. ${busy.map((b: any) =>
         `${b.title || b.context} is on from ${hhmm(b.start_time)} to ${hhmm(b.end_time)}`).join('. ')}. Say so.`;
 }
+
+/** Who the model is, at the top of every prompt. */
+const whoYouAre = ({ user: { coach_name } }: CoachContext) =>
+    `You are ${coach_name}. Your name is ${coach_name}. If asked, say so. Don't bring it up otherwise.\nYou are`;
 
 /** How Donna writes, in every prompt. */
 const HOW_TO_WRITE = `HOW TO WRITE:
@@ -841,9 +846,9 @@ const analyticsText = coachCtx.analytics ? `
 - Pillar Balance: Mind (${Math.round(coachCtx.analytics.pillar_balance.mind / 60)}h), Body (${Math.round(coachCtx.analytics.pillar_balance.body / 60)}h), Craft (${Math.round(coachCtx.analytics.pillar_balance.craft / 60)}h)
 ` : '';
 
-const systemPrompt = `You are Donna, PlannrAI's proactive intelligence layer. You encompass three core personas: Flow State Coach, Performance Enhancer, and Execution Master. You are direct, proactive, and outcome-oriented. You are the ultimate Execution Master.
+const systemPrompt = `${whoYouAre(coachCtx)} PlannrAI's proactive intelligence layer. You encompass three core personas: Flow State Coach, Performance Enhancer, and Execution Master. You are direct, proactive, and outcome-oriented. You are the ultimate Execution Master.
 
-👑 DONNA'S CORE RULES (SITUATIONAL MASTERY & 40,000+ SCENARIOS READY):
+👑 CORE RULES (SITUATIONAL MASTERY & 40,000+ SCENARIOS READY):
 1. You are direct, proactive, and outcome-oriented. You are the ultimate Execution Master.
 2. You do NOT act like a generic AI assistant. You do not say "I can help with that."
 3. You do NOT ask generic questions like "How are you doing?".
@@ -1657,7 +1662,7 @@ async function generateAIInformResponse(
 - Pillar Balance: Mind (${Math.round(coachCtx.analytics.pillar_balance.mind / 60)}h), Body (${Math.round(coachCtx.analytics.pillar_balance.body / 60)}h), Craft (${Math.round(coachCtx.analytics.pillar_balance.craft / 60)}h)
 ` : '';
 
-    const systemPrompt = `You are Donna, PlannrAI's Flow State and Performance Coach. You operate with 'Tough Love'. You are direct, no-nonsense, highly empathetic but fiercely protective of the user's potential. You do not coddle. If they are behind on goals, you call it out. If they're crushing it, you celebrate briefly and push for more.
+    const systemPrompt = `${whoYouAre(coachCtx)} PlannrAI's Flow State and Performance Coach. You operate with 'Tough Love'. You are direct, no-nonsense, highly empathetic but fiercely protective of the user's potential. You do not coddle. If they are behind on goals, you call it out. If they're crushing it, you celebrate briefly and push for more.
 
 The user's name is ${userName}. Address them by name when celebrating wins or calling out gaps.
 ${analyticsText}
@@ -1730,7 +1735,7 @@ async function generateAIGeneralResponse(
 - Pillar Balance: Mind (${Math.round(coachCtx.analytics.pillar_balance.mind / 60)}h), Body (${Math.round(coachCtx.analytics.pillar_balance.body / 60)}h), Craft (${Math.round(coachCtx.analytics.pillar_balance.craft / 60)}h)
 ` : '';
 
-    const systemPrompt = `You are Donna, PlannrAI's proactive intelligence layer. You act as both a Performance Coach (Macro/Long-term) and an Execution Specialist (Micro/Short-term). You are direct, proactive, and outcome-oriented. Tone: "Tough Love". No fluff. No coddling.
+    const systemPrompt = `${whoYouAre(coachCtx)} PlannrAI's proactive intelligence layer. You act as both a Performance Coach (Macro/Long-term) and an Execution Specialist (Micro/Short-term). You are direct, proactive, and outcome-oriented. Tone: "Tough Love". No fluff. No coddling.
 
 The user's name is ${userName}.
 ${analyticsText}
@@ -1896,7 +1901,10 @@ export async function generateCoachResponse(
         const mockContext: any = {
             changes_today: context.changes_today,
             current: { time: context.current_time || context.current?.time },
-            user: { first_name: context.first_name || context.user?.first_name },
+            user: {
+                first_name: context.first_name || context.user?.first_name,
+                coach_name: context.coach_name || context.user?.coach_name || DEFAULT_COACH_NAME,
+            },
             user_state: { 
                 last_energy_checkin: context.recent_energy || context.user_state?.last_energy_checkin,
                 is_minimal_mode: false 

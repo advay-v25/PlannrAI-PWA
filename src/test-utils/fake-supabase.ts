@@ -82,7 +82,7 @@ export function fakeSupabase(tables: Record<string, Row[]>, columns: Record<stri
             },
             insert(value: any) { action = 'insert'; payload = value; return query; },
             update(value: any) { action = 'update'; payload = value; return query; },
-            upsert(value: Row, { onConflict }: { onConflict: string }) {
+            upsert(value: Row, { onConflict = 'user_id' in value ? 'user_id' : 'id' }: { onConflict?: string } = {}) {
                 const keys = onConflict.split(',').map(k => k.trim());
                 const existing = rows.find(r => keys.every(k => r[k] === value[k]));
                 payload = value;

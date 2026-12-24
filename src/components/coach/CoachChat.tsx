@@ -9,6 +9,7 @@ import { chatDay, QUICK_ACTION_LABELS } from '@/lib/coach/wording';
 import { getFirstName } from '@/lib/profile-name';
 import { cn } from '@/lib/utils';
 import { useCoach, type CoachMessage, type QuickAction } from '@/hooks/use-coach';
+import { useCoachName } from '@/hooks/use-coach-name';
 import { useUserStore } from '@/stores';
 import type { ProposedOption } from '@/types/coach-v4';
 import { ChatList, type PastChat } from './ChatList';
@@ -72,6 +73,7 @@ export function CoachChat({ onCalendarUpdate }: CoachChatProps) {
     const atBottom = useRef(true);
 
     const isTyping = isLoading || isApplying;
+    const coachName = useCoachName();
     const firstName = getFirstName(profile);
 
     useEffect(() => {
@@ -260,7 +262,7 @@ export function CoachChat({ onCalendarUpdate }: CoachChatProps) {
             <div className="flex-1 min-w-0 flex flex-col relative">
                 <header className="h-14 shrink-0 px-4 flex items-center gap-2.5 border-b border-[var(--glass-border)]">
                     <DonnaAvatar />
-                    <h1 className="flex-1 text-[15px] font-semibold text-[var(--text-primary)]">Donna</h1>
+                    <h1 className="flex-1 min-w-0 truncate text-[15px] font-semibold text-[var(--text-primary)]">{coachName}</h1>
                     <button
                         ref={chatsButton}
                         onClick={() => setShowChats(!showChats)}
@@ -287,7 +289,7 @@ export function CoachChat({ onCalendarUpdate }: CoachChatProps) {
                 )}
 
                 <div ref={thread} onScroll={onScroll} className="flex-1 min-h-0 overflow-y-auto overscroll-contain [overflow-anchor:none]">
-                    <div role="log" aria-label="Chat with Donna" className="mx-auto w-full max-w-[720px] min-h-full px-4 py-4 flex flex-col justify-end">
+                    <div role="log" aria-label={`Chat with ${coachName}`} className="mx-auto w-full max-w-[720px] min-h-full px-4 py-4 flex flex-col justify-end">
                         {hasMore && (
                             <button onClick={showEarlier} disabled={isLoadingHistory} className={`${LINK} self-center py-2`}>Earlier messages</button>
                         )}
@@ -363,7 +365,7 @@ export function CoachChat({ onCalendarUpdate }: CoachChatProps) {
                     </div>
                 </div>
 
-                <p role="status" className="sr-only">{isTyping ? 'Donna is typing' : ''}</p>
+                <p role="status" className="sr-only">{isTyping ? `${coachName} is typing` : ''}</p>
 
                 <div className="relative shrink-0 mx-auto w-full max-w-[720px] px-4 pt-2 pb-3">
                     {hasNewBelow && (
@@ -403,9 +405,9 @@ export function CoachChat({ onCalendarUpdate }: CoachChatProps) {
                                     onChange={e => setInput(e.target.value)}
                                     onKeyDown={onKeyDown}
                                     maxLength={MAX_LENGTH}
-                                    placeholder="Message Donna"
-                                    aria-label="Message Donna"
-                                    className="flex-1 min-w-0 min-h-11 resize-none rounded-[22px] border border-[var(--glass-border-hover)] bg-transparent px-4 py-[10px] text-base md:text-[15px] leading-[22px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:border-[var(--color-primary)]"
+                                    placeholder={`Message ${coachName}`}
+                                    aria-label={`Message ${coachName}`}
+                                    className="flex-1 min-w-0 min-h-11 resize-none rounded-[22px] border border-[var(--glass-border-hover)] bg-transparent px-4 py-[10px] text-base md:text-[15px] leading-[22px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] placeholder:truncate focus:outline-none focus:border-[var(--color-primary)]"
                                 />
                                 {isLoading && abortController ? (
                                     <button type="button" onClick={stop} aria-label="Stop" className={`w-11 h-11 shrink-0 rounded-full flex items-center justify-center bg-[var(--text-primary)] text-[var(--color-bg-primary)] ${FOCUS}`}>

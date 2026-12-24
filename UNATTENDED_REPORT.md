@@ -1,0 +1,32 @@
+# Unattended run, 24 Dec 2026
+
+Work in progress. Nothing has been pushed, merged or deployed, and the live database was not changed.
+
+## 1. Needs you
+
+- **Most backup AI providers fail.** Seen on 24 Dec at about 14:30: OpenRouter is out of credit, the Cerebras model `llama3.1-70b` does not exist, and Groq's `gpt-oss-120b` refuses the scheduling prompt as too long (8,376 tokens against a limit of 8,000). Gemini was sometimes overloaded. When it is, Donna can only say something went wrong.
+
+## 2. Check by hand
+
+Signed in, on your own account. None of this has been tested against it.
+
+1. Coach: "I have a meeting at 2:30pm today, reschedule what I had for then". Tap a time, reload (the thread should look the same), then Undo.
+2. "Redo my week", then Undo.
+3. Open a chat from before today.
+4. Type a request, use a chip, follow "Do more today" from Home. Then open the coach in a second browser: one chat, in order.
+5. Leave the tab open overnight. The next day should start empty, with yesterday read-only.
+6. On a phone: the input stays above the keyboard.
+7. Rename the coach in Settings (try 20 characters on a phone). The chat should change without a reload. Ask "what's your name?", then reset.
+
+## 3. Done
+
+- Prompt 57: `9afbbc7`, `e220bf8`, `402b36e`
+- Prompt 59, custom coach name: see `STATUS.md`
+
+## 4. Not done
+
+- Prompt 59: a 20-character name at 390px was handled in the code (the header and placeholder cut off with "…") but not looked at in a browser.
+
+## 5. Final results
+
+Pending.

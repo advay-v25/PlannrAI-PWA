@@ -1,3 +1,7 @@
+'use client';
+
+import { useCoachName } from '@/hooks/use-coach-name';
+import { coachInitial } from '@/lib/coach/coach-name';
 import { cn } from '@/lib/utils';
 
 /** **bold**, *italic* and `code`. Older replies still have them. */
@@ -11,9 +15,10 @@ function renderInline(text: string): React.ReactNode[] {
 }
 
 export function DonnaAvatar() {
+    const coachName = useCoachName();
     return (
         <div aria-hidden="true" className="w-7 h-7 shrink-0 rounded-full bg-[var(--bubble-them)] flex items-center justify-center text-[13px] font-semibold text-[var(--text-secondary)]">
-            D
+            {coachInitial(coachName)}
         </div>
     );
 }
@@ -37,6 +42,7 @@ interface CoachMessageBubbleProps {
 
 export function CoachMessageBubble({ from, last, children }: CoachMessageBubbleProps) {
     const isUser = from === 'user';
+    const coachName = useCoachName();
     return (
         <div className={cn('flex coach-fade', isUser && 'justify-end')}>
             <div
@@ -46,7 +52,7 @@ export function CoachMessageBubble({ from, last, children }: CoachMessageBubbleP
                     last && (isUser ? 'rounded-br-[5px]' : 'rounded-bl-[5px]'),
                 )}
             >
-                <span className="sr-only">{isUser ? 'You: ' : 'Donna: '}</span>
+                <span className="sr-only">{isUser ? 'You: ' : `${coachName}: `}</span>
                 {!isUser && typeof children === 'string' ? renderInline(children.replace(/^\s*[-*]\s+/gm, '• ')) : children}
             </div>
         </div>

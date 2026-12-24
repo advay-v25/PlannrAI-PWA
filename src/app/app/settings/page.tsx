@@ -17,6 +17,9 @@ import AIControls from './_components/ai-controls';
 import CommitmentsManager from './_components/commitments-manager';
 import BodyDiet from './_components/body-diet';
 import WorkPreferences from './_components/work-preferences';
+import { useCoachName } from '@/hooks/use-coach-name';
+import { cleanCoachName } from '@/lib/coach/coach-name';
+import { useUserStore } from '@/stores';
 import { ProfilePreferences } from '@/lib/types/settings';
 import { Switch } from '@/components/ui/switch';
 import { writeNotificationsEnabled } from '@/components/home/notification-scheduler';
@@ -117,14 +120,27 @@ export default function SettingsPage() {
         }
     };
 
+    const hasInvalidName = !!unsavedChanges.coach_name?.trim() && !cleanCoachName(unsavedChanges.coach_name);
+
     const saveChanges = async () => {
-        if (!Object.keys(unsavedChanges).length) return;
+        if (!Object.keys(unsavedChanges).length || hasInvalidName) return;
         setIsSaving(true);
         try {
             await apiClient.post('/api/settings/update', unsavedChanges);
             setUnsavedChanges({});
             toast.success('Settings saved');
-            if (typeof window !== 'undefined') {
+            const { coach_name, ...others } = unsavedChanges;
+            if (coach_name !== undefined) {
+                // Everything showing the name reads this profile, so it changes without a reload
+                const { profile: shared, updateProfile } = useUserStore.getState();
+                const bioData = { ...((shared?.bio_data as Record<string, any> | null) || {}) };
+                const name = cleanCoachName(coach_name);
+                if (name) bioData.coach_name = name;
+                else delete bioData.coach_name;
+                updateProfile({ bio_data: bioData });
+            }
+            // The coach's name changes nothing on the calendar
+            if (typeof window !== 'undefined' && Object.keys(others).length > 0) {
                 dispatchAppEvent({ type: 'calendar-refresh' });
             }
         } catch {
@@ -141,6 +157,7 @@ export default function SettingsPage() {
         try {
             await apiClient.post('/api/auth/logout', {});
             await supabase.auth.signOut();
+            useUserStore.getState().setProfile(null);
             window.location.href = '/login';
         } catch (err) {
             toast.error('Failed to sign out');
@@ -223,7 +240,7 @@ export default function SettingsPage() {
                             </button>
                             <button
                                 onClick={saveChanges}
-                                disabled={isSaving}
+                                disabled={isSaving || hasInvalidName}
                                 className="px-4 py-1.5 rounded-lg text-xs font-semibold
                                     bg-[var(--color-primary)] text-white
                                     hover:brightness-110 disabled:opacity-50 transition-all flex items-center gap-1.5"
@@ -250,6 +267,7 @@ function AccountSection({
     onSignOut: () => void;
     isSigningOut: boolean;
 }) {
+    const coachName = useCoachName();
     const displayName = profile?.full_name || profile?.display_name || profile?.first_name
         || profile?.email?.split('@')[0] || 'User';
     const email = profile?.email || '—';
@@ -283,7 +301,7 @@ function AccountSection({
             <div className="rounded-2xl bg-[var(--glass-bg)] border border-[var(--glass-border)] divide-y divide-[var(--glass-border)]">
                 <InfoRow label="Version" value="v2.0.0" />
                 <InfoRow label="Plan" value="Beta (Free)" />
-                <InfoRow label="AI Engine" value="Donna — Chief of Staff" />
+                <InfoRow label="Coach" value={coachName} />
                 <InfoRow label="Data" value="Supabase (encrypted)" icon={<Shield className="w-3 h-3 text-[var(--color-success)]" />} />
             </div>
 
@@ -429,6 +447,7 @@ function DangerZone() {
             // Sign out client and redirect
             const supabase = createClient();
             await supabase.auth.signOut();
+            useUserStore.getState().setProfile(null);
             window.location.href = '/login';
         } catch (err: any) {
             toast.error(err.message || 'Failed to delete account');

@@ -4,6 +4,7 @@ import { classifyIntent } from '@/lib/coach/intent-classifier';
 import { generateCoachResponse } from '@/lib/coach/response-generator';
 import { secureApiRoute, SecureApiContext } from '@/lib/security/api-protection';
 import { ConflictService } from '@/lib/scheduling/conflict-service';
+import { getCoachName } from '@/lib/coach/coach-name';
 import { getFirstName } from '@/lib/profile-name';
 import { getChangesToday } from '@/lib/coach/changes-today';
 import { getCoachDay, getOrCreateDayConversation } from '@/lib/coach/day-conversation';
@@ -145,7 +146,7 @@ export const POST = secureApiRoute(
         if (handled) return respond(handled, 'request');
 
         // OPTIMIZATION: Only build light context for intent classification
-        const profileRes = await supabase.from('profiles').select('id, full_name, preferred_name, timezone').eq('id', user.id).single();
+        const profileRes = await supabase.from('profiles').select('id, full_name, preferred_name, timezone, bio_data').eq('id', user.id).single();
         if (profileRes.error) console.error('[Coach] Profile query failed:', profileRes.error.message);
         const dateFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' });
 
@@ -166,6 +167,7 @@ export const POST = secureApiRoute(
             recent_energy: energyRes.data?.energy_level,
             user_id: user.id,
             first_name: getFirstName(profileRes.data),
+            coach_name: getCoachName(profileRes.data),
             timezone,
             missed_blocks: missedBlocksRes.count || 0,
         };

@@ -1,4 +1,5 @@
 
+import { getCoachName } from '@/lib/coach/coach-name';
 import { createClient } from '@/lib/supabase/server';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Database } from '@/types/database';
@@ -10,6 +11,8 @@ export interface LiquidContext {
     user: {
         id: string;
         name: string;
+        /** What the user calls the coach, already cleaned. */
+        coach_name: string;
         timezone: string;
         preferences: any;
     };
@@ -144,6 +147,7 @@ export class ContextService {
             user: {
                 id: userId,
                 name: profile.full_name || 'User',
+                coach_name: getCoachName(profile),
                 timezone: profile.timezone || DEFAULT_TIMEZONE,
                 preferences: prefs
             },

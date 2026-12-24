@@ -1,5 +1,6 @@
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { ProfilePreferences } from '@/lib/types/settings';
+import { cleanCoachName, COACH_NAME_HELP } from '@/lib/coach/coach-name';
 import { getUserToday } from '@/lib/timezone';
 import { z } from 'zod';
 import { validateWithZod } from '@/lib/security/zod-validator';
@@ -43,6 +44,7 @@ const PreferencesUpdateSchema = z.object({
     }).optional(),
     pillar_spacing_preference: z.enum(['alternate', 'cluster_ok']).optional(),
     max_daily_load_min: z.number().min(0).max(1440).optional(),
+    coach_name: z.string().optional(),
     proactive_level: z.enum(['off', 'low', 'standard']).optional(),
     ask_before_changes: z.boolean().optional(),
     max_ai_options: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
@@ -121,6 +123,12 @@ export const POST = secureApiRoute(
         const chronotypePatch = (patch as any).chronotype as ('lark' | 'bear' | 'owl' | 'wolf') | undefined;
         delete (patch as any).chronotype;
 
+        // The coach's name lives on profiles.bio_data. Empty resets it. It is not a schedule change.
+        const coachNameInput = patch.coach_name?.trim();
+        delete patch.coach_name;
+        const coachName = coachNameInput ? cleanCoachName(coachNameInput) : null;
+        if (coachNameInput && !coachName) return apiError(COACH_NAME_HELP, 400);
+
         // Check if any schedule-affecting fields are being changed
         const affectsSchedule = chronotypePatch !== undefined || Object.keys(patch).some(key => SCHEDULE_AFFECTING_FIELDS.includes(key));
 
@@ -177,36 +185,41 @@ export const POST = secureApiRoute(
                         .gte('date', today);
                 }
 
-                // Sync wake/sleep times and set needs_rescheduling inside bio_data JSONB field
-                const { data: profile } = await supabase.from('profiles').select('bio_data, body_preferences').eq('id', userId).single();
-                const bioData = (profile?.bio_data as any) || {};
-                const bodyPreferences = (profile?.body_preferences as any) || {};
-
-                const profileUpdate: any = {
-                    bio_data: {
-                        ...bioData,
-                        needs_rescheduling: true,
-                        pending_goal_update: 'your updated constraints'
-                    }
-                };
-                if (patch.wake_time) profileUpdate.sleep_end = patch.wake_time;
-                if (patch.sleep_start) profileUpdate.sleep_start = patch.sleep_start;
-                if (chronotypePatch) {
-                    profileUpdate.body_preferences = { ...bodyPreferences, chronotype: chronotypePatch };
-                }
-
-                await supabase
-                    .from('profiles')
-                    .update(profileUpdate)
-                    .eq('id', userId);
-
-                console.log(`[Settings] Flagged needs_rescheduling inside bio_data for user ${userId}`);
-            } catch (flagError) {
-                console.warn('[Settings] Failed to update sleep blocks or flag rescheduling:', flagError);
+            } catch (syncError) {
+                console.warn('[Settings] Failed to update sleep blocks:', syncError);
             }
         }
 
-        return apiSuccess({ preferences: updated });
+        // 5. Everything kept on the profile, in one write: bio_data is saved whole, so
+        // a second write could wipe what the first one added
+        if (affectsSchedule || coachNameInput !== undefined) {
+            const { data: profile, error: readError } = await supabase
+                .from('profiles').select('bio_data, body_preferences').eq('id', userId).single();
+
+            let profileError = readError;
+            if (!readError) {
+                const bioData: any = { ...((profile?.bio_data as any) || {}) };
+                const profileUpdate: any = { bio_data: bioData };
+                if (coachName) bioData.coach_name = coachName;
+                else if (coachNameInput !== undefined) delete bioData.coach_name;
+                if (affectsSchedule) {
+                    bioData.needs_rescheduling = true;
+                    bioData.pending_goal_update = 'your updated constraints';
+                }
+                if (patch.wake_time) profileUpdate.sleep_end = patch.wake_time;
+                if (patch.sleep_start) profileUpdate.sleep_start = patch.sleep_start;
+                if (chronotypePatch) {
+                    profileUpdate.body_preferences = { ...((profile?.body_preferences as any) || {}), chronotype: chronotypePatch };
+                }
+                ({ error: profileError } = await supabase.from('profiles').update(profileUpdate).eq('id', userId));
+            }
+            if (profileError) {
+                console.error('[Settings] Failed to update the profile:', profileError.message);
+                return apiError('Failed to update settings', 500);
+            }
+        }
+
+        return apiSuccess({ preferences: coachNameInput === undefined ? updated : { ...updated, coach_name: coachName ?? '' } });
     },
     { requireAuth: true }
 );

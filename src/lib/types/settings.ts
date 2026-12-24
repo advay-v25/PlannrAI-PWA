@@ -42,6 +42,8 @@ export interface ProfilePreferences {
     max_daily_load_min?: number;
 
     // AI Behavior
+    /** Lives on profiles.bio_data. Empty means the default name. */
+    coach_name?: string;
     proactive_level: 'off' | 'low' | 'standard';
     ask_before_changes: boolean;
     max_ai_options: 1 | 2 | 3;

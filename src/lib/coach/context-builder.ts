@@ -1,4 +1,5 @@
 import { DEFAULT_TIMEZONE } from '@/lib/timezone';
+import { getCoachName } from '@/lib/coach/coach-name';
 import { getFirstName } from '@/lib/profile-name';
 import { getCommitmentTravel, occupiedRanges } from '@/lib/calendar/travel';
 
@@ -6,6 +7,8 @@ export interface CoachContext {
     user: {
         id: string;
         first_name: string;
+        /** What the user calls the coach, already cleaned. */
+        coach_name: string;
         sleep_start: string;
         sleep_end: string;
         wind_down_mins: number;
@@ -363,6 +366,7 @@ export async function buildCoachContext(
         user: {
             id: userId,
             first_name: getFirstName(profile, 'there'),
+            coach_name: getCoachName(profile),
             sleep_start: profile.sleep_start || '23:00',
             sleep_end: profile.sleep_end || '07:00',
             wind_down_mins: profile.wind_down_mins || 60,

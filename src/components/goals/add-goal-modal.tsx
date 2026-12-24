@@ -3,7 +3,8 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { createClient } from '@/lib/supabase/client';
-import { useGoalsStore } from '@/stores';
+import { useGoalsStore, useUserStore } from '@/stores';
+import { getCoachName } from '@/lib/coach/coach-name';
 import { GlassButton } from '@/components/ui/glass-button';
 import { LiquidGlassButton } from '@/components/ui/liquid-glass-button';
 import { GlassInput } from '@/components/ui/glass-input'; // Ensure this exists or use html input
@@ -112,7 +113,7 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
 
             if (response?.goal) {
                 addGoal(response.goal);
-                showToast('Goal created — Donna is reviewing your schedule', 'success');
+                showToast(`Goal created. ${getCoachName(useUserStore.getState().profile)} is reviewing your schedule`, 'success');
             }
 
             if (onSuccess) onSuccess();

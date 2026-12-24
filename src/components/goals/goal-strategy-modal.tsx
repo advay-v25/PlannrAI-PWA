@@ -6,6 +6,7 @@ import { GlassCard } from '@/components/ui/glass-card';
 import { GlassButton } from '@/components/ui/glass-button';
 import { useToast } from '@/components/ui/toast';
 import { apiClient } from '@/lib/api-client';
+import { useCoachName } from '@/hooks/use-coach-name';
 import { X, Sparkles, Check, Calendar, List, Clock, RefreshCw, ChevronDown, ChevronUp, AlertTriangle, Replace, SkipForward } from 'lucide-react';
 import type { Goal } from '@/types/database';
 import type { Patch, PatchOp } from '@/lib/ai/schemas';
@@ -61,11 +62,12 @@ export function GoalStrategyModal({
         setStrategy(goal.ai_strategy || null);
     }, [goal.ai_strategy]);
 
+    const coachName = useCoachName();
     const loadingMessages = [
         "Analyzing goal parameters...",
         "Synthesizing flow-state protocol...",
         "Drafting actionable checklists...",
-        "Consulting Donna AI..."
+        `Checking with ${coachName}...`
     ];
 
     useEffect(() => {
