@@ -9,6 +9,7 @@ import { Loader2, ArrowRight, ArrowLeft, Brain, Zap, Target, Star, AlertTriangle
 import ProductivityProfile, { type ProfileAnalysis } from '@/components/weekly-review/productivity-profile';
 import { DayChain, type ChainResponse } from '@/components/weekly-review/day-chain';
 import { ConfirmChangesModal } from '@/components/weekly-review/confirm-changes-modal';
+import { ReviewTabs } from '@/components/daily-review/review-tabs';
 import { ReviewStatePanel, type ServerRefusal } from '@/components/weekly-review/review-state-panel';
 import {
     REVIEW_WEEK_NOT_REVIEWABLE,
@@ -706,6 +707,7 @@ export default function WeeklyReviewPage() {
             {/* Content scrolls over the stationary background in its own
                 stacking context. */}
             <div className="relative z-0 max-w-3xl mx-auto pb-20 p-4 md:p-6 flex flex-col h-full">
+            <ReviewTabs active="week" />
             <header className="mb-8 flex items-start justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-bold tracking-tight">AI Weekly Review</h1>

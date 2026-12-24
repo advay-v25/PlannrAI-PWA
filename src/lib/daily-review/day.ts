@@ -3,6 +3,7 @@ import { dayCompletion, isPending } from '@/lib/chain/completion';
 import { computeMetrics, durationMinutes } from '@/lib/chain/week-stats';
 import { isImmutableTarget } from '@/lib/coach/block-resolver';
 import { canBeRescheduled, importanceOf, mostImportantFirst, type GoalRow, type Importance } from '@/lib/coach/reschedule-missed';
+import { lengthText, weekdayOf } from './text';
 
 /** What has to be read of a block to review its day. */
 export const DAY_BLOCK_FIELDS = 'id, date, start_time, end_time, status, block_type, pillar, goal_id, title, context, commitment_id';
@@ -39,16 +40,6 @@ export interface DayReview {
 }
 
 const WINS = 5;
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-export const weekdayOf = (date: string) => WEEKDAYS[new Date(`${date}T12:00:00Z`).getUTCDay()];
-
-/** "45m", "1h", "1h 30m" */
-export function lengthText(minutes: number): string {
-    const h = Math.floor(minutes / 60);
-    const m = Math.round(minutes % 60);
-    return [h > 0 && `${h}h`, (m > 0 || h === 0) && `${m}m`].filter(Boolean).join(' ');
-}
-
 /**
  * One day in review. The daily review shows it, and the weekly review shows seven, so
  * they cannot differ. Only facts from the calendar. `today` decides what is still to come.

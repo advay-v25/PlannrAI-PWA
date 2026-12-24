@@ -1,0 +1,224 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { format, parseISO } from 'date-fns';
+import { AlertTriangle, ChevronLeft, ChevronRight, Star } from 'lucide-react';
+import type { DailyReviewResponse } from '@/app/api/daily-review/route';
+import { RescheduleList, type Choice } from '@/components/daily-review/reschedule-list';
+import { ReviewTabs } from '@/components/daily-review/review-tabs';
+import { PageBackground } from '@/components/ui/PageBackground';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useCoachName } from '@/hooks/use-coach-name';
+import { apiClient } from '@/lib/api-client';
+import type { DayReview, MissedRow } from '@/lib/daily-review/day';
+import { lengthText } from '@/lib/daily-review/text';
+import { shiftIsoDate } from '@/lib/weekly-review/window';
+
+/** As many blocks as Donna takes at once. */
+const AT_ONCE = 20;
+const CARD = 'p-5 rounded-2xl border bg-[var(--color-bg-primary)]';
+
+/** `asked` is the day in the address, if any. The server decides whether it can be shown. */
+export function DailyReview({ asked }: { asked: string | null }) {
+    return (
+        <div className="relative w-full min-h-full">
+            <PageBackground variant="aurora" />
+            <div className="max-w-3xl mx-auto p-4 md:p-6 pb-20 flex flex-col">
+                <ReviewTabs active="day" />
+                <Day key={asked} asked={asked} />
+            </div>
+        </div>
+    );
+}
+
+function Day({ asked }: { asked: string | null }) {
+    const [data, setData] = useState<DailyReviewResponse | null>(null);
+    const [hasFailed, setHasFailed] = useState(false);
+    // Only the answer to the last request counts
+    const request = useRef(0);
+
+    const load = useCallback(() => {
+        const mine = ++request.current;
+        return apiClient.get<DailyReviewResponse>(`/api/daily-review${asked ? `?date=${encodeURIComponent(asked)}` : ''}`).then(res => {
+            if (mine !== request.current) return;
+            setData(res);
+            setHasFailed(false);
+        }, error => {
+            console.error('[DailyReview]', error);
+            if (mine === request.current) setHasFailed(true);
+        });
+    }, [asked]);
+
+    useEffect(() => {
+        void load();
+        // Something may have changed in another tab, or a new day may have started
+        const onReturn = () => { if (document.visibilityState === 'visible') void load(); };
+        document.addEventListener('visibilitychange', onReturn);
+        return () => document.removeEventListener('visibilitychange', onReturn);
+    }, [load]);
+
+    if (!data && hasFailed) {
+        return (
+            <div role="alert" className={`${CARD} border-[var(--glass-border)] text-center py-12`}>
+                <p className="font-medium text-[var(--text-primary)]">Your review couldn&apos;t be loaded.</p>
+                <button onClick={() => { setHasFailed(false); void load(); }} className="mt-4 h-11 px-6 rounded-xl border border-[var(--glass-border-hover)] text-sm font-bold text-[var(--text-primary)] hover:bg-[var(--glass-bg-hover)]">
+                    Try again
+                </button>
+            </div>
+        );
+    }
+    if (!data) return <LoadingDay />;
+
+    const { review, yesterday, oldest } = data;
+    return (
+        <>
+            <header className="mb-6 flex items-center justify-between gap-4">
+                <div>
+                    <h1 className="text-2xl font-bold tracking-tight">{review.weekday}</h1>
+                    <p className="text-sm text-[var(--text-secondary)]">{format(parseISO(review.date), 'd MMMM yyyy')}</p>
+                </div>
+                <div className="flex gap-2">
+                    <DayArrow label="Previous day" date={review.date > oldest ? shiftIsoDate(review.date, -1) : null} yesterday={yesterday}>
+                        <ChevronLeft className="w-5 h-5" />
+                    </DayArrow>
+                    <DayArrow label="Next day" date={review.date < yesterday ? shiftIsoDate(review.date, 1) : null} yesterday={yesterday}>
+                        <ChevronRight className="w-5 h-5" />
+                    </DayArrow>
+                </div>
+            </header>
+            {review.empty
+                ? <p className="text-[var(--text-secondary)]">Nothing was planned on {review.weekday}.</p>
+                : <Review key={review.date} review={review} canReschedule={review.date === yesterday} reload={load} />}
+        </>
+    );
+}
+
+function DayArrow({ label, date, yesterday, children }: { label: string; date: string | null; yesterday: string; children: ReactNode }) {
+    const look = 'w-11 h-11 flex items-center justify-center rounded-xl border border-[var(--glass-border)] bg-[var(--color-bg-primary)]';
+    if (!date) return <span role="link" aria-disabled="true" aria-label={label} className={`${look} opacity-40`}>{children}</span>;
+    return (
+        <Link
+            href={date === yesterday ? '/app/daily-review' : `/app/daily-review?date=${date}`}
+            aria-label={label}
+            className={`${look} text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--glass-bg-hover)]`}
+        >
+            {children}
+        </Link>
+    );
+}
+
+function Review({ review, canReschedule, reload }: { review: DayReview; canReschedule: boolean; reload: () => Promise<void> }) {
+    const router = useRouter();
+    const coach = useCoachName();
+    const [choices, setChoices] = useState<Record<string, Choice>>({});
+    const [marked, setMarked] = useState<string[]>([]);
+    const [failed, setFailed] = useState<string[]>([]);
+
+    const rows = canReschedule ? review.reschedule.filter(row => !marked.includes(row.id)) : [];
+    const chosen = rows.filter(row => choices[row.id] === 'yes').map(row => row.id);
+    const isTooMany = chosen.length > AT_ONCE;
+
+    const didThis = async (row: MissedRow) => {
+        setFailed(ids => ids.filter(id => id !== row.id));
+        setMarked(ids => [...ids, row.id]);
+        try {
+            await apiClient.post('/api/calendar/block-status', { block_id: row.id, status: 'done' });
+        } catch (error) {
+            console.error('[DailyReview] Not marked done:', error);
+            setMarked(ids => ids.filter(id => id !== row.id));
+            setFailed(ids => [...ids, row.id]);
+            return;
+        }
+        await reload();
+    };
+
+    return (
+        <div className="space-y-6">
+            <dl className={`${CARD} border-[var(--glass-border)] grid grid-cols-3 gap-3`}>
+                <Figure label="Goal blocks done" value={review.total > 0 ? `${review.done} of ${review.total}` : 'None'} />
+                <Figure label="Time done" value={lengthText(review.doneMinutes)} />
+                <Figure label="Time missed" value={lengthText(review.missedMinutes)} />
+            </dl>
+
+            <div className="grid md:grid-cols-2 gap-4">
+                <section className={`${CARD} border-emerald-500/30`}>
+                    <h2 className="flex items-center gap-2 mb-3 font-bold text-emerald-700 dark:text-emerald-500">
+                        <Star aria-hidden className="w-5 h-5" /> Wins
+                    </h2>
+                    <Lines lines={review.wins} none="Nothing was marked done." bullet="text-emerald-700 dark:text-emerald-500" />
+                </section>
+                <section className={`${CARD} border-red-500/30`}>
+                    <h2 className="flex items-center gap-2 mb-3 font-bold text-red-700 dark:text-red-500">
+                        <AlertTriangle aria-hidden className="w-5 h-5" /> Losses
+                    </h2>
+                    <Lines lines={review.losses.map(l => `${l.title}, ${lengthText(l.minutes)}`)} none="Nothing missed." bullet="text-red-700 dark:text-red-500" />
+                </section>
+            </div>
+
+            {rows.length > 0 && (
+                <section className={`${CARD} border-[var(--glass-border)]`}>
+                    <h2 className="text-lg font-bold">Reschedule into the coming week?</h2>
+                    <p className="text-sm text-[var(--text-secondary)]">Most important first</p>
+                    <RescheduleList
+                        rows={rows}
+                        choices={choices}
+                        failed={failed}
+                        onChoose={(id, choice) => setChoices(all => ({ ...all, [id]: choice }))}
+                        onDidThis={row => void didThis(row)}
+                    />
+                    <button
+                        type="button"
+                        disabled={chosen.length === 0 || isTooMany}
+                        onClick={() => router.push(`/app/coach?context=reschedule_missed&blocks=${chosen.join(',')}`)}
+                        className="mt-4 w-full min-h-12 px-4 py-2 rounded-xl text-sm font-bold bg-[var(--color-primary-soft)] text-white hover:brightness-110 disabled:bg-[var(--glass-bg-active)] disabled:text-[var(--text-secondary)] disabled:cursor-not-allowed"
+                    >
+                        {chosen.length > 0 ? `Reschedule ${chosen.length} with ${coach}` : `Reschedule with ${coach}`}
+                    </button>
+                    {isTooMany && <p role="status" className="mt-2 text-sm text-[var(--text-secondary)]">{coach} can take {AT_ONCE} at a time.</p>}
+                </section>
+            )}
+        </div>
+    );
+}
+
+function Figure({ label, value }: { label: string; value: string }) {
+    return (
+        <div className="flex flex-col-reverse justify-end">
+            <dt className="text-xs sm:text-sm text-[var(--text-secondary)]">{label}</dt>
+            <dd className="text-xl sm:text-2xl font-bold tabular-nums">{value}</dd>
+        </div>
+    );
+}
+
+function Lines({ lines, none, bullet }: { lines: string[]; none: string; bullet: string }) {
+    if (lines.length === 0) return <p className="text-sm text-[var(--text-secondary)]">{none}</p>;
+    return (
+        <ul className="space-y-2">
+            {lines.map((line, i) => (
+                <li key={i} className="flex items-start gap-2 text-sm text-[var(--text-secondary)]">
+                    <span aria-hidden className={bullet}>•</span>
+                    <span className="min-w-0 break-words">{line}</span>
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+function LoadingDay() {
+    return (
+        <div role="status" aria-label="Loading your review" className="space-y-6">
+            <div className="space-y-2">
+                <Skeleton className="h-7 w-40" />
+                <Skeleton className="w-28" />
+            </div>
+            <Skeleton variant="card" className="h-24" />
+            <div className="grid md:grid-cols-2 gap-4">
+                <Skeleton variant="card" className="h-36" />
+                <Skeleton variant="card" className="h-36" />
+            </div>
+            <Skeleton variant="card" className="h-64" />
+        </div>
+    );
+}

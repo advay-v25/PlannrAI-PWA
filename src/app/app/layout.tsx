@@ -14,6 +14,7 @@ import { createClient } from '@/lib/supabase/client';
 import { QuickCaptureFAB } from '@/components/home/quick-capture-fab';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { RealtimeSync } from '@/components/realtime-sync';
+import { isReviewPage } from '@/components/daily-review/review-tabs';
 import { MondayReviewPrompt } from '@/components/weekly-review/monday-prompt';
 
 type NavItem = {
@@ -30,7 +31,7 @@ const navItems: NavItem[] = [
     { href: '/app/calendar', icon: Calendar, label: 'Calendar' },
     { href: '/app/goals', icon: Target, label: 'Goals' },
     { href: '/app/coach', icon: Compass, label: 'Coach Hub' },
-    { href: '/app/weekly-review', icon: Activity, label: 'Review' },
+    { href: '/app/daily-review', icon: Activity, label: 'Review' },
 ];
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
@@ -100,7 +101,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
                 <nav className="flex-1 p-4 space-y-2 overflow-hidden mt-2">
                     {navItems.map((item) => {
-                        const isActive = pathname === item.href;
+                        const isActive = pathname === item.href || (item.label === 'Review' && isReviewPage(pathname));
                         return (
                             <Link
                                 key={item.href}
@@ -185,12 +186,27 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                                 PlannrAI
                             </span>
                         </div>
-                        <button
-                            onClick={() => window.dispatchEvent(new Event('open-command-menu'))}
-                            className="w-8 h-8 flex items-center justify-center rounded-full bg-[var(--glass-bg)] border border-[var(--glass-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                        >
-                            <Search className="w-4 h-4" />
-                        </button>
+                        <div className="flex items-center gap-3">
+                            <Link
+                                href="/app/daily-review"
+                                aria-label="Review"
+                                aria-current={isReviewPage(pathname) ? 'page' : undefined}
+                                className={cn(
+                                    "relative w-8 h-8 flex items-center justify-center rounded-full border after:absolute after:-inset-1.5",
+                                    isReviewPage(pathname)
+                                        ? "text-[var(--color-primary)] bg-[var(--color-primary)]/10 border-[var(--color-primary)]/40"
+                                        : "bg-[var(--glass-bg)] border-[var(--glass-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                                )}
+                            >
+                                <Activity className="w-4 h-4" />
+                            </Link>
+                            <button
+                                onClick={() => window.dispatchEvent(new Event('open-command-menu'))}
+                                className="w-8 h-8 flex items-center justify-center rounded-full bg-[var(--glass-bg)] border border-[var(--glass-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                            >
+                                <Search className="w-4 h-4" />
+                            </button>
+                        </div>
                     </header>
 
                     {/* Scrollable Page Content */}
