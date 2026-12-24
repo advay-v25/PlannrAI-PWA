@@ -44,12 +44,10 @@ export function useDailyReview() {
             }
             const isOpening = leftAt !== null && Date.now() - leftAt >= AWAY_MS;
             leftAt = null;
-            if (isOpening) {
-                forgetPutOff();
-                setNotNow('');
-            }
-            // While it waits: it may have been opened in another tab
-            if (isOpening || waiting.current) void refresh();
+            if (isOpening) forgetPutOff();
+            // While it waits: it may have been opened in another tab. "Not now" ends after the
+            // answer, so the card does not come back about a day that is no longer due.
+            if (isOpening || waiting.current) void refresh().then(() => { if (isOpening) setNotNow(''); });
         };
         document.addEventListener('visibilitychange', onChange);
         return () => document.removeEventListener('visibilitychange', onChange);

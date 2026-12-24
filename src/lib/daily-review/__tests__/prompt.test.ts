@@ -2,8 +2,8 @@ import { cameFromInside } from '../not-now';
 import type { DayReview } from '../day';
 import { promptLine } from '../text';
 
-const line = (done: number, total: number, movable: number, losses = Math.max(total - done, movable)) => promptLine({
-    weekday: 'Wednesday', done, total, reschedule: Array(movable).fill({}), losses: Array(losses).fill({}),
+const line = (done: number, total: number, movable: number, losses = Math.max(total - done, movable), counted = movable) => promptLine({
+    weekday: 'Wednesday', done, total, reschedule: Array(movable).fill({}), rescheduleCounted: counted, losses: Array(losses).fill({}),
 } as unknown as DayReview);
 
 it.each([
@@ -18,6 +18,12 @@ it.each([
     [[0, 0, 1], 'Wednesday: one block did not happen. You can reschedule it.'],
     [[0, 0, 12], 'Wednesday: 12 blocks did not happen. You can reschedule them.'],
 ])('%j says "%s"', (counts, said) => expect(line(...(counts as [number, number, number]))).toBe(said));
+
+it('does not call another block "the other one"', () => {
+    // One goal block that cannot be moved was missed, and one block without a goal that can
+    expect(line(2, 3, 1, 2, 0)).toBe('Wednesday: 2 of 3 done. You can reschedule one block.');
+    expect(line(0, 1, 1, 2, 0)).toBe('Wednesday: 0 of 1 done. You can reschedule one block.');
+});
 
 it.each([
     ['a reload', 'reload', 'https://x.app/app/goals', false],

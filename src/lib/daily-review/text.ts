@@ -1,6 +1,5 @@
 import type { DayReview } from './day';
 
-
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export const weekdayOf = (date: string) => WEEKDAYS[new Date(`${date}T12:00:00Z`).getUTCDay()];
 
@@ -16,7 +15,7 @@ const inWords = (n: number) => NUMBERS[n] ?? String(n);
 const blocks = (n: number) => `${inWords(n)} ${n === 1 ? 'block' : 'blocks'}`;
 
 /** The line on the card: "Wednesday: 3 of 6 done. You can reschedule the other three." */
-export function promptLine({ weekday, done, total, reschedule, losses }: DayReview): string {
+export function promptLine({ weekday, done, total, reschedule, rescheduleCounted, losses }: DayReview): string {
     const movable = reschedule.length;
     if (total === 0) {
         const were = blocks(movable);
@@ -25,7 +24,8 @@ export function promptLine({ weekday, done, total, reschedule, losses }: DayRevi
     if (done === total && losses.length === 0) return `${weekday}: everything done.`;
     const count = `${weekday}: ${done} of ${total} done.`;
     if (movable === 0) return count;
-    const left = total - done;
-    if (done === 0 && movable === left) return `${count} You can reschedule ${movable === 1 ? 'it' : 'them'}.`;
-    return `${count} You can reschedule ${movable === left ? `the other ${inWords(movable)}` : blocks(movable)}.`;
+    // Exactly the ones that were not done, not just as many
+    const areTheRest = movable === total - done && rescheduleCounted === movable;
+    if (done === 0 && areTheRest) return `${count} You can reschedule ${movable === 1 ? 'it' : 'them'}.`;
+    return `${count} You can reschedule ${areTheRest ? `the other ${inWords(movable)}` : blocks(movable)}.`;
 }

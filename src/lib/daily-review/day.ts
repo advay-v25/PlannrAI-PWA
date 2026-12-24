@@ -37,6 +37,8 @@ export interface DayReview {
     losses: { title: string; minutes: number }[];
     /** Missed or never marked, and movable. Most important first. */
     reschedule: MissedRow[];
+    /** How many of those are in `total`. */
+    rescheduleCounted: number;
 }
 
 const WINS = 5;
@@ -90,6 +92,7 @@ export function reviewDay(date: string, blocks: DayBlock[], goals: ReviewGoal[],
         missedMinutes: skippedMinutes,
         wins: [...finished.slice(0, WINS - facts.length), ...facts],
         losses: perGoal(missed),
+        rescheduleCounted: movable.filter(isEligible).length,
         reschedule: movable.map(b => {
             const goal = goalOf(b);
             return {
