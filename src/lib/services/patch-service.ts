@@ -7,6 +7,7 @@ import { writeWeek } from './week-writer';
 import { copyWeekForward, BIO_TYPES } from './week-copy';
 import { validateGoalFields } from '@/lib/goals/schema';
 import { AnchorService } from '@/lib/calendar/anchor-service';
+import { getCommitmentTravel, occupiedRanges } from '@/lib/calendar/travel';
 import { SchedulingProtocol } from '@/lib/scheduling/protocol';
 import { DEFAULT_TIMEZONE } from '@/lib/timezone';
 import crypto from 'crypto';
@@ -143,6 +144,16 @@ export class PatchService {
         }
     }
 
+    /**
+     * Occupied range of each block on one date. Anchors carry their travel,
+     * resolved across all of that day's anchors (clamped, merged where two
+     * anchors' travel meets), so a travel window is never double-counted.
+     */
+    private static occupiedByBlock<T extends { start_time: string; end_time: string }>(dayBlocks: T[]): Map<T, { start: number; end: number }> {
+        const ranges = occupiedRanges(dayBlocks);
+        return new Map(dayBlocks.map((b, i) => [b, ranges[i]]));
+    }
+
     private static timeToMin(t: string): number {
         const [h, m] = (t || '0:0').split(':').map(Number);
         return (h || 0) * 60 + (m || 0);
@@ -166,15 +177,19 @@ export class PatchService {
         const { data: blocks } = await supabase.from('schedule_blocks').select('*').eq('user_id', userId).eq('date', date);
         if (!blocks) return;
         
+        // Anchors are protected through their (day-resolved) travel time too.
+        const occupiedMap = this.occupiedByBlock(blocks);
+
         // Find overlapping blocks
         for (const block of blocks) {
             if (block.id === blockId) continue;
             
             const bStart = this.timeToMin(block.start_time);
             const bEnd = this.timeToMin(block.end_time);
+            const occupied = occupiedMap.get(block)!;
             
             // Overlap condition
-            if (bStart < newEnd && bEnd > newStart) {
+            if (occupied.start < newEnd && occupied.end > newStart) {
                 // If immutable, we cannot cascade it!
                 if (['sleep', 'meal', 'wind_down', 'anchor'].includes(block.block_type)) {
                     throw new Error(`Cascading failed: Block overlaps with immutable ${block.block_type} block "${block.title}"`);
@@ -294,7 +309,11 @@ export class PatchService {
                             block_type: 'anchor',
                             is_fixed: true,
                             is_locked: true,
-                            commitment_id: cmt.id
+                            commitment_id: cmt.id,
+                            meta: {
+                                travel_before: getCommitmentTravel(cmt).before,
+                                travel_after: getCommitmentTravel(cmt).after,
+                            },
                         };
                         simulatedBlocks.push(virtBlock);
                         preExecState[virtId] = { ...virtBlock };
@@ -310,15 +329,20 @@ export class PatchService {
         const simulateCascade = (blockId: string, sTime: string, eTime: string, date: string) => {
             const newStart = this.timeToMin(sTime);
             const newEnd = this.timeToMin(eTime);
+            // Anchors are protected through their (day-resolved) travel time too.
+            const occupiedMap = this.occupiedByBlock(
+                simulatedBlocks.filter(b => b.date === date && !deletedIds.has(b.id))
+            );
 
             for (const block of simulatedBlocks) {
                 if (block.id === blockId || block.date !== date || deletedIds.has(block.id)) continue;
 
                 const bStart = this.timeToMin(block.start_time);
                 const bEnd = this.timeToMin(block.end_time);
+                const occupied = occupiedMap.get(block)!;
 
                 // Overlap check
-                if (bStart < newEnd && bEnd > newStart) {
+                if (occupied.start < newEnd && occupied.end > newStart) {
                     if (['sleep', 'meal', 'wind_down', 'anchor'].includes(block.block_type)) {
                         throw new Error(`Cascading failed: Block overlaps with immutable ${block.block_type} block "${block.title}"`);
                     }
@@ -528,12 +552,14 @@ export class PatchService {
         });
 
         for (const [date, blocks] of Object.entries(groupedByDate)) {
-            const sorted = [...blocks].sort((a, b) => this.timeToMin(a.start_time) - this.timeToMin(b.start_time));
+            // Occupied ranges: anchors include their day-resolved travel time.
+            const occupiedMap = this.occupiedByBlock(blocks);
+            const sorted = [...blocks].sort((a, b) => occupiedMap.get(a)!.start - occupiedMap.get(b)!.start);
             for (let i = 0; i < sorted.length - 1; i++) {
                 const b1 = sorted[i];
                 const b2 = sorted[i + 1];
-                const b1End = this.timeToMin(b1.end_time);
-                const b2Start = this.timeToMin(b2.start_time);
+                const b1End = occupiedMap.get(b1)!.end;
+                const b2Start = occupiedMap.get(b2)!.start;
                 if (b1End > b2Start) {
                     if (modifiedBlockIds.has(b1.id) || modifiedBlockIds.has(b2.id)) {
                         errors.push(`Overlap detected on ${date} between "${b1.title}" (${b1.start_time}-${b1.end_time}) and "${b2.title}" (${b2.start_time}-${b2.end_time})`);

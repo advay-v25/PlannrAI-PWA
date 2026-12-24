@@ -19,6 +19,8 @@ export interface OnboardingCommitment {
     end_time: string;
     days_of_week: number[];
     is_active?: boolean;
+    travel_time_before?: number;
+    travel_time_after?: number;
 }
 
 export type FailureMode =

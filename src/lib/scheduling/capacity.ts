@@ -10,6 +10,8 @@
  * and the weekly-review proposals all read from here.
  */
 
+import { resolveDayTravel } from '@/lib/calendar/travel';
+
 /** Meal durations as actually placed by plan-week.ts (bioTemplates). */
 export const MEAL_DURATIONS = { breakfast: 30, lunch: 45, dinner: 45 } as const;
 
@@ -72,6 +74,9 @@ export interface CapacityCommitmentInput {
     start_time?: string | null;
     end_time?: string | null;
     days_of_week?: any[] | null;
+    /** Minutes reserved before start / after end — protected like the anchor itself. */
+    travel_time_before?: number | null;
+    travel_time_after?: number | null;
 }
 
 const toMins = (t?: string | null): number => {
@@ -101,6 +106,39 @@ export function isSchedulableGoal(g: CapacityGoalInput): boolean {
     return true;
 }
 
+/**
+ * Committed minutes per ISO day (1 = Mon … 7 = Sun): each commitment's own
+ * duration plus its travel time, resolved across that day's commitments with
+ * the planner's own rules (clamped to wake/sleep, merged where two anchors'
+ * travel meets). Resolved travel never overlaps anchor time and a merged band
+ * has one owner, so shared travel is counted once.
+ */
+export function commitmentMinsByIsoDay(
+    commitments: CapacityCommitmentInput[],
+    profile: CapacityProfileInput
+): Map<number, number> {
+    const byIso = new Map<number, number>();
+    for (let iso = 1; iso <= 7; iso++) {
+        const jsDay = iso === 7 ? 0 : iso;
+        const day = commitments.filter(c => (c.days_of_week || []).map(Number).includes(jsDay));
+        const travel = resolveDayTravel(
+            day.map(c => ({
+                start_time: c.start_time || '00:00',
+                end_time: c.end_time || '00:00',
+                travel_time_before: c.travel_time_before,
+                travel_time_after: c.travel_time_after,
+            })),
+            { wakeTime: profile.sleep_end || '07:00', sleepStart: profile.sleep_start || '23:00' }
+        );
+        const mins = day.reduce((sum, c, i) => {
+            const dur = Math.max(0, toMins(c.end_time) - toMins(c.start_time));
+            return sum + dur + travel[i].before + travel[i].after;
+        }, 0);
+        byIso.set(iso, mins);
+    }
+    return byIso;
+}
+
 export function computeWeekCapacity(
     profile: CapacityProfileInput,
     goals: CapacityGoalInput[],
@@ -115,10 +153,8 @@ export function computeWeekCapacity(
     const windDownMins = Math.max(0, profile.wind_down_mins ?? 30) * 7;
     const mealMins = mealMinutesPerDay(profile.meals_per_day) * 7;
 
-    const commitmentMins = commitments.reduce((sum, c) => {
-        const dur = Math.max(0, toMins(c.end_time) - toMins(c.start_time));
-        return sum + dur * (c.days_of_week?.length || 0);
-    }, 0);
+    // Anchor time plus resolved travel, day by day.
+    const commitmentMins = [...commitmentMinsByIsoDay(commitments, profile).values()].reduce((s, m) => s + m, 0);
 
     // Only goals that will actually be scheduled count. Counting paused goals
     // would fabricate an overcommitment that does not exist.
@@ -230,16 +266,9 @@ export function computeDayCapacities(
     const perBlockBuffer = Math.min(MODE_BUFFER_MINS[mode] ?? MODE_BUFFER_MINS.balanced, MAX_CAPACITY_BUFFER_PER_BLOCK);
     const bioBlocksPerDay = 1 + (routinePerDay > 0 ? 1 : 0) + mealsPerDay;
 
-    // Commitment minutes fall on specific weekdays, so free time is not flat.
-    const commitmentByIso = new Map<number, number>();
-    for (let d = 1; d <= 7; d++) commitmentByIso.set(d, 0);
-    for (const c of commitments) {
-        const dur = Math.max(0, toMins(c.end_time) - toMins(c.start_time));
-        for (const raw of c.days_of_week || []) {
-            const iso = Number(raw) === 0 ? 7 : Number(raw);
-            if (iso >= 1 && iso <= 7) commitmentByIso.set(iso, (commitmentByIso.get(iso) || 0) + dur);
-        }
-    }
+    // Commitment minutes (anchor + resolved travel) fall on specific weekdays,
+    // so free time is not flat.
+    const commitmentByIso = commitmentMinsByIsoDay(commitments, profile);
 
     const free = new Map<number, number>();
     for (let d = 1; d <= 7; d++) {

@@ -11,6 +11,16 @@ import {
 import { SchedulingProtocol, type MoodLevel } from '@/lib/scheduling/protocol';
 import { format } from 'date-fns';
 import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
+import { fitMorningRoutine, mergeIntervals, resolvedAnchorRanges, toHHMM, type DayEdges } from '@/lib/calendar/travel';
+
+/**
+ * One day's commitments with their travel-inclusive ranges (no buffer),
+ * aligned with the input. Travel is resolved across the whole day: clamped to
+ * wake/sleep, never overlapping another commitment, merged where it meets.
+ */
+function commitmentRangesWithTravel(dayCommitments: any[], edges: DayEdges) {
+    return resolvedAnchorRanges(dayCommitments, edges);
+}
 
 export const maxDuration = 60;
 export const dynamic = 'force-dynamic';
@@ -30,21 +40,35 @@ export const POST = secureApiRoute(
             const wakeTime = ctx.user.sleep_end || '07:00';
             const sleepTime = ctx.user.sleep_start || '23:00';
             const windDownMins = ctx.user.wind_down_mins || 30;
-            const morningRoutineBufferMins = (ctx.user as any).morning_routine_mins || 0;
-            // effectiveWakeTime is when scheduling can actually begin (after morning routine)
-            const effectiveWakeTime = morningRoutineBufferMins > 0
-                ? (() => {
-                    const [h, m] = wakeTime.split(':').map(Number);
-                    const total = (h * 60 + m + morningRoutineBufferMins) % 1440;
-                    return `${Math.floor(total / 60).toString().padStart(2, '0')}:${(total % 60).toString().padStart(2, '0')}`;
-                  })()
-                : wakeTime;
             const chronotype = ctx.user.chronotype || 'bear';
 
             // Calculate wind-down time
             const sleepMins = parseInt(sleepTime.split(':')[0]) * 60 + parseInt(sleepTime.split(':')[1] || '0');
             const windDownStart = ((sleepMins - windDownMins) + 1440) % 1440;
             const windDownTime = `${Math.floor(windDownStart / 60).toString().padStart(2, '0')}:${(windDownStart % 60).toString().padStart(2, '0')}`;
+
+            // The Morning Routine is anchored to wake time and never moves. If a
+            // commitment's travel-inclusive range (no separation buffer) starts
+            // before the routine would end, the routine is compressed to end
+            // exactly there — or skipped when that leaves < MIN_ROUTINE_MINS.
+            // `morningRoutineBufferMins` is the routine's EFFECTIVE length for
+            // everything below (0 when skipped).
+            const [wakeH, wakeM] = wakeTime.split(':').map(Number);
+            const wakeMinsOfDay = (wakeH || 0) * 60 + (wakeM || 0);
+            const routineDow = new Date(targetDate + 'T12:00:00').getDay();
+            const routineCommitments = ctx.commitments
+                .filter((c: any) => !c.days_of_week || c.days_of_week.includes(routineDow));
+            const routineFit = fitMorningRoutine(
+                wakeMinsOfDay,
+                (ctx.user as any).morning_routine_mins || 0,
+                commitmentRangesWithTravel(routineCommitments, { wakeTime, sleepStart: sleepTime }),
+                windDownStart > wakeMinsOfDay ? windDownStart : 1440
+            );
+            const morningRoutineBufferMins = routineFit ? routineFit.end - routineFit.start : 0;
+            // Configured but no room today: skipped outright, never relocated.
+            const routineSkipped = ((ctx.user as any).morning_routine_mins || 0) > 0 && !routineFit;
+            // effectiveWakeTime is when scheduling can actually begin (after morning routine)
+            const effectiveWakeTime = routineFit ? toHHMM(routineFit.end) : wakeTime;
 
             // Check for existing blocks today
             const { data: existingBlocks } = await supabase
@@ -106,13 +130,24 @@ export const POST = secureApiRoute(
                 }).join('\n')
                 : '  (No goals — generate general productivity blocks like "Deep Work", "Exercise", "Learning")';
 
+            const promptCommitments = ctx.commitments.filter(c => {
+                const dow = new Date(targetDate + 'T12:00:00').getDay();
+                return (c.days_of_week || []).includes(dow as any);
+            });
+            // Describe the RESOLVED travel windows (after clamping/merging
+            // across the day), not the raw configured minutes.
+            const promptRanges = commitmentRangesWithTravel(promptCommitments, { wakeTime, sleepStart: sleepTime });
             const commitmentsText = ctx.commitments.length > 0
-                ? ctx.commitments.filter(c => {
-                    const dow = new Date(targetDate + 'T12:00:00').getDay();
-                    return (c.days_of_week || []).includes(dow as any);
-                }).map(c =>
-                    `  - "${c.title}": ${c.start_time}–${c.end_time} (FIXED — DO NOT MOVE OR OVERLAP)`
-                ).join('\n')
+                ? promptCommitments.map((c, i) => {
+                    const r = promptRanges[i];
+                    const parts: string[] = [];
+                    if (r.before > 0) parts.push(`travel ${toHHMM(r.start)}–${c.start_time.slice(0, 5)} before`);
+                    if (r.after > 0) parts.push(`travel ${c.end_time.slice(0, 5)}–${toHHMM(r.end)} after`);
+                    const travelNote = parts.length
+                        ? ` + ${parts.join(', ')} (travel time is equally untouchable — schedule nothing inside it)`
+                        : '';
+                    return `  - "${c.title}": ${c.start_time}–${c.end_time}${travelNote} (FIXED — DO NOT MOVE OR OVERLAP)`;
+                }).join('\n')
                 : '  (No fixed commitments today)';
 
             const habitStacksText = ctx.habitStacks.length > 0
@@ -293,7 +328,7 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
             } else {
                 // Fallback: generate flow-state-aware deterministic schedule
                 console.warn('[GenerateToday] AI failed, using fallback:', response.error);
-                const fb = generateFlowStateFallback(ctx, targetDate, effectiveWakeTime, windDownTime, phases, scheduleMode.strategy, morningRoutineBufferMins, wakeTime);
+                const fb = generateFlowStateFallback(ctx, targetDate, effectiveWakeTime, windDownTime, phases, scheduleMode.strategy, morningRoutineBufferMins, wakeTime, routineSkipped);
                 blocks = fb.blocks;
                 summary = fb.summary;
                 philosophy = fb.philosophy;
@@ -314,16 +349,21 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
                 return `${h.toString().padStart(2, '0')}:${mm.toString().padStart(2, '0')}`;
             };
 
-            // Build commitment exclusion zones (commitment time ± 30 min buffer)
+            // Build commitment exclusion zones (commitment time + travel ± 30 min buffer)
             // DB stores days_of_week with JS encoding: Sun=0, Mon=1...Sat=6
             const dayOfWeek = new Date(targetDate + 'T12:00:00').getDay();
-            const commitmentZones = ctx.commitments
-                .filter((c: any) => !c.days_of_week || c.days_of_week.includes(dayOfWeek))
-                .map((c: any) => ({
-                    start: timeToMinutes(c.start_time) - 30,
-                    end: timeToMinutes(c.end_time) + 30,
-                    title: c.title,
-                }));
+            const zoneCommitments = ctx.commitments
+                .filter((c: any) => !c.days_of_week || c.days_of_week.includes(dayOfWeek));
+            const zoneRanges = commitmentRangesWithTravel(zoneCommitments, { wakeTime, sleepStart: sleepTime });
+            // Union of the buffered zones, so no two zones cover the same minutes.
+            const commitmentZones: Array<{ start: number; end: number; title: string }> = mergeIntervals(
+                zoneCommitments.map((c: any, i: number) => ({
+                    start: zoneRanges[i].start - 30,
+                    end: zoneRanges[i].end + 30,
+                    title: c.title as string,
+                })),
+                (a, b) => ({ ...a, title: `${a.title} + ${b.title}` })
+            );
             
             if (morningRoutineBufferMins > 0) {
                 // Exact window (no buffer): breakfast is allowed to start immediately
@@ -359,8 +399,12 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
                 // Sort blocks chronologically
                 dayBlocks.sort((a, b) => timeToMinutes(a.start_time) - timeToMinutes(b.start_time));
 
-                // Get commitments for this date for buffer checking
+                // Get commitments for this date for buffer checking (resolved travel, unioned)
                 const dayCommitments = commitments.filter((c: any) => (c.days_of_week || []).includes(dayOfWeek));
+                const dayCommitmentRanges = mergeIntervals(
+                    commitmentRangesWithTravel(dayCommitments, { wakeTime, sleepStart: sleepTime })
+                        .map(r => ({ start: r.start, end: r.end }))
+                );
 
                 const processedDay: any[] = [];
                 let lastEndTime = 0;
@@ -370,6 +414,15 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
                     const b = { ...dayBlocks[i] };
                     let bStart = timeToMinutes(b.start_time);
                     const duration = timeToMinutes(b.end_time) - bStart;
+
+                    // The Morning Routine is pinned to wake and already sized to
+                    // end where travel/anchor begins (flush, no buffer) — it is
+                    // never shifted, but still claims its time from later blocks.
+                    if (b.title === 'Morning Routine' && b.block_type === 'routine') {
+                        processedDay.push(b);
+                        lastEndTime = Math.max(lastEndTime, bStart + duration);
+                        continue;
+                    }
                     const isBodyGoal = b.pillar === 'body' || b.block_type === 'body' || (b.title && (b.title.toLowerCase().includes('workout') || b.title.toLowerCase().includes('gym') || b.title.toLowerCase().includes('exercise') || b.title.toLowerCase().includes('football')));
 
                     // Max two body goals per day rule
@@ -383,10 +436,8 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
                         bStart = lastEndTime;
                     }
 
-                    // 2. Prevent Overlap with Commitments (Anchor 30-min buffer)
-                    for (const cmt of dayCommitments) {
-                        const cStart = timeToMinutes(cmt.start_time);
-                        const cEnd = timeToMinutes(cmt.end_time);
+                    // 2. Prevent Overlap with Commitments (travel + 30-min buffer)
+                    for (const { start: cStart, end: cEnd } of dayCommitmentRanges) {
                         if (bStart < cEnd + 30 && bStart + duration > cStart - 30) {
                             bStart = cEnd + 30;
                         }
@@ -491,6 +542,8 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
                         if (!routineBlock) routineBlock = { ...b, start_time: wakeTime, end_time: effectiveWakeTime };
                         continue; // dedupe AI-emitted duplicates
                     }
+                    // Skipped today: an AI-emitted routine must not reappear elsewhere.
+                    if (routineSkipped && b.title === 'Morning Routine') continue;
                     const isBreakfast = b.block_type === 'meal' && /breakfast/i.test(b.title || '');
                     if (isBreakfast) {
                         if (!breakfastBlock) breakfastBlock = b;
@@ -634,7 +687,9 @@ function generateFlowStateFallback(
     phases: ReturnType<typeof computeDayPhases>,
     strategy: string = 'balanced',
     morningRoutineMins: number = 0,
-    originalWakeTime: string = wakeTime
+    originalWakeTime: string = wakeTime,
+    /** A configured routine was skipped today (window < MIN_ROUTINE_MINS) — don't relocate it. */
+    routineSkipped: boolean = false
 ) {
     const timeToMinutes = (t: string) => {
         const [h, m] = t.split(':').map(Number);
@@ -654,16 +709,20 @@ function generateFlowStateFallback(
     // DB stores days_of_week with JS encoding: Sun=0, Mon=1...Sat=6
     const dayOfWeek = new Date(date + 'T12:00:00').getDay();
     const dayCommitments = (ctx.commitments || [])
-        .filter((c: any) => !c.days_of_week || c.days_of_week.includes(dayOfWeek))
-        .sort((a: any, b: any) => timeToMinutes(a.start_time) - timeToMinutes(b.start_time));
+        .filter((c: any) => !c.days_of_week || c.days_of_week.includes(dayOfWeek));
+    // Resolved travel-inclusive ranges, unioned and in time order.
+    const dayCommitmentRanges = mergeIntervals(
+        commitmentRangesWithTravel(dayCommitments, { wakeTime, sleepStart: ctx.user.sleep_start || '23:00' })
+            .map(r => ({ start: r.start, end: r.end }))
+    );
 
-    // Build available time windows (wake to wind-down, excluding commitments with 20min buffer)
+    // Build available time windows (wake to wind-down, excluding commitments + travel with 20min buffer)
     const windows: Array<{ start: number; end: number }> = [];
     let cursor = wakeMins;
 
-    for (const cmt of dayCommitments) {
-        const cmtStart = timeToMinutes(cmt.start_time) - 20;
-        const cmtEnd = timeToMinutes(cmt.end_time) + 20;
+    for (const range of dayCommitmentRanges) {
+        const cmtStart = range.start - 20;
+        const cmtEnd = range.end + 20;
         if (cursor < cmtStart) {
             windows.push({ start: cursor, end: cmtStart });
         }
@@ -780,7 +839,7 @@ function generateFlowStateFallback(
             status: 'planned',
             checklist: morningChecklist,
         });
-    } else {
+    } else if (!routineSkipped) {
         placeBlock('Morning Routine', 'routine', 30, { checklist: morningChecklist });
     }
 

@@ -1,6 +1,7 @@
 
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { startOfDay, addDays, format, parseISO } from 'date-fns';
+import { getCommitmentTravel } from '@/lib/calendar/travel';
 
 export const GET = secureApiRoute(
     async (context) => {
@@ -87,6 +88,11 @@ export const GET = secureApiRoute(
                     status: 'planned',
                     is_locked: true,
                     commitment_id: cmt.id,
+                    meta: {
+                        original_anchor_title: cmt.title,
+                        travel_before: getCommitmentTravel(cmt).before,
+                        travel_after: getCommitmentTravel(cmt).after,
+                    },
                     created_at: new Date().toISOString()
                 });
             });

@@ -4,11 +4,34 @@ import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useOnboardingStore, OnboardingCommitment } from '@/stores';
 import { X, Plus, Calendar, Clock } from 'lucide-react';
+import { TravelTimeSelect, mirrorTravel } from '@/components/commitments/travel-time-select';
+import { formatTravelOption, normalizeTravelMins, travelWarning } from '@/lib/calendar/travel';
 
 const TEMPLATES = [
     { title: '🎓 College', start_time: '09:00', end_time: '15:00', days_of_week: [1, 2, 3, 4, 5] },
     { title: '📚 Study Block', start_time: '18:00', end_time: '20:00', days_of_week: [1, 2, 3, 4, 5] }
 ];
+
+const EMPTY_NEW_COMM: Partial<OnboardingCommitment> = {
+    title: '', start_time: '09:00', end_time: '17:00', days_of_week: [1, 2, 3, 4, 5],
+    travel_time_before: 0, travel_time_after: 0,
+};
+
+/** Apply a travel picker change to a draft commitment, honouring the mirror rule. */
+function withTravel(
+    comm: Partial<OnboardingCommitment>,
+    afterTouched: boolean,
+    change: { before?: number; after?: number }
+): { comm: Partial<OnboardingCommitment>; afterTouched: boolean } {
+    const next = mirrorTravel(
+        { before: comm.travel_time_before ?? 0, after: comm.travel_time_after ?? 0, afterTouched },
+        change
+    );
+    return {
+        comm: { ...comm, travel_time_before: next.before, travel_time_after: next.after },
+        afterTouched: next.afterTouched,
+    };
+}
 
 const DAYS = [
     { id: 1, label: 'Mon' }, { id: 2, label: 'Tue' }, { id: 3, label: 'Wed' },
@@ -18,11 +41,27 @@ const DAYS = [
 export function Step3Anchors() {
     const { data, updateData } = useOnboardingStore();
     const [isAdding, setIsAdding] = useState(false);
-    const [newComm, setNewComm] = useState<Partial<OnboardingCommitment>>({
-        title: '', start_time: '09:00', end_time: '17:00', days_of_week: [1, 2, 3, 4, 5]
-    });
+    const [newComm, setNewComm] = useState<Partial<OnboardingCommitment>>(EMPTY_NEW_COMM);
+    const [newAfterTouched, setNewAfterTouched] = useState(false);
     const [editingIndex, setEditingIndex] = useState<number | null>(null);
     const [editComm, setEditComm] = useState<Partial<OnboardingCommitment>>({});
+    const [editAfterTouched, setEditAfterTouched] = useState(false);
+
+    const changeNewTravel = (change: { before?: number; after?: number }) => {
+        const next = withTravel(newComm, newAfterTouched, change);
+        setNewComm(next.comm);
+        setNewAfterTouched(next.afterTouched);
+    };
+    const changeEditTravel = (change: { before?: number; after?: number }) => {
+        const next = withTravel(editComm, editAfterTouched, change);
+        setEditComm(next.comm);
+        setEditAfterTouched(next.afterTouched);
+    };
+    const warningFor = (comm: Partial<OnboardingCommitment>) => travelWarning(
+        comm.start_time || '', comm.end_time || '',
+        comm.travel_time_before ?? 0, comm.travel_time_after ?? 0,
+        data.sleep_end
+    );
 
     const commitments = data.commitments || [];
 
@@ -47,7 +86,11 @@ export function Step3Anchors() {
 
     const startEditing = (index: number, comm: OnboardingCommitment) => {
         setEditingIndex(index);
-        setEditComm({ ...comm });
+        const before = normalizeTravelMins(comm.travel_time_before);
+        const after = normalizeTravelMins(comm.travel_time_after);
+        setEditComm({ ...comm, travel_time_before: before, travel_time_after: after });
+        // Differing saved values mean "back" was chosen independently.
+        setEditAfterTouched(before !== after);
     };
 
     const toggleEditDay = (dayId: number) => {
@@ -72,7 +115,8 @@ export function Step3Anchors() {
         if (!newComm.title || !newComm.start_time || !newComm.end_time || !newComm.days_of_week?.length) return;
         addCommitment(newComm as OnboardingCommitment);
         setIsAdding(false);
-        setNewComm({ title: '', start_time: '09:00', end_time: '17:00', days_of_week: [1, 2, 3, 4, 5] });
+        setNewComm(EMPTY_NEW_COMM);
+        setNewAfterTouched(false);
     };
 
     return (
@@ -146,26 +190,54 @@ export function Step3Anchors() {
                                                 />
                                             </div>
                                             
+                                            {/* Reading order: Start → Travel time → End → Travel time back */}
                                             <div className="grid grid-cols-2 gap-4">
-                                                <div className="space-y-2 text-left">
-                                                    <label className="text-[9px] font-bold text-[var(--color-primary)] uppercase tracking-widest pl-1">Start Time</label>
-                                                    <input
-                                                        type="time"
-                                                        value={editComm.start_time}
-                                                        onChange={e => setEditComm({ ...editComm, start_time: e.target.value })}
-                                                        className="w-full bg-[var(--glass-bg-active)] border border-[var(--glass-border)] p-3 rounded-xl text-[var(--text-primary)] focus:outline-none focus:border-[var(--color-primary)] transition-all font-mono text-sm"
-                                                    />
+                                                <div className="space-y-4">
+                                                    <div className="space-y-2 text-left">
+                                                        <label htmlFor={`edit-start-${i}`} className="text-[9px] font-bold text-[var(--color-primary)] uppercase tracking-widest pl-1">Start Time</label>
+                                                        <input
+                                                            id={`edit-start-${i}`}
+                                                            type="time"
+                                                            value={editComm.start_time}
+                                                            onChange={e => setEditComm({ ...editComm, start_time: e.target.value })}
+                                                            className="w-full bg-[var(--glass-bg-active)] border border-[var(--glass-border)] p-3 rounded-xl text-[var(--text-primary)] focus:outline-none focus:border-[var(--color-primary)] transition-all font-mono text-sm"
+                                                        />
+                                                    </div>
+                                                    <div className="space-y-2 text-left">
+                                                        <label htmlFor={`edit-travel-before-${i}`} className="text-[9px] font-bold text-[var(--color-primary)] uppercase tracking-widest pl-1">Travel Time</label>
+                                                        <TravelTimeSelect
+                                                            id={`edit-travel-before-${i}`}
+                                                            value={editComm.travel_time_before ?? 0}
+                                                            onChange={m => changeEditTravel({ before: m })}
+                                                            className="w-full bg-[var(--glass-bg-active)] border border-[var(--glass-border)] p-3 rounded-xl text-[var(--text-primary)] focus:outline-none focus:border-[var(--color-primary)] transition-all font-mono text-sm"
+                                                        />
+                                                    </div>
                                                 </div>
-                                                <div className="space-y-2 text-left">
-                                                    <label className="text-[9px] font-bold text-[var(--color-primary)] uppercase tracking-widest pl-1">End Time</label>
-                                                    <input
-                                                        type="time"
-                                                        value={editComm.end_time}
-                                                        onChange={e => setEditComm({ ...editComm, end_time: e.target.value })}
-                                                        className="w-full bg-[var(--glass-bg-active)] border border-[var(--glass-border)] p-3 rounded-xl text-[var(--text-primary)] focus:outline-none focus:border-[var(--color-primary)] transition-all font-mono text-sm"
-                                                    />
+                                                <div className="space-y-4">
+                                                    <div className="space-y-2 text-left">
+                                                        <label htmlFor={`edit-end-${i}`} className="text-[9px] font-bold text-[var(--color-primary)] uppercase tracking-widest pl-1">End Time</label>
+                                                        <input
+                                                            id={`edit-end-${i}`}
+                                                            type="time"
+                                                            value={editComm.end_time}
+                                                            onChange={e => setEditComm({ ...editComm, end_time: e.target.value })}
+                                                            className="w-full bg-[var(--glass-bg-active)] border border-[var(--glass-border)] p-3 rounded-xl text-[var(--text-primary)] focus:outline-none focus:border-[var(--color-primary)] transition-all font-mono text-sm"
+                                                        />
+                                                    </div>
+                                                    <div className="space-y-2 text-left">
+                                                        <label htmlFor={`edit-travel-after-${i}`} className="text-[9px] font-bold text-[var(--color-primary)] uppercase tracking-widest pl-1">Travel Time Back</label>
+                                                        <TravelTimeSelect
+                                                            id={`edit-travel-after-${i}`}
+                                                            value={editComm.travel_time_after ?? 0}
+                                                            onChange={m => changeEditTravel({ after: m })}
+                                                            className="w-full bg-[var(--glass-bg-active)] border border-[var(--glass-border)] p-3 rounded-xl text-[var(--text-primary)] focus:outline-none focus:border-[var(--color-primary)] transition-all font-mono text-sm"
+                                                        />
+                                                    </div>
                                                 </div>
                                             </div>
+                                            {warningFor(editComm) && (
+                                                <p role="alert" className="text-xs text-amber-600 dark:text-amber-400 text-left pl-1">{warningFor(editComm)}</p>
+                                            )}
 
                                             <div className="space-y-2 pt-1 text-left">
                                                 <label className="text-[9px] font-bold text-[var(--color-primary)] uppercase tracking-widest pl-1">Active Days</label>
@@ -219,6 +291,11 @@ export function Step3Anchors() {
                                                 <div className="text-xs text-[var(--text-primary)]/50 font-mono tracking-widest flex items-center gap-1.5">
                                                     <Clock className="w-3.5 h-3.5 opacity-70" /> {c.start_time} - {c.end_time}
                                                 </div>
+                                                {(normalizeTravelMins(c.travel_time_before) > 0 || normalizeTravelMins(c.travel_time_after) > 0) && (
+                                                    <div className="text-[11px] text-[var(--text-primary)]/40 font-mono tracking-wide">
+                                                        Travel: {formatTravelOption(normalizeTravelMins(c.travel_time_before))} there · {formatTravelOption(normalizeTravelMins(c.travel_time_after))} back
+                                                    </div>
+                                                )}
                                             </div>
                                             
                                             <div className="flex items-center gap-2">
@@ -266,26 +343,54 @@ export function Step3Anchors() {
                                         autoFocus
                                     />
                                 </div>
+                                {/* Reading order: Start → Travel time → End → Travel time back */}
                                 <div className="grid grid-cols-2 gap-5">
-                                    <div className="space-y-3 relative">
-                                        <label className="text-[10px] font-bold text-[var(--color-primary)] uppercase tracking-widest pl-1">Start Time</label>
-                                        <input
-                                            type="time"
-                                            value={newComm.start_time}
-                                            onChange={e => setNewComm({ ...newComm, start_time: e.target.value })}
-                                            className="w-full bg-[var(--glass-bg)] border border-[var(--glass-border)] p-4 rounded-2xl text-[var(--text-primary)] focus:outline-none focus:border-[var(--color-primary)] transition-all font-mono tracking-wider text-base"
-                                        />
+                                    <div className="space-y-5">
+                                        <div className="space-y-3 relative">
+                                            <label htmlFor="new-start" className="text-[10px] font-bold text-[var(--color-primary)] uppercase tracking-widest pl-1">Start Time</label>
+                                            <input
+                                                id="new-start"
+                                                type="time"
+                                                value={newComm.start_time}
+                                                onChange={e => setNewComm({ ...newComm, start_time: e.target.value })}
+                                                className="w-full bg-[var(--glass-bg)] border border-[var(--glass-border)] p-4 rounded-2xl text-[var(--text-primary)] focus:outline-none focus:border-[var(--color-primary)] transition-all font-mono tracking-wider text-base"
+                                            />
+                                        </div>
+                                        <div className="space-y-3 relative">
+                                            <label htmlFor="new-travel-before" className="text-[10px] font-bold text-[var(--color-primary)] uppercase tracking-widest pl-1">Travel Time</label>
+                                            <TravelTimeSelect
+                                                id="new-travel-before"
+                                                value={newComm.travel_time_before ?? 0}
+                                                onChange={m => changeNewTravel({ before: m })}
+                                                className="w-full bg-[var(--glass-bg)] border border-[var(--glass-border)] p-4 rounded-2xl text-[var(--text-primary)] focus:outline-none focus:border-[var(--color-primary)] transition-all font-mono tracking-wider text-base"
+                                            />
+                                        </div>
                                     </div>
-                                    <div className="space-y-3 relative">
-                                        <label className="text-[10px] font-bold text-[var(--color-primary)] uppercase tracking-widest pl-1">End Time</label>
-                                        <input
-                                            type="time"
-                                            value={newComm.end_time}
-                                            onChange={e => setNewComm({ ...newComm, end_time: e.target.value })}
-                                            className="w-full bg-[var(--glass-bg)] border border-[var(--glass-border)] p-4 rounded-2xl text-[var(--text-primary)] focus:outline-none focus:border-[var(--color-primary)] transition-all font-mono tracking-wider text-base"
-                                        />
+                                    <div className="space-y-5">
+                                        <div className="space-y-3 relative">
+                                            <label htmlFor="new-end" className="text-[10px] font-bold text-[var(--color-primary)] uppercase tracking-widest pl-1">End Time</label>
+                                            <input
+                                                id="new-end"
+                                                type="time"
+                                                value={newComm.end_time}
+                                                onChange={e => setNewComm({ ...newComm, end_time: e.target.value })}
+                                                className="w-full bg-[var(--glass-bg)] border border-[var(--glass-border)] p-4 rounded-2xl text-[var(--text-primary)] focus:outline-none focus:border-[var(--color-primary)] transition-all font-mono tracking-wider text-base"
+                                            />
+                                        </div>
+                                        <div className="space-y-3 relative">
+                                            <label htmlFor="new-travel-after" className="text-[10px] font-bold text-[var(--color-primary)] uppercase tracking-widest pl-1">Travel Time Back</label>
+                                            <TravelTimeSelect
+                                                id="new-travel-after"
+                                                value={newComm.travel_time_after ?? 0}
+                                                onChange={m => changeNewTravel({ after: m })}
+                                                className="w-full bg-[var(--glass-bg)] border border-[var(--glass-border)] p-4 rounded-2xl text-[var(--text-primary)] focus:outline-none focus:border-[var(--color-primary)] transition-all font-mono tracking-wider text-base"
+                                            />
+                                        </div>
                                     </div>
                                 </div>
+                                {warningFor(newComm) && (
+                                    <p role="alert" className="text-xs text-amber-600 dark:text-amber-400 pl-1">{warningFor(newComm)}</p>
+                                )}
                                 
                                 <div className="space-y-3 pt-2">
                                     <label className="text-[10px] font-bold text-[var(--color-primary)] uppercase tracking-widest pl-1">Active Days</label>

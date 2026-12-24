@@ -17,7 +17,6 @@ import AIControls from './_components/ai-controls';
 import CommitmentsManager from './_components/commitments-manager';
 import BodyDiet from './_components/body-diet';
 import WorkPreferences from './_components/work-preferences';
-import PersonalRulesManager from './_components/personal-rules-manager';
 import { ProfilePreferences } from '@/lib/types/settings';
 import { Switch } from '@/components/ui/switch';
 import { writeNotificationsEnabled } from '@/components/home/notification-scheduler';
@@ -161,9 +160,13 @@ export default function SettingsPage() {
                     <p className="text-[var(--text-tertiary)] mt-1">Manage your account, preferences, and AI engine.</p>
                 </div>
 
+                {/* Two equal columns, balanced by measured section height. On
+                    mobile they stack in DOM order, so the left column holds the
+                    start of the reading order (account, then core scheduling)
+                    and the right column continues it, ending on Danger Zone. */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-                    {/* Left Column: Account & Danger */}
-                    <div className="lg:col-span-4 space-y-8">
+                    {/* Left Column: Account, Display, Privacy, Core Constraints */}
+                    <div className="lg:col-span-6 flex flex-col gap-8">
                         <AccountSection
                             profile={profile}
                             onSignOut={handleSignOut}
@@ -174,23 +177,24 @@ export default function SettingsPage() {
                             notificationsEnabled={preferences?.notifications_enabled ?? false}
                             onNotificationsEnabledChange={setNotificationsEnabled}
                         />
-                        <DangerZone />
+                        {preferences && (
+                            <CoreConstraints preferences={preferences} onChange={handleUpdate} />
+                        )}
                     </div>
 
-                    {/* Right Column: Constraints, Commitments, AI */}
-                    <div className="lg:col-span-8 flex flex-col gap-8">
+                    {/* Right Column: Body, Work, Commitments, AI, Danger */}
+                    <div className="lg:col-span-6 flex flex-col gap-8">
                         {preferences && (
                             <>
-                                <CoreConstraints preferences={preferences} onChange={handleUpdate} />
                                 <BodyDiet preferences={preferences} onChange={handleUpdate} />
                                 <WorkPreferences preferences={preferences} onChange={handleUpdate} />
                                 <div className="border border-[var(--glass-border)] bg-[var(--glass-bg)] p-6 rounded-2xl">
                                     <CommitmentsManager />
                                 </div>
                                 <AIControls preferences={preferences} onChange={handleUpdate} />
-                                <PersonalRulesManager />
                             </>
                         )}
+                        <DangerZone />
                     </div>
                 </div>
 

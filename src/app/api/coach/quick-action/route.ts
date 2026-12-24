@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { secureApiRoute, SecureApiContext } from '@/lib/security/api-protection';
 import { DEFAULT_TIMEZONE } from '@/lib/timezone';
+import { getCommitmentTravel, mergeIntervals, occupiedRanges } from '@/lib/calendar/travel';
 
 export const maxDuration = 30; // Well within Vercel's limit — pure TS, no AI
 
@@ -36,6 +37,8 @@ interface Block {
     block_type: string;
     status: string;
     goal_id?: string | null;
+    commitment_id?: string | null;
+    meta?: Record<string, any> | null;
 }
 
 interface Goal {
@@ -47,7 +50,8 @@ interface Goal {
 
 /**
  * Find a free slot on `date` that fits `durationMins` (minimum 30).
- * Respects wake, morning_routine, sleep, wind_down, and all occupied blocks.
+ * Respects wake, morning_routine, sleep, wind_down, and all occupied blocks
+ * (anchors include their travel time, resolved across the day).
  */
 function findFreeSlot(
     allBlocks: Block[],
@@ -74,10 +78,10 @@ function findFreeSlot(
         cursor = Math.max(cursor, timeToMinutes(notBeforeTime));
     }
 
-    const dayBlocks = allBlocks
-        .filter(b => b.date === date && b.status !== 'missed')
-        .map(b => ({ start: timeToMinutes(b.start_time), end: timeToMinutes(b.end_time) }))
-        .sort((a, b) => a.start - b.start);
+    const dayBlocks = mergeIntervals(occupiedRanges(
+        allBlocks.filter(b => b.date === date && b.status !== 'missed'),
+        { wakeTime, sleepStart: sleepTime }
+    ));
 
     for (const block of dayBlocks) {
         if (block.end <= cursor) continue;
@@ -249,21 +253,47 @@ export const POST = secureApiRoute(
         const weekStart = remainingDates[0];
         const weekEnd = remainingDates[remainingDates.length - 1];
 
-        const [goalsRes, weekBlocksRes] = await Promise.all([
+        const [goalsRes, weekBlocksRes, commitmentsRes] = await Promise.all([
             supabase.from('goals')
                 .select('id, title, pillar, priority')
                 .eq('user_id', user.id)
                 .eq('status', 'active'),
             supabase.from('schedule_blocks')
-                .select('id, date, start_time, end_time, title, context, block_type, status, goal_id')
+                .select('id, date, start_time, end_time, title, context, block_type, status, goal_id, commitment_id, meta')
                 .eq('user_id', user.id)
                 .gte('date', weekStart)
                 .lte('date', weekEnd)
                 .order('date').order('start_time'),
+            supabase.from('commitments')
+                .select('id, title, start_time, end_time, days_of_week, travel_time_before, travel_time_after')
+                .eq('user_id', user.id)
+                .eq('is_active', true),
         ]);
 
         const goals: Goal[] = goalsRes.data || [];
-        const allBlocks: Block[] = weekBlocksRes.data || [];
+        // Commitments are projected as anchors for every day in range, carrying
+        // their travel time, so no slot finder below can place a block inside
+        // someone's commute — even where no materialized anchor block exists.
+        const commitmentAnchors: Block[] = [];
+        for (const date of remainingDates) {
+            const dow = new Date(date + 'T12:00:00').getDay();
+            for (const c of commitmentsRes.data || []) {
+                if (!(c.days_of_week || []).includes(dow)) continue;
+                const { before, after } = getCommitmentTravel(c);
+                commitmentAnchors.push({
+                    id: `virt-cmt-${c.id}-${date}`,
+                    date,
+                    start_time: c.start_time,
+                    end_time: c.end_time,
+                    title: c.title,
+                    block_type: 'anchor',
+                    status: 'planned',
+                    commitment_id: c.id,
+                    meta: { travel_before: before, travel_after: after },
+                });
+            }
+        }
+        const allBlocks: Block[] = [...(weekBlocksRes.data || []), ...commitmentAnchors];
         const todayBlocks = allBlocks.filter(b => b.date === today);
 
         // ── BRANCH: reduce_today_load ─────────────────────────────────────────

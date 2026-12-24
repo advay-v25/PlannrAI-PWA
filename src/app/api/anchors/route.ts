@@ -2,6 +2,7 @@
 import { secureApiRoute, apiSuccess, apiError, validateRequiredFields } from '@/lib/security/api-protection';
 import { createClient } from '@/lib/supabase/server';
 import { NextResponse } from 'next/server';
+import { normalizeTravelMins } from '@/lib/calendar/travel';
 
 // POST - Create a new anchor (commitment)
 // POST - Create a new anchor (commitment)
@@ -12,6 +13,8 @@ export const POST = secureApiRoute(
             start_time: string;
             end_time: string;
             days_of_week: number[];
+            travel_time_before?: number;
+            travel_time_after?: number;
         };
 
         console.log("ANCHOR REQUEST USER", context.userId);
@@ -60,6 +63,8 @@ export const POST = secureApiRoute(
                 start_time: payload.start_time,
                 end_time: payload.end_time,
                 days_of_week: payload.days_of_week,
+                travel_time_before: normalizeTravelMins(payload.travel_time_before),
+                travel_time_after: normalizeTravelMins(payload.travel_time_after),
                 is_active: true
             })
             .select() // Confirm peristence
@@ -174,6 +179,8 @@ export const PUT = secureApiRoute(
             end_time?: string;
             days_of_week?: number[];
             is_active?: boolean;
+            travel_time_before?: number;
+            travel_time_after?: number;
         };
 
         if (!payload.id) {
@@ -188,6 +195,8 @@ export const PUT = secureApiRoute(
         if (payload.end_time !== undefined) updateData.end_time = payload.end_time;
         if (payload.days_of_week !== undefined) updateData.days_of_week = payload.days_of_week;
         if (payload.is_active !== undefined) updateData.is_active = payload.is_active;
+        if (payload.travel_time_before !== undefined) updateData.travel_time_before = normalizeTravelMins(payload.travel_time_before);
+        if (payload.travel_time_after !== undefined) updateData.travel_time_after = normalizeTravelMins(payload.travel_time_after);
 
         const { data, error } = await supabase
             .from('commitments')
@@ -202,7 +211,38 @@ export const PUT = secureApiRoute(
             return apiError(error.message, 500);
         }
 
-        // Ideally we would also update materialized blocks here, but for simplicity, we return success
+        // Travel lives on the materialized anchor blocks' meta (that is what the
+        // grid and the block-based slot finders read), so keep upcoming blocks
+        // in sync immediately rather than waiting for a re-materialize.
+        if (payload.travel_time_before !== undefined || payload.travel_time_after !== undefined) {
+            const today = new Date().toISOString().split('T')[0];
+            const { data: anchorBlocks, error: blocksError } = await supabase
+                .from('schedule_blocks')
+                .select('id, meta')
+                .eq('user_id', context.userId)
+                .eq('commitment_id', payload.id)
+                .gte('date', today);
+
+            if (blocksError) {
+                console.warn("ANCHOR TRAVEL SYNC FETCH FAILED", blocksError);
+            } else {
+                await Promise.all((anchorBlocks || []).map(b =>
+                    supabase
+                        .from('schedule_blocks')
+                        .update({
+                            meta: {
+                                ...((b.meta as Record<string, unknown>) || {}),
+                                travel_before: data.travel_time_before ?? 0,
+                                travel_after: data.travel_time_after ?? 0,
+                            },
+                        })
+                        .eq('id', b.id)
+                        .eq('user_id', context.userId)
+                ));
+            }
+        }
+
+        // Ideally we would also update materialized blocks' times here, but for simplicity, we return success
         // and rely on weekly review or background workers to re-materialize
         return apiSuccess({ commitment: data });
     },

@@ -8,6 +8,7 @@ import { Lock, Check, Plus } from 'lucide-react';
 import { calculateLayout, LayoutBlock } from '@/lib/calendar-layout';
 import { motion } from 'framer-motion';
 import { usePremiumCalendar } from './premium-calendar-styles';
+import { blockDisplayRange, isAnchorBlock, resolveDayTravel, type Travel } from '@/lib/calendar/travel';
 
 interface WeekGridProps {
     date: Date;
@@ -48,6 +49,33 @@ function isFixedScaffolding(b: any): boolean {
 
 const HOURS = Array.from({ length: 18 }, (_, i) => i + 6); // 6am - 11pm
 const CELL_HEIGHT = 120;
+
+const NO_TRAVEL: Travel = { before: 0, after: 0 };
+
+/**
+ * Each anchor's travel on one day, resolved against its neighbours (clamped,
+ * never overlapping another anchor, merged into ONE band owned by one anchor
+ * where two anchors' travel meets). Keyed by block id.
+ */
+function resolveTravelByBlock(dayBlocks: any[], wakeTime?: string): Map<string, Travel> {
+    const anchors = dayBlocks.filter(isAnchorBlock);
+    const travel = resolveDayTravel(anchors, { wakeTime });
+    return new Map(anchors.map((a, i) => [a.id, travel[i]]));
+}
+
+/**
+ * Layout geometry for a block. An anchor with travel time occupies its whole
+ * (resolved) travel-inclusive span on the grid, so overlap columns account
+ * for it — and because resolved spans never overlap a neighbouring anchor,
+ * travel alone can never split two anchors into side-by-side columns. The
+ * block's own start/end are left untouched for everything else.
+ */
+function layoutShape(b: any, travelById: Map<string, Travel>): any {
+    const travel = travelById.get(b.id);
+    if (!travel || (travel.before === 0 && travel.after === 0)) return b;
+    const r = blockDisplayRange(b, travel);
+    return { ...b, start_time: r.start_time, end_time: r.end_time };
+}
 
 // Pillar colors using CSS variables for consistency across pages.
 //
@@ -242,16 +270,27 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
         }
     }, [nowTop, nowDayIndex, viewMode]);
 
+    // Resolved anchor travel per day (index → block id → travel).
+    const dayTravel = useMemo(() => {
+        const out = new Map<number, Map<string, Travel>>();
+        days.forEach((day, i) => {
+            const dayStr = format(day, 'yyyy-MM-dd');
+            out.set(i, resolveTravelByBlock(blocks.filter(b => b.date === dayStr), wakeTime));
+        });
+        return out;
+    }, [blocks, days, wakeTime]);
+
     // Pre-compute layout per day
     const dayLayouts = useMemo(() => {
         const layouts = new Map<number, Map<string, LayoutBlock>>();
         days.forEach((day, i) => {
             const dayStr = format(day, 'yyyy-MM-dd');
-            const dayBlocks = blocks.filter(b => b.date === dayStr);
+            const travelById = dayTravel.get(i) || new Map();
+            const dayBlocks = blocks.filter(b => b.date === dayStr).map(b => layoutShape(b, travelById));
             layouts.set(i, calculateLayout(dayBlocks, CELL_HEIGHT));
         });
         return layouts;
-    }, [blocks, days]);
+    }, [blocks, days, dayTravel]);
 
     // §3: ghost geometry comes from the SAME calculateLayout, the same
     // CELL_HEIGHT and the same 06:00 offset as the real blocks. There are two
@@ -272,7 +311,8 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
         days.forEach((day, i) => {
             const dayStr = format(day, 'yyyy-MM-dd');
             const dayBlocks = blocks.filter(b => b.date === dayStr);
-            const fixed = dayBlocks.filter(isFixedScaffolding);
+            const travelById = dayTravel.get(i) || new Map();
+            const fixed = dayBlocks.filter(isFixedScaffolding).map(b => layoutShape(b, travelById));
 
             let source: any[];
             if (planningPhase === 'applying' && incomingBlocks) {
@@ -333,7 +373,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
             }).filter(Boolean) as Array<{ key: string; block: any; layout: LayoutBlock }>);
         });
         return out;
-    }, [planningPhase, incomingBlocks, blocks, days, wakeTime, windDownTime]);
+    }, [planningPhase, incomingBlocks, blocks, days, wakeTime, windDownTime, dayTravel]);
 
     const handleDragEnd = (event: DragEndEvent) => {
         const { active, over } = event;
@@ -501,12 +541,16 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                         ...layout,
                                         top: layout.top - (6 * CELL_HEIGHT)
                                     };
+                                    const travel = dayTravel.get(dayIndex)?.get(block.id) || NO_TRAVEL;
                                     const card = (
                                         <BlockCard
                                             key={block.id}
                                             block={block}
+                                            travel={travel}
                                             layout={adjustedLayout}
-                                            onClick={() => onBlockSelect(block)}
+                                            // The inspector can't see neighbouring anchors, so
+                                            // hand it the day-resolved travel with the block.
+                                            onClick={() => onBlockSelect(isAnchorBlock(block) ? { ...block, resolved_travel: travel } : block)}
                                             isDayView={viewMode === 'day'}
                                             index={index}
                                         />
@@ -610,7 +654,7 @@ function DroppableHour({ dayIndex, hour, onClick }: { dayIndex: number; hour: nu
     );
 }
 
-function BlockCard({ block, layout, onClick, isDayView, index = 0 }: { block: any; layout: LayoutBlock; onClick: () => void; isDayView?: boolean; index?: number }) {
+function BlockCard({ block, travel: resolvedTravel, layout, onClick, isDayView, index = 0 }: { block: any; travel: Travel; layout: LayoutBlock; onClick: () => void; isDayView?: boolean; index?: number }) {
     const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
         id: block.id,
         disabled: block.is_locked || block.block_type === 'anchor' || block.block_type === 'meal' || block.block_type === 'sleep'
@@ -619,6 +663,15 @@ function BlockCard({ block, layout, onClick, isDayView, index = 0 }: { block: an
     const colors = getBlockColors(block);
     const isDone = block.status === 'done';
     const isMissed = block.status === 'missed' || block.status === 'cancelled';
+
+    // Travel bands (day-resolved): the layout already spans the travel-inclusive
+    // range. A merged band between two anchors belongs to one of them only, so
+    // it is drawn once.
+    const travel = blockDisplayRange(block, resolvedTravel);
+    const cardHeight = Math.max(layout.height, 28);
+    const beforePx = (travel.before / 60) * CELL_HEIGHT;
+    const afterPx = (travel.after / 60) * CELL_HEIGHT;
+    const bodyHeight = cardHeight - beforePx - afterPx;
 
     const widthPercent = 100 / layout.totalCols;
     const leftPercent = widthPercent * layout.colIndex;
@@ -631,7 +684,7 @@ function BlockCard({ block, layout, onClick, isDayView, index = 0 }: { block: an
     // before jerking into following the cursor.
     const restingStyle: React.CSSProperties = {
         top: `${layout.top}px`,
-        height: `${Math.max(layout.height, 28)}px`,
+        height: `${cardHeight}px`,
         left: `calc(${leftPercent}% + ${gap}px)`,
         width: `calc(${widthPercent}% - ${gap * 2}px)`
     };
@@ -677,7 +730,8 @@ function BlockCard({ block, layout, onClick, isDayView, index = 0 }: { block: an
                 STATUS_STYLES[block.status] || ''
             )}
         >
-            <div className="p-2.5 h-full flex flex-col relative z-10">
+            {travel.before > 0 && <TravelBand edge="before" mins={travel.before} heightPx={beforePx} dotClass={colors.dot} />}
+            <div className="p-2.5 flex-1 min-h-0 flex flex-col relative z-10">
                 <div className="flex items-start justify-between gap-1.5">
                     <span className={cn(
                         "text-[12px] font-bold leading-tight tracking-tight flex-1",
@@ -692,13 +746,13 @@ function BlockCard({ block, layout, onClick, isDayView, index = 0 }: { block: an
                 </div>
 
                 {/* Time display — always show in day view, or when block is tall enough */}
-                {(isDayView || layout.height > 35) && (
+                {(isDayView || bodyHeight > 35) && (
                     <div className="text-[10px] font-mono mt-0.5 text-[#8F8C84] dark:text-[#8B8B96]">
                         {block.start_time?.slice(0, 5)} - {block.end_time?.slice(0, 5)}
                     </div>
                 )}
 
-                {layout.height > 60 && (
+                {bodyHeight > 60 && (
                     <div className="mt-auto pt-1 flex items-center justify-between border-t border-[var(--glass-border)]">
                         <div className="flex items-center gap-1.5 min-w-0">
                             <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", colors.dot)} aria-hidden="true" />
@@ -712,6 +766,35 @@ function BlockCard({ block, layout, onClick, isDayView, index = 0 }: { block: an
                     </div>
                 )}
             </div>
+            {travel.after > 0 && <TravelBand edge="after" mins={travel.after} heightPx={afterPx} dotClass={colors.dot} />}
         </motion.div>
+    );
+}
+
+/**
+ * Leading/trailing travel segment of an anchor: same card surface, quieter
+ * tint and dimmed text — part of the anchor, but not the anchor itself. Short
+ * bands (e.g. 5 min) render as a bare shaded strip so text never overflows.
+ */
+function TravelBand({ edge, mins, heightPx, dotClass }: { edge: 'before' | 'after'; mins: number; heightPx: number; dotClass: string }) {
+    const showLabel = heightPx >= 16;
+    return (
+        <div
+            className={cn(
+                'relative shrink-0 overflow-hidden border-dashed border-[#E7E4DC] dark:border-[#2A2A31]',
+                edge === 'before' ? 'border-b' : 'border-t'
+            )}
+            style={{ height: heightPx }}
+            title={`Travel ${edge === 'before' ? 'there' : 'back'} · ${mins} min`}
+        >
+            <div className={cn('absolute inset-0 opacity-[0.07] dark:opacity-[0.10]', dotClass)} aria-hidden="true" />
+            {showLabel ? (
+                <div className="relative h-full flex items-center px-2.5 text-[9px] leading-none font-semibold uppercase tracking-wider text-[#8F8C84] dark:text-[#6F6F7A] truncate">
+                    Travel · {mins}m
+                </div>
+            ) : (
+                <span className="sr-only">Travel {mins} minutes</span>
+            )}
+        </div>
     );
 }

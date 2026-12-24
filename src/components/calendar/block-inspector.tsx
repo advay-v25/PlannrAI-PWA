@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 import { useHabitStacksStore } from '@/stores';
 import { LiquidGlassButton } from '@/components/ui/liquid-glass-button';
 import { apiClient } from '@/lib/api-client';
+import { blockDisplayRange } from '@/lib/calendar/travel';
 
 interface BlockInspectorProps {
     block: any;
@@ -252,6 +253,18 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
                                 </span>
                             </div>
                         )}
+                        {isAnchor && (() => {
+                            // Day-resolved travel from the grid; configured travel if absent.
+                            const travel = blockDisplayRange(block, block.resolved_travel);
+                            if (!travel.before && !travel.after) return null;
+                            return (
+                                <div className="mt-2 text-xs text-[var(--text-tertiary)] font-mono">
+                                    Travel{travel.before > 0 ? ` ${travel.before}m there (from ${travel.start_time})` : ''}
+                                    {travel.before > 0 && travel.after > 0 ? ' ·' : ''}
+                                    {travel.after > 0 ? ` ${travel.after}m back (until ${travel.end_time})` : ''}
+                                </div>
+                            );
+                        })()}
                     </div>
 
                     {/* AI Expert Strategy (if available) */}

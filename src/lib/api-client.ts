@@ -390,10 +390,10 @@ export const apiClient = {
             deleteCommitment: (commitmentId: string) =>
                 this.delete(`/api/anchors?id=${commitmentId}`),
 
-            createCommitment: (data: { title: string; start_time: string; end_time: string; days_of_week: number[] }) =>
+            createCommitment: (data: { title: string; start_time: string; end_time: string; days_of_week: number[]; travel_time_before?: number; travel_time_after?: number }) =>
                 this.post<{ commitment: Commitment }>('/api/anchors', data),
 
-            updateCommitment: (data: { id: string; title?: string; start_time?: string; end_time?: string; days_of_week?: number[]; is_active?: boolean }) =>
+            updateCommitment: (data: { id: string; title?: string; start_time?: string; end_time?: string; days_of_week?: number[]; is_active?: boolean; travel_time_before?: number; travel_time_after?: number }) =>
                 this.put<{ commitment: Commitment }>('/api/anchors', data),
 
             getCommitments: () =>

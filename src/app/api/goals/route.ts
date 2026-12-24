@@ -33,7 +33,7 @@ export const GET = secureApiRoute(
                 return query.order('sort_order', { ascending: true }).order('created_at', { ascending: false });
             })(),
             // 2. Anchors (Commitments)
-            supabase.from('commitments').select('days_of_week, start_time, end_time').eq('user_id', context.userId),
+            supabase.from('commitments').select('days_of_week, start_time, end_time, travel_time_before, travel_time_after').eq('user_id', context.userId),
             // 3. Profile for capacity math
             supabase.from('profiles').select('sleep_start, sleep_end, wind_down_mins, morning_routine_mins, meals_per_day').eq('id', context.userId).maybeSingle()
         ]);

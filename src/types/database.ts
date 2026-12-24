@@ -782,6 +782,8 @@ export type Database = {
           preferred_time_window: string | null
           start_time: string
           title: string
+          travel_time_after: number
+          travel_time_before: number
           user_id: string
         }
         Insert: {
@@ -794,6 +796,8 @@ export type Database = {
           preferred_time_window?: string | null
           start_time: string
           title: string
+          travel_time_after?: number
+          travel_time_before?: number
           user_id: string
         }
         Update: {
@@ -806,6 +810,8 @@ export type Database = {
           preferred_time_window?: string | null
           start_time?: string
           title?: string
+          travel_time_after?: number
+          travel_time_before?: number
           user_id?: string
         }
         Relationships: []

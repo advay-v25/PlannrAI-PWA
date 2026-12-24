@@ -8,6 +8,7 @@ import { createClient } from '@/lib/supabase/server';
 import { computeWeekCapacity, describeCapacity, type WeekCapacity } from '@/lib/scheduling/capacity';
 import { format, startOfWeek, endOfWeek, addWeeks, subDays, addDays } from 'date-fns';
 import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
+import { normalizeTravelMins } from './travel';
 
 // ── Normalization Helpers ───────────────────────────────────────
 // Goals are stored with string enum values ('low'/'medium'/'high' importance,
@@ -99,6 +100,9 @@ export interface CalendarContext {
         end_time: string;
         days_of_week: string[];
         is_active: boolean;
+        /** Minutes reserved before start / after end. Protected like the anchor itself. */
+        travel_time_before: number;
+        travel_time_after: number;
     }>;
 
     habitStacks: Array<{
@@ -188,6 +192,8 @@ export interface ScheduleBlock {
     commitment_id?: string;
     pillar?: string;
     is_locked?: boolean;
+    /** Anchor blocks carry travel_before / travel_after here. */
+    meta?: Record<string, any>;
 }
 
 // ── Utilities ────────────────────────────────────────────────────
@@ -289,7 +295,7 @@ export async function buildCalendarContext(userId: string, supabase?: any, targe
 
         // 3. Active Commitments
         db.from('commitments')
-            .select('id, title, start_time, end_time, days_of_week, is_active')
+            .select('id, title, start_time, end_time, days_of_week, is_active, travel_time_before, travel_time_after')
             .eq('user_id', userId)
             .eq('is_active', true)
             .limit(30),
@@ -303,7 +309,7 @@ export async function buildCalendarContext(userId: string, supabase?: any, targe
 
         // 5. Today's Blocks
         db.from('schedule_blocks')
-            .select('id, date, start_time, end_time, title, status, block_type, goal_id, is_fixed, commitment_id, pillar, is_locked')
+            .select('id, date, start_time, end_time, title, status, block_type, goal_id, is_fixed, commitment_id, pillar, is_locked, meta')
             .eq('user_id', userId)
             .eq('date', todayStr)
             .neq('status', 'cancelled')
@@ -311,7 +317,7 @@ export async function buildCalendarContext(userId: string, supabase?: any, targe
 
         // 6. This Week's Blocks
         db.from('schedule_blocks')
-            .select('id, date, start_time, end_time, title, status, block_type, goal_id, is_fixed, commitment_id, pillar, is_locked')
+            .select('id, date, start_time, end_time, title, status, block_type, goal_id, is_fixed, commitment_id, pillar, is_locked, meta')
             .eq('user_id', userId)
             .gte('date', weekStartStr)
             .lte('date', weekEndStr)
@@ -422,6 +428,8 @@ export async function buildCalendarContext(userId: string, supabase?: any, targe
         end_time: c.end_time,
         days_of_week: c.days_of_week || [],
         is_active: c.is_active,
+        travel_time_before: normalizeTravelMins(c.travel_time_before),
+        travel_time_after: normalizeTravelMins(c.travel_time_after),
     }));
 
     const habitStacks = (habitStacksRes.data || []).map((h: any) => ({
@@ -617,6 +625,7 @@ function mapBlock(b: any): ScheduleBlock {
         is_fixed: b.is_fixed || false,
         commitment_id: b.commitment_id || undefined,
         pillar: b.pillar || undefined,
+        meta: b.meta || undefined,
     };
 }
 

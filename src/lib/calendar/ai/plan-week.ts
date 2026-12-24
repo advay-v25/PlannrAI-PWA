@@ -6,6 +6,8 @@
 
 import type { CalendarContext } from '@/lib/calendar/context-builder';
 import { addDays, format, parseISO } from 'date-fns';
+import { describeCapacity } from '@/lib/scheduling/capacity';
+import { fitMorningRoutine, mergeIntervals as unionIntervals, occupiedRanges, resolvedAnchorRanges } from '@/lib/calendar/travel';
 import {
     computeDayPhases,
     type DayPhase,
@@ -43,6 +45,13 @@ export interface WeekPlanVariant {
         total_hours: number;
         days_with_work: number;
         unscheduled_minutes: Record<string, number>;
+        /**
+         * Why each short goal (same keys as `unscheduled_minutes`) fell short:
+         * its top 1–2 reasons, human-readable, with counts — e.g.
+         * `no free window fits 120 min unsplit ×5`. Rationing by weekly
+         * capacity, when it fired for the goal, is always listed first.
+         */
+        unscheduled_reasons?: Record<string, string[]>;
         goal_placements?: GoalPlacement[];
         /**
          * §4: low-importance goals deliberately omitted from a recovery week.
@@ -926,6 +935,27 @@ export function resolvePreWindDownGapMins(opts: {
  * On a week with headroom this is a deliberate no-op — every goal is allocated
  * its full need and placement behaves exactly as it did before.
  */
+/**
+ * Turn a raw placement-rejection reason (as passed to `reject()` — written for
+ * the log) into short user-facing text. Variants of the same rule collapse to
+ * one phrase so their counts add up.
+ */
+export function humanizeRejection(raw: string): string {
+    let m: RegExpMatchArray | null;
+    if (raw.startsWith('body: already has its one block today')) return 'one body session per day';
+    if (raw.startsWith('body: another body block already holds today')) return 'another body goal already has the day';
+    if (raw.startsWith('days_per_week cap reached')) return 'days-per-week target already reached';
+    if (raw.startsWith('body day-lane')) return 'day reserved for another body goal';
+    if (raw.startsWith('pass 0: already 2 blocks')) return 'already two sessions that day';
+    if (raw.startsWith('minutes_per_day already met')) return 'daily minutes already met';
+    if (raw.startsWith('mode block cap')) return 'daily block limit for this plan style';
+    if (raw.startsWith('mode day cap')) return 'daily deep-work limit for this plan style';
+    if ((m = raw.match(/^remaining (\d+)m is below the (\d+)m/))) return `only ${m[1]} min left — below the ${m[2]} min minimum block`;
+    if ((m = raw.match(/^body needs (\d+)m contiguous/))) return `no room for a full ${m[1]} min body session`;
+    if ((m = raw.match(/^no window holds the full (\d+)m/))) return `no free window fits ${m[1]} min unsplit`;
+    return raw;
+}
+
 export function allocateDayShares(
     goals: Array<{ id: string; importance: number; needMins: number }>,
     weeklyCapacityMins: number
@@ -1308,6 +1338,13 @@ function findPrevAdjacentBlock(
 // this is that minimal-nudge algorithm, applied uniformly to every bio
 // element so none of them can silently double-book with an anchor.
 
+/**
+ * A day's exclusion zone. Anchor zones are padded ±15min; `rawStart`/`rawEnd`
+ * keep the anchor's travel-inclusive range WITHOUT that padding, which is what
+ * the Morning Routine is allowed to sit flush against.
+ */
+type ExclusionZone = { start: number; end: number; title: string; type: string; rawStart?: number; rawEnd?: number };
+
 interface HardZone {
     start: number;
     end: number;
@@ -1552,22 +1589,36 @@ export async function generateWeekPlan(
         bioTemplates.push({ title: 'Dinner', block_type: 'meal', start, end });
     }
 
-    const commitmentsByDay = new Map<number, Array<{ start: number; end: number; title: string, type: string }>>();
+    const commitmentsByDay = new Map<number, ExclusionZone[]>();
     for (let i = 1; i <= 7; i++) commitmentsByDay.set(i, []);
 
-    // Load anchors into exclusion zones
-    for (const cmt of context.commitments) {
-        if (!cmt.is_active) continue;
-        const days = ((cmt.days_of_week || []) as any[]).map(Number);
-        for (let d of days) {
-            if (d === 0) d = 7;
-            commitmentsByDay.get(d)!.push({
-                start: timeToMinutes(cmt.start_time) - 15, // 15m buffer before
-                end: timeToMinutes(cmt.end_time) + 15,   // 15m buffer after
+    // Load anchors into exclusion zones. Travel time is protected exactly like
+    // the anchor itself and is resolved per day across all of that day's
+    // anchors (clamped to wake/sleep, merged where two anchors' travel meets);
+    // the 15m buffers sit outside the travel window. Zones are unioned so no
+    // two describe the same minutes.
+    const travelEdges = { wakeTime: context.user.sleep_end || '07:00', sleepStart: context.user.sleep_start || '23:00' };
+    for (let d = 1; d <= 7; d++) {
+        const jsDay = d === 7 ? 0 : d;
+        const dayCmts = context.commitments.filter(cmt =>
+            cmt.is_active && ((cmt.days_of_week || []) as any[]).map(Number).includes(jsDay));
+        const ranges = resolvedAnchorRanges(dayCmts, travelEdges);
+        commitmentsByDay.set(d, unionIntervals<ExclusionZone>(
+            dayCmts.map((cmt, i) => ({
+                start: ranges[i].start - 15, // 15m buffer before (travel included)
+                end: ranges[i].end + 15,     // 15m buffer after (travel included)
                 title: cmt.title,
-                type: 'anchor'
-            });
-        }
+                type: 'anchor',
+                rawStart: ranges[i].start,   // travel-inclusive, unpadded
+                rawEnd: ranges[i].end,
+            })),
+            (a, b) => ({
+                ...a,
+                title: `${a.title} + ${b.title}`,
+                rawStart: Math.min(a.rawStart ?? a.start, b.rawStart ?? b.start),
+                rawEnd: Math.max(a.rawEnd ?? a.end, b.rawEnd ?? b.end),
+            })
+        ));
     }
 
     // NOTE: bio blocks (Sleep/Wind Down/Morning Routine/meals) are deliberately
@@ -1578,14 +1629,16 @@ export async function generateWeekPlan(
 
     // NEW: Load existing schedule blocks (fixed or done) into exclusion zones to prevent overwrites
     const exclusionsByDate = new Map<string, HardZone[]>();
+    const fixedByDate = new Map<string, typeof context.schedule.target_week>();
     for (const block of context.schedule.target_week) {
         if (block.status === 'done' || block.is_fixed || block.commitment_id) {
-            if (!exclusionsByDate.has(block.date)) exclusionsByDate.set(block.date, []);
-            exclusionsByDate.get(block.date)!.push({
-                start: timeToMinutes(block.start_time),
-                end: timeToMinutes(block.end_time)
-            });
+            if (!fixedByDate.has(block.date)) fixedByDate.set(block.date, []);
+            fixedByDate.get(block.date)!.push(block);
         }
+    }
+    // Anchor blocks carry their travel in meta — resolved per day, then unioned.
+    for (const [date, dayBlocks] of fixedByDate) {
+        exclusionsByDate.set(date, unionIntervals(occupiedRanges(dayBlocks, travelEdges)));
     }
 
     // Generate Variants: 2-option matrix per mode (6 total). Reduced from the
@@ -1662,7 +1715,7 @@ function generateVariant(
     wakeMins: number,
     windDownMins: number,
     bioTemplates: any[],
-    baseExclusions: Map<number, Array<{ start: number; end: number; title: string, type: string }>>,
+    baseExclusions: Map<number, ExclusionZone[]>,
     strategyId: string,
     label: string,
     description: string,
@@ -1721,14 +1774,37 @@ function generateVariant(
             const minBound = isOvernightPiece ? 0 : wakeMins;
             const maxBound = isOvernightPiece ? 1439 : windDownMins;
 
-            const resolved = resolveBioBlockOverlap(tmplStart, tmplEnd, dayHardZones, minBound, maxBound, {
-                // Sleep and wind-down are structural and must stay put; meals
-                // and the morning routine are what get crowded by anchors, and
-                // they are what the buffer rule is for.
-                bufferMins: isOvernightPiece ? 0 : bioBufferMins,
-                label: tmpl.title,
-                date,
-            });
+            // The Morning Routine is anchored to wake and NEVER drifts: it runs
+            // from wake up to the first hard boundary — an anchor's
+            // travel-inclusive range WITHOUT the ±15 padding (flush is fine),
+            // or a bio block already resolved today — at full length when it
+            // fits, compressed when it doesn't, skipped under MIN_ROUTINE_MINS.
+            // Everything else keeps the generic minimal-drift resolver.
+            const isMorningRoutine = tmpl.title === 'Morning Routine' && tmpl.block_type === 'routine';
+            let resolved: { start: number; end: number } | null;
+            if (isMorningRoutine) {
+                const routineZones = [
+                    ...(baseExclusions.get(dayNum) || [])
+                        .filter(x => x.type === 'anchor' || x.type === 'existing_block')
+                        .map(x => ({ start: x.rawStart ?? x.start, end: x.rawEnd ?? x.end })),
+                    ...dayHardZones.slice(hardZoneSeed.length),
+                ];
+                resolved = fitMorningRoutine(tmplStart, tmplEnd - tmplStart, routineZones, maxBound);
+                if (!resolved) {
+                    console.warn(`[PlanWeek] Morning Routine on ${date}: under the minimum before the first commitment — skipped today (not moved).`);
+                } else if (resolved.end < tmplEnd) {
+                    console.warn(`[PlanWeek] Morning Routine on ${date}: compressed to ${minutesToTime(resolved.start)}–${minutesToTime(resolved.end)} to end where travel/anchor begins.`);
+                }
+            } else {
+                resolved = resolveBioBlockOverlap(tmplStart, tmplEnd, dayHardZones, minBound, maxBound, {
+                    // Sleep and wind-down are structural and must stay put; meals
+                    // are what get crowded by anchors, and they are what the
+                    // buffer rule is for.
+                    bufferMins: isOvernightPiece ? 0 : bioBufferMins,
+                    label: tmpl.title,
+                    date,
+                });
+            }
             if (!resolved) continue; // no room anywhere today — skip this element only
 
             resolvedForDay.push({ tmpl, start: resolved.start, end: resolved.end });
@@ -1756,7 +1832,7 @@ function generateVariant(
 
     // Deep copy exclusions so we can modify them per variant — Tier 1 only
     // (anchors + existing/fixed blocks) at this point.
-    const exclusions = new Map<number, Array<{ start: number; end: number; title: string, type: string }>>();
+    const exclusions = new Map<number, ExclusionZone[]>();
     const weekendIntensity = forceLightWeekend ? 'light' : (ctx.user.weekend_intensity || 'normal');
     // Light weekend = hard 4PM (960 mins) cutoff on Sat/Sun
     const LIGHT_WEEKEND_CUTOFF = 960; // 16:00
@@ -2130,14 +2206,44 @@ function generateVariant(
     // over-subscribed week it decides who absorbs the shortfall, with a
     // MIN_BLOCK_MINS floor per goal so none is starved to zero.
     const weeklyCapacityMins = Math.round((ctx.capacity?.weekly_available_hours || 0) * 60);
-    const importanceAllocation = allocateDayShares(
-        sortedGoals.map(g => ({
-            id: g.id,
-            importance: g.importance || 5,
-            needMins: computeRemainingWeeklyMins(g, ctx, replanFromDate),
-        })),
-        weeklyCapacityMins
+    const allocationInputs = sortedGoals.map(g => ({
+        id: g.id,
+        importance: g.importance || 5,
+        needMins: computeRemainingWeeklyMins(g, ctx, replanFromDate),
+    }));
+    const importanceAllocation = allocateDayShares(allocationInputs, weeklyCapacityMins);
+    const totalNeedMins = allocationInputs.reduce((sum, g) => sum + Math.max(0, g.needMins), 0);
+    const rationingFired = totalNeedMins > weeklyCapacityMins;
+    const overByMins = rationingFired ? totalNeedMins - weeklyCapacityMins : 0;
+    console.log(
+        `[PlanWeek] "${label}" capacity: ` +
+        `${ctx.weekCapacity ? describeCapacity(ctx.weekCapacity) : '(no breakdown)'} | ` +
+        `availableMins=${weeklyCapacityMins} ` +
+        `targetedMins=${ctx.weekCapacity?.targetedMins ?? 'n/a'} needThisPlan=${totalNeedMins} ` +
+        `rationing=${rationingFired ? `FIRED (over by ${overByMins}min)` : 'off'}`
     );
+    /** goalId → minutes removed by importance rationing (only when it fired). */
+    const rationedMins = new Map<string, number>();
+
+    // Days this plan can actually use: weekdays only when weekends are off,
+    // and only from replanFromDate on. Capacity is a 7-day figure, so when this
+    // is smaller the week can be short without rationing ever firing — the
+    // gap reasons below name that instead of leaving it to a code read.
+    const plannableDayCount = [1, 2, 3, 4, 5, 6, 7].filter(iso => {
+        if (!allowWeekend && iso >= 6) return false;
+        const dateStr = format(addDays(parseISO(weekStart), iso - 1), 'yyyy-MM-dd');
+        return !replanFromDate || dateStr >= replanFromDate;
+    }).length;
+    const daysNote = !allowWeekend ? 'weekends off' : 'rest of this week';
+    const bodySessionsNeeded = sortedGoals
+        .filter(g => g.pillar === 'body')
+        .reduce((sum, g) => sum + Math.max(1, g.days_per_week || 5), 0);
+    if (plannableDayCount < 7) {
+        console.log(
+            `[PlanWeek] "${label}" note: capacity counts 7 days but this plan can use ${plannableDayCount} (${daysNote}); ` +
+            `rationing compares against the 7-day figure.`
+        );
+    }
 
     // §1: why a goal did not get a block on a given day.
     //
@@ -2190,6 +2296,7 @@ function generateVariant(
                 `[PlanWeek] allocation: "${goal.title}" (importance ${goal.importance || 5}) ` +
                 `capped ${remainingWeeklyMins}min → ${allocatedMins}min (week is over-subscribed)`
             );
+            rationedMins.set(goal.id, remainingWeeklyMins - allocatedMins);
             remainingWeeklyMins = allocatedMins;
         }
 
@@ -3220,6 +3327,21 @@ function generateVariant(
     // §4: recovery is a decision about what matters this week, so the plan
     // should say so before the user applies it rather than quietly returning a
     // thinner calendar.
+    // Honest reporting for rationed goals (§1a). Placement worked to the
+    // importance-capped allocation, so a rationed goal that hit its allocation
+    // would otherwise vanish from the gap report while still under-delivering.
+    // Report its real gap against its full target. Reporting only — placement
+    // above is unchanged, and on a week with headroom nothing is rationed.
+    for (const g of sortedGoals) {
+        if (!rationedMins.has(g.id)) continue;
+        const target = Math.max(0, computeRemainingWeeklyMins(g, ctx, replanFromDate));
+        const placed = finalBlocks
+            .filter(b => b.goal_id === g.id)
+            .reduce((sum, b) => sum + blockMins(b as TimedBlock), 0);
+        const short = target - placed;
+        if (short > (unscheduled_minutes[g.title] || 0)) unscheduled_minutes[g.title] = short;
+    }
+
     const recoveryNote = recoveryTriage
         ? (() => {
             const full = recoveryTriage.goals.filter(g => g.band === 'high').map(g => g.title.trim());
@@ -3244,6 +3366,36 @@ function generateVariant(
             total_hours: Math.round(totalMins / 60 * 10) / 10,
             days_with_work: uniqueDays.size,
             unscheduled_minutes,
+            unscheduled_reasons: Object.fromEntries(
+                Object.keys(unscheduled_minutes).map(title => {
+                    const goal = sortedGoals.find(g => g.title === title);
+                    const reasons: string[] = [];
+                    if (goal && rationedMins.has(goal.id)) {
+                        reasons.push(
+                            `capped by weekly capacity — your targets exceed available time by ` +
+                            `${(overByMins / 60).toFixed(1)}h`
+                        );
+                    }
+                    // Structural limits that the per-day rejections only imply.
+                    if (goal && (goal.days_per_week || 5) > plannableDayCount) {
+                        reasons.push(`wants ${goal.days_per_week} days but this plan has ${plannableDayCount} (${daysNote})`);
+                    } else if (goal && goal.pillar === 'body' && bodySessionsNeeded > plannableDayCount) {
+                        reasons.push(`body goals need ${bodySessionsNeeded} sessions but only one fits per day across ${plannableDayCount} days`);
+                    }
+                    const counts = new Map<string, number>();
+                    for (const [raw, n] of goal ? (rejections.get(goal.id) || new Map<string, number>()) : []) {
+                        const text = humanizeRejection(raw);
+                        counts.set(text, (counts.get(text) || 0) + n);
+                    }
+                    const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+                    for (const [text, n] of ranked) {
+                        if (reasons.length >= 2) break;
+                        reasons.push(`${text} ×${n}`);
+                    }
+                    if (reasons.length === 0) reasons.push('no placement was attempted on any day');
+                    return [title, reasons];
+                })
+            ),
             // §4: populated from the TRIAGED goal list, so a medium goal placed
             // at its halved target reads as MET rather than SHORT. This was
             // declared but never filled in, which is why goal_shortfalls has

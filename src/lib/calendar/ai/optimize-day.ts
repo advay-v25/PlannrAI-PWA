@@ -15,6 +15,7 @@
  */
 
 import type { CalendarContext, ScheduleBlock } from '@/lib/calendar/context-builder';
+import { mergeIntervals, occupiedRanges } from '@/lib/calendar/travel';
 
 // ── Types ────────────────────────────────────────────────────────
 
@@ -150,11 +151,18 @@ function blocksForDate(context: CalendarContext, date: string): ScheduleBlock[] 
     return out.filter(b => b.status !== 'cancelled');
 }
 
-function commitmentsForDate(context: CalendarContext, date: string): Interval[] {
+/** The day's commitments shaped as anchor blocks (their travel rides along). */
+function commitmentAnchorsForDate(context: CalendarContext, date: string) {
     const dow = new Date(date + 'T12:00:00').getDay();
     return (context.commitments || [])
         .filter((c: any) => c.is_active !== false && (c.days_of_week || []).map(Number).includes(dow))
-        .map((c: any) => ({ start: timeToMinutes(c.start_time), end: timeToMinutes(c.end_time) }));
+        .map((c: any) => ({
+            start_time: c.start_time,
+            end_time: c.end_time,
+            block_type: 'anchor',
+            travel_time_before: c.travel_time_before,
+            travel_time_after: c.travel_time_after,
+        }));
 }
 
 function buildAllocator(context: CalendarContext, date: string, extraBlocked: Interval[] = []): DayAllocator {
@@ -171,10 +179,13 @@ function buildAllocator(context: CalendarContext, date: string, extraBlocked: In
     const dayStart = Math.max(dayStartBase, nowMins);
 
     const alloc = new DayAllocator(dayStart, dayEnd);
-    for (const b of blocksForDate(context, date)) {
-        alloc.block(timeToMinutes(b.start_time), timeToMinutes(b.end_time));
-    }
-    for (const iv of commitmentsForDate(context, date)) alloc.block(iv.start, iv.end);
+    // Blocks and commitments together, so anchors' travel is resolved across
+    // the whole day (clamped, merged where it meets), then unioned.
+    const occupied = mergeIntervals(occupiedRanges(
+        [...blocksForDate(context, date), ...commitmentAnchorsForDate(context, date)],
+        { wakeTime: context.user.sleep_end || '07:00', sleepStart: context.user.sleep_start || '23:00' }
+    ));
+    for (const iv of occupied) alloc.block(iv.start, iv.end);
     for (const iv of extraBlocked) alloc.block(iv.start, iv.end);
     return alloc;
 }

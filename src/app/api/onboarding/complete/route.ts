@@ -1,6 +1,7 @@
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
+import { normalizeTravelMins } from '@/lib/calendar/travel';
 
 const onboardingSchema = z.object({
     full_name: z.string().min(1, 'Name is required'),
@@ -14,7 +15,12 @@ const onboardingSchema = z.object({
     default_buffer_duration: z.number().optional().default(10),
     two_meals_selection: z.string().nullable().optional(),
     custom_meal_times: z.record(z.string(), z.string()).optional(),
-    commitments: z.array(z.any()).optional().default([]),
+    // Only the travel fields are validated here; the rest of each commitment
+    // is passed through as before.
+    commitments: z.array(z.object({
+        travel_time_before: z.number().int().min(0).max(60).optional().default(0),
+        travel_time_after: z.number().int().min(0).max(60).optional().default(0),
+    }).passthrough()).optional().default([]),
     goals: z.array(z.any()).optional().default([]),
     failure_modes: z.array(z.string()).optional().default([]),
     selected_variant_id: z.string().nullable().optional(),
@@ -148,6 +154,8 @@ export const POST = secureApiRoute(
                     start_time: c.start_time,
                     end_time: c.end_time,
                     days_of_week: c.days_of_week,
+                    travel_time_before: normalizeTravelMins(c.travel_time_before),
+                    travel_time_after: normalizeTravelMins(c.travel_time_after),
                     is_active: true
                 })))
                 .select();

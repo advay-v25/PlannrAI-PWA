@@ -1,6 +1,13 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { addDays, format, parseISO, startOfDay, isSameDay, getDay } from 'date-fns';
 import { v4 as uuidv4 } from 'uuid';
+import { getCommitmentTravel } from './travel';
+
+/** Anchor block meta: travel rides alongside so block times stay untouched. */
+function anchorMeta(commitment: any) {
+    const { before, after } = getCommitmentTravel(commitment);
+    return { original_anchor_title: commitment.title, travel_before: before, travel_after: after };
+}
 
 export class AnchorService {
     /**
@@ -46,7 +53,7 @@ export class AnchorService {
             is_locked: true,
             commitment_id: commitment.id,
             source: 'anchor',
-            meta: { original_anchor_title: commitment.title }
+            meta: anchorMeta(commitment)
         }));
 
         // 3. Delete existing blocks for this commitment in this range (idempotency)
@@ -104,7 +111,7 @@ export class AnchorService {
                         is_locked: true,
                         commitment_id: comm.id,
                         source: 'anchor',
-                        meta: { original_anchor_title: comm.title }
+                        meta: anchorMeta(comm)
                     });
                 }
                 curr = addDays(curr, 1);
