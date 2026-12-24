@@ -1,6 +1,7 @@
 
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { createClient } from '@/lib/supabase/server';
+import { cleanChatTheme } from '@/lib/chat-themes';
 import { cleanCoachName } from '@/lib/coach/coach-name';
 import { DEFAULT_PREFERENCES } from '@/lib/types/settings';
 
@@ -66,7 +67,8 @@ export const GET = secureApiRoute(
             ...preferences,
             chronotype: (profile?.body_preferences as any)?.chronotype || 'bear',
             // Likewise on profiles.bio_data. Empty when it has not been changed.
-            coach_name: cleanCoachName((profile?.bio_data as any)?.coach_name) ?? ''
+            coach_name: cleanCoachName((profile?.bio_data as any)?.coach_name) ?? '',
+            chat_theme: cleanChatTheme((profile?.bio_data as any)?.chat_theme),
         };
 
         return apiSuccess({

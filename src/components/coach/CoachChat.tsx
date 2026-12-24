@@ -1,12 +1,13 @@
 'use client';
 
 import { CSSProperties, FormEvent, KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowUp, ChevronDown, History, Square, X } from 'lucide-react';
+import { ArrowUp, ChevronDown, History, Palette, Square, X } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
 import { useTheme } from '@/components/theme-provider';
 import { useToast } from '@/components/ui/toast';
 import { usePremiumCalendar } from '@/components/calendar/premium-calendar-styles';
 import { apiClient } from '@/lib/api-client';
-import { chatThemeVars, DEFAULT_CHAT_THEME } from '@/lib/chat-themes';
+import { chatThemeVars, type ChatTheme } from '@/lib/chat-themes';
 import { chatDay, QUICK_ACTION_LABELS } from '@/lib/coach/wording';
 import { getFirstName } from '@/lib/profile-name';
 import { cn } from '@/lib/utils';
@@ -15,12 +16,16 @@ import { useCoachName } from '@/hooks/use-coach-name';
 import { useUserStore } from '@/stores';
 import type { ProposedOption } from '@/types/coach-v4';
 import { ChatList, type PastChat } from './ChatList';
+import { ChatThemePanel } from './ChatThemePanel';
 import { CoachMessageBubble, DonnaAvatar, DonnaRow, TypingBubble } from './CoachMessageBubble';
 import { CoachOptions } from './CoachOptions';
 import { ConfirmationModal } from './ConfirmationModal';
 import { CHIP, ProactiveBanner } from './ProactiveBanner';
 
 interface CoachChatProps {
+    theme: ChatTheme;
+    /** Null goes back to the default. */
+    onChooseTheme: (theme: ChatTheme | null) => void;
     onCalendarUpdate?: () => void;
 }
 
@@ -49,7 +54,7 @@ const entriesOf = (messages: CoachMessage[]): Entry[] => messages.flatMap(messag
     return message.choice ? [{ key: `${message.id}-choice`, from: 'user' as const, text: message.choice, at }, entry] : [entry];
 });
 
-export function CoachChat({ onCalendarUpdate }: CoachChatProps) {
+export function CoachChat({ theme, onChooseTheme, onCalendarUpdate }: CoachChatProps) {
     const { showToast } = useToast();
     const profile = useUserStore(state => state.profile);
     const {
@@ -67,17 +72,29 @@ export function CoachChat({ onCalendarUpdate }: CoachChatProps) {
     const [isApplying, setIsApplying] = useState(false);
     const [hasNewBelow, setHasNewBelow] = useState(false);
     const [isSlow, setIsSlow] = useState(false);
+    const searchParams = useSearchParams();
+    const wantsThemes = searchParams.get('panel') === 'theme';
+    const [showThemes, setShowThemes] = useState(wantsThemes);
     const [now, setNow] = useState(() => Date.now());
 
     const thread = useRef<HTMLDivElement>(null);
     const textarea = useRef<HTMLTextAreaElement>(null);
     const chatsButton = useRef<HTMLButtonElement>(null);
+    const themeButton = useRef<HTMLButtonElement>(null);
     const atBottom = useRef(true);
 
     const isTyping = isLoading || isApplying;
     const coachName = useCoachName();
     const firstName = getFirstName(profile);
     const { resolvedTheme: mode } = useTheme();
+
+    // The link in Settings opens the panel. A refresh should not.
+    useEffect(() => {
+        if (!wantsThemes) return;
+        const url = new URL(window.location.href);
+        url.searchParams.delete('panel');
+        window.history.replaceState(window.history.state, '', url.toString());
+    }, [wantsThemes]);
 
     useEffect(() => {
         if (!hasLoadedProactive) loadProactiveInsight();
@@ -135,7 +152,7 @@ export function CoachChat({ onCalendarUpdate }: CoachChatProps) {
     }, [newest, conversationId]);
     useLayoutEffect(() => {
         if (atBottom.current) toBottom();
-    }, [messages, isTyping, isSlow, proactiveSuggestion, error]);
+    }, [messages, isTyping, isSlow, proactiveSuggestion, error, showThemes]);
 
     const showEarlier = async () => {
         const el = thread.current;
@@ -246,6 +263,11 @@ export function CoachChat({ onCalendarUpdate }: CoachChatProps) {
         void runQuickAction(action);
     };
 
+    const closeThemes = () => {
+        setShowThemes(false);
+        themeButton.current?.focus();
+    };
+
     const entries = entriesOf(messages);
     const calendarToday = localDate(now);
     const isEmpty = entries.length === 0 && !isTyping && !isLoadingHistory && !isPast;
@@ -257,20 +279,34 @@ export function CoachChat({ onCalendarUpdate }: CoachChatProps) {
 
     return (
         <div className="flex flex-col md:flex-row h-full bg-[var(--color-bg-primary)]">
-            <aside className={'w-56 shrink-0 hidden md:flex flex-col border-r border-[var(--glass-border)]'}>
+            <aside className={cn('w-56 shrink-0 hidden flex-col border-r border-[var(--glass-border)]', showThemes ? 'lg:flex' : 'md:flex')}>
                 <h2 className="px-5 h-14 shrink-0 flex items-center text-[15px] font-semibold text-[var(--text-primary)]">Chats</h2>
                 <div className="flex-1 overflow-y-auto">{chatList}</div>
             </aside>
 
-            <div className="chat-look flex-1 min-w-0 min-h-0 flex flex-col relative isolate" style={chatThemeVars(DEFAULT_CHAT_THEME, mode) as CSSProperties}>
+            <div className="chat-look flex-1 min-w-0 min-h-0 flex flex-col relative isolate" style={chatThemeVars(theme, mode) as CSSProperties}>
                 {/* Stays still while the messages scroll. On a phone it runs on behind the navigation. */}
                 <div aria-hidden="true" className="absolute inset-x-0 top-0 -bottom-28 md:bottom-0 -z-10" style={{ background: 'var(--chat-background)' }} />
                 <header className="h-14 shrink-0 pl-4 pr-2 flex items-center gap-1 border-b border-[var(--bubble-line)] bg-[var(--chat-surface)]">
                     <DonnaAvatar />
                     <h1 className="ml-1.5 flex-1 min-w-0 truncate text-[15px] font-semibold text-[var(--text-primary)]">{coachName}</h1>
                     <button
+                        ref={themeButton}
+                        onClick={() => {
+                            setShowChats(false);
+                            setShowThemes(!showThemes);
+                        }}
+                        aria-expanded={showThemes}
+                        aria-label="Chat theme"
+                        title="Chat theme"
+                        className={ICON_BUTTON}
+                    >
+                        <Palette className="w-5 h-5" aria-hidden="true" />
+                    </button>
+                    <button
                         ref={chatsButton}
                         onClick={() => {
+                            setShowThemes(false);
                             setShowChats(!showChats);
                         }}
                         aria-expanded={showChats}
@@ -374,7 +410,7 @@ export function CoachChat({ onCalendarUpdate }: CoachChatProps) {
 
                 <p role="status" className="sr-only">{isTyping ? `${coachName} is typing` : ''}</p>
 
-                <div className={cn('relative shrink-0 mx-auto w-full max-w-[720px] px-4 pt-2 pb-3')}>
+                <div className={cn('relative shrink-0 mx-auto w-full max-w-[720px] px-4 pt-2 pb-3', showThemes && 'max-md:hidden')}>
                     {hasNewBelow && (
                         <button
                             onClick={toBottom}
@@ -430,6 +466,8 @@ export function CoachChat({ onCalendarUpdate }: CoachChatProps) {
                     )}
                 </div>
             </div>
+
+            {showThemes && <ChatThemePanel theme={theme} mode={mode} onChoose={onChooseTheme} onClose={closeThemes} />}
 
             {asking && (
                 <ConfirmationModal

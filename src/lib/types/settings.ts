@@ -1,4 +1,4 @@
-
+import type { ChatTheme } from '@/lib/chat-themes';
 
 interface MealWindow {
 
@@ -44,6 +44,8 @@ export interface ProfilePreferences {
     // AI Behavior
     /** Lives on profiles.bio_data. Empty means the default name. */
     coach_name?: string;
+    /** Lives on profiles.bio_data too. Null means the default look. */
+    chat_theme?: ChatTheme | null;
     proactive_level: 'off' | 'low' | 'standard';
     ask_before_changes: boolean;
     max_ai_options: 1 | 2 | 3;

@@ -26,7 +26,8 @@ Signed in, on your own account. None of this has been tested against it.
 7. Rename the coach in Settings to "Max", try "Max, move reading to 5pm" (it should answer straight away), ask "what's your name?", then reset.
 8. "remove the last 30 minutes of gym", and two requests in one message. Both now go to the AI, so they take a second or two.
 9. Onboarding with a new test account, including at least one commitment and goal.
-10. Apply a plan on the calendar, then use Undo there. It never worked before, so nobody has seen it work.
+10. Chat theme: pick one on your laptop, then open the coach on your phone. It should be there too.
+11. Apply a plan on the calendar, then use Undo there. It never worked before, so nobody has seen it work.
 
 ## 3. Done
 
@@ -46,6 +47,7 @@ On `chore/unattended-sweep`:
 - Prompt 61, chat: `e165f75`. "Thanks" gets an answer at once, and "my next block" means the next one. 34 new tests.
 - Prompt 61, screens: `695a227`. Theme, Plan Week, Optimize Day, dropdowns, calendar, goal page, to-do board, notification switch and coach were checked at 1280px and 390px. The lint changes broke nothing. Two older faults turned up and are fixed: on a phone the calendar's last buttons, including "add a block", were off the screen, and every block faded in twice when the calendar opened.
 - Prompt 62, "fix(coach): answer to the name the user chose": "Max, move reading to 5pm" and "thanks Max" no longer wait for the AI. "Add call with Max" keeps the name. 70 new tests. If something on the calendar or to-do list starts with that name, messages with the name go to the AI as before.
+- Prompt 64, chat themes (two commits). Seven bubble colours, each with a solid background, a gradient or none, in dark and light. The palette button at the top of the coach opens the picker; Settings has a link to it. The choice is saved with your profile, and a copy in the browser avoids a flash of the default. If saving fails it says so once, keeps your choice and tries again on the next visit. 66 new tests, and 224 checks in a browser against a made-up backend at 1280px and 390px, dark and light. One change outside the chat was needed: on the coach page the phone's navigation bar is now solid, because its icons disappeared on bright gradients.
 
 ## 4. Not done
 
@@ -59,11 +61,11 @@ On `chore/unattended-sweep`:
 
 ## 5. Final results
 
-On `chore/unattended-sweep`, 24 Dec 2026, 15:36 IST. `npm test`:
+On `chore/unattended-sweep`, 24 Dec 2026, after Prompt 64. `npm test`:
 
 ```
-Test Suites: 40 passed, 40 total
-Tests:       686 passed, 686 total
+Test Suites: 42 passed, 42 total
+Tests:       752 passed, 752 total
 Snapshots:   1 passed, 1 total
 ```
 

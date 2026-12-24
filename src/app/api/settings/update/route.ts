@@ -1,5 +1,6 @@
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { ProfilePreferences } from '@/lib/types/settings';
+import { cleanChatTheme } from '@/lib/chat-themes';
 import { cleanCoachName, COACH_NAME_HELP } from '@/lib/coach/coach-name';
 import { getUserToday } from '@/lib/timezone';
 import { updateBioData } from '@/lib/bio-data';
@@ -47,6 +48,7 @@ const PreferencesUpdateSchema = z.object({
     pillar_spacing_preference: z.enum(['alternate', 'cluster_ok']).optional(),
     max_daily_load_min: z.number().min(0).max(1440).optional(),
     coach_name: z.string().optional(),
+    chat_theme: z.unknown(), // checked by cleanChatTheme
     proactive_level: z.enum(['off', 'low', 'standard']).optional(),
     ask_before_changes: z.boolean().optional(),
     max_ai_options: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
@@ -121,6 +123,17 @@ export const POST = secureApiRoute(
         delete patch.coach_name;
         const coachName = coachNameInput ? cleanCoachName(coachNameInput) : null;
         if (coachNameInput && !coachName) return apiError(COACH_NAME_HELP, 400);
+
+        // So does the look of the chat. Anything that is not a theme means the default.
+        if ('chat_theme' in patch) {
+            const chatTheme = cleanChatTheme(patch.chat_theme);
+            delete patch.chat_theme;
+            const { error } = await updateBioData(supabase, userId, () => ({ chat_theme: chatTheme ?? undefined }));
+            if (error) return apiError('Failed to update settings', 500);
+            if (Object.keys(validation.data).length === 0 && coachNameInput === undefined && chronotypePatch === undefined) {
+                return apiSuccess({ preferences: { chat_theme: chatTheme } });
+            }
+        }
 
         // Check if any schedule-affecting fields are being changed
         const affectsSchedule = chronotypePatch !== undefined || Object.keys(patch).some(key => SCHEDULE_AFFECTING_FIELDS.includes(key));

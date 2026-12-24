@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import Link from 'next/link';
 import {
     User, LogOut, Trash2, AlertTriangle, Loader2,
-    Clock, Brain, Shield, Save, ChevronRight, Calendar, Download, Bell, Sparkles, Moon, Sun, Monitor, Type, Lock
+    Clock, Brain, Shield, Save, ChevronRight, Calendar, Download, Bell, Sparkles, Moon, Sun, Monitor, Type, Lock, Palette
 } from 'lucide-react';
 import { useTheme } from '@/components/theme-provider';
 import { createClient } from '@/lib/supabase/client';
@@ -403,6 +403,17 @@ function AccessibilitySection() {
                         </button>
                     </div>
                 </div>
+
+                <Link href="/app/coach?panel=theme" className="flex items-center gap-3 px-5 py-4 rounded-b-2xl hover:bg-[var(--glass-bg-hover)] transition-colors">
+                    <div className="w-9 h-9 rounded-xl bg-[var(--color-primary)]/10 flex items-center justify-center">
+                        <Palette className="w-4 h-4 text-[var(--color-primary)]" />
+                    </div>
+                    <div className="flex-1">
+                        <p className="text-sm font-medium text-[var(--text-primary)]">Chat theme</p>
+                        <p className="text-xs text-[var(--text-tertiary)]">Bubble colours and background, chosen in the coach</p>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-[var(--text-tertiary)]" aria-hidden="true" />
+                </Link>
             </div>
         </div>
     );
