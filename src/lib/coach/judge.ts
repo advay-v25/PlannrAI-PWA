@@ -1,3 +1,6 @@
+import { DAY_WORDS, resolveTargetDay } from './block-resolver';
+import { isAboutPart, withoutReasons } from './clauses';
+import { findDates } from './destination';
 import { asksAdvice } from './understand';
 import { toWords } from './block-resolver';
 import type { CoachContext } from './context-builder';
@@ -27,16 +30,28 @@ const newTimes = (op: any) => {
 
 const ASKS_FOR_REPLAN = /\b(?:re-?plan|redo|re-?generate|rebuild|re-?organi[sz]e|re-?arrange|plan|start over)\b.*\b(?:day|today|week|schedule|calendar|morning|afternoon|evening|everything)\b/i;
 
+/** The days a request names, without the ones it rules out: "tomorrow, not today". */
+function daysNamed(said: string, today?: string): string[] {
+    if (!today) return [];
+    const text = withoutReasons(said);
+    return [
+        ...[...text.matchAll(new RegExp(`(?<!\\bnot )\\b(?:${DAY_WORDS}|yesterday)\\b`, 'gi'))].map(m => resolveTargetDay(m[0], today).targetDate),
+        ...findDates(text, today).flatMap(d => d.date || []),
+    ];
+}
+
 export interface Weighed { unasked: boolean; destructive: boolean }
 
 /** What the user asked for, against what these operations would do. Pure, so it can be tested directly. */
-export function weigh(ops: any[], said: string, ctx: Pick<CoachContext, 'schedule' | 'goals' | 'commitments'>): Weighed {
+export function weigh(ops: any[], said: string, ctx: Pick<CoachContext, 'schedule' | 'goals' | 'commitments'> & { current?: { date: string } }): Weighed {
     const words = toWords(said);
     const mentions = (title?: string | null) => toWords(title || '').some(w => w.length > 2 && words.includes(w));
     const blocks = new Map([...(ctx.schedule.this_week || []), ...(ctx.schedule.tomorrow || []), ...(ctx.schedule.today || [])]
         .map((b: any) => [b.id, b]));
     const goalTitle = (id: string) => (ctx.goals || []).find(g => g.id === id)?.title;
 
+    const part = isAboutPart(said);
+    const days = daysNamed(said, ctx.current?.date);
     let unasked = asksAdvice(said);
     let destructive = false;
     for (const op of ops) {
@@ -45,11 +60,12 @@ export function weigh(ops: any[], said: string, ctx: Pick<CoachContext, 'schedul
         switch (typeOf(op)) {
             case 'delete_block':
                 destructive = true;
-                if (!named) unasked = true;
+                if (!named || part || (block && days.length > 0 && !days.includes(block.date))) unasked = true;
                 break;
             case 'move_block':
             case 'update_block': {
                 const to = newTimes(op);
+                if ((op.changes || op.fields)?.status === 'done' && part) unasked = true;
                 if (!to.date && !to.start && !to.end) break; // marked done, renamed
                 if (!named) unasked = true;
                 const shorter = block && to.start && to.end
@@ -92,7 +108,9 @@ export function describePlan(ops: any[], ctx: Pick<CoachContext, 'schedule' | 'g
         switch (typeOf(op)) {
             case 'move_block': return [`move ${title} to ${timeAndDay(to.date || block?.date || today, to.start || block?.start_time, today)}`];
             case 'delete_block': return [`take ${title} off your calendar`];
-            case 'update_block': return [to.start && to.end ? `change ${title} to ${hhmm(to.start)} to ${hhmm(to.end)}` : `change ${title}`];
+            case 'update_block':
+                if ((op.changes || op.fields)?.status === 'done') return [`mark ${title} as done`];
+                return [to.start && to.end ? `change ${title} to ${hhmm(to.start)} to ${hhmm(to.end)}` : `change ${title}`];
             case 'create_block': return [`add ${title}`];
             case 'replan_day': return ['redo the rest of today'];
             case 'replan_week': return ['redo your week'];

@@ -1,4 +1,6 @@
-import { blockContainsTime, extractSourceTimes, resolveTargetDay } from './block-resolver';
+import { blockContainsTime, extractSourceTimes, isDestinationAt, resolveTargetDay } from './block-resolver';
+import { splitClauses } from './clauses';
+import { findTimes } from './destination';
 
 /** Time the user said is taken: "I have a meeting at 2:30pm today". */
 export interface BusyWindow {
@@ -55,7 +57,8 @@ export function getBusyWindows(
     const { targetDate } = resolveTargetDay(message, today);
     const length = statedLength(message) ?? DEFAULT_MEETING_MINS;
 
-    return extractSourceTimes(message).flatMap(mention => {
+    const spelledOut = extractSourceTimes(message);
+    return [...bareWindows(message, target, today, length), ...spelledOut.flatMap(mention => {
         // A bare "2:30" has two readings; the one inside the block being moved is the one meant.
         const meant = targetDate === target.date
             ? mention.readings.filter(t => blockContainsTime(target, t))
@@ -65,6 +68,38 @@ export function getBusyWindows(
             const start = toMinutes(reading);
             const end = statedEnd(message.slice(0, at), message.slice(at + mention.raw.length), start) ?? start + length;
             return { date: targetDate, start_time: reading, end_time: toTime(Math.min(end, DAY_MINS)) };
+        });
+    })];
+}
+
+/**
+ * What only a reason can say: bare hours ("a call at 3", "from 2 to 4"), and windows
+ * with one end ("class till 4"). Of two readings, the one in or nearest the block is meant.
+ */
+function bareWindows(message: string, target: { date: string; start_time: string; end_time: string }, today: string, length: number): BusyWindow[] {
+    const near = toMinutes(target.start_time);
+    const closest = (readings: string[]) => readings.find(t => blockContainsTime(target, t))
+        ?? [...readings].sort((a, b) => {
+            const cost = (t: string) => Math.abs(toMinutes(t) - near) + (toMinutes(t) < 7 * 60 ? DAY_MINS : 0);
+            return cost(a) - cost(b);
+        })[0];
+
+    return splitClauses(message).filter(c => c.reason).flatMap(({ text }) => {
+        const named = resolveTargetDay(text, today);
+        const date = named.explicitDayFound ? named.targetDate : resolveTargetDay(message, today).targetDate;
+        const spelledOut = extractSourceTimes(text);
+        let covered = -1; // the end of "2 to 4" is not another meeting
+        return findTimes(text).flatMap((time, i, all) => {
+            if (i <= covered || spelledOut.some(s => text.indexOf(s.raw) === time.index)) return [];
+            const start = toMinutes(closest(time.readings));
+            const window = (from: number, to: number) => [{ date, start_time: toTime(from), end_time: toTime(Math.min(to, DAY_MINS)) }];
+            const lead = text.slice(0, time.index).match(/\b(until|till|before|by|after)\s+(?:about\s+|around\s+)?$/i)?.[1].toLowerCase();
+            if (lead === 'after') return window(start, DAY_MINS);
+            if (lead) return i > 0 ? [] : window(0, start);
+            if (isDestinationAt(text, time.index)) return [];
+            const end = statedEnd(text.slice(0, time.index), text.slice(time.index + time.length), start);
+            if (end && all[i + 1]) covered = i + 1;
+            return window(start, end ?? start + length);
         });
     });
 }

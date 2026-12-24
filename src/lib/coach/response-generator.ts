@@ -476,6 +476,8 @@ function actOrAskRules(coachCtx: CoachContext): string {
     const left = coachCtx.questions_left ?? MAX_QUESTIONS;
     return `WHEN TO JUST DO IT:
 - Do it when it is clear which block or task is meant, the user said where it goes or left that to you, and nothing else gets removed, shortened or moved. This covers moving or cancelling one named block, to any day, adding a block or task, marking something done, and saving a preference.
+- If the user wants part of a block removed, shorten the block, don't delete it.
+- If a message asks for several things, do all of them, or say which one you did not do.
 - Fill small gaps with a sensible default and say so: "Added groceries, 18:00 to 19:00."
 - If the user asks what you think ("should I skip gym?"), answer that and change nothing.
 - If the user asked for exactly that ("replace Reading with Gym"), do not ask them to confirm it.

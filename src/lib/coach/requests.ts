@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { applyCoachPatch } from './apply-patch';
 import {
-    findNamedBlocks, isImmutableTarget, resolveTargetBlock, resolveTargetDay, toWords,
+    findNamedBlocks, isImmutableTarget, resolveTargetBlock, resolveTargetDay, shiftDate, toWords,
 } from './block-resolver';
 import { getBusyWindows } from './busy-window';
 import type { CoachContext } from './context-builder';
@@ -17,7 +17,7 @@ import {
 } from './response-generator';
 import { suggestImprovement, takeSuggestion } from './suggestions';
 import { undoableChanges, undoCoachChange } from './undo';
-import { asksForLater, mergeDestination, nextDay, readAnswer, readRequest, readTakeBack, type ReadRequest } from './understand';
+import { asksForLater, mergeDestination, nextDay, readAnswer, readRequest, readTakeBack, unread, type ReadRequest } from './understand';
 import { describeApplied, hhmm, lengthOf, minutesOf, nameIs, timeAndDay, dayName, whenLabel } from './wording';
 import { toHHMM } from '@/lib/calendar/travel';
 
@@ -170,12 +170,22 @@ async function chooseOption(env: CoachEnv, offer: any, option: any, pending: Pen
 // ── A new request ───────────────────────────────────────────────────────────
 
 async function startRequest(env: CoachEnv, read: ReadRequest, pending: Pending | null): Promise<Outcome | null> {
-    const { object, refersBack, orAdd, ...request } = read;
+    const { object, refersBack, orAdd, clause, reasons, ...request } = read;
+    /** Only a request understood to the last word is acted on here. */
+    const understood = (blocks: any[], others: any[] = []) => {
+        const names = (b: any) => toWords(b.title || b.context || '').filter(w => w.length > 2);
+        const meant = blocks.flatMap(names);
+        const known = blocks.map(b => ({ ...b, title: b.title || b.context || '' }));
+        // "I'm behind on reading, cancel gym" is about more than gym
+        const about = toWords(reasons.join(' '));
+        return unread(read, known, clockOf(env)).length === 0
+            && !others.some(b => !isImmutableTarget(b) && names(b).some(w => !meant.includes(w) && about.includes(w)));
+    };
     if (request.kind === 'add') return advance(env, request, []);
 
     if (refersBack) {
         const id = pending?.request?.block_id ?? await lastChangedBlock(env);
-        return id ? advance(env, { ...request, block_id: id }, []) : null;
+        return id && understood(await readBlocks(env, [id])) ? advance(env, { ...request, block_id: id }, []) : null;
     }
 
     const day = resolveTargetDay(request.text, env.today);
@@ -196,10 +206,11 @@ async function startRequest(env: CoachEnv, read: ReadRequest, pending: Pending |
     if (resolution.kind === 'resolved') {
         const { block, via } = resolution;
         if (via === 'time' || names(block) || findNamedBlocks(text, [block]).length > 0) {
-            return advance(env, { ...request, block_id: block.id }, []);
+            return understood([block], all) ? advance(env, { ...request, block_id: block.id }, []) : null;
         }
     }
     const named = resolution.kind === 'ambiguous' ? narrow(resolution.candidates.filter(names), request) : [];
+    if (named.length > 0 && !understood(named, all)) return null;
     if (named.length === 1) return advance(env, { ...request, block_id: named[0].id }, []);
     if (named.length > 1) return advance(env, { ...request, candidates: named.map(b => b.id) }, []);
 
@@ -208,6 +219,7 @@ async function startRequest(env: CoachEnv, read: ReadRequest, pending: Pending |
     if (request.kind === 'cancel' || request.kind === 'done') {
         const todo = await findTodo(env, object);
         if (todo) {
+            if (!understood([{ title: todo.title, date: env.today, start_time: '00:00', end_time: '00:00' }], all)) return null;
             return act(env, [request.kind === 'done'
                 ? { type: 'update_todo', todo_id: todo.id, title: todo.title, changes: { is_completed: true } }
                 : { type: 'delete_todo', todo_id: todo.id, title: todo.title }]);
@@ -314,7 +326,8 @@ async function moveBlock(env: CoachEnv, request: CoachRequest, block: any, asked
         : null;
 
     if (place?.kind === 'free') {
-        if (place.date === block.date && place.start === minutesOf(block.start_time)) {
+        const same = minutes === lengthOf(block.start_time, block.end_time);
+        if (same && place.date === block.date && place.start === minutesOf(block.start_time)) {
             return say(`${nameIs(name)} already at ${timeAndDay(block.date, block.start_time, env.today)}.`);
         }
         return finishMove(env, block, moveTo(place.date, place.start));
@@ -489,7 +502,7 @@ async function findPlace(env: CoachEnv, wanted: Destination, minutes: number, bl
     } else if (wanted.shift !== undefined && block) {
         date = wanted.date ?? block.date;
         around = exact = minutesOf(block.start_time) + wanted.shift;
-        if (exact < 0 || exact >= 1440) { date = exact < 0 ? date : nextDay(date); around = exact = (exact + 1440) % 1440; }
+        if (exact < 0 || exact >= 1440) { date = shiftDate(date, exact < 0 ? -1 : 1); around = exact = (exact + 1440) % 1440; }
         calendar = await load(date);
     } else if (wanted.times) {
         const readings = wanted.times.map(minutesOf);

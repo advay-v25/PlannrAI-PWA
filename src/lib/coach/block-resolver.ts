@@ -66,7 +66,7 @@ interface TimeMention {
 const DESTINATION_BEFORE = new RegExp(
     '\\b(?:to|into|onto|until|till|after|before|by|(?<!\\b(?:had|have|got|planned|scheduled|booked|set|was|is)\\s)for)\\s+' +
     '(?:(?:about|around|at|on|in|the|early|late|this|next|today|tonight|tomorrow|morning|afternoon|evening|noon|[a-z]+day' +
-    '|\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm)?),?\\s+)*$', 'i');
+    '|\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm)?|\\d{1,2}(?:st|nd|rd|th)|\\d{1,2}/\\d{1,2}|of|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*),?\\s+)*$', 'i');
 
 /** Does what starts at `index` say where something should go? */
 export const isDestinationAt = (message: string, index: number) => DESTINATION_BEFORE.test(message.slice(0, index));

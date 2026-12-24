@@ -49,7 +49,51 @@ function dateOf(word: string, { today, calendarDate }: Clock): string | null {
     return WEEKDAYS.includes(weekday) ? comingWeekday(weekday, today) : null;
 }
 
-interface TimeMention { index: number; length: number; readings: string[] }
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+/** "5 Dec" and "5/12" are not five o'clock */
+const REST_OF_DATE = new RegExp(`^(?:\\s*(?:${MONTHS.join('|')})[a-z]*\\b|/\\d)`, 'i');
+
+export interface DateMention {
+    index: number;
+    length: number;
+    /** Null when there is no such day: 31/2 */
+    date: string | null;
+}
+
+/** Dates: "25 Dec", "Dec 25", "25th December", "28/12" (day first), "the 26th". One that has passed means the next one. */
+export function findDates(text: string, today: string): DateMention[] {
+    const found: DateMention[] = [];
+    const [year, month] = today.split('-').map(Number);
+    const real = (y: number, m: number, d: number) => {
+        const date = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const parsed = new Date(`${date}T12:00:00Z`);
+        return !isNaN(+parsed) && parsed.toISOString().slice(0, 10) === date ? date : null;
+    };
+    const add = (m: RegExpMatchArray, date: string | null) => {
+        const index = m.index!;
+        if (!found.some(f => index < f.index + f.length && index + m[0].length > f.index)) found.push({ index, length: m[0].length, date });
+    };
+    const dayAndMonth = (d: number, m: number, y?: string) => {
+        if (y) return real(+y < 100 ? 2000 + +y : +y, m, d);
+        const date = real(year, m, d);
+        return date && date < today ? real(year + 1, m, d) : date;
+    };
+    const name = `(${MONTHS.join('|')})(?:[a-z]*)\\b\\.?`;
+    const monthOf = (word: string) => MONTHS.indexOf(word.slice(0, 3).toLowerCase()) + 1;
+    for (const m of text.matchAll(new RegExp(`\\b(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${name}(?:\\s+(\\d{4})\\b)?`, 'gi'))) add(m, dayAndMonth(+m[1], monthOf(m[2]), m[3]));
+    for (const m of text.matchAll(new RegExp(`\\b${name}\\s+(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)?\\b(?![:.]\\d|\\s*(?:am|pm)\\b)`, 'gi'))) add(m, dayAndMonth(+m[2], monthOf(m[1])));
+    for (const m of text.matchAll(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?\b/g)) add(m, +m[2] >= 1 ? dayAndMonth(+m[1], +m[2], m[3]) : null);
+    for (const m of text.matchAll(/\bthe\s+(\d{1,2})(?:st|nd|rd|th)\b(?!\s+(?:one|option|time|slot))/gi)) {
+        const thisMonth = real(year, month, +m[1]);
+        add(m, thisMonth && thisMonth >= today ? thisMonth : month === 12 ? real(year + 1, 1, +m[1]) : real(year, month + 1, +m[1]));
+    }
+    return found.sort((a, b) => a.index - b.index);
+}
+
+/** "delay gym by 15": with these verbs a plain amount is how much later. */
+const LATER_VERB = /\b(?:push|delay|postpone|shift)\b/i;
+
+export interface TimeMention { index: number; length: number; readings: string[] }
 
 /** Clock times: "18:30", "6.30pm", "6pm", "at 6", "noon". */
 export function findTimes(text: string): TimeMention[] {
@@ -69,21 +113,28 @@ export function findTimes(text: string): TimeMention[] {
         add(m.index!, m[0].length, [pad(h, +m[2]), ...(twelveHour ? [pad(h + 12, +m[2])] : [])]);
     }
     // A bare hour needs a word in front that makes it one, and nothing after that makes it a count
-    for (const m of text.matchAll(/\b(?:to|at|by|from|after|before|around|about|till|until)\s+(\d{1,2})\b(?![:.]\d|\s*(?:-|more|min|hour|hr|h\b|day|week|block|thing|task|time|%|st\b|nd\b|rd\b|th\b))/gi)) {
-        const h = +m[1];
-        if (h > 23) continue;
-        add(m.index! + m[0].length - m[1].length, m[1].length, h >= 1 && h < 12 ? [pad(h, 0), pad(h + 12, 0)] : [pad(h, 0)]);
+    for (const m of text.matchAll(/\b(to|at|by|from|after|before|around|about|till|until)\s+(\d{1,2})\b(?![:.]\d|\s*(?:-|more|min|hour|hr|h\b|day|week|block|thing|task|time|%|st\b|nd\b|rd\b|th\b))/gi)) {
+        const h = +m[2];
+        if (h > 23 || REST_OF_DATE.test(text.slice(m.index! + m[0].length))) continue;
+        if (m[1].toLowerCase() === 'by' && LATER_VERB.test(text)) continue;
+        add(m.index! + m[0].length - m[2].length, m[2].length, h >= 1 && h < 12 ? [pad(h, 0), pad(h + 12, 0)] : [pad(h, 0)]);
     }
     for (const m of text.matchAll(/\b(?:noon|midday)\b/gi)) add(m.index!, m[0].length, ['12:00']);
     return found.sort((a, b) => a.index - b.index);
 }
 
 function findShift(text: string): number | undefined {
+    const later = LATER_VERB.test(text);
+    // "by 15" with no unit is minutes
+    const bare = later && text.match(/\b(?:(earlier|forward)\s+)?by\s+(\d+)\b(?!\s*(?::|\.\d|am\b|pm\b|hours?\b|hrs?\b|h\b|minutes?\b|mins?\b|m\b))/i);
+    if (bare) return bare[1] ? -bare[2] : +bare[2];
     const unit = '(hours?|hrs?|h|minutes?|mins?|m)';
     const m = text.match(new RegExp(`\\b(?:by\\s+)?(?:(half) an hour|(\\d+(?:\\.\\d+)?|an?|one|two|three)\\s*${unit})\\s*(later|earlier|back|forward|sooner|ahead)?\\b`, 'i'));
     // "back an hour" says it first, "an hour later" last
     const before = m && text.slice(0, m.index).match(/\b(back|forward|later|earlier)\s*(?:by\s*)?$/i)?.[1];
-    if (!m || !(m[4] || before || /\bby\s/i.test(m[0]))) return undefined;
+    // "push gym an hour", but not "push my 30 min walk"
+    const plain = !!m && later && /^\s*(?:$|[.,!?]|(?:please|pls|then|today|tonight|tomorrow)\b)/i.test(text.slice(m.index! + m[0].length));
+    if (!m || !(m[4] || before || plain || /\bby\s/i.test(m[0]))) return undefined;
     const amount = m[1] ? 30 : (NUMBER_WORDS[m[2].toLowerCase()] ?? parseFloat(m[2])) * (/^h/i.test(m[3]) ? 60 : 1);
     const earlier = /earlier|forward|sooner|ahead/i.test(m[4] || before || '') || /\b(?:bring|forward)\b/i.test(text);
     return Math.round(earlier ? -amount : amount);
@@ -98,9 +149,11 @@ function findShift(text: string): number | undefined {
 export function parseDestination(text: string, clock: Clock, everything = false): Destination | null {
     const dest: Destination = {};
 
-    const day = [...text.matchAll(new RegExp(`\\b(${DAY_WORDS})\\b(?!'s|’s)`, 'gi'))]
-        .find(m => dateOf(m[1], clock) && (everything || isDestinationAt(text, m.index!)));
-    if (day) dest.date = dateOf(day[1], clock)!;
+    const day = [
+        ...[...text.matchAll(new RegExp(`\\b(${DAY_WORDS})\\b(?!'s|’s)`, 'gi'))].map(m => ({ index: m.index!, date: dateOf(m[1], clock) })),
+        ...findDates(text, clock.today),
+    ].sort((a, b) => a.index - b.index).find(m => m.date && (everything || isDestinationAt(text, m.index)));
+    if (day) dest.date = day.date!;
 
     // "7", or "maybe 7 then", when a time was asked for
     const bare = everything ? text.match(/^\D*\b(\d{1,2})(?:\s+(?:please|then|instead|works|is (?:fine|good)))?[\s.!?]*$/i) : null;
@@ -132,5 +185,5 @@ export function parseDestination(text: string, clock: Clock, everything = false)
 }
 
 /** "you pick", "whatever", "anything's fine", "sort it out" */
-export const leavesItToDonna = (text: string) =>
-    /\b(?:you (?:pick|choose|decide)|your (?:call|choice|pick)|up to you|whatever|whenever|wherever|any ?time|any (?:slot|day)|any(?:thing)?(?:'s|’s| is)? (?:fine|works|good|ok(?:ay)?)|(?:doesn't|doesn’t|don't|don’t) (?:matter|mind|care)|surprise me|best (?:time|slot)|somewhere (?:else|better)|find (?:a|another|some) (?:time|slot|place)|(?:sort|figure) it out|when(?:ever)? (?:i'm|i’m|i am|it's|it’s) free|later(?: today)?)\b/i.test(text);
+export const LEAVES_IT = /\b(?:you (?:pick|choose|decide)|your (?:call|choice|pick)|up to you|whatever|whenever|wherever|any ?time|any (?:slot|day)|any(?:thing)?(?:'s|’s| is)? (?:fine|works|good|ok(?:ay)?)|(?:doesn't|doesn’t|don't|don’t) (?:matter|mind|care)|surprise me|best (?:time|slot)|somewhere (?:else|better)|find (?:a|another|some) (?:time|slot|place)|(?:sort|figure) it out|when(?:ever)? (?:i'm|i’m|i am|it's|it’s) free|later(?: today)?)\b/i;
+export const leavesItToDonna = (text: string) => LEAVES_IT.test(text);

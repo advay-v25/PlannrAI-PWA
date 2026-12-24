@@ -17,11 +17,13 @@ Signed in, on your own account. None of this has been tested against it.
 5. Leave the tab open overnight. The next day should start empty, with yesterday read-only.
 6. On a phone: the input stays above the keyboard.
 7. Rename the coach in Settings (try 20 characters on a phone). The chat should change without a reload. Ask "what's your name?", then reset.
+8. "remove the last 30 minutes of gym", and two requests in one message. Both now go to the AI, so they take a second or two.
 
 ## 3. Done
 
 - Prompt 57: `9afbbc7`, `e220bf8`, `402b36e`
-- Prompt 59, custom coach name: see `STATUS.md`
+- Prompt 59, custom coach name: `2f46bb5`
+- Prompt 60, Donna reads the whole message before acting: see `prompt-queue/STATUS.md`
 
 ## 4. Not done
 

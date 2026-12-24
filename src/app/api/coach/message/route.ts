@@ -4,6 +4,7 @@ import { classifyIntent } from '@/lib/coach/intent-classifier';
 import { generateCoachResponse } from '@/lib/coach/response-generator';
 import { secureApiRoute, SecureApiContext } from '@/lib/security/api-protection';
 import { ConflictService } from '@/lib/scheduling/conflict-service';
+import { asksAboutOption } from '@/lib/coach/understand';
 import { getCoachName } from '@/lib/coach/coach-name';
 import { getFirstName } from '@/lib/profile-name';
 import { getChangesToday } from '@/lib/coach/changes-today';
@@ -114,7 +115,9 @@ export const POST = secureApiRoute(
                 conversation_id: conversationId, user_id: user.id, role: 'assistant',
                 content: outcome.content, intent, mode: outcome.mode, options, applied: outcome.applied,
             });
-            if (outcome.pending || pendingOf(conversation)) {
+            // A question about the options leaves them open: "is tomorrow better?"
+            const stillOpen = !outcome.pending && !outcome.applied && !!pendingOf(conversation) && asksAboutOption(message);
+            if (!stillOpen && (outcome.pending || pendingOf(conversation))) {
                 await saveMetadata(supabase, user.id, conversation, {
                     pending: outcome.pending && { ...outcome.pending, message_id: options ? saved?.id ?? null : null },
                 });

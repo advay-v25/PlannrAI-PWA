@@ -1,6 +1,7 @@
 import { statedEnd, statedLength } from './busy-window';
-import { DAY_WORDS, shiftDate, toWords } from './block-resolver';
-import { findTimes, leavesItToDonna, parseDestination, partOf, type Destination } from './destination';
+import { blockContainsTime, DAY_WORDS, isDestinationAt, resolveTargetDay, shiftDate, toWords } from './block-resolver';
+import { splitClauses } from './clauses';
+import { findDates, findTimes, LEAVES_IT, leavesItToDonna, parseDestination, partOf, type Destination } from './destination';
 import type { CoachRequest } from './pending';
 import { minutesOf } from './wording';
 
@@ -20,7 +21,8 @@ const VERBS: Array<[CoachRequest['kind'], RegExp]> = [
     ['move', /^(?:move|reschedule|shift|postpone|delay|push|bring|change|put)\b/i],
     ['move', /^(?:(?:have\s+)?missed|(?:didn't|didn’t|did not|didnt|couldn't|couldn’t) (?:do|get to|make|finish|go to))\b/i],
     ['done', /^(?:have\s+)?(?:finished|completed|(?:am )?done with|did(?!\s+(?:i|you|we|it|that|my|the|donna)\b))\b|^(?:mark|set|check|tick|cross)\b(?=.*\b(?:done|complete[d]?|finished|off)\b)/i],
-    ['add', /^(?:add|schedule|book|block out|pencil in|remind me to)\b/i],
+    // "schedule is too full": a noun
+    ['add', /^(?:add|schedule(?!['’]s|\s+(?:is|isn['’]t|looks?|seems?|feels?|was|has|had|gets?|got|will|needs?)\b)|book|block out|pencil in|remind me to)\b/i],
 ];
 /** Bigger than one block, or not a block at all. */
 const TOO_BIG = /\b(?:all|everything|every|each|both|rest of|goals?|habits?|commitments?|routines?|settings?|week|weekly|daily|from now on|always|never|don't|don’t|do not|except|unless|if|bedtime|(?:sleep|wake|bed|breakfast|lunch|dinner)(?: up)? times?)\b/i;
@@ -35,6 +37,9 @@ export interface ReadRequest extends CoachRequest {
     refersBack?: boolean;
     /** The words after the verb */
     object: string;
+    /** The part of the message that asks, and the parts that say why */
+    clause: string;
+    reasons: string[];
     /** "put groceries at 6": an addition, unless something of that name is already there */
     orAdd?: ReadRequest | null;
 }
@@ -42,9 +47,9 @@ export interface ReadRequest extends CoachRequest {
 export function readRequest(message: string, clock: Clock): ReadRequest | null {
     const text = message.trim();
     if (asksAdvice(text)) return null;
-    // "2:30pm. Move…" splits, "6.30pm" does not
-    const clauses = text.split(/[,;!?\n]+|\.(?!\d)|\b(?:and|so|but|then)\b/i)
-        .map(c => c.trim().replace(LEAD_IN, '')).filter(Boolean);
+    if (findDates(text, clock.today).some(d => !d.date)) return null; // there is no 31/2
+    const parts = splitClauses(text);
+    const clauses = parts.map(c => c.text.replace(LEAD_IN, '')).filter(Boolean);
     const found = clauses.flatMap(clause => {
         const verb = VERBS.find(([, pattern]) => pattern.test(clause));
         return verb ? [{ kind: verb[0], clause, object: clause.replace(verb[1], '').trim() }] : [];
@@ -54,15 +59,19 @@ export function readRequest(message: string, clock: Clock): ReadRequest | null {
     let [{ kind, object }] = found;
     const { clause } = found[0];
     if (!object) return null;
+    // Every other part has to be a reason, or add nothing: "and shorten it" is a second request
+    const others = parts.filter(c => c.text.replace(LEAD_IN, '') !== clause);
+    if (kind !== 'add' && others.some(c => !c.reason && leftover(c.text.replace(LEAD_IN, '').replace(LEAVES_IT, ' '), [], true).length > 0)) return null;
+    const asked = parts.filter(c => !c.reason || !others.includes(c)).map(c => c.text).join(', ');
     const refersBack = PRONOUN.test(object);
-    const base = { text, object, refersBack };
+    const base = { text, object, refersBack, clause, reasons: others.filter(c => c.reason).map(c => c.text) };
 
     if (kind === 'add') return readAddition(clause, base, clock);
     if (kind === 'replace') {
         const [, out, into] = object.match(/^(.+?)\s+(?:with|for)\s+(.+)$/i)!;
         // "swap" with a time in it is an ordinary move, and "replace" needs two names
         if (findTimes(into).length > 0) return null;
-        return { ...base, kind, object: out, title: tidyTitle(into) };
+        return { ...base, kind, object: out, title: tidyTitle(into.replace(new RegExp(`\\b(?:${DAY_WORDS})\\b`, 'gi'), ' ')) };
     }
     if (kind === 'done') return { ...base, kind };
 
@@ -72,10 +81,10 @@ export function readRequest(message: string, clock: Clock): ReadRequest | null {
     }
 
     // "put gym at 5pm": with this verb any time is where it goes
-    const destination = parseDestination(text, clock, /^put\b/i.test(clause));
+    const destination = parseDestination(asked, clock, /^put\b/i.test(clause));
     if (!destination && /^(?:change|put|bring)\b/i.test(clause)) return null;
     return {
-        ...base, kind, destination, leftToDonna: !destination && leavesItToDonna(text),
+        ...base, kind, destination, leftToDonna: !destination && leavesItToDonna(asked),
         orAdd: /^put\b/i.test(clause) ? readAddition(clause, base, clock) : undefined,
     };
 }
@@ -92,12 +101,15 @@ const WHEN = [
 ];
 const tidyTitle = (text: string) => {
     const title = text.replace(/["“”]/g, '').replace(/\s+/g, ' ').trim()
-        .replace(/^(?:(?:a|an|some|my|the|new|block|event|task|called|named|for|to)\s+)+/i, '')
+        .replace(/^(?:(?:a|an|some|me(?!\s+time)|us|my|the|new|block|event|task|called|named|for|to)\s+)+/i, '')
         .replace(/(?:\s+(?:at|on|for|from|by|in|to|please|pls|block|session))+$/i, '').trim();
     return title.charAt(0).toUpperCase() + title.slice(1);
 };
 
-function readAddition(clause: string, base: { text: string; object: string; refersBack: boolean }, clock: Clock): ReadRequest | null {
+const blankDates = (text: string, { today }: Clock) => findDates(text, today)
+    .reduceRight((rest, d) => `${rest.slice(0, d.index).replace(/\b(?:on|for|by)\s+$/i, '')} ${rest.slice(d.index + d.length)}`, text);
+
+function readAddition(clause: string, base: Pick<ReadRequest, 'text' | 'object' | 'refersBack' | 'clause' | 'reasons'>, clock: Clock): ReadRequest | null {
     // The rest of the message too: "add milk and eggs at 6" was split at "and"
     const said = base.text.slice(base.text.toLowerCase().indexOf(clause.toLowerCase()))
         .replace(/^(?:add|put|schedule|book|block out|pencil in|remind me to)\b/i, '').trim();
@@ -105,7 +117,7 @@ function readAddition(clause: string, base: { text: string; object: string; refe
     const reminder = /^remind/i.test(clause);
     if (base.refersBack || /^(?:more|another|\d)/i.test(said) || /\bto (?:my |the )?(?:gym|reading|study)\b/i.test(said)) return null;
 
-    const title = tidyTitle(WHEN.reduce((rest, pattern) => rest.replace(pattern, ' '), said.replace(toList, ' ')).replace(/[.!?]+$/, ''));
+    const title = tidyTitle(WHEN.reduce((rest, pattern) => rest.replace(pattern, ' '), blankDates(said, clock).replace(toList, ' ')).replace(/[.!?]+$/, ''));
     if (!title || /^(?:day|week|schedule|something|time)$/i.test(title) || title.length > 80) return null;
 
     const destination = parseDestination(said, clock, true);
@@ -130,7 +142,8 @@ export type TakeBack = 'undo' | 'cancel';
 /** "undo that", and "cancel that" / "I changed my mind", which can also mean the open question. */
 export function readTakeBack(message: string): TakeBack | null {
     const text = message.trim().replace(LEAD_IN, '').replace(/[.!\s]+$/, '');
-    if (/^(?:undo|revert|reverse)\b/i.test(text) && text.split(/\s+/).length <= 7) return 'undo';
+    if (/^undo\b/i.test(text) && text.split(/\s+/).length <= 7) return 'undo';
+    if (/^(?:revert|reverse)(?: (?:it|that|this|(?:the|that|my) (?:last )?change))?$/i.test(text)) return 'undo';
     if (/^(?:go back|(?:put|move|change) (?:it|that|them) back|take (?:it|that) back)$/i.test(text)) return 'undo';
     if (/^(?:cancel (?:that|it|that change)|(?:have |'ve )?changed my mind)$/i.test(text)) return 'cancel';
     return null;
@@ -163,8 +176,19 @@ const FILLER = new Set(`hmm hm um uh nah a about again and around at be better c
     then there think this time to try want we what which with work works would yes yeah yep yup you slot block early late earlier later than
     move put reschedule shift change`.split(/\s+/));
 
-/** Words that say more than "when", "which one" or "yes". */
-function leftover(message: string, known: string[]): string[] {
+/** Harmless in an answer, but in a request they change what is meant. */
+const MEANINGFUL = new Set(['early', 'earlier', 'late', 'later', 'than', 'instead', 'no']);
+const REQUEST_FILLER = new Set(`as done complete completed finished off due had have was were booked planned scheduled calendar schedule
+    session block blocks event appointment donna also just really now o'clock`.split(/\s+/));
+
+/**
+ * Words that say more than "when", "which one" or "yes". `strict` is for a new
+ * request: amounts and numbers count too, and `unread` has dealt with the days and times.
+ */
+function leftover(message: string, known: string[], strict = false): string[] {
+    if (strict) {
+        return toWords(message).filter(w => !known.includes(w) && (MEANINGFUL.has(w) || !(FILLER.has(w) || REQUEST_FILLER.has(w))));
+    }
     const ranges = findTimes(message);
     let text = [...message].map((c, i) => (ranges.some(t => i >= t.index && i < t.index + t.length) ? ' ' : c)).join('');
     text = text
@@ -177,6 +201,73 @@ function leftover(message: string, known: string[]): string[] {
     return toWords(text).filter(w => !/^\d+$/.test(w) && !FILLER.has(w.replace(/’/g, "'")) && !known.includes(w));
 }
 
+interface Target { title: string; date: string; start_time: string; end_time: string }
+
+/**
+ * What a request says that has not been understood, once it is known which blocks
+ * it could be about. Anything here means the shortcut would act on half a message.
+ */
+export function unread(read: ReadRequest, targets: Target[], clock: Clock): string[] {
+    const { kind, clause, destination } = read;
+    const moves = kind === 'move';
+    const goesTo = (index: number) => moves && (/^put\b/i.test(clause) || isDestinationAt(clause, index));
+    let text = clause;
+    const take = (index: number, length: number) => { text = text.slice(0, index) + ' '.repeat(length) + text.slice(index + length); };
+    const left: string[] = [];
+
+    // Each day and time is either where one of these blocks is, or the one place it goes to
+    const days = [
+        ...[...clause.matchAll(new RegExp(`\\b(?:${DAY_WORDS}|yesterday)\\b(?:['’]s)?`, 'gi'))].map(m => ({ index: m.index!, length: m[0].length, word: m[0] })),
+        ...findDates(clause, clock.today).map(d => ({ ...d, word: clause.slice(d.index, d.index + d.length) })),
+    ];
+    let went = 0;
+    for (const day of days) {
+        take(day.index, day.length);
+        if (goesTo(day.index)) { if (++went > 1) left.push(day.word); continue; }
+        const date = 'date' in day ? day.date : resolveTargetDay(day.word, clock.today).targetDate;
+        const evening = /tonight|evening/i.test(day.word);
+        const fits = targets.some(t => (t.date === date || (t.date === clock.calendarDate && /^(?:today|tonight|this)/i.test(day.word)))
+            && (!evening || partOf(t.start_time) === 'evening'));
+        if (!fits && !read.refersBack) left.push(day.word);
+    }
+    went = 0;
+    for (const time of findTimes(clause)) {
+        take(time.index, time.length);
+        if (goesTo(time.index) || (moves && /^put\b/i.test(clause))) { if (++went > 1) left.push('time'); continue; }
+        // "cancel gym from 14:30" is the end of it, not all of it
+        const limit = !moves && /\b(?:from|until|till|after|before|by)\s+$/i.test(clause.slice(0, time.index));
+        if (limit || !targets.some(t => time.readings.some(r => blockContainsTime(t, r)))) left.push('time');
+    }
+    for (const part of clause.matchAll(/\b(morning|afternoon|evening|night)\b/gi)) {
+        if (!text.slice(part.index!, part.index! + part[0].length).trim()) continue; // in "this evening"
+        take(part.index!, part[0].length);
+        const wanted = part[0].toLowerCase() === 'night' ? 'evening' : part[0].toLowerCase();
+        if (!(moves && destination?.part === wanted) && !targets.some(t => partOf(t.start_time) === wanted)) left.push(part[0]);
+    }
+
+    if (moves && destination) {
+        if (destination.near) text = text.replace(new RegExp(`\\b${destination.near.side}\\s+(?:my\\s+|the\\s+)?${destination.near.name.replace(/[^\p{L}\p{N} ]/gu, '.')}`, 'iu'), ' ');
+        if (destination.shift !== undefined) {
+            text = text.replace(/\b(?:by\s+)?(?:half an hour|(?:\d+(?:\.\d+)?|an?|one|two|three)\s*(?:hours?|hrs?|h|minutes?|mins?|m)\b|(?<=by\s+)\d+)/i, ' ')
+                .replace(/\b(?:back|forward|later|earlier|sooner|ahead)\b/i, ' ');
+        }
+        // What leads to the time she used: "by 5pm", "until 6"
+        if (destination.times) text = text.replace(/\b(?:after|before|from|until|till|onto|into)\b/i, ' ');
+        text = text.replace(/\b(?:onto|into)\b/gi, ' ');
+    }
+    if (read.leftToDonna) text = text.replace(LEAVES_IT, ' ');
+    const verb = VERBS.find(([k, pattern]) => k === kind && pattern.test(text));
+    if (verb) text = text.replace(verb[1], ' ');
+    text = text.replace(/\bfrom (?:my |the )?(?:calendar|schedule|day|list|to-?dos?)\b|\bfrom\s*$/i, ' ').replace(/\bby\b/i, moves ? ' ' : 'by');
+
+    const known = [...targets.map(t => t.title), read.title || ''].flatMap(toWords);
+    return [...left, ...leftover(text, known, true)];
+}
+
+/** "is tomorrow better?" wants an opinion on an option. "how about 5pm?" picks one. */
+export const asksAboutOption = (message: string) =>
+    /^(?:(?:and|so|ok|okay|hm+|but)[\s,]+)*(?:(?:is|are)\b(?!\s+(?:fine|good|ok|okay|great)\b)|(?:would|does)\b(?!\s+be\b))/i.test(message.trim());
+
 export function readAnswer(message: string, clock: Clock, waiting: {
     /** Title of the block being talked about */
     subject?: string;
@@ -185,10 +276,12 @@ export function readAnswer(message: string, clock: Clock, waiting: {
 }): Answer {
     const text = message.trim();
     if (NO.test(text)) return { type: 'drop' };
+    const dates = findDates(text, clock.today);
+    if (asksAboutOption(text) || dates.some(d => !d.date)) return { type: 'new' };
 
     const { options = [], candidates = [] } = waiting;
     const known = [waiting.subject || '', ...candidates.map(c => c.title)].flatMap(toWords);
-    const extra = leftover(text, known);
+    const extra = leftover(dates.reduceRight((rest, d) => `${rest.slice(0, d.index)} ${rest.slice(d.index + d.length)}`, text), known);
     const leaves = leavesItToDonna(text);
     if (extra.length > 0) {
         return leaves && text.split(/\s+/).length <= 6 ? { type: 'chosen' } : { type: 'new' };
