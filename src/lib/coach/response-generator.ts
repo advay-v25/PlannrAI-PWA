@@ -10,6 +10,7 @@ import {
 } from '@/lib/calendar/flow-protocol';
 
 import { CoachResponse, ProposedOption, MutationLedger } from '@/types/coach-v4';
+import { BusyWindow, getBusyWindows } from '@/lib/coach/busy-window';
 import { BlockResolution, isImmutableTarget, resolveByTime, resolveTargetDay } from '@/lib/coach/block-resolver';
 
 type PatchOperation =
@@ -222,9 +223,10 @@ function findAvailableSlots(
 
     const wakeMin = timeToMinutes(wakeTime);
     let sleepMin = timeToMinutes(sleepTime);
-    if (sleepMin === 0) sleepMin = 1440; // Treat '00:00' as midnight for the end of the day
+    if (sleepMin <= wakeMin) sleepMin = 1440; // Bedtime at or after midnight: the day ends at midnight
 
-    const notBeforeMin = notBeforeTime ? timeToMinutes(notBeforeTime) : 0;
+    // Next quarter hour: a suggested start should not be the current minute
+    const notBeforeMin = notBeforeTime ? Math.ceil(timeToMinutes(notBeforeTime) / 15) * 15 : 0;
     const results: FreeSlot[] = [];
 
     let cursor = Math.max(wakeMin, notBeforeMin);
@@ -330,10 +332,10 @@ Tomorrow (${tomorrowDate}): ${tomorrowFreeSlots.length > 0 ? tomorrowFreeSlots.m
     let flowContext = '';
 
     if (calCtx) {
-        const energyDesc = calCtx.user.energy_level >= 7 ? 'HIGH energy' :
-            calCtx.user.energy_level >= 4 ? 'MODERATE energy' : 'LOW energy';
-        const stressDesc = calCtx.user.stress_level >= 7 ? 'HIGH stress' :
-            calCtx.user.stress_level >= 4 ? 'MODERATE stress' : 'LOW stress';
+        const energyDesc = calCtx.user.energy_level >= 4 ? 'HIGH energy' :
+            calCtx.user.energy_level >= 3 ? 'MODERATE energy' : 'LOW energy';
+        const stressDesc = calCtx.user.stress_level >= 4 ? 'HIGH stress' :
+            calCtx.user.stress_level >= 3 ? 'MODERATE stress' : 'LOW stress';
 
         const wakeMins = timeToMinutes(calCtx.user.sleep_end || '07:00');
         const sleepMins = timeToMinutes(calCtx.user.sleep_start || '23:00');
@@ -344,8 +346,8 @@ Tomorrow (${tomorrowDate}): ${tomorrowFreeSlots.length > 0 ? tomorrowFreeSlots.m
 
         bioContext = `
 ━━━ BIO-CONTEXT ━━━
-Energy: ${energyDesc} (${calCtx.user.energy_level}/10)
-Stress: ${stressDesc} (${calCtx.user.stress_level}/10)
+Energy: ${energyDesc} (${calCtx.user.energy_level}/5)
+Stress: ${stressDesc} (${calCtx.user.stress_level}/5)
 Chronotype: ${calCtx.user.chronotype}
 Meals/day: ${calCtx.user.meals_per_day}
 Performance (7-day): ${calCtx.performance.last_7_days_completion_rate}% completion (${calCtx.performance.completed_blocks_last_7}/${calCtx.performance.total_blocks_last_7} blocks)
@@ -371,7 +373,7 @@ ${bioContext}
 
 ━━━ 3-DAY BIO-RHYTHM TREND ━━━
 ${coachCtx.bio_rhythm_trend && coachCtx.bio_rhythm_trend.length > 0 
-    ? coachCtx.bio_rhythm_trend.map(t => `  - ${t.date}: Energy ${t.energy_level}/10, Mood: ${t.mood} ${t.notes ? `(Notes: ${t.notes})` : ''}`).join('\\n')
+    ? coachCtx.bio_rhythm_trend.map(t => `  - ${t.date}: Energy ${t.energy_level}/5, Mood: ${t.mood}`).join('\\n')
     : '  (No trend data available)'}
 
 ━━━ THIS WEEK'S FULL SCHEDULE + FREE SLOTS ━━━
@@ -746,7 +748,10 @@ function findSlotOnDay(
 // find_block: the best LOWER-importance, same-pillar, different-goal, non-immutable block to replace.
 // Two-pass: pass 1 requires strictly lower importance; pass 2 (fallback) allows any same-pillar
 // different-goal block when importance is not set or all goals share the same level.
-function findReplaceableBlock(missedBlock: any, duration: number, coachCtx: CoachContext): any | null {
+function findReplaceableBlock(
+    missedBlock: any, duration: number, coachCtx: CoachContext,
+    canHold: (block: any) => boolean
+): any | null {
     const missedInfo = getBlockPillarAndPriority(missedBlock, coachCtx);
     const missedGoalId = missedBlock.goal_id;
     const missedTitle = (missedBlock.title || '').toLowerCase();
@@ -764,6 +769,7 @@ function findReplaceableBlock(missedBlock: any, duration: number, coachCtx: Coac
             if (b.status !== 'planned') return false;
             if (b.date < now.date) return false;
             if (b.date === now.date && b.start_time <= now.time) return false;
+            if (!canHold(b)) return false;
             const bInfo = getBlockPillarAndPriority(b, coachCtx);
             if (requireSamePillar && bInfo.pillar !== missedInfo.pillar) return false;
             
@@ -831,10 +837,24 @@ function findReplaceableBlock(missedBlock: any, duration: number, coachCtx: Coac
     return block;
 }
 
-export function computeRescheduleOptions(missedBlock: any, duration: number, coachCtx: CoachContext) {
-    const wakeTime = coachCtx.user.sleep_end || '07:00';
+const MIN_SLOT_MINS = 30;
+
+/** End of a placed block. One that runs to midnight ends at 23:59, as the planner writes it. */
+function endAfter(start: string, duration: number): string {
+    return minutesToTime(Math.min(timeToMinutes(start) + duration, 1439));
+}
+
+export function computeRescheduleOptions(
+    missedBlock: any, duration: number, coachCtx: CoachContext,
+    /** Times the user said are taken. Nothing may be placed over them. */
+    busy: BusyWindow[] = []
+) {
+    // The morning routine belongs to the start of the day even when no block marks it
+    const wakeTime = minutesToTime(
+        timeToMinutes(coachCtx.user.sleep_end || '07:00') + (coachCtx.user.morning_routine_mins || 0)
+    );
     const sleepTime = coachCtx.user.sleep_start || '23:00';
-    const weekBlocks = coachCtx.schedule.this_week || [];
+    const weekBlocks = [...(coachCtx.schedule.this_week || []), ...busy] as any[];
     const now = coachCtx.current;
 
     // §3a: log both before doing anything with them. They are derived from
@@ -876,7 +896,7 @@ export function computeRescheduleOptions(missedBlock: any, duration: number, coa
         opt1 = {
             kind: 'today', date: sameDayDate,
             start: todayBest.start,
-            end: minutesToTime(timeToMinutes(todayBest.start) + duration),
+            end: endAfter(todayBest.start, duration),
             shrunk: false,
         };
     } else {
@@ -900,7 +920,7 @@ export function computeRescheduleOptions(missedBlock: any, duration: number, coa
         opt2 = {
             kind: 'week', date: bestLater.date,
             start: bestLater.slot.start,
-            end: minutesToTime(timeToMinutes(bestLater.slot.start) + duration),
+            end: endAfter(bestLater.slot.start, duration),
             shrunk: false,
         };
     } else { // only if the full block fits NOWHERE later this week, shrink (min 30)
@@ -912,10 +932,14 @@ export function computeRescheduleOptions(missedBlock: any, duration: number, coa
 
     // OPTION 3 — replace a lower-priority block
     let opt3: ComputedReschedule | null = null;
-    const replaceable = findReplaceableBlock(missedBlock, duration, coachCtx);
+    const lengthOf = (b: any) => timeToMinutes(b.end_time) - timeToMinutes(b.start_time);
+    const canHold = (b: any) => lengthOf(b) >= MIN_SLOT_MINS && !busy.some(w =>
+        w.date === b.date
+        && timeToMinutes(w.start_time) < timeToMinutes(b.end_time)
+        && timeToMinutes(w.end_time) > timeToMinutes(b.start_time));
+    const replaceable = findReplaceableBlock(missedBlock, duration, coachCtx, canHold);
     if (replaceable) {
-        const candDur = timeToMinutes(replaceable.end_time) - timeToMinutes(replaceable.start_time);
-        const useDur = Math.max(30, Math.min(duration, candDur)); // clamp into the freed slot, never overflow
+        const useDur = Math.min(duration, lengthOf(replaceable)); // clamp into the freed slot, never overflow
         opt3 = {
             kind: 'replace',
             date: replaceable.date,
@@ -960,30 +984,15 @@ function buildOpsForComputed(comp: ComputedReschedule, missedBlock: any): PatchO
 }
 
 function buildCoachOption(
-    opt: any,
+    opt: ComputedReschedule,
     idx: number,
     missedName: string,
     missedBlock: any,
+    duration: number,
     coachCtx: CoachContext,
-    isRecommended: boolean,
-    fallbackTitle: string,
-    fallbackImpact: string
+    isRecommended: boolean
 ): ProposedOption {
-    if (!opt) {
-        return {
-            id: `opt_${idx}`,
-            title: fallbackTitle,
-            impact: fallbackImpact,
-            ledger: {
-                ops: [],
-                reason: fallbackImpact
-            }
-        };
-    }
-
-    const targetDate = opt.targetDate || opt.date;
-    const start = opt.slot ? opt.slot.start : opt.start;
-    const end = opt.slot ? opt.slot.end : opt.end;
+    const { date: targetDate, start, end } = opt;
     // §3a: "today" must mean today to the USER. During an active wake cycle
     // past midnight the coach's logical date and the wall-clock date differ by
     // a day, and an option on either one is still today as far as the person
@@ -997,36 +1006,39 @@ function buildCoachOption(
     const dayOfWeek = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][dateObj.getDay()];
     const formattedDate = `${dayOfWeek} ${dd}/${mm}`;
 
-    let patchOps: any[] = [];
-    if (start && end) {
-        if (opt.replacedBlock) {
-            patchOps.push({
-                type: 'delete_block' as const,
-                block_id: opt.replacedBlock.id,
-                title: opt.replacedBlock.title || opt.replacedBlock.context,
-            });
-        }
+    const patchOps: any[] = [];
+    if (opt.replacedBlock) {
         patchOps.push({
-            type: 'move_block' as const,
-            block_id: missedBlock.id,
-            new_start: start,
-            new_end: end,
-            new_date: targetDate,
+            type: 'delete_block' as const,
+            block_id: opt.replacedBlock.id,
+            title: opt.replacedBlock.title || opt.replacedBlock.context,
         });
     }
+    patchOps.push({
+        type: 'move_block' as const,
+        block_id: missedBlock.id,
+        new_start: start,
+        new_end: end,
+        new_date: targetDate,
+    });
 
     const replaceText = opt.replacedBlock ? ` (Replaces "${opt.replacedBlock.title || opt.replacedBlock.context}")` : '';
-    const displayStart = start ? start.substring(0, 5) : '';
+    const displayStart = start.substring(0, 5);
+    const shortened = opt.shrunk
+        ? `${timeToMinutes(end) - timeToMinutes(start)} min instead of ${duration}`
+        : undefined;
 
     return {
         id: `opt_${idx}`,
         title: sameDay ? `Move to ${displayStart} today${replaceText}` : `Move to ${formattedDate} at ${displayStart}${replaceText}`,
-        impact: `Moved "${missedName}" to ${formattedDate}${replaceText}`,
+        description: shortened,
+        impact: `Moved "${missedName}" to ${formattedDate}${replaceText}${shortened ? `, ${shortened}` : ''}`,
+        recommended: isRecommended,
         ledger: {
             ops: patchOps,
             reason: `Moved "${missedName}"`
         }
-    } as any;
+    };
 }
 
 async function narrateReschedule(
@@ -1048,7 +1060,9 @@ async function buildDeterministicRescheduleResponse(
     const duration = findMissedBlockDuration(userMessage, classification, coachCtx);
     const missedName = missedBlock.title || missedBlock.context || 'that block';
 
-    const { opt1, opt2, opt3 } = computeRescheduleOptions(missedBlock, duration, coachCtx);
+    // "I have a meeting at 2:30pm" — whatever moves must not land on the meeting
+    const busy = getBusyWindows(userMessage, missedBlock, coachCtx.current.date);
+    const { opt1, opt2, opt3 } = computeRescheduleOptions(missedBlock, duration, coachCtx, busy);
 
     // If literally nothing is available, tell them plainly and offer a manual move.
     if (!opt1 && !opt2 && !opt3) {
@@ -1063,17 +1077,11 @@ async function buildDeterministicRescheduleResponse(
         };
     }
 
-    const recommendedIdx = opt1 ? 1 : opt2 ? 2 : 3;
-    const finalOptions: ProposedOption[] = [
-        buildCoachOption(opt1, 1, missedName, missedBlock, coachCtx, recommendedIdx === 1, 'No free time today', `No gap fits "${missedName}" later today.`),
-        buildCoachOption(opt2, 2, missedName, missedBlock, coachCtx, recommendedIdx === 2, 'No free time this week', `No gap fits "${missedName}" in the rest of the week.`),
-        buildCoachOption(opt3, 3, missedName, missedBlock, coachCtx, recommendedIdx === 3, 'No block to swap', `No other block in the same pillar available to swap.`),
-    ];
-    
-    // Ensure at least one is recommended, prioritizing options with actual operations
-    if (!finalOptions.some((o: any) => o.recommended) && finalOptions.length > 0) {
-        finalOptions[0].recommended = true;
-    }
+    // Full-length options first, so the recommended one is only shortened if they all are
+    const available = [opt1, opt2, opt3].filter((o): o is ComputedReschedule => o !== null);
+    const ranked = [...available.filter(o => !o.shrunk), ...available.filter(o => o.shrunk)];
+    const finalOptions = ranked.map((opt, i) =>
+        buildCoachOption(opt, i + 1, missedName, missedBlock, duration, coachCtx, i === 0));
 
     return {
         dialogue_response: await narrateReschedule(missedName, duration, coachCtx, opt1, opt2, opt3),
@@ -1635,7 +1643,7 @@ ${optionsInstruction}`;
                 }
             }
 
-            const proposed_options: ProposedOption[] = sourceOptions.map((opt: any, i: number) => {
+            const drafted_options: ProposedOption[] = sourceOptions.map((opt: any, i: number) => {
                 let rawOps = opt.ledger?.ops || opt.operations || opt.ops || [];
                 let normalizedOps = rawOps.map(normalizeOperation);
 
@@ -1911,6 +1919,11 @@ ${optionsInstruction}`;
                     recommended: opt.recommended || false,
                 };
             });
+
+            // An option with nothing to do ("No free time today") fails when applied.
+            // If none has operations, it is the manual-move instruction: keep it.
+            const actionable = drafted_options.filter(o => (o.ledger?.ops?.length ?? 0) > 0);
+            const proposed_options = actionable.length > 0 ? actionable : drafted_options;
 
             // Ensure at least one is recommended, prioritizing options with actual operations
             if (!proposed_options.some((o: any) => o.recommended) && proposed_options.length > 0) {
@@ -2431,7 +2444,7 @@ ${analyticsText}
 
 Current Context:
 Time: ${coachCtx.current.time}
-Recent Energy: ${coachCtx.user_state.last_energy_checkin || 'Unknown'}/10
+Recent Energy: ${coachCtx.user_state.last_energy_checkin || 'Unknown'}/5
 
 Respond in strict JSON matching this schema. The "response" field MUST follow this 4-part structure (No markdown, plain text only, max 150 words):
 1. Greeting & Context Summary: (1 sentence) Read the room.

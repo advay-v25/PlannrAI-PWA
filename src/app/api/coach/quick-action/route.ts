@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { secureApiRoute, SecureApiContext } from '@/lib/security/api-protection';
 import { DEFAULT_TIMEZONE } from '@/lib/timezone';
+import { resolveDaySettings } from '@/lib/calendar/context-builder';
 import { getCommitmentTravel, mergeIntervals, occupiedRanges } from '@/lib/calendar/travel';
 
 export const maxDuration = 30; // Well within Vercel's limit — pure TS, no AI
@@ -27,6 +28,14 @@ function getDayName(dateStr: string): string {
 
 function fmt24(t: string): string { return t.substring(0, 5); }
 
+/** " (43 min instead of 120)" when a move shortens the block, otherwise nothing. */
+function shortenedNote(block: { start_time: string; end_time: string }, start: string, end: string): string {
+    const length = (s: string, e: string) => (timeToMinutes(e) - timeToMinutes(s) + 1440) % 1440;
+    const before = length(block.start_time, block.end_time);
+    const after = length(start, end);
+    return after < before ? ` (${after} min instead of ${before})` : '';
+}
+
 interface Block {
     id: string;
     date: string;
@@ -45,7 +54,8 @@ interface Goal {
     id: string;
     title: string;
     pillar: string;
-    priority: number | string;
+    importance?: string | null;
+    priority?: number | string | null;
 }
 
 /**
@@ -75,7 +85,8 @@ function findFreeSlot(
 
     let cursor = scheduleStart;
     if (notBeforeTime) {
-        cursor = Math.max(cursor, timeToMinutes(notBeforeTime));
+        // Next quarter hour: a suggested start should not be the current minute
+        cursor = Math.max(cursor, Math.ceil(timeToMinutes(notBeforeTime) / 15) * 15);
     }
 
     const dayBlocks = mergeIntervals(occupiedRanges(
@@ -115,7 +126,8 @@ function findFreeSlot(
 }
 
 function isHighPriority(goal: Goal): boolean {
-    const p = goal.priority;
+    // `importance` is what the app writes; `priority` sits at its default
+    const p = goal.importance ?? goal.priority;
     if (typeof p === 'number') return p >= 7;
     if (typeof p === 'string') return p === 'high';
     return false;
@@ -219,16 +231,29 @@ export const POST = secureApiRoute(
         };
 
         // ── Profile: timezone + sleep/routine settings ────────────────────────
-        const { data: profile } = await supabase
-            .from('profiles')
-            .select('timezone, sleep_start, sleep_end, wind_down_mins, morning_routine_mins, first_name')
-            .eq('id', user.id)
-            .single();
+        const [profileRes, prefsRes] = await Promise.all([
+            supabase
+                .from('profiles')
+                .select('timezone, sleep_start, sleep_end, wind_down_mins, morning_routine_mins')
+                .eq('id', user.id)
+                .single(),
+            supabase
+                .from('profile_preferences')
+                .select('wake_time, sleep_start, wind_down_min, morning_routine_min')
+                .eq('user_id', user.id)
+                .maybeSingle(),
+        ]);
+        if (profileRes.error) console.error('[QuickAction] Profile query failed:', profileRes.error.message);
+        if (prefsRes.error) console.error('[QuickAction] Preferences query failed:', prefsRes.error.message);
+        const profile = profileRes.data;
 
-        const wakeTime = profile?.sleep_end || '07:00';
-        const sleepTime = profile?.sleep_start || '23:00';
-        const windDownMins = profile?.wind_down_mins || 30;
-        const morningRoutineMins = profile?.morning_routine_mins || 0;
+        // Same precedence as the planner: settings edits land in profile_preferences
+        const {
+            sleep_end: wakeTime,
+            sleep_start: sleepTime,
+            wind_down_mins: windDownMins,
+            morning_routine_mins: morningRoutineMins,
+        } = resolveDaySettings(profile || {}, prefsRes.data || {});
 
         const now = new Date();
 
@@ -255,7 +280,7 @@ export const POST = secureApiRoute(
 
         const [goalsRes, weekBlocksRes, commitmentsRes] = await Promise.all([
             supabase.from('goals')
-                .select('id, title, pillar, priority')
+                .select('id, title, pillar, importance, priority')
                 .eq('user_id', user.id)
                 .eq('status', 'active'),
             supabase.from('schedule_blocks')
@@ -373,7 +398,7 @@ export const POST = secureApiRoute(
 
             const keptNames = highPriorityKept.map(b => `"${b.title || b.context}"`).join(', ');
             const movedLines = movedResults.map(r =>
-                `• "${r.block.title || r.block.context}" → ${r.dayName} at ${fmt24(r.toStart)}–${fmt24(r.toEnd)}`
+                `• "${r.block.title || r.block.context}" → ${r.dayName} at ${fmt24(r.toStart)}–${fmt24(r.toEnd)}${shortenedNote(r.block, r.toStart, r.toEnd)}`
             ).join('\n');
             const droppedLines = droppedResults.map(b =>
                 `• "${b.title || b.context}" — no space found this week, removed from schedule`
@@ -481,7 +506,7 @@ export const POST = secureApiRoute(
             }
 
             const movedLines = movedResults.map(r =>
-                `• "${r.block.title || r.block.context}" → ${r.sameDay ? 'later today' : r.dayName} at ${fmt24(r.toStart)}–${fmt24(r.toEnd)}`
+                `• "${r.block.title || r.block.context}" → ${r.sameDay ? 'later today' : r.dayName} at ${fmt24(r.toStart)}–${fmt24(r.toEnd)}${shortenedNote(r.block, r.toStart, r.toEnd)}`
             ).join('\n');
             const droppedLines = droppedResults.map(b =>
                 `• "${b.title || b.context}" — no space found this week, left as-is`
@@ -572,7 +597,7 @@ export const POST = secureApiRoute(
                 let title = `Move ${numToMove} block${numToMove > 1 ? 's' : ''}`;
                 let description = success ? `Move ${ops.map(op => {
                     const block = candidates.find(b => b.id === op.block_id);
-                    return `"${block?.title}"`;
+                    return `"${block?.title}"${block ? shortenedNote(block, op.new_start, op.new_end) : ''}`;
                 }).join(', ')} to today.` : `Not enough free time to move ${numToMove} block${numToMove > 1 ? 's' : ''}.`;
                 
                 options.push({

@@ -6,6 +6,7 @@ import { BlockResolution, resolveTargetBlock, resolveTargetDay } from '@/lib/coa
 import { secureApiRoute, SecureApiContext } from '@/lib/security/api-protection';
 import { ConflictService } from '@/lib/scheduling/conflict-service';
 import { DEFAULT_TIMEZONE } from '@/lib/timezone';
+import { getFirstName } from '@/lib/profile-name';
 
 export const maxDuration = 60;
 
@@ -82,7 +83,8 @@ export const POST = secureApiRoute(
         const conversationHistory = fullHistory.slice(0, -1);
 
         // OPTIMIZATION: Only build light context for intent classification
-        const profileRes = await supabase.from('profiles').select('id, first_name, timezone').eq('id', user.id).single();
+        const profileRes = await supabase.from('profiles').select('id, full_name, preferred_name, timezone').eq('id', user.id).single();
+        if (profileRes.error) console.error('[Coach] Profile query failed:', profileRes.error.message);
         const timezone = profileRes.data?.timezone || clientTimezone || DEFAULT_TIMEZONE;
         const now = clientDate ? new Date(clientDate) : new Date();
         const hour = parseInt(new Intl.DateTimeFormat('en-GB', { timeZone: timezone, hour: 'numeric', hour12: false }).format(now));
@@ -128,7 +130,7 @@ export const POST = secureApiRoute(
             goals: goalsRes.data || [],
             recent_energy: energyRes.data?.energy_level,
             user_id: user.id,
-            first_name: profileRes.data?.first_name || '',
+            first_name: getFirstName(profileRes.data),
             timezone,
             missed_blocks: missedBlocksRes.count || 0,
         };

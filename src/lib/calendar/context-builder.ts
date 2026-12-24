@@ -8,6 +8,7 @@ import { createClient } from '@/lib/supabase/server';
 import { computeWeekCapacity, describeCapacity, type WeekCapacity } from '@/lib/scheduling/capacity';
 import { format, startOfWeek, endOfWeek, addWeeks, subDays, addDays } from 'date-fns';
 import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
+import { getFirstName } from '@/lib/profile-name';
 import { normalizeTravelMins } from './travel';
 
 // ── Normalization Helpers ───────────────────────────────────────
@@ -382,10 +383,7 @@ export async function buildCalendarContext(userId: string, supabase?: any, targe
 
     // The context exposes `first_name`; the table stores `full_name`. Prefer the
     // name the user asked to be called by.
-    const displayFirstName =
-        (profileRaw as any).preferred_name?.trim() ||
-        String((profileRaw as any).full_name || '').trim().split(/\s+/)[0] ||
-        'User';
+    const displayFirstName = getFirstName(profileRaw as any, 'User');
 
     // Merge profile_preferences (onboarding may write here)
     const prefs = profilePrefsRes.data || {};

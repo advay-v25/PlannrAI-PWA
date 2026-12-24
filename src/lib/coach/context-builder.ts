@@ -1,4 +1,5 @@
 import { DEFAULT_TIMEZONE } from '@/lib/timezone';
+import { getFirstName } from '@/lib/profile-name';
 import { getCommitmentTravel, occupiedRanges } from '@/lib/calendar/travel';
 
 export interface CoachContext {
@@ -74,7 +75,6 @@ export interface CoachContext {
         date: string;
         energy_level: number;
         mood: string;
-        notes: string;
     }>;
 
     learned_preferences: Array<{
@@ -140,6 +140,7 @@ export async function buildCoachContext(
 ): Promise<CoachContext> {
     // 1. Fetch profile first to get the user's timezone
     const profileRes = await supabase.from('profiles').select('*').eq('id', userId).single();
+    if (profileRes.error) console.error('[CoachContext] Profile query failed:', profileRes.error.message);
     const profile = profileRes.data || {};
     const timezone = profile.timezone || clientTimezoneFallback || DEFAULT_TIMEZONE;
 
@@ -247,7 +248,7 @@ export async function buildCoachContext(
 
         // Fetch last 3 days of daily logs for trend analysis
         supabase.from('daily_logs')
-            .select('log_date, energy_level, mood, notes')
+            .select('log_date, energy_level, mood')
             .eq('user_id', userId)
             .lte('log_date', today)
             .gte('log_date', dateFormatter.format(new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000)))
@@ -288,13 +289,13 @@ export async function buildCoachContext(
     const tomorrowBlocks = tomorrowBlocksRes.data || [];
     const weekBlocks = weekBlocksRes.data || [];
     const lastEnergy = energyRes.data;
+    if (dailyLogsRes.error) console.error('[CoachContext] Daily logs query failed:', dailyLogsRes.error.message);
     const dailyLogs = dailyLogsRes.data || [];
     
     const bioTrend = dailyLogs.map((log: any) => ({
         date: log.log_date,
-        energy_level: log.energy_level || 5,
-        mood: log.mood || 'neutral',
-        notes: log.notes || ''
+        energy_level: log.energy_level || 3,
+        mood: log.mood || 'neutral'
     }));
 
     // Transform memory_facts into the learned_preferences shape the Coach expects
@@ -359,7 +360,7 @@ export async function buildCoachContext(
     return {
         user: {
             id: userId,
-            first_name: profile.first_name || 'there',
+            first_name: getFirstName(profile, 'there'),
             sleep_start: profile.sleep_start || '23:00',
             sleep_end: profile.sleep_end || '07:00',
             wind_down_mins: profile.wind_down_mins || 60,
@@ -427,8 +428,8 @@ export async function buildCoachContext(
 }
 
 function determineMinimalMode(energyLevel?: number, missedBlocks?: number): boolean {
-    // energy_level is stored as 1-10; ≤3 = low energy, trigger minimal mode
-    if (energyLevel !== undefined && energyLevel !== null && energyLevel <= 3) {
+    // energy_level is stored as 1-5; 3 is neutral, so only 1 and 2 count as low
+    if (energyLevel !== undefined && energyLevel !== null && energyLevel <= 2) {
         return true;
     }
     if (missedBlocks && missedBlocks >= 4) {
