@@ -4,6 +4,7 @@
  */
 
 import { createClient } from '@/lib/supabase/server';
+import { orLog } from '@/lib/or-log';
 
 type AuditAction =
     | 'login_success'
@@ -44,7 +45,7 @@ export async function logAuditEvent(entry: AuditLogEntry): Promise<void> {
     try {
         const supabase = await createClient();
 
-        await supabase.from('security_audit_log').insert({
+        const saved = await orLog(supabase.from('security_audit_log').insert({
             user_id: entry.userId || null,
             action: entry.action,
             ip_address: entry.ipAddress || null,
@@ -54,7 +55,8 @@ export async function logAuditEvent(entry: AuditLogEntry): Promise<void> {
                 success: entry.success ?? true,
                 timestamp: new Date().toISOString(),
             },
-        });
+        }), 'an audit entry');
+        if (!saved) console.log('Audit event:', JSON.stringify(entry));
     } catch (error) {
         // Log to console if DB logging fails (don't block the operation)
         console.error('Audit log error:', error);

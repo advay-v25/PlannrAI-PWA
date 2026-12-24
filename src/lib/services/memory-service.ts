@@ -2,6 +2,7 @@
 import { createClient } from '@/lib/supabase/server';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { apiClient } from '@/lib/api-client';
+import { orLog } from '@/lib/or-log';
 
 // -- Schema Types (matching 20260210210000_phase4_memory.sql) --
 
@@ -102,7 +103,7 @@ export class MemoryService {
             if (error) throw error;
 
             // Update thread timestamp
-            await supabase.from('coach_conversations').update({ last_message_at: new Date().toISOString() }).eq('id', threadId);
+            await orLog(supabase.from('coach_conversations').update({ last_message_at: new Date().toISOString() }).eq('id', threadId), 'when the chat was last used');
 
             if (triggerExtraction && role === 'user') {
                 // Fire and forget fact extraction
@@ -146,14 +147,14 @@ export class MemoryService {
         if (factsToStore.length > 0) {
             const supabase = await createClient();
             for (const fact of factsToStore) {
-                await supabase.from('memory_facts').insert({
+                await orLog(supabase.from('memory_facts').insert({
                     user_id: userId,
                     key: fact.key!,
                     value: fact.value,
                     confidence: fact.confidence,
                     kind: fact.kind,
                     source_event_id: sourceId
-                });
+                }), 'a memory');
             }
         }
     }

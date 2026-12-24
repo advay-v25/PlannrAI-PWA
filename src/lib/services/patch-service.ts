@@ -11,6 +11,7 @@ import { getCommitmentTravel, occupiedRanges } from '@/lib/calendar/travel';
 import { SchedulingProtocol } from '@/lib/scheduling/protocol';
 import { DEFAULT_TIMEZONE, getUserToday } from '@/lib/timezone';
 import crypto from 'crypto';
+import { orLog } from '@/lib/or-log';
 
 // --- Patch Op Types ---
 
@@ -272,7 +273,8 @@ export class PatchService {
         }
 
         if (dates.size === 0) {
-            return { success: true, errors: [], updates: [], creates: [], deletes: [], preExecState: {} };
+            // No such block, and no day to add one to. Calling that a success told the user it was done
+            return { success: false, errors: ['Nothing to change: the block was not found'], updates: [], creates: [], deletes: [], preExecState: {} };
         }
 
         // Fetch all blocks on all touched dates
@@ -544,7 +546,9 @@ export class PatchService {
                 }
 
                 const block = simulatedBlocks.find(b => b.id === id);
-                if (block) {
+                if (!block) {
+                    return { success: false, errors: [`Block not found: ${id}`], updates: [], creates: [], deletes: [], preExecState };
+                } else {
                     if (['sleep', 'meal', 'wind_down', 'anchor'].includes(block.block_type) && source !== 'coach') {
                         return { success: false, errors: [`Cannot delete immutable ${block.block_type} block "${block.title}"`], updates: [], creates: [], deletes: [], preExecState };
                     }
@@ -971,7 +975,7 @@ export class PatchService {
 
         if (!inverse || !inverse.ops || inverse.ops.length === 0) {
             if (snapshotChanges > 0) {
-                await supabase.from('patch_runs').update({ applied: false }).eq('id', undoToken);
+                await orLog(supabase.from('patch_runs').update({ applied: false }).eq('id', undoToken), 'that a change was undone');
                 return { success: true, changes: snapshotChanges };
             }
             console.error('[PatchService] Undo failed: No inverse operations available');
@@ -997,10 +1001,10 @@ export class PatchService {
         if (changes === 0) return { success: false, changes };
 
         // 3. Mark as reverted
-        await supabase
+        await orLog(supabase
             .from('patch_runs')
             .update({ applied: false })
-            .eq('id', undoToken);
+            .eq('id', undoToken), 'that a change was undone');
 
         console.log(`[PatchService] Undo complete: ${changes} ops reverted`);
         return { success: true, changes, ...(failed > 0 ? { partial: true } : {}) };

@@ -3,6 +3,7 @@ import { secureApiRoute, apiSuccess, apiError, validateRequiredFields } from '@/
 import { createClient } from '@/lib/supabase/server';
 import { getUserToday } from '@/lib/timezone';
 import { shiftDate } from '@/lib/coach/block-resolver';
+import { orLog } from '@/lib/or-log';
 
 // GET - List habit stacks
 export const GET = secureApiRoute(
@@ -169,18 +170,18 @@ export const PUT = secureApiRoute(
                     .single();
 
                 if (instance?.schedule_block_id) {
-                    await supabase
+                    await orLog(supabase
                         .from('schedule_blocks')
                         .update({ status: 'done' })
                         .eq('id', instance.schedule_block_id)
-                        .eq('user_id', context.userId);
+                        .eq('user_id', context.userId), 'the finished habit block');
 
-                    await supabase
+                    await orLog(supabase
                         .from('habit_instances')
                         .update({ status: 'done' })
                         .eq('habit_stack_id', id)
                         .eq('user_id', context.userId)
-                        .eq('date', today);
+                        .eq('date', today), 'the finished habit');
                 }
             } catch (e) {
                 console.warn('[habit-stacks] Failed to cascade completion to schedule_block:', e);

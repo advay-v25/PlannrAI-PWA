@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
+import { orLog } from '@/lib/or-log';
 
 export interface CoachDay {
     /** The day this chat belongs to. Until 06:00 it is still yesterday, unless the user has ended it. */
@@ -81,7 +82,7 @@ export async function getOrCreateDayConversation(
     // Two first messages at once create two chats. Both requests then pick the earliest.
     const winner = await findDayConversation(supabase, userId, day);
     if (winner && winner.id !== created.id) {
-        await supabase.from('coach_conversations').delete().eq('id', created.id).eq('user_id', userId);
+        await orLog(supabase.from('coach_conversations').delete().eq('id', created.id).eq('user_id', userId), 'the removal of a duplicate chat');
         return winner;
     }
     return { id: created.id, metadata: { day } };

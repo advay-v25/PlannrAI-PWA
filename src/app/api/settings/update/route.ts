@@ -5,6 +5,7 @@ import { getUserToday } from '@/lib/timezone';
 import { updateBioData } from '@/lib/bio-data';
 import { z } from 'zod';
 import { validateWithZod } from '@/lib/security/zod-validator';
+import { orLog } from '@/lib/or-log';
 
 // Fields that should trigger schedule regeneration when changed
 const SCHEDULE_AFFECTING_FIELDS = [
@@ -159,22 +160,22 @@ export const POST = secureApiRoute(
                 // Instantly update future sleep blocks so the calendar reflects it immediately
                 const today = await getUserToday(supabase, userId);
                 if (patch.wake_time) {
-                    await supabase
+                    await orLog(supabase
                         .from('schedule_blocks')
                         .update({ end_time: patch.wake_time })
                         .eq('user_id', userId)
                         .eq('block_type', 'sleep')
                         .eq('start_time', '00:00')
-                        .gte('date', today);
+                        .gte('date', today), 'the new wake time on sleep blocks');
                 }
                 if (patch.sleep_start) {
-                    await supabase
+                    await orLog(supabase
                         .from('schedule_blocks')
                         .update({ start_time: patch.sleep_start })
                         .eq('user_id', userId)
                         .eq('block_type', 'sleep')
                         .eq('end_time', '23:59')
-                        .gte('date', today);
+                        .gte('date', today), 'the new bedtime on sleep blocks');
                 }
 
             } catch (syncError) {

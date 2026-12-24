@@ -77,11 +77,15 @@ Make each step concrete and relevant to the block. For example:
 
         // If block_id provided, also save to DB
         if (block_id) {
-            await supabase
+            const { error } = await supabase
                 .from('schedule_blocks')
                 .update({ checklist })
                 .eq('id', block_id)
                 .eq('user_id', userId);
+            if (error) {
+                console.error('[Checklist] Save failed:', error.message);
+                return apiError('Could not save the checklist. Try again.', 500);
+            }
         }
 
         return apiSuccess({ checklist });

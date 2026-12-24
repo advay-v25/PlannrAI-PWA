@@ -1,3 +1,4 @@
+import { updateBioData } from '@/lib/bio-data';
 import { createClient } from '@/lib/supabase/server';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { GoalScheduler } from '@/lib/scheduling/goal-scheduler';
@@ -103,18 +104,11 @@ export class ReactiveGoalService {
         }
 
         // 6. Pipeline Trigger: Set needs_rescheduling flag for Proactive Banner / Home Page
-        const { data: profile } = await supabase.from('profiles').select('bio_data').eq('id', userId).single();
-        if (profile) {
-            const bioData = (profile.bio_data as any) || {};
-            await supabase.from('profiles').update({
-                bio_data: {
-                    ...bioData,
-                    needs_rescheduling: true,
-                    pending_goal_update: goal.title,
-                    pending_goal_id: goal.id,
-                    schedule_mode: scheduleMode.strategy,
-                }
-            }).eq('id', userId);
-        }
+        await updateBioData(supabase, userId, () => ({
+            needs_rescheduling: true,
+            pending_goal_update: goal.title,
+            pending_goal_id: goal.id,
+            schedule_mode: scheduleMode.strategy,
+        }));
     }
 }

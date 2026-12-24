@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { orLog } from '@/lib/or-log';
 
 /**
  * Chain / completion service.
@@ -188,7 +189,7 @@ export async function recomputeChain(
     };
 
     try {
-        await supabase.from('chain_state').upsert(
+        await orLog(supabase.from('chain_state').upsert(
             {
                 user_id: userId,
                 current_streak: next.current_streak,
@@ -197,7 +198,7 @@ export async function recomputeChain(
                 updated_at: new Date().toISOString(),
             },
             { onConflict: 'user_id' }
-        );
+        ), 'the streak');
     } catch (e) {
         // A cache write failing must never break the read path.
         console.warn('[chain] Failed to persist chain_state:', e);

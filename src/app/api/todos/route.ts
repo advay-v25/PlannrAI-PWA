@@ -137,17 +137,20 @@ export const POST = secureApiRoute(
                 if (error) throw error;
 
                 // Cross-feature sync: If todo has an assigned calendar block, mark it done/planned
+                let synced = false;
                 if (data?.assigned_block_id) {
                     const blockStatus = isCompleted ? 'done' : 'planned';
-                    await supabase
+                    const { error: blockError } = await supabase
                         .from('schedule_blocks')
                         .update({ status: blockStatus })
                         .eq('id', data.assigned_block_id)
                         .eq('user_id', userId);
-                    console.log(`[Todos] Auto-${blockStatus} calendar block ${data.assigned_block_id} for todo ${todoId}`);
+                    synced = !blockError;
+                    if (blockError) console.error('[Todos] Could not update the calendar block:', blockError.message);
+                    else console.log(`[Todos] Auto-${blockStatus} calendar block ${data.assigned_block_id} for todo ${todoId}`);
                 }
 
-                return apiSuccess({ ...data, calendar_synced: !!data?.assigned_block_id });
+                return apiSuccess({ ...data, calendar_synced: synced });
             }
 
             if (payload.action === 'update_todo') {
@@ -194,7 +197,8 @@ export const POST = secureApiRoute(
                         .eq('user_id', userId)
                 );
                 
-                await Promise.all(promises);
+                const failed = (await Promise.all(promises)).find(r => r.error);
+                if (failed) throw new Error(`Could not save the order: ${failed.error!.message}`);
                 return apiSuccess({ success: true });
             }
 

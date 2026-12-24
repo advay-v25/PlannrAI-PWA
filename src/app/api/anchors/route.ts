@@ -1,4 +1,5 @@
 
+import { orLog } from '@/lib/or-log';
 import { secureApiRoute, apiSuccess, apiError, validateRequiredFields } from '@/lib/security/api-protection';
 import { createClient } from '@/lib/supabase/server';
 import { NextResponse } from 'next/server';
@@ -229,7 +230,7 @@ export const PUT = secureApiRoute(
             if (blocksError) {
                 console.warn("ANCHOR TRAVEL SYNC FETCH FAILED", blocksError);
             } else {
-                await Promise.all((anchorBlocks || []).map(b =>
+                await Promise.all((anchorBlocks || []).map(b => orLog(
                     supabase
                         .from('schedule_blocks')
                         .update({
@@ -240,8 +241,9 @@ export const PUT = secureApiRoute(
                             },
                         })
                         .eq('id', b.id)
-                        .eq('user_id', context.userId)
-                ));
+                        .eq('user_id', context.userId),
+                    'the travel time on a commitment block'
+                )));
             }
         }
 

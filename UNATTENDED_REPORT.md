@@ -33,9 +33,13 @@ On `chore/unattended-sweep`:
 
 - Task 2, columns the database does not have: "fix: queries that name columns the database does not have". The Undo after applying a plan never worked because of this; now it does. A test compares every query with the migrations.
 - Task 3, "today" by the UTC date: "fix: "today" is the user's date, not the UTC one"
-- Task 4, routes that delete or replace: "fix: deletes and replacements lose nothing". Removing a commitment also wiped its past days. A failed write could leave a day empty. 41 new tests.
+- Task 4, routes that delete or replace: "fix: deletes and replacements lose nothing". Removing a commitment also wiped its past days. A failed write could leave a day empty. 37 new tests.
+- Task 5, writes that failed silently: "fix: say so when a save fails". Onboarding was the important one: it could say "done" with no goals or commitments saved. It now fails, and trying again adds nothing twice. Bookkeeping failures (streak, audit log, memory) are logged.
 
 ## 4. Not done
+
+- Task 5 left about 20 silent writes alone, all in routes and files nothing uses (see the dead code list): `ai/translate`, `deviation`, `goals/execute`, `goals/generate-strategy`, `habit-stacks/assist`, `habit-stacks/[id]/complete`, `routines/apply-to-calendar`, `week-service.ts`, `session-manager.ts`, `operation-logger.ts`, `optimization-service.ts`, and `applyPatch` in `calendar-engine.ts`.
+- The first plan after onboarding assumes the commitments are on the calendar. If only that step fails, it is logged and the next planned week repairs it.
 
 - Saying "undo" when the newest change can't be undone still stops there and says why. It does not go on to an older change, because that would be a guess.
 

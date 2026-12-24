@@ -4,6 +4,7 @@ import { ConflictService } from '@/lib/scheduling/conflict-service';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { addMinutes, parseISO, format, startOfDay } from 'date-fns';
 import { getUserTimezone, getUserToday, nowInTimezone } from '@/lib/timezone';
+import { orLog } from '@/lib/or-log';
 
 export class CalendarEngine {
 
@@ -133,12 +134,12 @@ export class CalendarEngine {
                 if (duration < 0) duration += 24 * 60; // Handle cross-midnight if applicable
                 
                 // Fetch goal to update
-                const { data: goal } = await supabase.from('goals').select('total_completed_minutes').eq('id', data.goal_id).single();
+                const { data: goal } = await supabase.from('goals').select('total_completed_minutes').eq('id', data.goal_id).eq('user_id', userId).single();
                 
                 if (goal) {
-                    await supabase.from('goals').update({
+                    await orLog(supabase.from('goals').update({
                         total_completed_minutes: (goal.total_completed_minutes || 0) + duration
-                    }).eq('id', data.goal_id);
+                    }).eq('id', data.goal_id).eq('user_id', userId), 'the minutes done for a goal');
                 }
             } catch (err) {
                 console.error("Failed to update goal metrics:", err);

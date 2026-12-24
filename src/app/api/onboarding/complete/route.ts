@@ -1,6 +1,9 @@
+import { orLog } from '@/lib/or-log';
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
+import { getUserToday } from '@/lib/timezone';
+import { parseISO } from 'date-fns';
 import { normalizeTravelMins } from '@/lib/calendar/travel';
 
 const onboardingSchema = z.object({
@@ -97,7 +100,6 @@ export const POST = secureApiRoute(
                     initialized_at: new Date().toISOString()
                 },
                 body_preferences: { chronotype: chronotype || 'bear' },
-                onboarding_complete: true,
                 updated_at: new Date().toISOString()
             });
 
@@ -147,8 +149,19 @@ export const POST = secureApiRoute(
             });
 
         if (prefError) {
-            console.error('Profile preferences update failed:', prefError);
+            throw new Error(`Preferences could not be saved: ${prefError.message}`);
         }
+
+        // Onboarding is only complete once all of it is saved. If a later step fails, what
+        // the earlier ones added is taken out again, so that trying again adds nothing twice.
+        const added: Array<{ table: 'commitments' | 'goals'; ids: string[] }> = [];
+        const fail = async (what: string, message: string) => {
+            for (const { table, ids } of added) {
+                await orLog(supabase.from(table).delete().eq('user_id', effectiveUserId).in('id', ids), `the removal of ${table} after a failed onboarding`);
+            }
+            throw new Error(`${what} could not be saved: ${message}`);
+        };
+        let savedCommitments: any[] = [];
 
         // 2. Insert Commitments (Anchors)
         if (commitments && commitments.length > 0) {
@@ -166,29 +179,14 @@ export const POST = secureApiRoute(
                 })))
                 .select();
 
-            if (commitmentsError) {
-                console.error('Commitments insert failed:', commitmentsError);
-            } else if (insertedComms) {
-                try {
-                    const { AnchorService } = await import('@/lib/calendar/anchor-service');
-                    // Materialize for the next 21 days so the initial week generation sees them
-                    const startDate = new Date();
-                    const endDate = new Date(startDate);
-                    endDate.setDate(endDate.getDate() + 21);
-                    
-                    for (const comm of insertedComms) {
-                        await AnchorService.materialize(effectiveUserId, comm, startDate, endDate, supabase as any);
-                    }
-                    console.log(`Materialized ${insertedComms.length} commitments for user ${effectiveUserId}`);
-                } catch (matError) {
-                    console.error('Failed to materialize commitments:', matError);
-                }
-            }
+            if (commitmentsError) await fail('Commitments', commitmentsError.message);
+            savedCommitments = insertedComms || [];
+            added.push({ table: 'commitments', ids: savedCommitments.map(c => c.id) });
         }
 
         // 3. Insert Goals
         if (goals && goals.length > 0) {
-            const { error: goalsError } = await supabase
+            const { error: goalsError, data: insertedGoals } = await supabase
                 .from('goals')
                 .insert(goals.map((g: any) => ({
                     user_id: effectiveUserId,
@@ -204,10 +202,28 @@ export const POST = secureApiRoute(
                         ? { time_of_day: g.preferred_time_of_day }
                         : null,
                     status: 'active'
-                })));
+                })))
+                .select('id');
 
-            if (goalsError) {
-                console.error('Goals insert failed:', goalsError);
+            if (goalsError) await fail('Goals', goalsError.message);
+            added.push({ table: 'goals', ids: (insertedGoals || []).map((g: any) => g.id) });
+        }
+
+        const { error: completeError } = await supabase
+            .from('profiles').update({ onboarding_complete: true }).eq('id', effectiveUserId);
+        if (completeError) await fail('Your setup', completeError.message);
+
+        // 4. Put the commitments on the calendar for the next 21 days, so the first week sees them.
+        // Planning a week does this again, so a failure here repairs itself.
+        const { AnchorService } = await import('@/lib/calendar/anchor-service');
+        const startDate = parseISO(await getUserToday(supabase, effectiveUserId));
+        const endDate = new Date(startDate);
+        endDate.setDate(endDate.getDate() + 21);
+        for (const commitment of savedCommitments) {
+            try {
+                await AnchorService.materialize(effectiveUserId, commitment, startDate, endDate, supabase as any);
+            } catch (e) {
+                console.error(`Failed to materialize commitment ${commitment.id}:`, e);
             }
         }
 
