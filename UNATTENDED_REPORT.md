@@ -49,6 +49,7 @@ On `chore/unattended-sweep`:
 - Prompt 62, "fix(coach): answer to the name the user chose": "Max, move reading to 5pm" and "thanks Max" no longer wait for the AI. "Add call with Max" keeps the name. 70 new tests. If something on the calendar or to-do list starts with that name, messages with the name go to the AI as before.
 - Prompt 64, chat themes (two commits). Seven bubble colours, each with a solid background, a gradient or none, in dark and light. The palette button at the top of the coach opens the picker; Settings has a link to it. The choice is saved with your profile, and a copy in the browser avoids a flash of the default. If saving fails it says so once, keeps your choice and tries again on the next visit. 66 new tests, and 224 checks in a browser against a made-up backend at 1280px and 390px, dark and light. One change outside the chat was needed: on the coach page the phone's navigation bar is now solid, because its icons disappeared on bright gradients.
 - Prompt 65, your own picture as the background. JPG, PNG or WebP up to 15 MB, by button or by dropping it on the panel, with a dim slider. It is made smaller, turned upright and stripped of location and camera details, and it stays in that browser: nothing is uploaded. Someone else signing in there does not see it. 43 new tests, and 94 checks in a browser. Tested in Chromium only, so try it once in Safari.
+- Prompt 66, large quick prompts in a new chat. They shrink into the small row once the chat starts, and come back if the message is stopped. They sit side by side when the chat is wide enough and are stacked otherwise, for example on a tablet with both sidebars open. 13 new tests, and 354 checks in a browser at 1280, 768, 390 and 360px.
 
 ## 4. Not done
 
@@ -62,11 +63,11 @@ On `chore/unattended-sweep`:
 
 ## 5. Final results
 
-On `chore/unattended-sweep`, 24 Dec 2026, after Prompt 65. `npm test`:
+On `chore/unattended-sweep`, 24 Dec 2026, after Prompt 66. `npm test`:
 
 ```
-Test Suites: 43 passed, 43 total
-Tests:       795 passed, 795 total
+Test Suites: 44 passed, 44 total
+Tests:       808 passed, 808 total
 Snapshots:   1 passed, 1 total
 ```
 

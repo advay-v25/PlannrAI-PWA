@@ -214,6 +214,19 @@ export const getChatTheme = (profile: { bio_data?: unknown } | null | undefined)
 export const chatColours = (color: ChatThemeId, mode: ChatMode): Colours =>
     CHAT_THEMES.find(t => t.id === color)![mode];
 
+const luminance = (hex: string) => {
+    const [r, g, b] = [1, 3, 5]
+        .map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+        .map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+/** From 1 to 21, as WCAG counts it. */
+export function contrast(a: string, b: string): number {
+    const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (light + 0.05) / (dark + 0.05);
+}
+
 export type ChatVars = Record<`--${string}`, string>;
 
 /**
@@ -250,6 +263,8 @@ export function chatThemeVars({ color, background, dim = DEFAULT_DIM }: ChatThem
         '--chat-background': behind,
         '--chat-surface': plain ? 'var(--color-bg-primary)' : them,
         '--chat-ring': onSolid,
+        // The user's colour, where it can be seen on a surface
+        '--chat-icon': contrast(me, them) >= 3 ? me : themText,
         // Small text between the bubbles: on its own on one colour, on a label over anything else
         '--chat-note': labelled ? them : 'transparent',
         '--chat-note-line': labelled ? line : 'transparent',

@@ -1,6 +1,7 @@
 'use client';
 
 import { CSSProperties, FormEvent, KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AnimatePresence } from 'framer-motion';
 import { ArrowUp, ChevronDown, History, Palette, Square, X } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { useTheme } from '@/components/theme-provider';
@@ -9,6 +10,7 @@ import { usePremiumCalendar } from '@/components/calendar/premium-calendar-style
 import { apiClient } from '@/lib/api-client';
 import { chatThemeVars, type ChatTheme } from '@/lib/chat-themes';
 import { chatDay, QUICK_ACTION_LABELS } from '@/lib/coach/wording';
+import { quickPromptsAs } from '@/lib/quick-prompts';
 import { getFirstName } from '@/lib/profile-name';
 import { cn } from '@/lib/utils';
 import { useCoach, type CoachMessage, type QuickAction } from '@/hooks/use-coach';
@@ -22,8 +24,11 @@ import { CoachMessageBubble, DonnaAvatar, DonnaRow, TypingBubble } from './Coach
 import { CoachOptions } from './CoachOptions';
 import { ConfirmationModal } from './ConfirmationModal';
 import { CHIP, ProactiveBanner } from './ProactiveBanner';
+import { QuickCards } from './QuickCards';
 
 interface CoachChatProps {
+    /** Opened by a link that asks something, which is about to be sent. */
+    isAsking: boolean;
     theme: ChatTheme;
     picture: ChatPicture;
     /** Null goes back to the default. */
@@ -56,11 +61,11 @@ const entriesOf = (messages: CoachMessage[]): Entry[] => messages.flatMap(messag
     return message.choice ? [{ key: `${message.id}-choice`, from: 'user' as const, text: message.choice, at }, entry] : [entry];
 });
 
-export function CoachChat({ theme, picture, onChooseTheme, onCalendarUpdate }: CoachChatProps) {
+export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarUpdate }: CoachChatProps) {
     const { showToast } = useToast();
     const profile = useUserStore(state => state.profile);
     const {
-        messages, isLoading, isLoadingHistory, error, abortController, hasMore, isPast, today, conversationId,
+        messages, isLoading, isLoadingHistory, error, abortController, hasMore, isPast, isReady, today, conversationId,
         proactiveSuggestion, hasLoadedProactive,
         sendMessage, applyOption, undo, retryMessage, clearError, openToday, openChat, loadEarlier,
         runQuickAction, stopGenerating, loadProactiveInsight, dismissProactive, actOnProactive,
@@ -272,7 +277,8 @@ export function CoachChat({ theme, picture, onChooseTheme, onCalendarUpdate }: C
 
     const entries = entriesOf(messages);
     const calendarToday = localDate(now);
-    const isEmpty = entries.length === 0 && !isTyping && !isLoadingHistory && !isPast;
+    const prompts = quickPromptsAs({ isPast, isReady, isLoadingHistory, today, isTyping, isAsking, hasMessages: entries.length > 0 });
+    const isEmpty = prompts === 'cards';
     const nudge = !isPast && !isTyping && !isLoadingHistory ? proactiveSuggestion : null;
     const startsNew = (i: number) => i === 0 || entries[i].at - entries[i - 1].at >= HOUR;
     const chatList = (
@@ -334,7 +340,7 @@ export function CoachChat({ theme, picture, onChooseTheme, onCalendarUpdate }: C
                 )}
 
                 <div ref={thread} onScroll={onScroll} className="flex-1 min-h-0 overflow-y-auto overscroll-contain [overflow-anchor:none]">
-                    <div role="log" aria-label={`Chat with ${coachName}`} className="mx-auto w-full max-w-[720px] min-h-full px-4 py-4 flex flex-col justify-end">
+                    <div role="log" aria-label={`Chat with ${coachName}`} className={cn('relative mx-auto w-full max-w-[720px] min-h-full px-4 py-4 flex flex-col', isEmpty ? 'justify-center' : 'justify-end')}>
                         {hasMore && (
                             <button onClick={showEarlier} disabled={isLoadingHistory} className={`chat-note ${LINK} self-center`}>Earlier messages</button>
                         )}
@@ -403,9 +409,12 @@ export function CoachChat({ theme, picture, onChooseTheme, onCalendarUpdate }: C
 
                         {nudge && (
                             <div className={isEmpty ? 'mt-0.5' : 'mt-3'}>
-                                <ProactiveBanner suggestion={nudge} onAct={actOnProactive} onDismiss={dismissProactive} />
+                                <ProactiveBanner suggestion={nudge} standsOut={isEmpty} onAct={actOnProactive} onDismiss={dismissProactive} />
                             </div>
                         )}
+                        <AnimatePresence initial={false} mode="popLayout">
+                            {isEmpty && <QuickCards key="cards" onChoose={quick} />}
+                        </AnimatePresence>
                         {isTyping && <div className="mt-3"><TypingBubble slow={isSlow} /></div>}
                     </div>
                 </div>
@@ -437,11 +446,11 @@ export function CoachChat({ theme, picture, onChooseTheme, onCalendarUpdate }: C
                         </div>
                     ) : (
                         <>
-                            <div className="mb-2 flex flex-wrap gap-2">
+                            {prompts === 'row' && <div className="coach-fade mb-2 flex flex-wrap gap-2">
                                 {(Object.keys(QUICK_ACTION_LABELS) as QuickAction[]).map(action => (
                                     <button key={action} onClick={() => quick(action)} disabled={isTyping} className={CHIP}>{QUICK_ACTION_LABELS[action]}</button>
                                 ))}
-                            </div>
+                            </div>}
                             <form onSubmit={submit} className="flex items-end gap-2">
                                 <textarea
                                     ref={textarea}
