@@ -77,10 +77,10 @@ export default function HomePage() {
 
     useEffect(() => {
         fetchHomeData();
-        const storedFeedback = localStorage.getItem('manual_review_feedback');
-        if (storedFeedback) {
-            setManualFeedback(storedFeedback);
-        }
+        try {
+            const storedFeedback = localStorage.getItem('manual_review_feedback');
+            if (storedFeedback) setManualFeedback(storedFeedback);
+        } catch { /* storage is blocked */ }
 
         const handleFocus = () => {
             fetchHomeData();
@@ -156,7 +156,7 @@ export default function HomePage() {
 
 
     const handleDismissManualFeedback = () => {
-        localStorage.removeItem('manual_review_feedback');
+        try { localStorage.removeItem('manual_review_feedback'); } catch { /* storage is blocked */ }
         setManualFeedback(null);
     };
 

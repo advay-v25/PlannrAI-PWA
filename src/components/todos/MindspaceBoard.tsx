@@ -43,8 +43,10 @@ const COLOR_DOT_CLASSES = {
 /** The user's own names for the colours. They are only in the browser. */
 function readLabels(): typeof DEFAULT_LABELS {
     let parsed = null;
-    const stored = localStorage.getItem('plannrai_mindspace_labels') || localStorage.getItem('plannrai_color_labels');
-    try { parsed = stored && JSON.parse(stored); } catch { }
+    try {
+        const stored = localStorage.getItem('plannrai_mindspace_labels') || localStorage.getItem('plannrai_color_labels');
+        parsed = stored && JSON.parse(stored);
+    } catch { }
     if (!parsed) return DEFAULT_LABELS;
 
     // Clean up old emojis that might be stuck in local storage
@@ -67,7 +69,7 @@ function useColorLabels() {
     const updateLabel = (color: keyof typeof DEFAULT_LABELS, newLabel: string) => {
         setEdited(prev => {
             const next = { ...(prev ?? saved), [color]: newLabel };
-            localStorage.setItem('plannrai_mindspace_labels', JSON.stringify(next));
+            try { localStorage.setItem('plannrai_mindspace_labels', JSON.stringify(next)); } catch { /* storage is blocked */ }
             return next;
         });
     };

@@ -26,6 +26,10 @@ const onSystemChange = (changed: () => void) => {
 };
 const systemNow = () => (window.matchMedia(DARK).matches ? 'dark' : 'light');
 const never = () => () => {};
+/** A browser can block storage. That must not take the whole app down. */
+const savedIn = (key: string) => {
+  try { return localStorage.getItem(key); } catch { return null; }
+};
 
 export function ThemeProvider({
   children,
@@ -43,7 +47,7 @@ export function ThemeProvider({
 }) {
   // Neither is known on the server, so the page starts with the defaults there
   const systemTheme = useSyncExternalStore<'light' | 'dark'>(onSystemChange, systemNow, () => 'dark');
-  const saved = useSyncExternalStore(never, () => localStorage.getItem(storageKey), () => null);
+  const saved = useSyncExternalStore(never, () => savedIn(storageKey), () => null);
   const [chosen, setChosen] = useState<string | null>(null);
   const theme = chosen ?? (saved || defaultTheme);
 
