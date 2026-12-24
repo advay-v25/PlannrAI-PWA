@@ -17,7 +17,7 @@ import {
 } from './response-generator';
 import { suggestImprovement, takeSuggestion } from './suggestions';
 import { undoableChanges, undoCoachChange } from './undo';
-import { asksForLater, mergeDestination, nextDay, readAnswer, readRequest, readTakeBack, unread, type ReadRequest } from './understand';
+import { asksForLater, isThanks, mergeDestination, NEXT_BLOCK, nextDay, readAnswer, readRequest, readTakeBack, unread, type ReadRequest } from './understand';
 import { describeApplied, hhmm, lengthOf, minutesOf, nameIs, timeAndDay, dayName, whenLabel } from './wording';
 import { toHHMM } from '@/lib/calendar/travel';
 
@@ -74,20 +74,26 @@ export async function handleMessage(env: CoachEnv, message: string): Promise<Out
     if (pending) {
         const outcome = await handleAnswer(env, pending, message);
         if (outcome) return outcome;
+    } else if (isThanks(message) && !(await lastReply(env))?.content?.trim().endsWith('?')) {
+        return say('Any time.');
     }
 
     const request = readRequest(message, clockOf(env));
     return request && startRequest(env, request, pending);
 }
 
-/** Was Donna's last message a change that still stands? Only then does "cancel that" mean it. */
-async function justChanged(env: CoachEnv): Promise<boolean> {
+async function lastReply(env: CoachEnv): Promise<{ content: string; patch_applied: AppliedRecord | null } | undefined> {
     const { data, error } = await env.supabase
-        .from('coach_messages').select('patch_applied')
+        .from('coach_messages').select('content, patch_applied')
         .eq('conversation_id', env.conversation.id).eq('user_id', env.userId).eq('role', 'assistant')
         .order('created_at', { ascending: false }).limit(1);
     if (error) throw new Error(`Could not read the last message: ${error.message}`);
-    const applied = data?.[0]?.patch_applied as AppliedRecord | null;
+    return data?.[0];
+}
+
+/** Was Donna's last message a change that still stands? Only then does "cancel that" mean it. */
+async function justChanged(env: CoachEnv): Promise<boolean> {
+    const applied = (await lastReply(env))?.patch_applied;
     return !!applied?.undo_token && !applied.undone;
 }
 
@@ -196,13 +202,13 @@ async function chooseOption(env: CoachEnv, offer: any, option: any, pending: Pen
 async function startRequest(env: CoachEnv, read: ReadRequest, pending: Pending | null): Promise<Outcome | null> {
     const { object, refersBack, orAdd, clause, reasons, ...request } = read;
     /** Only a request understood to the last word is acted on here. */
-    const understood = (blocks: any[], others: any[] = []) => {
+    const understood = (blocks: any[], others: any[] = [], said = read) => {
         const names = (b: any) => toWords(b.title || b.context || '').filter(w => w.length > 2);
         const meant = blocks.flatMap(names);
         const known = blocks.map(b => ({ ...b, title: b.title || b.context || '' }));
         // "I'm behind on reading, cancel gym" is about more than gym
         const about = toWords(reasons.join(' '));
-        return unread(read, known, clockOf(env)).length === 0
+        return unread(said, known, clockOf(env)).length === 0
             && !others.some(b => !isImmutableTarget(b) && names(b).some(w => !meant.includes(w) && about.includes(w)));
     };
     if (request.kind === 'add') return advance(env, request, []);
@@ -210,6 +216,16 @@ async function startRequest(env: CoachEnv, read: ReadRequest, pending: Pending |
     if (refersBack) {
         const id = pending?.request?.block_id ?? await lastChangedBlock(env);
         return id && understood(await readBlocks(env, [id])) ? advance(env, { ...request, block_id: id }, []) : null;
+    }
+
+    if (NEXT_BLOCK.test(object) && (request.kind === 'move' || request.kind === 'cancel')) {
+        const today = await blocksOn(env, [env.calendarDate]);
+        const next = today.find(b => !isImmutableTarget(b) && !['done', 'skipped', 'cancelled'].includes(b.status)
+            && minutesOf(b.start_time) >= minutesOf(env.time));
+        const rest = { ...read, clause: clause.replace(object, object.replace(NEXT_BLOCK, '')) };
+        const known = next ?? { title: '', date: env.calendarDate, start_time: '00:00', end_time: '00:00' };
+        if (!understood([known], today, rest)) return null;
+        return next ? advance(env, { ...request, block_id: next.id }, []) : say(`There's nothing left today that I can ${request.kind}.`);
     }
 
     const done = request.kind === 'done';

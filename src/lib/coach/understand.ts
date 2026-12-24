@@ -215,6 +215,14 @@ function leftover(message: string, known: string[], strict = false): string[] {
     return toWords(text).filter(w => !/^\d+$/.test(w) && !FILLER.has(w.replace(/’/g, "'")) && !known.includes(w));
 }
 
+/** "thanks", "ok great": nothing is asked. "ok" alone may still mean yes to something. */
+export const isThanks = (message: string) =>
+    /^(?:(?:ok(?:ay)?|cool|great|perfect|nice|awesome|thanks|thank you|thx|ty|cheers)\b(?: (?:so much|very much|a lot|again|donna)\b)*[\s,.!\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F]*)+$/iu.test(message.trim())
+    && !/^ok(?:ay)?\W*$/i.test(message.trim());
+
+/** "my next block", "the next one", "what's next". Not "next Friday" or "the next two". */
+export const NEXT_BLOCK = /^(?:(?:(?:my|the)\s+)?next\s+(?:block|one|session|event|task|thing)|what(?:['’]?s| is)\s+next)\b/i;
+
 interface Target { title: string; date: string; start_time: string; end_time: string }
 
 /**
