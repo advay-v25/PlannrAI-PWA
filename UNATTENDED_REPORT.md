@@ -1,12 +1,16 @@
 # Unattended run, 24 Dec 2026
 
-Work in progress. Nothing has been pushed, merged or deployed, and the live database was not changed.
+Finished. Nothing has been pushed, merged or deployed, and the live database was not changed. Everything after Prompt 57 was tested with mocks only: no browser, no real AI replies, no real database. `npm run build` was not run on the final code. (57 also had a browser run against a fake backend, and real AI replies to invented data.)
 
 ## 1. Needs you
 
-- **Two deletes were not limited to the signed-in user in the code.** Removing a commitment (`api/anchors`) and deleting a block through `calendar-engine.ts`. Only the database's row-level security stood in the way. Both are fixed on `chore/unattended-sweep`. Please check in Supabase that row-level security is on for `schedule_blocks`; I could not look.
+- **Two deletes were not limited to the signed-in user in the code.** Removing a commitment (`api/anchors`) and deleting a block through `calendar-engine.ts`. Only the database's row-level security stood in the way. Both are fixed on `chore/unattended-sweep`. The first migration turns row-level security on for `schedule_blocks`; please check in Supabase that it is still on.
 - **Planning the week again removes blocks you ticked off today.** Earlier days are kept. An existing test says this is intended (it also covers future days, where a tick makes no sense), so I left it. Should today's finished blocks stay?
 - **Most backup AI providers fail.** Seen on 24 Dec at about 14:30: OpenRouter is out of credit, the Cerebras model `llama3.1-70b` does not exist, and Groq's `gpt-oss-120b` refuses the scheduling prompt as too long (8,376 tokens against a limit of 8,000). Gemini was sometimes overloaded. When it is, Donna can only say something went wrong.
+- **Two things need a migration (none written).**
+  - `habit_stacks` has no `name` or `steps` column, so Donna can never create a habit stack. Add the columns, or take that ability away from her.
+  - The table `context_snapshots` was never created: its migration is saved as `.txt`. Only code nothing calls uses it.
+- **`test-delete-auth.js` in the repo root deletes a real account when run.** Consider removing it.
 - **"Ask before changing" in Settings does nothing.** Donna acts without asking when a request is clear (Prompt 57), and never reads that setting. Decide: make her follow it, or remove it.
 
 ## 2. Check by hand
@@ -21,7 +25,7 @@ Signed in, on your own account. None of this has been tested against it.
 6. On a phone: the input stays above the keyboard.
 7. Rename the coach in Settings (try 20 characters on a phone). The chat should change without a reload. Ask "what's your name?", then reset.
 8. "remove the last 30 minutes of gym", and two requests in one message. Both now go to the AI, so they take a second or two.
-9. After the lint changes, which no test covers because the test setup has no browser: switch the theme and reload; open Plan Week and Optimize Day and pick a mode; open a goal and generate its strategy; use a dropdown; rename a colour on the to-do board; check notifications in Settings; apply a plan and watch the blocks appear.
+9. After the lint changes, which no test covers because the test setup has no browser: switch the theme and reload; open Plan Week and Optimize Day and pick a mode; add a goal, then open it; use a dropdown; rename a colour on the to-do board; check notifications in Settings; apply a plan and watch the blocks appear.
 10. Onboarding with a new test account, including at least one commitment and goal.
 11. Apply a plan on the calendar, then use Undo there. It never worked before, so nobody has seen it work.
 
@@ -29,27 +33,35 @@ Signed in, on your own account. None of this has been tested against it.
 
 - Prompt 57: `9afbbc7`, `e220bf8`, `402b36e`
 - Prompt 59, custom coach name: `2f46bb5`
-- Prompt 60, Donna reads the whole message before acting: see `prompt-queue/STATUS.md`
-- Prompt 58 task 1, a second look at 56, 57 and 60: 20 problems fixed, with 43 new tests (commit: "fix(coach): what a second look at the coach found"). The worst: "maybe later" could carry out what she had asked about, "cancel gym on Monday" could delete last Monday's, and a made-up block id could delete a finished block of the same name.
+- Prompt 60, Donna reads the whole message before acting: `3a2412a`
+- Prompt 58 task 1, a second look at 56, 57 and 60: 20 problems fixed, with 43 new tests (`bf1488b`). The worst: "maybe later" could carry out what she had asked about, "cancel gym on Monday" could delete last Monday's, and a made-up block id could delete a finished block of the same name.
 
 On `chore/unattended-sweep`:
 
-- Task 2, columns the database does not have: "fix: queries that name columns the database does not have". The Undo after applying a plan never worked because of this; now it does. A test compares every query with the migrations.
-- Task 3, "today" by the UTC date: "fix: "today" is the user's date, not the UTC one"
-- Task 4, routes that delete or replace: "fix: deletes and replacements lose nothing". Removing a commitment also wiped its past days. A failed write could leave a day empty. 37 new tests.
-- Task 5, writes that failed silently: "fix: say so when a save fails". Onboarding was the important one: it could say "done" with no goals or commitments saved. It now fails, and trying again adds nothing twice. Bookkeeping failures (streak, audit log, memory) are logged.
-- Task 6, lint: "chore: fix the React hook and prefer-const warnings". 43 of 49 fixed. The six left are in components nothing uses.
+- Task 2, columns the database does not have: `04917b8`. The Undo after applying a plan never worked because of this; now it does. A test compares every query with the migrations.
+- Task 3, "today" by the UTC date: `330284f`
+- Task 4, routes that delete or replace: `5cd2755`. Removing a commitment also wiped its past days. A failed write could leave a day empty. 37 new tests.
+- Task 5, writes that failed silently: `3e77ec5`. Onboarding was the important one: it could say "done" with no goals or commitments saved. It now fails, and trying again adds nothing twice. Bookkeeping failures (streak, audit log, memory) are logged.
+- Task 6, lint: `d470fa5`. 43 of 49 fixed. The six left are in components nothing uses.
+- Task 7, dead code: see `DEAD_CODE.md`. 44 routes and 84 files look unused. Nothing was deleted.
 
 ## 4. Not done
 
+- Task 3 left `goal-scheduler.ts` on the server's clock, because changing it would move where the planner puts blocks. The daily AI limits still reset at midnight UTC.
 - Task 6 warnings left, because the files are unused: `goal-interpret.tsx`, `habit-stacks.tsx`, `habit-stack-tile.tsx` (2), `undo-toast.tsx`, `real-time-indicator.tsx`.
 - Task 5 left about 20 silent writes alone, all in routes and files nothing uses (see the dead code list): `ai/translate`, `deviation`, `goals/execute`, `goals/generate-strategy`, `habit-stacks/assist`, `habit-stacks/[id]/complete`, `routines/apply-to-calendar`, `week-service.ts`, `session-manager.ts`, `operation-logger.ts`, `optimization-service.ts`, and `applyPatch` in `calendar-engine.ts`.
 - The first plan after onboarding assumes the commitments are on the calendar. If only that step fails, it is logged and the next planned week repairs it.
-
 - Saying "undo" when the newest change can't be undone still stops there and says why. It does not go on to an older change, because that would be a guess.
-
 - Prompt 59: a 20-character name at 390px was handled in the code (the header and placeholder cut off with "…") but not looked at in a browser.
 
 ## 5. Final results
 
-Pending.
+On `chore/unattended-sweep`, 24 Dec 2026, 15:04 IST. `npm test`:
+
+```
+Test Suites: 38 passed, 38 total
+Tests:       582 passed, 582 total
+Snapshots:   1 passed, 1 total
+```
+
+`npx tsc --noEmit`: no output, exit code 0.
