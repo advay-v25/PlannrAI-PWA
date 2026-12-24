@@ -66,10 +66,7 @@ export async function saveCoachMessage(supabase: SupabaseClient, row: {
     };
 }
 
-/**
- * Marks the option chosen on the message that offered it, then adds Donna's
- * "Done." reply, which carries the undo token.
- */
+/** Adds Donna's "Done." reply, which carries the undo token. The option itself was claimed before it was applied. */
 export async function recordChoice(supabase: SupabaseClient, choice: {
     userId: string;
     message: { id: string; conversation_id: string };
@@ -81,7 +78,6 @@ export async function recordChoice(supabase: SupabaseClient, choice: {
     today: string;
 }): Promise<SavedMessage | null> {
     const { userId, message, optionId, label, undoToken, changes, today } = choice;
-    await markChosen(supabase, userId, message.id, optionId);
 
     const reply = await saveCoachMessage(supabase, {
         conversation_id: message.conversation_id,
@@ -95,13 +91,28 @@ export async function recordChoice(supabase: SupabaseClient, choice: {
     return reply;
 }
 
-export async function markChosen(supabase: SupabaseClient, userId: string, messageId: string, optionId: string) {
-    const { error } = await supabase
+/** Marks an option as chosen, before it is applied. False when one of them was chosen already. */
+export async function claimOption(supabase: SupabaseClient, userId: string, messageId: string, optionId: string): Promise<boolean> {
+    const { data, error } = await supabase
         .from('coach_messages')
         .update({ selected_option_id: optionId })
         .eq('id', messageId)
-        .eq('user_id', userId);
-    if (error) console.error('[Coach] Could not record the choice:', error.message);
+        .eq('user_id', userId)
+        .is('selected_option_id', null)
+        .select('id');
+    if (error) throw new Error(`Could not record the choice: ${error.message}`);
+    return (data || []).length > 0;
+}
+
+/** It did not go through, so it can be picked again. */
+export async function releaseOption(supabase: SupabaseClient, userId: string, messageId: string, optionId: string) {
+    const { error } = await supabase
+        .from('coach_messages')
+        .update({ selected_option_id: null })
+        .eq('id', messageId)
+        .eq('user_id', userId)
+        .eq('selected_option_id', optionId);
+    if (error) console.error('[Coach] Could not reopen the option:', error.message);
 }
 
 export async function touchConversation(supabase: SupabaseClient, userId: string, conversationId: string) {
@@ -124,14 +135,16 @@ export async function findReply(
 ) {
     const { data } = await supabase
         .from('coach_messages')
-        .select('id, role, content, options, patch_applied')
+        .select('id, role, content, options, patch_applied, intent')
         .eq('conversation_id', message.conversation_id)
         .eq('user_id', userId)
         .gt('created_at', message.created_at)
         .order('created_at', { ascending: true })
-        .limit(1);
-    const reply = data?.[0];
-    if (reply?.role !== 'assistant') return null;
+        .limit(5);
+    // An undo tapped meanwhile writes its own line, with no intent. That is not the answer to this message.
+    const next = data?.find(m => m.role === 'user' || m.intent);
+    const reply = next?.role === 'assistant' ? next : null;
+    if (!reply) return null;
     return {
         message_id: reply.id as string,
         undo_token: (reply.patch_applied?.undone ? null : reply.patch_applied?.undo_token ?? null) as string | null,

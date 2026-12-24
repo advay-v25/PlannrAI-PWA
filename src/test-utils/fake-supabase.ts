@@ -99,6 +99,7 @@ export function fakeSupabase(tables: Record<string, Row[]>, columns: Record<stri
             lt: filter((v, a) => v < a),
             lte: filter((v, a) => v <= a),
             in: filter((v, a) => a.includes(v)),
+            is: filter((v, a) => (v ?? null) === a),
             order(column: string, opts?: { ascending?: boolean }) {
                 orders.push({ column, ascending: opts?.ascending !== false });
                 return query;

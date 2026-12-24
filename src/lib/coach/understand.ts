@@ -1,5 +1,5 @@
 import { statedEnd, statedLength } from './busy-window';
-import { blockContainsTime, DAY_WORDS, isDestinationAt, resolveTargetDay, shiftDate, toWords } from './block-resolver';
+import { blockContainsTime, DAY_WORDS, isDestinationAt, resolveComingDay, resolveTargetDay, shiftDate, toWords } from './block-resolver';
 import { splitClauses } from './clauses';
 import { findDates, findTimes, LEAVES_IT, leavesItToDonna, parseDestination, partOf, type Destination } from './destination';
 import type { CoachRequest } from './pending';
@@ -151,7 +151,11 @@ export function readTakeBack(message: string): TakeBack | null {
 
 // ── Answers ─────────────────────────────────────────────────────────────────
 
-export interface Choice { id: string; date?: string; start?: string }
+export interface Choice {
+    id: string; date?: string; start?: string;
+    /** It replaces or shortens something, so naming its time is not enough to pick it. */
+    costs?: boolean;
+}
 export interface Candidate { id: string; title: string; date: string; start_time: string; end_time: string }
 
 export type Answer =
@@ -171,6 +175,16 @@ const ORDINALS: Array<[RegExp, number]> = [
     [/\b(?:first|1st|option (?:1|one))\b/i, 0], [/\b(?:second|2nd|option (?:2|two))\b/i, 1],
     [/\b(?:third|3rd|option (?:3|three))\b/i, 2], [/\blast\b/i, -1],
 ];
+/** "maybe later", "forget it": about the question, not about a time. "Leave it to you" is not one. */
+const DROPS = /\b(?:forget (?:it|that|about it)|leave it(?! (?:up )?(?:to|with) you)|never ?mind|drop it|not (?:now|right now|yet)|don(?:'|’)?t bother|(?:ask|tell|remind) me later|maybe (?:later|another (?:time|day))|some other time)\b/i;
+/** "the later one", of two on offer. */
+const BY_ORDER = /\bthe (earlier|earliest|later|latest)\b|\b(earlier|later) (?:one|option|slot)\b/i;
+const byOrder = <T>(text: string, list: T[], when: (item: T) => string): T | undefined => {
+    const word = text.match(BY_ORDER);
+    if (!word) return undefined;
+    const sorted = [...list].sort((a, b) => when(a).localeCompare(when(b)));
+    return /earl/i.test(word[0]) ? sorted[0] : sorted[sorted.length - 1];
+};
 const FILLER = new Set(`hmm hm um uh nah a about again and around at be better can could day did do does fine for go good great how i i'd i'll i'm in instead is it it's
     just let's lets like make maybe me mean meant my no of ok okay on one or option perfect please pls prefer slot so sounds sure thanks that that's the them
     then there think this time to try want we what which with work works would yes yeah yep yup you slot block early late earlier later than
@@ -224,7 +238,7 @@ export function unread(read: ReadRequest, targets: Target[], clock: Clock): stri
     for (const day of days) {
         take(day.index, day.length);
         if (goesTo(day.index)) { if (++went > 1) left.push(day.word); continue; }
-        const date = 'date' in day ? day.date : resolveTargetDay(day.word, clock.today).targetDate;
+        const date = 'date' in day ? day.date : (kind === 'done' ? resolveTargetDay : resolveComingDay)(day.word, clock.today).targetDate;
         const evening = /tonight|evening/i.test(day.word);
         const fits = targets.some(t => (t.date === date || (t.date === clock.calendarDate && /^(?:today|tonight|this)/i.test(day.word)))
             && (!evening || partOf(t.start_time) === 'evening'));
@@ -282,26 +296,37 @@ export function readAnswer(message: string, clock: Clock, waiting: {
     const { options = [], candidates = [] } = waiting;
     const known = [waiting.subject || '', ...candidates.map(c => c.title)].flatMap(toWords);
     const extra = leftover(dates.reduceRight((rest, d) => `${rest.slice(0, d.index)} ${rest.slice(d.index + d.length)}`, text), known);
-    const leaves = leavesItToDonna(text);
+    // "later" on its own is not "you pick"
+    const leaves = leavesItToDonna(text.replace(/\blater\b/gi, ' '));
+    const destination = parseDestination(text, clock, true);
+    if (!destination && DROPS.test(text)) return { type: 'drop' };
     if (extra.length > 0) {
         return leaves && text.split(/\s+/).length <= 6 ? { type: 'chosen' } : { type: 'new' };
     }
 
-    const destination = parseDestination(text, clock, true);
     const ordinal = ORDINALS.find(([pattern]) => pattern.test(text));
 
     if (candidates.length > 0) {
         const which = pickCandidates(text, candidates, ordinal?.[1], destination);
         if (which) return which;
+    }
+    // "no, it's okay" has an "okay" in it, and is still a no
+    if (/^(?:no|nope|nah)\b/i.test(text) && !destination && !ordinal && !BY_ORDER.test(text)
+        && !leavesItToDonna(text.replace(/\b(?:later|whatever)\b/gi, ' '))) return { type: 'drop' };
+    if (candidates.length > 0) {
+        // nothing below is about which block
     } else if (options.length > 0) {
         const bare = text.match(/^(\d)[.!\s]*$/);
         const index = ordinal ? ordinal[1] : bare && +bare[1] >= 1 && +bare[1] <= options.length ? +bare[1] - 1 : null;
-        const byPlace = index === null ? undefined : options.at(index);
+        const timed = options.filter(o => o.date && o.start);
+        const byPlace = index === null ? byOrder(text, timed, o => `${o.date} ${o.start}`) : options.at(index);
         if (byPlace) return { type: 'option', id: byPlace.id };
-        if (destination?.date || destination?.times) {
-            const matching = options.filter(o => o.date && o.start
+        // "tomorrow evening" and "tomorrow after gym" say more than the day
+        if ((destination?.date || destination?.times) && !destination.near && destination.shift === undefined) {
+            const matching = timed.filter(o => !o.costs
+                && (!destination.part || partOf(o.start!) === destination.part)
                 && (!destination.date || o.date === destination.date)
-                && (!destination.times || (destination.bound === 'at' && destination.times.includes(o.start.slice(0, 5)))));
+                && (!destination.times || (destination.bound === 'at' && destination.times.includes(o.start!.slice(0, 5)))));
             if (matching.length === 1) return { type: 'option', id: matching[0].id };
         }
     }
@@ -315,6 +340,9 @@ function pickCandidates(
     text: string, candidates: Candidate[], ordinal: number | undefined, destination: Destination | null
 ): Answer | null {
     if (ordinal !== undefined && candidates.at(ordinal)) return { type: 'which', ids: [candidates.at(ordinal)!.id], destination: null };
+
+    const placed = byOrder(text, candidates, c => `${c.date} ${c.start_time}`);
+    if (placed) return { type: 'which', ids: [placed.id], destination: null };
 
     const words = toWords(text);
     const hits = candidates.map(c => new Set(toWords(c.title).filter(w => words.includes(w))).size);

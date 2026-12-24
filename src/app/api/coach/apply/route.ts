@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { applyCoachPatch } from '@/lib/coach/apply-patch';
 import { getCoachDay } from '@/lib/coach/day-conversation';
-import { recordChoice, saveCoachMessage } from '@/lib/coach/messages';
+import { claimOption, recordChoice, releaseOption, saveCoachMessage } from '@/lib/coach/messages';
 import { answeredByTap } from '@/lib/coach/pending';
 import { checkOffer, withOfferState } from '@/lib/coach/offers';
 import { secureApiRoute } from '@/lib/security/api-protection';
@@ -48,10 +48,16 @@ export const POST = secureApiRoute(
                 return NextResponse.json({ success: false, reason: 'taken', error: offer.say, reply });
             }
 
+            // Claimed before anything changes: two taps at once would apply it twice
+            if (!(await claimOption(supabase, user.id, message.id, option_id))) {
+                return refuse("You've already picked one of those.", 409, { reason: 'used' });
+            }
             const result = await applyCoachPatch(user.id, { operations: option.ledger.ops }, supabase);
             if (!result.ok) {
+                // After half of it went through, picking it again would do that half twice
+                if (result.reason !== 'partial') await releaseOption(supabase, user.id, message.id, option_id);
                 return refuse(
-                    result.reason === 'rejected' ? 'Something fixed is already at that time.' : 'That change did not go through.',
+                    result.reason === 'partial' ? 'Only part of that went through. Have a look at your calendar.' : result.reason === 'rejected' ? 'Something fixed is already at that time.' : 'That change did not go through.',
                     result.reason === 'rejected' ? 422 : 409, { details: result.errors });
             }
 

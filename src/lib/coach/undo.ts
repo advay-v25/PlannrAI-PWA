@@ -29,7 +29,9 @@ export async function undoCoachChange(
         .limit(1)
         .maybeSingle();
     const applied = message?.patch_applied as AppliedRecord | undefined;
-    const say = describeUndone(applied?.changes || [], today);
+    const say = result.partial
+        ? "I could only undo part of that. Have a look at your calendar."
+        : describeUndone(applied?.changes || [], today);
     if (!message) return { ok: true, say, reply: null, messageId: null };
 
     const { error } = await supabase

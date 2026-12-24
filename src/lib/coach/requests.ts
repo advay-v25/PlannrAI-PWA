@@ -1,14 +1,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { applyCoachPatch } from './apply-patch';
 import {
-    findNamedBlocks, isImmutableTarget, resolveTargetBlock, resolveTargetDay, shiftDate, toWords,
+    findNamedBlocks, hasEnded, isImmutableTarget, resolveComingDay, resolveTargetBlock, resolveTargetDay, shiftDate, toWords,
 } from './block-resolver';
 import { getBusyWindows } from './busy-window';
 import type { CoachContext } from './context-builder';
 import type { DayConversation } from './day-conversation';
 import { DAY_PARTS, partOf, type Destination } from './destination';
 import { loadCalendarDays, nearestFree, whatIsAt, type CalendarDays } from './free-time';
-import { markChosen, type AppliedRecord, type ReplyMode } from './messages';
+import { claimOption, releaseOption, type AppliedRecord, type ReplyMode } from './messages';
 import { decideNextStep, type Question, type Situation } from './next-step';
 import { checkOffer, targetsOf } from './offers';
 import { pendingOf, type CoachRequest, type Pending } from './pending';
@@ -47,6 +47,7 @@ export interface Outcome {
 }
 
 const BROKEN = 'Something went wrong on my side. Try that again?';
+const HALF = 'Only part of that went through. Have a look at your calendar before trying again.';
 const FIXED = "Something fixed is already there, so I haven't changed anything.";
 export const say = (content: string, mode: ReplyMode = 'acknowledge'): Outcome => ({ content, mode, pending: null });
 
@@ -67,6 +68,7 @@ export async function handleMessage(env: CoachEnv, message: string): Promise<Out
 
     const takeBack = readTakeBack(message);
     if (takeBack === 'cancel' && pending) return say('OK, leaving it.');
+    if (takeBack === 'cancel' && !(await justChanged(env))) return say("I'm not sure what you want to take back. Which one is it?", 'ask');
     if (takeBack) return undoLatest(env, message);
 
     if (pending) {
@@ -78,13 +80,31 @@ export async function handleMessage(env: CoachEnv, message: string): Promise<Out
     return request && startRequest(env, request, pending);
 }
 
+/** Was Donna's last message a change that still stands? Only then does "cancel that" mean it. */
+async function justChanged(env: CoachEnv): Promise<boolean> {
+    const { data, error } = await env.supabase
+        .from('coach_messages').select('patch_applied')
+        .eq('conversation_id', env.conversation.id).eq('user_id', env.userId).eq('role', 'assistant')
+        .order('created_at', { ascending: false }).limit(1);
+    if (error) throw new Error(`Could not read the last message: ${error.message}`);
+    const applied = data?.[0]?.patch_applied as AppliedRecord | null;
+    return !!applied?.undo_token && !applied.undone;
+}
+
+/** What "undo the gym one" names, without the words that are only about undoing. */
+const UNDO_WORDS = new Set(`undo please pls can could you the that this it my last latest previous recent change changes one thing just now again
+    move moving moved add adding added cancel cancelling removal removing removed delete deleting swap for me ok okay no and
+    revert reverse go back put take actually wait sorry oh so then hey donna want to i`.split(/\s+/));
+
 async function undoLatest(env: CoachEnv, message: string): Promise<Outcome> {
     const changes = await undoableChanges(env.supabase, env.userId, env.conversation.id);
     const words = toWords(message);
     // "undo the gym one"
     const named = changes.find(a => a.changes.some(c => toWords(c.title).some(w => w.length > 2 && words.includes(w))));
+    if (changes.length === 0) return say("There's nothing to undo from today.");
+    // It named something else: the newest change is not what was meant
+    if (!named && words.some(w => !UNDO_WORDS.has(w))) return say("I can't find that among today's changes, so I haven't undone anything.");
     const change = named ?? changes[0];
-    if (!change) return say("There's nothing to undo from today.");
     const result = await undoCoachChange(env.supabase, env.userId, change.undo_token!, env.today, false);
     return { ...say(result.say), ...(result.ok ? { undoneToken: change.undo_token! } : {}) };
 }
@@ -117,7 +137,7 @@ async function handleAnswer(env: CoachEnv, pending: Pending, message: string): P
         candidates,
         options: usable.map(o => {
             const targets = targetsOf(o);
-            return { id: o.id, date: targets[0]?.date, start: targets[0]?.start };
+            return { id: o.id, date: targets[0]?.date, start: targets[0]?.start, costs: !!(o.replaces || o.shortened || o.plan) };
         }),
     });
 
@@ -138,6 +158,8 @@ async function handleAnswer(env: CoachEnv, pending: Pending, message: string): P
                 : null;
         case 'chosen': {
             // Best is the first that costs nothing. If they all do, she still has to say what it costs.
+            // "Whatever" is not a yes to "Should I?".
+            if (usable.some(o => o.plan)) return say("OK, I'll leave it as it is.");
             const best = usable.find(o => !o.replaces && !o.shortened);
             if (best) return chooseOption(env, offer, best, pending);
             if (request) return advance(env, { ...request, destination: null, leftToDonna: true }, asked);
@@ -152,8 +174,10 @@ async function handleAnswer(env: CoachEnv, pending: Pending, message: string): P
 async function chooseOption(env: CoachEnv, offer: any, option: any, pending: Pending): Promise<Outcome> {
     const check = await checkOffer(env.supabase, env.userId, offer, option, { today: env.today, time: env.time });
     if (check.ok) {
+        // Claimed first: a tap at the same moment would do it twice
+        if (!(await claimOption(env.supabase, env.userId, offer.id, option.id))) return say("You've already picked one of those.");
         const outcome = await act(env, option.ledger.ops);
-        if (outcome.mode === 'executed') await markChosen(env.supabase, env.userId, offer.id, option.id);
+        if (outcome.mode !== 'executed' && outcome.content !== HALF) await releaseOption(env.supabase, env.userId, offer.id, option.id);
         return outcome;
     }
     if (check.reason !== 'taken' || !check.option) return say(check.say);
@@ -188,14 +212,27 @@ async function startRequest(env: CoachEnv, read: ReadRequest, pending: Pending |
         return id && understood(await readBlocks(env, [id])) ? advance(env, { ...request, block_id: id }, []) : null;
     }
 
-    const day = resolveTargetDay(request.text, env.today);
-    const all = await blocksOn(env, day.searchDates);
+    const done = request.kind === 'done';
+    // A block that was missed can be moved, and that one is in the past
+    const back = request.kind === 'move' && /\b(?:missed|last)\b/i.test(request.text);
+    const day = (done || back ? resolveTargetDay : resolveComingDay)(request.text, env.today);
+    // After midnight "today" can be either date
+    const dates = [...day.searchDates];
+    if (dates.includes(env.today) && !dates.includes(env.calendarDate)) dates.push(env.calendarDate);
+    if (request.kind === 'move' && !day.explicitDayFound) dates.push(...[1, 2, 3].map(n => shiftDate(env.today, -n)));
+    const onDates = await blocksOn(env, dates);
+    const names = (b: any) => toWords(b.title || b.context || '').some(w => w.length > 2 && toWords(object).includes(w));
+    // What is over cannot be cancelled. A move can bring it back, if nothing of that name is still ahead.
+    const ahead = onDates.filter(b => !hasEnded(b, env));
+    const yesterday = /\byesterday\b/i.test(request.text);
+    const all = done || yesterday || (request.kind === 'move' && !ahead.some(names)) ? onDates : ahead;
+    if (env.calendarDate !== env.today && day.targetDate === env.today
+        && all.some(b => b.date === env.calendarDate && (names(b) || !all.some(names)))) day.targetDate = env.calendarDate;
     // Something finished is only meant when nothing else fits
     const open = all.filter(b => !['done', 'skipped', 'cancelled'].includes(b.status));
     const text = request.kind === 'replace' ? `replace ${object}` : request.text;
     let blocks = open;
     let resolution = resolveTargetBlock(text, blocks, day);
-    const names = (b: any) => toWords(b.title || b.context || '').some(w => w.length > 2 && toWords(object).includes(w));
     if (request.kind !== 'cancel' && !open.some(names) && all.some(names)) {
         blocks = all;
         resolution = resolveTargetBlock(text, blocks, day);
@@ -458,9 +495,10 @@ async function replaceBlock(env: CoachEnv, request: CoachRequest, out: any, aske
 /** Does it, through the same safety checks as a tapped option. */
 export async function act(env: CoachEnv, ops: any[], wording?: string): Promise<Outcome> {
     const result = await applyCoachPatch(env.userId, { operations: ops }, env.supabase);
-    if (!result.ok) return say(result.reason === 'rejected' ? FIXED : BROKEN);
+    if (!result.ok) return say(result.reason === 'rejected' ? FIXED : result.reason === 'partial' ? HALF : BROKEN);
+    const done = result.changes.length > 0 ? describeApplied(result.changes, env.today) : wording || 'Done.';
     return {
-        content: result.changes.length > 0 ? describeApplied(result.changes, env.today) : wording || 'Done.',
+        content: result.errors.length > 0 ? `${done} The rest didn't go through.` : done,
         mode: 'executed',
         applied: { undo_token: result.undoToken, changes: result.changes },
         pending: null,

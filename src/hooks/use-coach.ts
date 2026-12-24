@@ -116,6 +116,8 @@ export const useCoach = create<CoachState>()(
       /** Counts loads, so a slow one cannot replace the chat opened after it. */
       let loads = 0;
       let opening: Promise<void> | null = null;
+      /** The message Donna is replying to. */
+      let answering: string | null = null;
 
       const append = (...added: CoachMessage[]) =>
         set(state => ({ messages: [...state.messages, ...added] }));
@@ -198,7 +200,8 @@ export const useCoach = create<CoachState>()(
           abortController.abort();
 
           // Hand the message back for editing, as if it was never sent
-          const stopped = messages.findLast(m => m.role === 'user');
+          // The one being answered, which after "Try again" need not be the newest
+          const stopped = messages.find(m => m.id === answering);
           set({ isLoading: false, abortController: null, messages: messages.filter(m => m !== stopped) });
           if (stopped) {
             // Once it is gone, the server drops the reply and changes nothing
@@ -393,6 +396,7 @@ export const useCoach = create<CoachState>()(
 
       async function deliver(message: CoachMessage): Promise<{ success: boolean; error?: string }> {
         const abortController = new AbortController();
+        answering = message.id;
         set({ isLoading: true, error: null, abortController });
         try {
           const res = await apiClient.post<any>('/api/coach/message', {

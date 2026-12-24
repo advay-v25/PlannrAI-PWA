@@ -5,6 +5,7 @@ Work in progress. Nothing has been pushed, merged or deployed, and the live data
 ## 1. Needs you
 
 - **Most backup AI providers fail.** Seen on 24 Dec at about 14:30: OpenRouter is out of credit, the Cerebras model `llama3.1-70b` does not exist, and Groq's `gpt-oss-120b` refuses the scheduling prompt as too long (8,376 tokens against a limit of 8,000). Gemini was sometimes overloaded. When it is, Donna can only say something went wrong.
+- **"Ask before changing" in Settings does nothing.** Donna acts without asking when a request is clear (Prompt 57), and never reads that setting. Decide: make her follow it, or remove it.
 
 ## 2. Check by hand
 
@@ -24,8 +25,11 @@ Signed in, on your own account. None of this has been tested against it.
 - Prompt 57: `9afbbc7`, `e220bf8`, `402b36e`
 - Prompt 59, custom coach name: `2f46bb5`
 - Prompt 60, Donna reads the whole message before acting: see `prompt-queue/STATUS.md`
+- Prompt 58 task 1, a second look at 56, 57 and 60: 20 problems fixed, with 43 new tests (commit: "fix(coach): what a second look at the coach found"). The worst: "maybe later" could carry out what she had asked about, "cancel gym on Monday" could delete last Monday's, and a made-up block id could delete a finished block of the same name.
 
 ## 4. Not done
+
+- Saying "undo" when the newest change can't be undone still stops there and says why. It does not go on to an older change, because that would be a guess.
 
 - Prompt 59: a 20-character name at 390px was handled in the code (the header and placeholder cut off with "…") but not looked at in a browser.
 

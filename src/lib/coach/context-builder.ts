@@ -1,4 +1,5 @@
 import { DEFAULT_TIMEZONE } from '@/lib/timezone';
+import { shiftDate } from '@/lib/coach/block-resolver';
 import { getCoachName } from '@/lib/coach/coach-name';
 import { getFirstName } from '@/lib/profile-name';
 import { getCommitmentTravel, occupiedRanges } from '@/lib/calendar/travel';
@@ -154,7 +155,6 @@ export async function buildCoachContext(
     
     // Temporal Grounding: Behavioral Sleep-Boundary
     const hour = parseInt(new Intl.DateTimeFormat('en-GB', { timeZone: timezone, hour: 'numeric', hour12: false }).format(now));
-    let logicalNow = now;
     let in_active_wake_cycle = false;
     
     // If it's early morning (0:00 - 5:59 AM), check if the user has officially ended their day
@@ -173,7 +173,6 @@ export async function buildCoachContext(
 
         // If no log was found, the user hasn't ended their day yet
         if (!recentLog) {
-            logicalNow = new Date(now.getTime() - 24 * 60 * 60 * 1000);
             in_active_wake_cycle = true;
         }
     }
@@ -181,11 +180,12 @@ export async function buildCoachContext(
     const dateFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' });
     const timeFormatter = new Intl.DateTimeFormat('en-GB', { timeZone: timezone, hour: '2-digit', minute: '2-digit', hour12: false });
     
-    const today = dateFormatter.format(logicalNow);
+    // By the calendar, not by 24 hours: a day is 23 or 25 hours long when the clocks change
+    const calendarDate = dateFormatter.format(now);
+    const today = in_active_wake_cycle ? shiftDate(calendarDate, -1) : calendarDate;
     const currentTime = timeFormatter.format(now);
     
-    const tomorrowDate = new Date(logicalNow.getTime() + 24 * 60 * 60 * 1000);
-    const tomorrow = dateFormatter.format(tomorrowDate);
+    const tomorrow = shiftDate(today, 1);
 
     // Get week boundaries (can remain in general date sync, but best to align relative to the local date)
     // Get week boundaries (can remain in general date sync, but best to align relative to the local date)
@@ -405,15 +405,15 @@ export async function buildCoachContext(
         current: {
             date: today,
             time: currentTime,
-            // §3a: derived from logicalNow, NOT now. `date` above uses
-            // logicalNow (shifted back a day between 00:00–05:59 when the user
+            // §3a: derived from `today`, NOT now. `date` above is
+            // the coach's day (shifted back a day between 00:00–05:59 when the user
             // has not yet logged the end of their day), so deriving the weekday
             // from the raw clock made the two disagree by a full day just after
             // midnight. That is what produced a reschedule option labelled
             // "Wednesday 02/09" for a day the coach itself considered today,
             // and it is why a "today" slot was computed against Tuesday's
             // anchors while the user was looking at Wednesday's.
-            day_of_week: logicalNow.toLocaleDateString('en-US', { weekday: 'long', timeZone: timezone }),
+            day_of_week: new Date(`${today}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }),
             calendar_date: dateFormatter.format(now),
             exact_iso_timestamp: clientIsoTimestamp || now.toISOString(),
             exact_timezone: timezone,

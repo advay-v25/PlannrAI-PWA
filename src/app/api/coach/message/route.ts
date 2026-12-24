@@ -99,7 +99,7 @@ export const POST = secureApiRoute(
         const env: CoachEnv = {
             supabase, userId: user.id, conversation, today,
             calendarDate: nowInTimezone(timezone, now).date, time: currentTime,
-            context: () => (coachContext ??= buildCoachContext(user.id, supabase)),
+            context: () => (coachContext ??= buildCoachContext(user.id, supabase, undefined, timezone)),
         };
         // Stop deletes the message. Whatever was asked for is then no longer wanted.
         const stopped = async () => !!userMessageId && !(await stillExists(supabase, userMessageId));

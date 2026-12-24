@@ -68,6 +68,19 @@ it('C2, 9c: Stop returns the message and deletes only that message', async () =>
     expect(del.mock.calls).toEqual([[`/api/coach/messages?id=${id}`]]);
 });
 
+it('Stop after "Try again" takes back that message, not the newest', async () => {
+    useCoach.setState({ messages: [
+        { id: 'old', role: 'user', content: 'move my gym', failed: true }, { id: 'new', role: 'user', content: 'thanks' },
+    ] });
+    post.mockImplementationOnce((_url: string, _body: any, { signal }: any) => new Promise((_ok, fail) => {
+        signal.addEventListener('abort', () => fail(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+    }));
+    const retry = coach().retryMessage('old');
+    expect(await coach().stopGenerating()).toBe('move my gym');
+    await retry;
+    expect(coach().messages.map(m => m.id)).toEqual(['new']);
+});
+
 describe('C4: undo', () => {
     beforeEach(() => useCoach.setState({
         messages: [

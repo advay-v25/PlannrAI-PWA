@@ -674,6 +674,23 @@ export class PatchService {
             // so a partial-failure response doesn't misreport "0 changes"
             // when the DB has, in fact, been mutated — the caller/UI must be
             // able to tell a real partial-apply apart from a true no-op.
+            /** Puts back what already landed. True when nothing is left of it. */
+            const landed: string[] = [];
+            const putBack = async (): Promise<boolean> => {
+                let ok = true;
+                for (const { id, fields } of updates.filter(u => landed.includes(u.id))) {
+                    const was = Object.fromEntries(Object.keys(fields).map(key => [key, preExecState[id][key]]));
+                    const { error } = await supabase.from('schedule_blocks').update(was).eq('id', id).eq('user_id', userId);
+                    if (error) ok = false;
+                }
+                const gone = deletes.filter(id => landed.includes(id)).map(id => preExecState[id]).filter(Boolean);
+                if (gone.length > 0) {
+                    const { error } = await supabase.from('schedule_blocks').insert(gone);
+                    if (error) ok = false;
+                }
+                if (!ok) console.error('[PatchService] Could not put everything back after a failed change');
+                return ok;
+            };
             // A. Deletes
             if (deletes.length > 0) {
                 const { error: delErr } = await supabase.from('schedule_blocks').delete().in('id', deletes).eq('user_id', userId);
@@ -682,6 +699,7 @@ export class PatchService {
                     return { success: false, undo_token: null, changes, errors: [`Delete failed: ${delErr.message}`] };
                 }
                 changes += deletes.length;
+                landed.push(...deletes);
             }
 
             // B. Updates (including cascaded)
@@ -689,9 +707,11 @@ export class PatchService {
                 const { error: updErr } = await supabase.from('schedule_blocks').update(upd.fields).eq('id', upd.id).eq('user_id', userId);
                 if (updErr) {
                     console.error('[PatchService] DB Update failed:', updErr.message);
-                    return { success: false, undo_token: null, changes, errors: [`Update failed: ${updErr.message} (${changes} change(s) already applied and cannot be auto-undone)`] };
+                    if (await putBack()) changes = 0;
+                    return { success: false, undo_token: null, changes, errors: [`Update failed: ${updErr.message}`] };
                 }
                 changes += 1;
+                landed.push(upd.id);
             }
 
             // C. Creates
@@ -699,7 +719,8 @@ export class PatchService {
                 const { error: insErr } = await supabase.from('schedule_blocks').insert(creates);
                 if (insErr) {
                     console.error('[PatchService] DB Insert failed:', insErr.message);
-                    return { success: false, undo_token: null, changes, errors: [`Insert failed: ${insErr.message} (${changes} change(s) already applied and cannot be auto-undone)`] };
+                    if (await putBack()) changes = 0;
+                    return { success: false, undo_token: null, changes, errors: [`Insert failed: ${insErr.message}`] };
                 }
                 changes += creates.length;
             }
@@ -903,7 +924,7 @@ export class PatchService {
         supabase: SupabaseClient,
         /** Refuse, with a reason, when it would overwrite something changed since. */
         { keepNewer = false }: { keepNewer?: boolean } = {}
-    ): Promise<{ success: boolean; changes: number; conflict?: string }> {
+    ): Promise<{ success: boolean; changes: number; conflict?: string; partial?: boolean }> {
         // 1. Fetch the run
         const { data: run, error } = await supabase
             .from('patch_runs')
@@ -943,8 +964,9 @@ export class PatchService {
         if (needsSnapshot && run.schedule_version_id) {
             console.log(`[PatchService] Restoring snapshot ${run.schedule_version_id} for regeneration op`);
             const restored = await this.restoreFromSnapshot(userId, run.schedule_version_id, originalOps, supabase);
-            if (restored) snapshotChanges = 1;
-            else console.error('[PatchService] Snapshot restore failed');
+            // Nothing was undone, so the change stays undoable
+            if (!restored) return { success: false, changes: 0 };
+            snapshotChanges = 1;
         }
 
         if (!inverse || !inverse.ops || inverse.ops.length === 0) {
@@ -958,6 +980,7 @@ export class PatchService {
 
         console.log(`[PatchService] Undoing patch ${undoToken} with ${inverse.ops.length} inverse ops`);
         let changes = snapshotChanges;
+        let failed = 0;
 
         // 2. Apply Inverse
         for (const op of inverse.ops) {
@@ -965,9 +988,13 @@ export class PatchService {
                 await this.executeOp(userId, op, supabase, 'undo');
                 changes++;
             } catch (e: any) {
+                failed++;
                 console.error('[PatchService] Undo op failed:', op.op, e.message);
             }
         }
+
+        // Nothing was put back: it is not undone, and can be tried again
+        if (changes === 0) return { success: false, changes };
 
         // 3. Mark as reverted
         await supabase
@@ -976,7 +1003,7 @@ export class PatchService {
             .eq('id', undoToken);
 
         console.log(`[PatchService] Undo complete: ${changes} ops reverted`);
-        return { success: changes > 0, changes };
+        return { success: true, changes, ...(failed > 0 ? { partial: true } : {}) };
     }
 
     /** Why undoing this run would overwrite a newer change, in a sentence for the user. Null if it would not. */
@@ -1000,7 +1027,7 @@ export class PatchService {
         const ids = [...new Set([...idsOf(ops), ...newerIds])];
         if (ids.length === 0) return null;
         const { data: rows, error: readError } = await supabase
-            .from('schedule_blocks').select('id, title, date, start_time, end_time').eq('user_id', userId).in('id', ids);
+            .from('schedule_blocks').select('id, title, date, start_time, end_time, status').eq('user_id', userId).in('id', ids);
         if (readError) throw new Error(`Could not read the calendar: ${readError.message}`);
         const current = new Map<string, any>((rows || []).map((b: any) => [b.id, b]));
         const short = (t?: string) => (t || '').slice(0, 5);
@@ -1009,13 +1036,21 @@ export class PatchService {
             // A block shortened and then moved has two ops; the last says where it ended up
             if (ops.slice(i + 1).some(later => later.event_id === op.event_id)) continue;
             const isMove = op.op === 'move_event' || op.op === 'move';
-            if (!isMove && op.op !== 'update_event' && op.op !== 'update') continue;
+            const isCreate = op.op === 'create_event' || op.op === 'create';
+            if (!isMove && !isCreate && op.op !== 'update_event' && op.op !== 'update') continue;
+            if (isCreate && !op.event_id) continue; // it was there already, so nothing was added
             const block = current.get(op.event_id!);
-            if (!block) return `${op.title || 'That block'} isn't on your calendar any more, so there's nothing to put back.`;
-            const f = op.fields || {};
-            const left = isMove ? { date: op.date, start: op.to_start } : { date: f.date, start: f.start_time };
+            if (!block) return `${op.title || op.payload?.title || op.event?.title || 'That block'} isn't on your calendar any more, so there's nothing to put back.`;
+            if (isCreate && block.status === 'done') return `You've already done ${block.title}, so I've left it.`;
+            const f = (isCreate ? op.payload || op.event : op.fields) || {};
+            const left = isMove ? { date: op.date, start: op.to_start, end: op.to_end } : { date: f.date, start: f.start_time, end: f.end_time };
+            // An end past midnight is stored as the end of the day
+            if (left.start && left.end && this.timeToMin(left.end) <= this.timeToMin(left.start)) left.end = '23:59';
             if ((left.date && left.date !== block.date) || (left.start && short(left.start) !== short(block.start_time))) {
                 return `${block.title} has moved again since then, so I've left it where it is.`;
+            }
+            if (left.end && short(left.end) !== short(block.end_time)) {
+                return `${block.title} has a different length now, so I've left it as it is.`;
             }
         }
         for (const op of inverseOps) {
@@ -1059,8 +1094,8 @@ export class PatchService {
             if (op.payload?.date) dates.add(op.payload.date);
             if (op.event?.date) dates.add(op.event.date);
         });
-        // Replanning a day always means today, whatever date came with it
-        const known = !ops.some(op => op.op === 'replan_day');
+        // Replanning a day always means today, whatever date came with it, and a week is more than the dates named
+        const known = !ops.some(op => ['replan_day', 'replan_week', 'plan_current_week', 'plan_next_week'].includes(op.op));
         if (known && dates.size > 0 && dates.size < 10) return Array.from(dates);
 
         // Dates are vague or too many: a week back to two weeks ahead
@@ -1130,10 +1165,20 @@ export class PatchService {
 
         // 2. Insert snapshot (preserving IDs if possible, but careful with constraints)
         // We'll insert without IDs to avoid PK conflicts if they were already deleted
-        const blocksToInsert = snapshot.map(b => {
-            const { created_at, updated_at, ...rest } = b;
-            return { ...rest, user_id: userId };
-        });
+        // What was ticked off or skipped since then really happened, so it stays
+        const now = new Map<string, any>((cleared || []).map((b: any) => [b.id, b]));
+        const before = new Set(snapshot.map(b => b.id));
+        const finished = (cleared || []).filter((b: any) => b.status === 'done' && !before.has(b.id));
+        const overlaps = (a: any, b: any) => a.date === b.date
+            && this.timeToMin(a.start_time) < this.timeToMin(b.end_time) && this.timeToMin(a.end_time) > this.timeToMin(b.start_time);
+        const blocksToInsert = [
+            ...snapshot.map(b => {
+                const { created_at, updated_at, ...rest } = b;
+                const since = now.get(b.id);
+                return { ...rest, user_id: userId, ...(since ? { status: since.status, checklist: since.checklist } : {}) };
+            }).filter(b => b.status === 'done' || !finished.some((f: any) => overlaps(f, b))),
+            ...finished,
+        ];
 
         if (blocksToInsert.length > 0) {
             const { error } = await supabase.from('schedule_blocks').insert(blocksToInsert);
@@ -1160,6 +1205,12 @@ export class PatchService {
             case 'create':
             case 'create_event': {
                 const event = op.event || op.payload || {};
+                // Putting a deleted block back: every column as it was, and nothing worked out again
+                if (source === 'undo' && event.id) {
+                    const { error } = await supabase.from('schedule_blocks').insert({ ...event, user_id: userId });
+                    if (error) throw new Error(`Restore failed: ${error.message}`);
+                    break;
+                }
                 const timeToMin = (t: string) => {
                     const [h, m] = (t || '0:0').split(':').map(Number);
                     return (h || 0) * 60 + (m || 0);

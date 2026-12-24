@@ -110,6 +110,9 @@ export function shiftDate(date: string, days: number): string {
     return d.toISOString().split('T')[0];
 }
 
+const withoutDestinationDays = (message: string) => message.replace(new RegExp(`\\b(?:${DAY_WORDS})\\b`, 'gi'),
+    (word, index: number, whole: string) => (isDestinationAt(whole, index) ? '' : word));
+
 /**
  * The day a message refers to, and the dates worth searching for it. `today` is
  * the coach's logical day. Weekday names resolve to the nearest such day between
@@ -123,8 +126,7 @@ export function resolveTargetDay(message: string, today: string): {
     explicitDayFound: boolean;
     searchDates: string[];
 } {
-    message = message.replace(new RegExp(`\\b(?:${DAY_WORDS})\\b`, 'gi'),
-        (word, index: number, whole: string) => (isDestinationAt(whole, index) ? '' : word));
+    message = withoutDestinationDays(message);
     const explicit = (targetDate: string) => ({ targetDate, explicitDayFound: true, searchDates: [targetDate] });
 
     if (/\b(?:today|tonight|this (?:morning|afternoon|evening))\b/i.test(message)) return explicit(today);
@@ -149,6 +151,28 @@ export function resolveTargetDay(message: string, today: string): {
     return { targetDate: today, explicitDayFound: false, searchDates };
 }
 
+/**
+ * The same for a block that is about to change. "Cancel gym on Monday" is never
+ * about last Monday, so weekdays are the coming ones and the search starts today.
+ */
+export function resolveComingDay(message: string, today: string): ReturnType<typeof resolveTargetDay> {
+    const near = resolveTargetDay(message, today);
+    if (!near.explicitDayFound) {
+        return { ...near, searchDates: Array.from({ length: 8 }, (_, i) => shiftDate(today, i)) };
+    }
+    const said = withoutDestinationDays(message);
+    if (/\b(?:today|tonight|tomorrow|yesterday|this (?:morning|afternoon|evening))\b/i.test(said)) return near;
+    const ahead = (new Date(`${near.targetDate}T12:00:00Z`).getUTCDay() - new Date(`${today}T12:00:00Z`).getUTCDay() + 7) % 7;
+    const date = shiftDate(today, ahead === 0 && /\bnext\s+[a-z]+day\b/i.test(said) ? 7 : ahead);
+    return { targetDate: date, explicitDayFound: true, searchDates: [date] };
+}
+
+/** Is it over? Something that runs past midnight is not over at midnight. */
+export function hasEnded(block: { date: string; start_time: string; end_time: string }, now: { calendarDate: string; time: string }): boolean {
+    const lastDay = toMinutes(block.end_time) <= toMinutes(block.start_time) ? shiftDate(block.date, 1) : block.date;
+    return lastDay < now.calendarDate || (lastDay === now.calendarDate && toMinutes(block.end_time) <= toMinutes(now.time));
+}
+
 // ── Names ───────────────────────────────────────────────────────────────────
 
 const RESCHEDULE_VERBS = new Set([
@@ -156,7 +180,7 @@ const RESCHEDULE_VERBS = new Set([
     'move', 'reschedule', 'shift', 'postpone', 'delay', 'push', 'change', 'miss', 'missed', 'skip', 'skipped',
 ]);
 const DETERMINERS = new Set(['my', 'the', 'our', 'this', 'that', 'a', 'an', 'am', 'pm']);
-const STOPWORDS = new Set([
+export const STOPWORDS = new Set([
     'a', 'an', 'and', 'at', 'for', 'from', 'had', 'have', 'i', 'in', 'is', 'it', 'me', 'my', 'of', 'on', 'or',
     'that', 'the', 'then', 'this', 'to', 'today', 'tomorrow', 'was', 'what', 'with', 'yesterday',
     // Generic: "my 2:30 block" does not name Focus Block.

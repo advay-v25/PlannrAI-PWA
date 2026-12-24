@@ -1,6 +1,6 @@
-import { DAY_WORDS, resolveTargetDay } from './block-resolver';
+import { DAY_WORDS, hasEnded, resolveComingDay, STOPWORDS } from './block-resolver';
 import { isAboutPart, withoutReasons } from './clauses';
-import { findDates } from './destination';
+import { findDates, leavesItToDonna, parseDestination } from './destination';
 import { asksAdvice } from './understand';
 import { toWords } from './block-resolver';
 import type { CoachContext } from './context-builder';
@@ -35,17 +35,32 @@ function daysNamed(said: string, today?: string): string[] {
     if (!today) return [];
     const text = withoutReasons(said);
     return [
-        ...[...text.matchAll(new RegExp(`(?<!\\bnot )\\b(?:${DAY_WORDS}|yesterday)\\b`, 'gi'))].map(m => resolveTargetDay(m[0], today).targetDate),
+        ...[...text.matchAll(new RegExp(`(?<!\\bnot )\\b(?:${DAY_WORDS}|yesterday)\\b`, 'gi'))].map(m => resolveComingDay(m[0], today).targetDate),
         ...findDates(text, today).flatMap(d => d.date || []),
     ];
 }
 
+/** Words in a title that do not tell it from any other, so finding one in a message means nothing. */
+const COMMON = new Set([...STOPWORDS, 'morning', 'afternoon', 'evening', 'night', 'session', 'daily', 'weekly', 'and', 'your', 'you', 'time']);
+/** Naming something is not asking for it to change: "gym was tough" asks for nothing. */
+const ASKS = {
+    remove: /\b(?:cancel|delete|remove|drop|skip|scrap|clear|get rid|take\b.*\b(?:off|out)|replace|swap|instead|free up|call off|ditch)/i,
+    move: /\b(?:moved?|moving|remove|take|prefer|rather|nicer|(?<!\b(?:was|felt|went|is)\s)better|re-?schedule|shift|push|postpone|delay|bring|change|put|swap|switch|replace|make|fit|find|place|later|earlier|sooner|instead|miss|missed|catch up|make up|didn['’]?t|did not|couldn['’]?t|can['’]?t|extend|longer|short|shorter|shorten|cut|reduce|trim|start|end|finish|until|back|forward|tomorrow|schedule|split|do)\b/i,
+    add: /\b(?:add|schedule|put|book|plan|block|create|set|make|find|fit|need|want|remind|pencil|start|include|squeeze|give me|new|split|do|have|got|break|at \d)\b/i,
+};
+
 export interface Weighed { unasked: boolean; destructive: boolean }
 
 /** What the user asked for, against what these operations would do. Pure, so it can be tested directly. */
-export function weigh(ops: any[], said: string, ctx: Pick<CoachContext, 'schedule' | 'goals' | 'commitments'> & { current?: { date: string } }): Weighed {
+export function weigh(ops: any[], said: string, ctx: Pick<CoachContext, 'schedule' | 'goals' | 'commitments'> & { current?: { date: string; calendar_date?: string; time?: string } }): Weighed {
     const words = toWords(said);
-    const mentions = (title?: string | null) => toWords(title || '').some(w => w.length > 2 && words.includes(w));
+    const mentions = (title?: string | null) => {
+        const all = toWords(title || '').filter(w => w.length > 2);
+        const telling = all.filter(w => !COMMON.has(w));
+        // A block called just "Morning" has nothing else to go by
+        return telling.length > 0 ? telling.some(w => words.includes(w)) : all.length > 0 && all.every(w => words.includes(w));
+    };
+    const clock = ctx.current?.time ? { calendarDate: ctx.current.calendar_date ?? ctx.current.date, time: ctx.current.time } : null;
     const blocks = new Map([...(ctx.schedule.this_week || []), ...(ctx.schedule.tomorrow || []), ...(ctx.schedule.today || [])]
         .map((b: any) => [b.id, b]));
     const goalTitle = (id: string) => (ctx.goals || []).find(g => g.id === id)?.title;
@@ -60,14 +75,17 @@ export function weigh(ops: any[], said: string, ctx: Pick<CoachContext, 'schedul
         switch (typeOf(op)) {
             case 'delete_block':
                 destructive = true;
-                if (!named || part || (block && days.length > 0 && !days.includes(block.date))) unasked = true;
+                if (!named || !ASKS.remove.test(said) || part || (block && days.length > 0 && !days.includes(block.date))) unasked = true;
+                // What is over or done is a record of the day
+                if (block && (block.status === 'done' || (clock && hasEnded(block, clock)))) unasked = true;
                 break;
             case 'move_block':
             case 'update_block': {
                 const to = newTimes(op);
                 if ((op.changes || op.fields)?.status === 'done' && part) unasked = true;
-                if (!to.date && !to.start && !to.end) break; // marked done, renamed
                 if (!named) unasked = true;
+                if (!to.date && !to.start && !to.end) break; // marked done, renamed
+                if (!ASKS.move.test(said)) unasked = true;
                 const shorter = block && to.start && to.end
                     && minutesOf(to.end) - minutesOf(to.start) < minutesOf(block.end_time) - minutesOf(block.start_time);
                 if (shorter && !/\b(?:short|shorter|shorten|cut|reduce|trim|less|only|just|\d+\s*(?:min|minutes?|h|hours?))\b/i.test(said)) unasked = true;
@@ -80,7 +98,20 @@ export function weigh(ops: any[], said: string, ctx: Pick<CoachContext, 'schedul
             case 'update_goal':
             case 'delete_goal':
                 destructive = true;
-                if (!mentions(goalTitle(op.goal_id))) unasked = true;
+                // The block and the goal have the same name; only "goal" says which is meant
+                if (!mentions(goalTitle(op.goal_id)) || !/\bgoals?\b/i.test(said)) unasked = true;
+                break;
+            case 'create_block':
+                if (!ASKS.add.test(said)) unasked = true;
+                break;
+            case 'delete_todo':
+                destructive = true;
+                if (!mentions(op.title) || !ASKS.remove.test(said)) unasked = true;
+                break;
+            case 'create_todo':
+            case 'update_todo':
+            case 'update_memory':
+            case 'create_habit_stack':
                 break;
             case 'create_anchor':
             case 'delete_anchor':
@@ -92,6 +123,9 @@ export function weigh(ops: any[], said: string, ctx: Pick<CoachContext, 'schedul
             case 'replan_week':
                 if (!ASKS_FOR_REPLAN.test(said)) unasked = true;
                 break;
+            default: // settings, habit stacks, and anything added later
+                destructive = true;
+                unasked = true;
         }
     }
     // Several at once is fine when every one of them was named
@@ -99,7 +133,7 @@ export function weigh(ops: any[], said: string, ctx: Pick<CoachContext, 'schedul
 }
 
 /** "I'd move Gym to 17:00 today and take Reading off your calendar. Should I?" */
-export function describePlan(ops: any[], ctx: Pick<CoachContext, 'schedule' | 'goals'>, today: string): string {
+export function describePlan(ops: any[], ctx: Pick<CoachContext, 'schedule' | 'goals'>, today: string, pushed: string[] = []): string {
     const blocks = new Map([...(ctx.schedule.this_week || []), ...(ctx.schedule.today || [])].map((b: any) => [b.id, b]));
     const parts = ops.flatMap(op => {
         const block = blocks.get(blockOf(op)!);
@@ -119,10 +153,15 @@ export function describePlan(ops: any[], ctx: Pick<CoachContext, 'schedule' | 'g
             case 'delete_goal': return [`delete your ${(ctx.goals || []).find(g => g.id === op.goal_id)?.title || ''} goal`.replace('  ', ' ')];
             case 'create_anchor': return [`block out ${title}`];
             case 'delete_anchor': return ['remove that commitment'];
+            case 'delete_todo': return [`take ${title} off your list`];
+            case 'update_settings': return ['change your settings'];
+            case 'update_habit_stack': return ['change a habit stack'];
+            case 'delete_habit_stack': return ['delete a habit stack'];
             default: return [];
         }
     });
-    return `I'd ${listNames(parts.length ? parts : ['change a few things'])}. Should I?`;
+    const cost = pushed.length > 0 ? ` That pushes ${listNames(pushed)} later.` : '';
+    return `I'd ${listNames(parts.length ? parts : ['change a few things'])}.${cost} Should I?`;
 }
 
 const CHAT = new Set<string>([
@@ -177,23 +216,68 @@ export async function judge(
 async function weighAndAct(
     env: CoachEnv, ops: any[], plain: string, asked: Question[], said: string, ctx: CoachContext, option?: ProposedOption
 ): Promise<Outcome> {
-    const { unasked, destructive } = weigh(ops, said, ctx);
+    const { unasked: beyond, destructive } = weigh(ops, said, ctx);
+    const request = ops.length === 1 ? asRequest(ops[0], said) : null;
+    // One move or addition finds a free place by itself. Anything else would push what is in the way.
+    const pushed = beyond || request ? [] : await inTheWay(env, ops, ctx);
+    const unasked = beyond || pushed.length > 0;
     if (!unasked) {
         // One block going somewhere: the same path as a request read without the model, so it lands on free time
-        const request = ops.length === 1 ? asRequest(ops[0], said) : null;
-        if (request) return advance(env, request, asked);
+        if (request) {
+            const chosen = request.kind !== 'move' || saysWhen(ops[0], said, env, ctx) || leavesItToDonna(said);
+            // The time is the model's own idea: the user has not said when
+            return advance(env, chosen ? request : { ...request, destination: null }, asked);
+        }
         const replan = ops.map(typeOf).find(t => t.startsWith('replan_'));
         return act(env, ops, replan ? `Done. I've redone ${replan === 'replan_week' ? 'your week' : 'the rest of today'}.` : plain);
     }
     const next = decideNextStep({ target: 'clear', destination: 'given', slot: 'free', unasked, destructive }, asked);
     if (next.step === 'ask') {
         return {
-            content: describePlan(ops, ctx, env.today), mode: 'propose',
+            content: describePlan(ops, ctx, env.today, pushed), mode: 'propose',
             options: [{ ...(option || {}), id: 'opt_1', title: 'Do it', impact: '', plan: true, recommended: true, ledger: { ops } }],
             pending: { request: null, asked: [...asked, next.question] },
         };
     }
     return say(`${describePlan(ops, ctx, env.today).replace(/\. Should I\?$/, '')}, but you didn't ask for that, so I've left it.`);
+}
+
+/** Did the user say where it should go? The day or time the block has now is not an answer to that. */
+function saysWhen(op: any, said: string, env: CoachEnv, ctx: CoachContext): boolean {
+    if (parseDestination(said, env)) return true;
+    const block = [...(ctx.schedule.this_week || []), ...(ctx.schedule.today || [])].find((b: any) => b.id === blockOf(op)) as any;
+    const to = newTimes(op);
+    // Only its length changes
+    if (block && (to.date || block.date) === block.date && hhmm(to.start) === hhmm(block.start_time)) return true;
+    // "cancel gym today and do it tomorrow" names two days
+    if (to.date && to.date !== block?.date && daysNamed(said, env.today).includes(to.date)) return true;
+    const loose = parseDestination(said, env, true);
+    if (!loose) return false;
+    return !!(loose.part || loose.near || loose.shift !== undefined)
+        || (!!loose.times && !loose.times.includes(hhmm(block?.start_time || '')))
+        || (!!loose.date && loose.date !== block?.date);
+}
+
+/** The titles of blocks these operations would land on, which are not part of them. */
+async function inTheWay(env: CoachEnv, ops: any[], ctx: CoachContext): Promise<string[]> {
+    const blocks = new Map([...(ctx.schedule.this_week || []), ...(ctx.schedule.today || [])].map((b: any) => [b.id, b]));
+    const own = ops.map(blockOf).filter(Boolean) as string[];
+    const targets = ops.flatMap(op => {
+        const type = typeOf(op);
+        const block = blocks.get(blockOf(op)!);
+        const data = op.data || op.payload || op.event || {};
+        const to = type === 'create_block' ? { date: data.date, start: data.start_time, end: data.end_time } : newTimes(op);
+        if (!['create_block', 'move_block', 'update_block'].includes(type) || !(to.date || to.start || to.end)) return [];
+        const date = to.date || block?.date, start = to.start || block?.start_time, end = to.end || block?.end_time;
+        return date && start && end ? [{ date, start: minutesOf(start), end: minutesOf(end) }] : [];
+    });
+    if (targets.length === 0) return [];
+    const calendar = await loadCalendarDays(env.supabase, env.userId, [...new Set(targets.map(t => t.date))]);
+    const titles = targets.flatMap(t => {
+        const block = t.end > t.start && whatIsAt(calendar, t.date, t.start, t.end, own);
+        return block ? [block.title || 'something else'] : [];
+    });
+    return [...new Set(titles)];
 }
 
 /** A single move or addition with a time, in the engine's terms. */

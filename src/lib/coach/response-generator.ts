@@ -609,8 +609,9 @@ function findReplaceableBlock(
             const type = (b.block_type || '').toLowerCase();
             if (['sleep', 'meal', 'wind_down', 'anchor', 'buffer', 'routine'].includes(type)) return false;
             if (b.status !== 'planned') return false;
-            if (b.date < now.date) return false;
-            if (b.date === now.date && b.start_time <= now.time) return false;
+            const calendarDate = now.calendar_date ?? now.date;
+            if (b.date < calendarDate) return false;
+            if (b.date === calendarDate && b.start_time <= now.time) return false;
             if (!canHold(b)) return false;
             const bInfo = getBlockPillarAndPriority(b, coachCtx);
             if (requireSamePillar && bInfo.pillar !== missedInfo.pillar) return false;
@@ -719,8 +720,10 @@ export function computeRescheduleOptions(
     // §3b: Option 1 is anchored to the MISSED BLOCK's day, not to whichever day
     // the coach's clock resolved to — those differ during an active wake cycle,
     // and using `now.date` computed the slot against the wrong day's anchors.
-    const sameDayDate = missedBlock?.date || now.date;
-    const notBefore = sameDayDate === now.date ? now.time : undefined;
+    // A day that is over has no room left on it, so never before the date it really is.
+    const calendarDate = now.calendar_date ?? now.date;
+    const sameDayDate = missedBlock?.date > calendarDate ? missedBlock.date : calendarDate;
+    const notBefore = sameDayDate === calendarDate ? now.time : undefined;
 
     // Largest contiguous slot, not the first one found. `findAvailableSlots`
     // returns gaps in chronological order, so taking [0] gave the earliest
@@ -878,7 +881,7 @@ ${HOW_TO_WRITE}
 
 🎭 EMOTIONAL CALIBRATION & DEVIATION ANALYSIS:
 - Match intensity to the user's emotional state.
-- **Act as a Deviation Analyst**: When a block is missed, look at their energy and trend. WHY was it missed? If energy is ≤ 3 or mood is negative, DO NOT just reschedule a heavy block. Propose swapping it for a lighter "recovery" block or deferring it.
+- **Act as a Deviation Analyst**: When a block is missed, look at their energy and trend. WHY was it missed? If energy is ≤ 2 out of 5 or mood is negative, DO NOT just reschedule a heavy block. Propose swapping it for a lighter "recovery" block or deferring it.
 - If the user asks to do something harmful (e.g., "Skip gym for 3 days"), OBEY but provide a better ALTERNATIVE option (e.g., "Reduce to 20-min maintenance").
 - NEVER be condescending. "Tough love" means honest and direct, not dismissive.
 
@@ -908,7 +911,7 @@ STRATEGIC DIRECTIVES:
 
 7. GOAL AUTO-TUNING CONSENT (ABSOLUTE RULE):
    - Normally, NEVER generate an \`update_goal\` operation to lower a goal's time commitment UNLESS the user explicitly asks for it.
-   - **BURNOUT EXCEPTION**: If the user is in severe energy debt (energy ≤ 3) or explicitly burned out, you MAY propose an \`update_goal\` operation to temporarily reduce their \`minutes_per_day\` or \`days_per_week\`. However, you must ask for their explicit consent in the \`tradeoff\` or \`scenario_analysis\` string before they apply it.
+   - **BURNOUT EXCEPTION**: If the user is in severe energy debt (energy ≤ 2 out of 5) or explicitly burned out, you MAY propose an \`update_goal\` operation to temporarily reduce their \`minutes_per_day\` or \`days_per_week\`. However, you must ask for their explicit consent in the \`tradeoff\` or \`scenario_analysis\` string before they apply it.
 
 🎯 GOAL TIME ENFORCEMENT (CRITICAL):
 - Each goal has a minutes_per_day and days_per_week constraint shown in ACTIVE GOALS.

@@ -92,6 +92,8 @@ export async function checkOffer(
     }
 
     const targets = targetsOf(option);
+    const gone = targets.find(t => t.date < now.today || (t.date === now.today && now.time >= '06:00' && hhmm(t.start) < now.time));
+    if (gone) return { ok: false, reason: 'expired', say: `${hhmm(gone.start)} has already gone. Ask me again and I'll check.` };
     if (!offered.free || targets.length === 0) return { ok: true };
     const calendar = await loadCalendarDays(supabase, userId, [...new Set(targets.map(t => t.date))]);
     const own = opsOf(option).map(idOf).filter(Boolean) as string[];

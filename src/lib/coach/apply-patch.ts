@@ -1,11 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isImmutableTarget } from '@/lib/coach/block-resolver';
 import { PatchService } from '@/lib/services/patch-service';
+import { getUserToday } from '@/lib/timezone';
 import type { ChangeRecord } from './wording';
 
 export type ApplyResult =
     | { ok: true; undoToken: string | null; changes: ChangeRecord[]; applied: number; errors: string[] }
-    | { ok: false; reason: 'rejected' | 'failed'; errors: string[] };
+    | { ok: false; reason: 'rejected' | 'failed' | 'partial'; errors: string[] };
 
 /**
  * The only way a coach change reaches the calendar, whether the user picked an
@@ -15,8 +16,11 @@ export async function applyCoachPatch(userId: string, patch: any, supabase: Supa
     const normalized = normalizePatchForService(patch);
     normalized.undoable = true;
 
-    // If the AI gave a wrong UUID, find the block by title and date instead
-    await resolveBlockIds(normalized, userId, supabase);
+    const missing = await resolveBlockIds(normalized, userId, supabase);
+    if (missing.length > 0) {
+        console.warn('[Coach Apply] Blocks not found:', missing);
+        return { ok: false, reason: 'failed', errors: missing };
+    }
 
     const rejected = await validateCoachOps(normalized, userId, supabase);
     if (rejected.length > 0) {
@@ -26,9 +30,9 @@ export async function applyCoachPatch(userId: string, patch: any, supabase: Supa
 
     const before = await blocksById(normalized.ops.map((o: any) => o.event_id).filter(Boolean), userId, supabase);
     const result = await PatchService.applyPatch(userId, normalized, supabase, 'coach');
-    if (!result.success && result.changes === 0) {
+    if (!result.success) {
         console.error('[Coach Apply] Patch failed:', result.errors);
-        return { ok: false, reason: 'failed', errors: result.errors || [] };
+        return { ok: false, reason: result.changes === 0 ? 'failed' : 'partial', errors: result.errors || [] };
     }
 
     // The schedule was just worked on, so stop suggesting it needs to be
@@ -43,7 +47,8 @@ export async function applyCoachPatch(userId: string, patch: any, supabase: Supa
         undoToken: result.undo_token,
         // One record per block: shortening and then moving it is one change
         changes: normalized.ops
-            .filter((op: any, i: number) => !op.event_id || !normalized.ops.slice(i + 1).some((o: any) => o.event_id === op.event_id))
+            .filter((_: any, i: number) => result.op_results?.[i]?.ok !== false)
+            .filter((op: any, i: number, ops: any[]) => !op.event_id || !ops.slice(i + 1).some((o: any) => o.event_id === op.event_id))
             .map((op: any) => describeOp(op, before))
             .filter(Boolean),
         applied: result.changes,
@@ -295,87 +300,29 @@ export function normalizePatchForService(patch: any): any {
 }
 
 /**
- * For move_event / update_event / delete_event ops, verify the event_id exists.
- * If it doesn't (AI hallucinated an ID), try to find the block by title on the
- * op's date (or within ±3 days). Mutates ops in-place.
+ * Every block an op names has to be one of the user's. The model sometimes makes
+ * an id up: then the title may decide, but only when exactly one block has it, is
+ * still ahead and is not done. Anything looser once deleted a finished block from
+ * the month before. Returns what could not be found.
  */
-async function resolveBlockIds(patch: any, userId: string, supabase: any) {
-    if (!patch.ops || !Array.isArray(patch.ops)) return;
-
-    // First pass: Resolve move_event (missed block)
-    const moveOps = patch.ops.filter((o: any) => o.op === 'move_event' || o.op === 'move' || o.op === 'update_event' || o.op === 'update');
-    for (const moveOp of moveOps) {
-        let existing = null;
-        if (moveOp.event_id) {
-            const { data } = await supabase.from('schedule_blocks').select('id').eq('id', moveOp.event_id).eq('user_id', userId).maybeSingle();
-            existing = data;
-        }
-        
-        if (!existing) {
-            console.warn(`[Coach Apply] Move Block ID ${moveOp.event_id || 'missing'} not found. Attempting resolution...`);
-            let resolved = false;
-            if (moveOp.title && moveOp.title !== 'Block') {
-                const { data: candidates } = await supabase.from('schedule_blocks')
-                    .select('id, title, date, start_time, status').eq('user_id', userId)
-                    .or(`title.ilike.%${moveOp.title}%,context.ilike.%${moveOp.title}%`);
-                if (candidates && candidates.length > 0) {
-                    const sorted = candidates.sort((a: any, b: any) => (a.status === 'missed' ? -1 : 1));
-                    moveOp.event_id = sorted[0].id;
-                    resolved = true;
-                }
-            }
-            if (!resolved) {
-                // Find the missed block as fallback
-                const { data: missedBlocks } = await supabase.from('schedule_blocks')
-                    .select('id, title, date, start_time').eq('user_id', userId).eq('status', 'missed')
-                    .order('start_time', { ascending: false }).limit(1);
-                if (missedBlocks && missedBlocks.length > 0) {
-                    moveOp.event_id = missedBlocks[0].id;
-                    moveOp.title = missedBlocks[0].title;
-                    console.log(`[Coach Apply] Fallback resolved move_event to missed block: ${missedBlocks[0].title}`);
-                }
-            }
-        }
+async function resolveBlockIds(patch: any, userId: string, supabase: SupabaseClient): Promise<string[]> {
+    const ops = ((patch.ops || []) as any[]).filter(o => /^(?:move|update|delete)(?:_event)?$/.test(o.op));
+    if (ops.length === 0) return [];
+    const known = await blocksById(ops.map(o => o.event_id).filter(Boolean), userId, supabase);
+    const missing: string[] = [];
+    for (const op of ops.filter(o => !known.has(o.event_id))) {
+        const title = String(op.title || '').trim().toLowerCase();
+        const { data, error } = title
+            ? await supabase.from('schedule_blocks').select('id, title, status')
+                .eq('user_id', userId).gte('date', await getUserToday(supabase, userId))
+            : { data: [], error: null };
+        if (error) throw new Error(`Could not read the calendar: ${error.message}`);
+        const matches = (data || []).filter((b: any) =>
+            (b.title || '').trim().toLowerCase() === title && !['done', 'skipped', 'cancelled'].includes(b.status));
+        if (matches.length === 1) op.event_id = matches[0].id;
+        else missing.push(`No block to ${op.op.replace('_event', '')}: ${op.title || op.event_id || 'unnamed'}`);
     }
-
-    // Second pass: Resolve delete_event (lower priority block)
-    const deleteOps = patch.ops.filter((o: any) => o.op === 'delete_event' || o.op === 'delete');
-    for (const deleteOp of deleteOps) {
-        let existing = null;
-        if (deleteOp.event_id) {
-            const { data } = await supabase.from('schedule_blocks').select('id').eq('id', deleteOp.event_id).eq('user_id', userId).maybeSingle();
-            existing = data;
-        }
-        
-        if (!existing) {
-            console.warn(`[Coach Apply] Delete Block ID ${deleteOp.event_id || 'missing'} not found. Attempting resolution...`);
-            let resolved = false;
-            if (deleteOp.title && deleteOp.title !== 'Block') {
-                const { data: candidates } = await supabase.from('schedule_blocks')
-                    .select('id, title, date, start_time').eq('user_id', userId)
-                    .or(`title.ilike.%${deleteOp.title}%,context.ilike.%${deleteOp.title}%`);
-                if (candidates && candidates.length > 0) {
-                    deleteOp.event_id = candidates[0].id;
-                    resolved = true;
-                }
-            }
-            if (!resolved) {
-                const firstMove = patch.ops.find((o: any) => o.op === 'move_event' || o.op === 'move' || o.op === 'update_event' || o.op === 'update');
-                if (firstMove && firstMove.date && firstMove.to_start && firstMove.to_end) {
-                    // Find block at the target move location
-                    const { data: targetBlocks } = await supabase.from('schedule_blocks')
-                        .select('id, title, date, start_time, end_time').eq('user_id', userId)
-                        .eq('date', firstMove.date).neq('status', 'missed');
-                    const overlapped = targetBlocks?.find((b: any) => (b.start_time < firstMove.to_end && b.end_time > firstMove.to_start));
-                    if (overlapped) {
-                        deleteOp.event_id = overlapped.id;
-                        deleteOp.title = overlapped.title;
-                        console.log(`[Coach Apply] Fallback resolved delete_event to overlapping block: ${overlapped.title}`);
-                    }
-                }
-            }
-        }
-    }
+    return missing;
 }
 
 /**
