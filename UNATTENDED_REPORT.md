@@ -51,6 +51,7 @@ On `chore/unattended-sweep`:
 - Prompt 65, your own picture as the background. JPG, PNG or WebP up to 15 MB, by button or by dropping it on the panel, with a dim slider. It is made smaller, turned upright and stripped of location and camera details, and it stays in that browser: nothing is uploaded. Someone else signing in there does not see it. 43 new tests, and 94 checks in a browser. Tested in Chromium only, so try it once in Safari.
 - Prompt 66, large quick prompts in a new chat. They shrink into the small row once the chat starts, and come back if the message is stopped. They sit side by side when the chat is wide enough and are stacked otherwise, for example on a tablet with both sidebars open. 13 new tests, and 354 checks in a browser at 1280, 768, 390 and 360px.
 - Prompt 67, a round of fixes on the three above: `169b197`, `db298ee`. See section 6.
+- Prompt 68, an open tab notices that someone else signed in: `7636496`. 11 new tests, and 33 checks with two tabs in a browser.
 
 ## 4. Not done
 
@@ -64,11 +65,11 @@ On `chore/unattended-sweep`:
 
 ## 5. Final results
 
-On `chore/unattended-sweep`, 24 Dec 2026, after Prompt 67. `npm test`:
+On `chore/unattended-sweep`, 24 Dec 2026, after Prompt 68. `npm test`:
 
 ```
-Test Suites: 45 passed, 45 total
-Tests:       812 passed, 812 total
+Test Suites: 46 passed, 46 total
+Tests:       823 passed, 823 total
 Snapshots:   1 passed, 1 total
 ```
 
@@ -92,13 +93,15 @@ A second look at the chat themes, your own picture and the quick prompts (Prompt
 - A picture dropped just beside the panel made the browser leave the page.
 - The keyboard focus got lost after choosing a quick prompt.
 
+Fixed later, in Prompt 68 (`7636496`): a tab left open under the previous account kept showing that person's data, and what was done there landed in the new person's account. When someone else signs in, the tab now loads the app again as that person. When you sign out in one tab, the others go to the login page. Being offline throws nobody out.
+
 Also fixed, from its list of suspicions: a live update of your profile with parts missing could reset the theme, the chat could stay blank for a while when offline, and photos with stray bytes between their sections were refused.
 
 The 16th was not a fault: the spinner already stands still when the device asks for less motion.
 
 **Left, and why**
 
-- A tab left open under the previous account still shows that person's data. This is older than the themes and affects the whole app. Reloading the app when the account changes would solve it.
+- If someone stops halfway through onboarding, their answers stay in that browser, and the next person to start onboarding there would see them. Found by reading the code while doing Prompt 68; it is older.
 - The old theme can come back for a moment if another change to your profile arrives late.
 - In browsers that can't write WebP, a PNG or WebP picture is kept as PNG, so it can take a few MB. JPG would lose see-through parts.
 - A JPG that is cut off at the end is refused as damaged, even if some browsers would still show it.
