@@ -15,6 +15,8 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
+import { resolveDaySettings } from '@/lib/calendar/context-builder';
+import { resolvedAnchorRanges } from '@/lib/calendar/travel';
 
 export type WriteAction = 'plan_week' | 'weekly_review' | 'optimize_day' | 'replan' | 'manual';
 
@@ -304,11 +306,25 @@ export async function writeWeek(opts: WriteWeekOptions): Promise<WeekWriteResult
     const targetDates = [...new Set(add.map((b) => b.date).filter(Boolean))];
 
     if (filterCommitmentOverlaps && targetDates.length > 0) {
-        const { data: cmts } = await supabase
-            .from('commitments')
-            .select('id, title, start_time, end_time, days_of_week')
-            .eq('user_id', userId)
-            .eq('is_active', true);
+        const [{ data: cmts }, { data: profile }, { data: prefs }] = await Promise.all([
+            supabase
+                .from('commitments')
+                .select('id, title, start_time, end_time, days_of_week, travel_time_before, travel_time_after')
+                .eq('user_id', userId)
+                .eq('is_active', true),
+            supabase.from('profiles').select('sleep_start, sleep_end').eq('id', userId).maybeSingle(),
+            supabase.from('profile_preferences').select('sleep_start, wake_time').eq('user_id', userId).maybeSingle(),
+        ]);
+
+        // Commitments with their travel, resolved per weekday against the same
+        // wake and sleep edges the planner uses. Any other edges would drop
+        // blocks the planner placed correctly.
+        const { sleep_start, sleep_end } = resolveDaySettings(profile || {}, prefs || {});
+        const occupiedByDow = Array.from({ length: 7 }, (_, dow) => {
+            const day = (cmts || []).filter((c) => !c.days_of_week || c.days_of_week.includes(dow));
+            const ranges = resolvedAnchorRanges(day, { wakeTime: sleep_end, sleepStart: sleep_start });
+            return day.map((commitment, i) => ({ commitment, range: ranges[i] }));
+        });
 
         candidates = candidates.filter((b) => {
             // An anchor IS the commitment; it must never be filtered as an
@@ -318,12 +334,11 @@ export async function writeWeek(opts: WriteWeekOptions): Promise<WeekWriteResult
             const bStart = timeToMin(b.start_time);
             const bEnd = timeToMin(b.end_time);
             const dow = new Date(`${b.date}T12:00:00`).getDay();
-            for (const c of cmts || []) {
-                if (c.days_of_week && !c.days_of_week.includes(dow)) continue;
-                if (bStart < timeToMin(c.end_time) && bEnd > timeToMin(c.start_time)) {
+            for (const { commitment: c, range } of occupiedByDow[dow]) {
+                if (bStart < range.end && bEnd > range.start) {
                     result.skipped.push({
                         title: b.title, date: b.date, start_time: b.start_time,
-                        reason: `overlaps commitment "${c.title}" (${c.start_time}-${c.end_time})`,
+                        reason: `overlaps commitment "${c.title}" (${c.start_time}-${c.end_time}${range.before || range.after ? ', plus travel' : ''})`,
                     });
                     return false;
                 }

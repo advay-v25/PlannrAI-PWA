@@ -8,7 +8,7 @@ import {
     type WeekMetrics,
 } from '@/lib/chain/week-stats';
 import { buildProposals, type GoalUsage } from '@/lib/chain/proposals';
-import { dryRunWeek, nextMondayAfter } from '@/lib/scheduling/dry-run';
+import { dryRunWeek, reviewPlanWeek } from '@/lib/scheduling/dry-run';
 import { gateReviewWindow } from '@/lib/weekly-review/server-gate';
 
 export const maxDuration = 60;
@@ -167,7 +167,7 @@ export const POST = secureApiRoute(
             // prose and the proposal panel can never disagree about whether the
             // user is being asked to reshape a week or to give hours up. A cache
             // hit costs nothing; a miss costs one deterministic week generation.
-            const dry = await dryRunWeek(supabase, userId, nextMondayAfter(todayIso)).catch(() => null);
+            const dry = await dryRunWeek(supabase, userId, reviewPlanWeek(todayIso)).catch(() => null);
 
             const proposals = buildProposals(usage, todayIso, {
                 dryRun: dry?.ok ? { ok: true, unscheduledByGoal: dry.unscheduledByGoal } : null,

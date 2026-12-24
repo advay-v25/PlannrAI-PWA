@@ -887,14 +887,15 @@ export class PatchService {
         // with ops that DO have inverses (weekly review edits goals and
         // regenerates the week in one patch), so both halves must run:
         // the snapshot restores schedule_blocks, the inverse ops restore goals.
-        const REGEN_OPS = ['replan_week', 'plan_next_week', 'replan_day'];
+        // `plan_next_week` is the old name of plan_current_week, kept for saved runs.
+        const REGEN_OPS = ['replan_week', 'plan_current_week', 'plan_next_week', 'replan_day'];
         const originalOps = ((run.patch as Patch)?.ops || []) as PatchOp[];
         const needsSnapshot = originalOps.some((o) => REGEN_OPS.includes(o.op));
 
         let snapshotChanges = 0;
         if (needsSnapshot && run.schedule_version_id) {
             console.log(`[PatchService] Restoring snapshot ${run.schedule_version_id} for regeneration op`);
-            const restored = await this.restoreFromSnapshot(userId, run.schedule_version_id, supabase);
+            const restored = await this.restoreFromSnapshot(userId, run.schedule_version_id, originalOps, supabase);
             if (restored) snapshotChanges = 1;
             else console.error('[PatchService] Snapshot restore failed');
         }
@@ -1049,33 +1050,37 @@ export class PatchService {
 
 
     /**
-     * Create a full schedule snapshot in schedule_versions
+     * Every date a snapshot of these ops covers. Restoring needs the same answer
+     * as creating: a day that was empty leaves no row in the snapshot, and must
+     * still be cleared.
      */
-    private static async createSnapshot(userId: string, patch: Patch, supabase: SupabaseClient) {
-        // Find relevant dates from operations
+    private static snapshotDates(ops: PatchOp[], takenAt: Date): string[] {
         const dates = new Set<string>();
-        patch.ops.forEach(op => {
+        ops.forEach(op => {
             if (op.date) dates.add(op.date);
             if (op.payload?.date) dates.add(op.payload.date);
             if (op.event?.date) dates.add(op.event.date);
         });
+        if (dates.size > 0 && dates.size < 10) return Array.from(dates);
 
-        const query = supabase
+        // Dates are vague or too many: a week back to two weeks ahead
+        return Array.from({ length: 22 }, (_, i) =>
+            new Date(takenAt.getTime() + (i - 7) * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
+    }
+
+    /**
+     * Create a full schedule snapshot in schedule_versions
+     */
+    private static async createSnapshot(userId: string, patch: Patch, supabase: SupabaseClient) {
+        const takenAt = new Date();
+        const { data: blocks, error: readError } = await supabase
             .from('schedule_blocks')
             .select('*')
-            .eq('user_id', userId);
+            .eq('user_id', userId)
+            .in('date', this.snapshotDates(patch.ops, takenAt));
 
-        if (dates.size > 0 && dates.size < 10) {
-            query.in('date', Array.from(dates));
-        } else {
-            // Default to ±1 week if dates are vague or too many
-            const now = new Date();
-            const start = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-            const end = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-            query.gte('date', start).lte('date', end);
-        }
-
-        const { data: blocks } = await query;
+        // An empty snapshot saved after a failed read would make undo delete everything
+        if (readError) throw readError;
 
         const { data: version, error } = await supabase
             .from('schedule_versions')
@@ -1084,7 +1089,7 @@ export class PatchService {
                 week_start: new Date().toISOString().split('T')[0], // Placeholder
                 snapshot: blocks || [],
                 source: 'ai_optimize',
-                created_at: new Date().toISOString()
+                created_at: takenAt.toISOString()
             })
             .select('id')
             .single();
@@ -1096,10 +1101,12 @@ export class PatchService {
     /**
      * Restore schedule from a snapshot
      */
-    private static async restoreFromSnapshot(userId: string, versionId: string, supabase: SupabaseClient): Promise<boolean> {
+    private static async restoreFromSnapshot(
+        userId: string, versionId: string, ops: PatchOp[], supabase: SupabaseClient
+    ): Promise<boolean> {
         const { data: version } = await supabase
             .from('schedule_versions')
-            .select('snapshot')
+            .select('snapshot, created_at')
             .eq('id', versionId)
             .eq('user_id', userId)
             .single();
@@ -1107,15 +1114,18 @@ export class PatchService {
         if (!version) return false;
 
         const snapshot = version.snapshot as any[];
-        const dates = Array.from(new Set(snapshot.map(b => b.date)));
+        const dates = this.snapshotDates(ops, new Date(version.created_at));
 
-        if (dates.length > 0) {
-            // 1. Clear existing for those dates
-            await supabase
-                .from('schedule_blocks')
-                .delete()
-                .eq('user_id', userId)
-                .in('date', dates);
+        // 1. Clear those dates, keeping what was there in case the insert fails
+        const { data: cleared, error: clearError } = await supabase
+            .from('schedule_blocks')
+            .delete()
+            .eq('user_id', userId)
+            .in('date', dates)
+            .select('*');
+        if (clearError) {
+            console.error('[PatchService] Restore clear failed:', clearError);
+            return false;
         }
 
         // 2. Insert snapshot (preserving IDs if possible, but careful with constraints)
@@ -1129,6 +1139,10 @@ export class PatchService {
             const { error } = await supabase.from('schedule_blocks').insert(blocksToInsert);
             if (error) {
                 console.error('[PatchService] Restore insert failed:', error);
+                if (cleared?.length) {
+                    const { error: putBackError } = await supabase.from('schedule_blocks').insert(cleared);
+                    if (putBackError) console.error('[PatchService] Could not put cleared blocks back:', putBackError);
+                }
                 return false;
             }
         }
@@ -1749,7 +1763,7 @@ export class PatchService {
                 // beyond the 30-day horizon /api/anchors materialises on create.
                 const { data: commitments } = await supabase
                     .from('commitments')
-                    .select('id, title, start_time, end_time, days_of_week')
+                    .select('id, title, start_time, end_time, days_of_week, travel_time_before, travel_time_after')
                     .eq('user_id', userId)
                     .eq('is_active', true);
                 for (const c of commitments || []) {

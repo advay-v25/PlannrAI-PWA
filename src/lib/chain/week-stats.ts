@@ -14,7 +14,7 @@ import {
 import { computeWindows, archetypeFor, pct, DAY_NAMES } from './productivity';
 import { dayCompletion, isPending, scoredBlocks, type DayCompletion } from './completion';
 import { buildProposals, untouchedGoals, type GoalUsage, type ProposedChange, type TimeOfDay } from './proposals';
-import { dryRunWeek, nextMondayAfter, type DryRunResult } from '@/lib/scheduling/dry-run';
+import { dryRunWeek, reviewPlanWeek, type DryRunResult } from '@/lib/scheduling/dry-run';
 import { DEFAULT_TIMEZONE } from '@/lib/timezone';
 
 /**
@@ -716,7 +716,7 @@ export async function computeWeekStats(
     // exactly once per request (and is memoised per user+week), persists
     // nothing, and a failure is a well-formed "we don't know" rather than a
     // throw — see src/lib/scheduling/dry-run.ts.
-    const planWeekStart = nextMondayAfter(today);
+    const planWeekStart = reviewPlanWeek(today);
     let dry: DryRunResult;
     try {
         dry = await dryRunWeek(supabase, userId, planWeekStart);

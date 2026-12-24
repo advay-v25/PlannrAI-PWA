@@ -1,13 +1,16 @@
 import { secureApiRoute, apiSuccess } from '@/lib/security/api-protection';
+import { getUserTimezone, nowInTimezone } from '@/lib/timezone';
 
 export const GET = secureApiRoute(
     async (context) => {
         const { supabase, userId } = context;
         try {
             // Check proactive trigger: look at today's schedule for anomalies
-            const today = new Date().toISOString().split('T')[0];
-            const now = new Date();
-            const currentHour = now.getHours();
+            const { data: profile, error: profileError } = await supabase
+                .from('profiles').select('bio_data, created_at, timezone').eq('id', userId).single();
+            if (profileError) console.error('[Coach Proactive] Profile query failed:', profileError.message);
+            const timezone = getUserTimezone(profile?.timezone);
+            const { date: today, time: currentTime } = nowInTimezone(timezone);
 
         const { data: todayBlocks } = await supabase
             .from('schedule_blocks')
@@ -16,23 +19,24 @@ export const GET = secureApiRoute(
             .eq('date', today);
 
         const blocks = todayBlocks || [];
-        const missedBlocks = blocks.filter((b: any) => {
-            if (b.status !== 'planned') return false;
-            const endHour = parseInt((b.end_time || '00:00').split(':')[0]);
-            return endHour < currentHour;
-        });
+        // Sleep, meals and commitments cannot be marked done, so they are neither
+        // missed nor finished.
+        const work = blocks.filter((b: any) => b.block_type === 'goal');
+        const missedBlocks = work.filter((b: any) =>
+            b.status === 'planned'
+            && b.end_time > b.start_time // one that runs past midnight is not over yet
+            && b.end_time.slice(0, 5) <= currentTime);
 
-        const completedBlocks = blocks.filter((b: any) => b.status === 'completed');
+        const completedBlocks = work.filter((b: any) => b.status === 'done');
 
         // Check for needs_rescheduling flag in profile bio_data
-        const { data: profile } = await supabase.from('profiles').select('bio_data, created_at').eq('id', userId).single();
         const bioData = (profile?.bio_data as any) || {};
         const needsRescheduling = bioData.needs_rescheduling === true;
         const pendingGoal = bioData.pending_goal_update || 'your settings';
 
         // Generate a proactive suggestion based on schedule state
         let suggestion = null;
-        const isDayOne = profile?.created_at?.startsWith(today);
+        const isDayOne = !!profile?.created_at && nowInTimezone(timezone, new Date(profile.created_at)).date === today;
 
         if (needsRescheduling) {
             suggestion = {
@@ -59,7 +63,7 @@ export const GET = secureApiRoute(
                 query: `I missed ${missedBlocks.length} blocks today. Help me adapt the rest of my day.`,
                 priority: 'high',
             };
-        } else if (blocks.length === 0 && currentHour >= 8) {
+        } else if (blocks.length === 0 && currentTime >= '08:00') {
             suggestion = {
                 id: 'no-schedule',
                 dismiss_uid: `empty-${today}`,
@@ -70,7 +74,7 @@ export const GET = secureApiRoute(
                 query: 'Plan my day based on my goals and energy.',
                 priority: 'medium',
             };
-        } else if (completedBlocks.length > 0 && completedBlocks.length === blocks.length) {
+        } else if (completedBlocks.length > 0 && completedBlocks.length === work.length) {
             suggestion = {
                 id: 'all-done',
                 dismiss_uid: `done-${today}`,
