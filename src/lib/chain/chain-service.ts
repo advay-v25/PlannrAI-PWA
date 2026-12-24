@@ -105,8 +105,15 @@ export function shiftDate(isoDate: string, days: number): string {
     return dt.toISOString().slice(0, 10);
 }
 
+/** The unbroken run of complete days that ends at `throughDate`. */
+export function streakThrough(byDate: Map<string, BlockLike[]>, throughDate: string, windowStart: string): number {
+    let streak = 0;
+    for (let d = throughDate; d >= windowStart && isCompleteDay(byDate.get(d) || []); d = shiftDate(d, -1)) streak++;
+    return streak;
+}
+
 /** How far back a recompute is willing to walk. */
-const LOOKBACK_DAYS = 400;
+export const LOOKBACK_DAYS = 400;
 
 export interface ChainState {
     current_streak: number;
@@ -143,13 +150,7 @@ export async function recomputeChain(
     const byDate = groupByDate(blocks || []);
 
     // Current streak: unbroken run of 100% days ending at throughDate.
-    let currentStreak = 0;
-    let cursor = throughDate;
-    while (cursor >= windowStart) {
-        if (!isCompleteDay(byDate.get(cursor) || [])) break;
-        currentStreak++;
-        cursor = shiftDate(cursor, -1);
-    }
+    const currentStreak = streakThrough(byDate, throughDate, windowStart);
 
     // Longest run anywhere in the window, plus the most recent complete day.
     let longestInWindow = 0;
