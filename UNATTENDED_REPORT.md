@@ -50,6 +50,7 @@ On `chore/unattended-sweep`:
 - Prompt 64, chat themes (two commits). Seven bubble colours, each with a solid background, a gradient or none, in dark and light. The palette button at the top of the coach opens the picker; Settings has a link to it. The choice is saved with your profile, and a copy in the browser avoids a flash of the default. If saving fails it says so once, keeps your choice and tries again on the next visit. 66 new tests, and 224 checks in a browser against a made-up backend at 1280px and 390px, dark and light. One change outside the chat was needed: on the coach page the phone's navigation bar is now solid, because its icons disappeared on bright gradients.
 - Prompt 65, your own picture as the background. JPG, PNG or WebP up to 15 MB, by button or by dropping it on the panel, with a dim slider. It is made smaller, turned upright and stripped of location and camera details, and it stays in that browser: nothing is uploaded. Someone else signing in there does not see it. 43 new tests, and 94 checks in a browser. Tested in Chromium only, so try it once in Safari.
 - Prompt 66, large quick prompts in a new chat. They shrink into the small row once the chat starts, and come back if the message is stopped. They sit side by side when the chat is wide enough and are stacked otherwise, for example on a tablet with both sidebars open. 13 new tests, and 354 checks in a browser at 1280, 768, 390 and 360px.
+- Prompt 67, a round of fixes on the three above: `169b197`, `db298ee`. See section 6.
 
 ## 4. Not done
 
@@ -63,12 +64,62 @@ On `chore/unattended-sweep`:
 
 ## 5. Final results
 
-On `chore/unattended-sweep`, 24 Dec 2026, after Prompt 66. `npm test`:
+On `chore/unattended-sweep`, 24 Dec 2026, after Prompt 67. `npm test`:
 
 ```
-Test Suites: 44 passed, 44 total
-Tests:       808 passed, 808 total
+Test Suites: 45 passed, 45 total
+Tests:       812 passed, 812 total
 Snapshots:   1 passed, 1 total
 ```
 
 `npx tsc --noEmit`: no output, exit code 0. `npm run build`: exit code 0.
+
+## 6. Chat look
+
+A second look at the chat themes, your own picture and the quick prompts (Prompts 64 to 66). A reviewer who had not seen the work compared it with the three prompts. Nearly everything was there. It listed 16 faults, none of them serious.
+
+**Fixed: 15 of the 16**
+
+- Saving a theme and a coach name in the same second could lose one of them. Now both are kept.
+- A tab left open after someone else signed in could save its theme or picture to the wrong account.
+- Coming back to the window made the nudge blink and the quick prompts jump.
+- Asking something while a past chat was still opening threw you out of that chat. Now you stay in today's chat.
+- The quick prompts could flash up in a chat that already had messages.
+- An old choice that was never saved could replace a newer one from another device.
+- Pictures: other tabs now follow. If a new picture can't be stored, the old one no longer comes back. A failed removal says so. "On another device" is no longer shown when the browser blocks storage. Deleting your account also removes the picture if your profile had not loaded.
+- On a phone, the open theme panel hid errors and "Back to today".
+- Escape in an open option also closed the theme panel.
+- A picture dropped just beside the panel made the browser leave the page.
+- The keyboard focus got lost after choosing a quick prompt.
+
+Also fixed, from its list of suspicions: a live update of your profile with parts missing could reset the theme, the chat could stay blank for a while when offline, and photos with stray bytes between their sections were refused.
+
+The 16th was not a fault: the spinner already stands still when the device asks for less motion.
+
+**Left, and why**
+
+- A tab left open under the previous account still shows that person's data. This is older than the themes and affects the whole app. Reloading the app when the account changes would solve it.
+- The old theme can come back for a moment if another change to your profile arrives late.
+- In browsers that can't write WebP, a PNG or WebP picture is kept as PNG, so it can take a few MB. JPG would lose see-through parts.
+- A JPG that is cut off at the end is refused as damaged, even if some browsers would still show it.
+- `PUT /api/profile` can still lose one of two changes made at once, but nothing in the app calls it. Onboarding has the same pattern, but runs before the coach can be used.
+- With the text at 200% on a very small phone (360 by 640) everything can be reached, but little room is left for the messages.
+
+**Checked in Chromium, against a made-up backend**
+
+- 748 checks on themes, pictures, quick prompts and these fixes, none failed.
+- Home, Goals, Mindspace and Review look the same as before Prompt 64, in dark and light, at 1280px and 390px. Calendar differs by at most 16 pixels in dark mode. Settings has the new "Chat theme" row.
+- Selected text was readable on every page checked.
+- 200 messages scroll smoothly on a phone-sized window with the processor slowed 4 times, with a gradient and with a picture (no frame over 34 ms).
+- No approved colour was changed.
+
+Safari, a real phone, your account and the real database were not tested.
+
+**Try on your own phone**
+
+1. Choose a few themes in dark and light, then a photo you took upright. It should be the right way up.
+2. With the photo as background, tap the message box. The picture should not jump when the keyboard opens.
+3. Choose a theme on the phone, then open the coach on your laptop. The theme should be there; the picture stays on the phone.
+4. Rename the coach right after choosing a theme, then reload. Both should be kept.
+5. Start a new chat, tap a quick prompt, stop it. The large prompts should come back.
+6. Set the phone's text size to the largest and open a new chat.
