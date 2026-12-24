@@ -7,6 +7,12 @@
  */
 type Row = Record<string, any>;
 
+/** Plain columns, and `json_column->>key`. */
+const read = (row: Row, column: string) => {
+    const [name, key] = column.split('->>');
+    return key ? row[name]?.[key] : row[name];
+};
+
 export function fakeSupabase(tables: Record<string, Row[]>, columns: Record<string, string[]> = {}) {
     let nextId = 1;
 
@@ -45,7 +51,7 @@ export function fakeSupabase(tables: Record<string, Row[]>, columns: Record<stri
         };
 
         const filter = (test: (value: any, arg: any) => boolean) => (column: string, arg: any) => {
-            filters.push(r => test(r[column], arg));
+            filters.push(r => test(read(r, column), arg));
             return query;
         };
         const query: any = {

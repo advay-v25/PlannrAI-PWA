@@ -9,6 +9,8 @@ type ApiOptions = RequestInit & {
     throwOnError?: boolean;
     clientMode?: 'default' | 'best_effort';
     timeout?: number;
+    /** Send again after a 5xx or network error. GETs always do; anything else may run twice. */
+    retry?: boolean;
 };
 
 export class ApiError extends Error {
@@ -85,7 +87,8 @@ async function fetchWithTimeout(resource: RequestInfo, options: RequestInit & { 
 
 export const apiClient = {
     async fetch<T = any>(endpoint: string, options: ApiOptions = {}): Promise<T> {
-        const { skipAuth, throwOnError = true, headers, clientMode = 'default', ...rest } = options;
+        const { skipAuth, throwOnError = true, headers, clientMode = 'default', retry, ...rest } = options;
+        const mayRepeat = retry ?? (rest.method || 'GET').toUpperCase() === 'GET';
         const finalHeaders: Record<string, string> = { 'Content-Type': 'application/json', ...(headers as Record<string, string> || {}) };
 
         // Inject CSRF Token for mutations
@@ -251,7 +254,7 @@ export const apiClient = {
                     || error.message.includes('fetch');
                 // AbortError (timeout) is NOT retryable — the route is just slow, retrying wastes time
 
-                if (!isRetryable || attempt === MAX_RETRIES) {
+                if (!mayRepeat || !isRetryable || attempt === MAX_RETRIES) {
                     if (throwOnError) {
                         console.warn(`[apiClient] Call Failed [${endpoint}]`, error.message);
                         throw error;

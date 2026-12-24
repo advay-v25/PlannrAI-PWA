@@ -24,6 +24,14 @@ export const POST = secureApiRoute(
                 }, { status: 500 });
             }
 
+            // So the Undo button does not come back when the chat is reopened
+            const { error: markError } = await supabase
+                .from('coach_messages')
+                .update({ patch_applied: { undo_token, undone: true } })
+                .eq('user_id', user.id)
+                .eq('patch_applied->>undo_token', undo_token);
+            if (markError) console.error('[Coach Undo] Could not mark message as undone:', markError.message);
+
             return NextResponse.json({
                 success: true,
                 message: 'Changes undone successfully',

@@ -225,6 +225,7 @@ export function CoachChat({ onCalendarUpdate, initialQuickAction }: CoachChatPro
         sendMessage,
         applyOption,
         undo,
+        retryMessage,
         clearError,
         loadHistory,
         clearConversation,
@@ -253,10 +254,9 @@ export function CoachChat({ onCalendarUpdate, initialQuickAction }: CoachChatPro
     // moment the user visited another tab and came back. "New Chat" (below)
     // remains the explicit, intentional way to start fresh.
     useEffect(() => {
-        // Fetch past conversations for the left sidebar on mount
+        // On mount, and again once a new chat gets its id with the first reply
         (async () => {
             try {
-                setIsLoadingHistoryList(true);
                 const res = await apiClient.get<any>('/api/coach/conversations');
                 if (res) setPastConversations(res.conversations || []);
             } catch (err) {
@@ -265,7 +265,7 @@ export function CoachChat({ onCalendarUpdate, initialQuickAction }: CoachChatPro
                 setIsLoadingHistoryList(false);
             }
         })();
-    }, []);
+    }, [conversationId]);
 
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const messagesContainerRef = useRef<HTMLDivElement>(null);
@@ -584,8 +584,8 @@ export function CoachChat({ onCalendarUpdate, initialQuickAction }: CoachChatPro
         }
     };
 
-    const handleUndo = async () => {
-        const success = await undo();
+    const handleUndo = async (messageId?: string) => {
+        const success = await undo(messageId);
         if (success) onCalendarUpdate?.();
     };
 
@@ -782,6 +782,19 @@ export function CoachChat({ onCalendarUpdate, initialQuickAction }: CoachChatPro
                         <div key={message.id || index} className="space-y-3">
                             <CoachMessageBubble message={message} />
 
+                            {message.failed && (
+                                <div className="flex justify-end items-center gap-2 text-xs text-[var(--color-error)]">
+                                    Not sent
+                                    <button
+                                        onClick={() => retryMessage(message.id)}
+                                        disabled={isLoading}
+                                        className="font-semibold underline disabled:opacity-50"
+                                    >
+                                        Try again
+                                    </button>
+                                </div>
+                            )}
+
                             {/* Inline options */}
                             {message.role === 'assistant' &&
                                 message.options &&
@@ -876,7 +889,7 @@ export function CoachChat({ onCalendarUpdate, initialQuickAction }: CoachChatPro
                                         </div>
                                         {message.undoToken && (
                                             <button
-                                                onClick={e => { e.stopPropagation(); handleUndo(); }}
+                                                onClick={e => { e.stopPropagation(); handleUndo(message.id); }}
                                                 disabled={isLoading}
                                                 className="ml-2 flex-shrink-0 flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[var(--color-error)]/10 border border-[var(--color-error)]/20 text-[10px] font-bold text-[var(--color-error)] uppercase tracking-wide hover:bg-[var(--color-error)]/20 transition-all disabled:opacity-50"
                                             >
@@ -963,7 +976,7 @@ export function CoachChat({ onCalendarUpdate, initialQuickAction }: CoachChatPro
                 {canUndo && !isLoading && (
                     <div className="z-10 px-4 md:px-8 py-3 border-t border-[var(--glass-border)] bg-[var(--glass-bg)] backdrop-blur-sm flex justify-center shrink-0">
                         <button
-                            onClick={handleUndo}
+                            onClick={() => handleUndo()}
                             className="text-[10px] font-bold text-[var(--color-primary)] hover:text-[var(--color-primary-hover)] uppercase tracking-wide flex items-center gap-2"
                         >
                             <RotateCcw className="w-3 h-3" aria-hidden="true" /> Revert Last Protocol

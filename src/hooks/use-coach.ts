@@ -20,6 +20,8 @@ export interface CoachMessage {
   isApplying?: boolean;
   selected_option_id?: string;
   undoToken?: string | null;
+  /** A user message that never got a reply. Shown with "Try again". */
+  failed?: boolean;
   timestamp?: number;
   // Set on messages that originate from a quick-action (not the running
   // `conversationId`) — quick-action always persists as its own separate
@@ -53,7 +55,9 @@ interface CoachState extends PersistentCoachData {
   updateMessage: (messageId: string, changes: Partial<CoachMessage>) => void;
   stopGenerating: () => Promise<string>;
   applyOption: (messageId: string, optionId: string) => Promise<ProposedOption | boolean>;
-  undo: () => Promise<boolean>;
+  /** Undoes the change made from one message, or the latest change. */
+  undo: (messageId?: string) => Promise<boolean>;
+  retryMessage: (messageId: string) => Promise<{ success: boolean; error?: string }>;
   clearError: () => void;
   refreshContext: () => Promise<void>;
   loadProactiveInsight: () => Promise<void>;
@@ -122,18 +126,13 @@ export const useCoach = create<CoachState>()(
         const { abortController, messages, conversationId } = get();
         if (abortController) {
           abortController.abort();
-          
-          const cancelMsg: CoachMessage = {
-              id: crypto.randomUUID(),
-              role: 'assistant',
-              content: 'Prompt cancelled.',
-              timestamp: Date.now()
-          };
-          
+
+          // Hand the message back for editing, as if it was never sent
+          const stopped = messages.findLast(m => m.role === 'user');
           set({
             isLoading: false,
             abortController: null,
-            messages: [...messages, cancelMsg]
+            messages: messages.filter(m => m !== stopped)
           });
           
           // If this was the first turn, delete the transient conversation so it doesn't save
@@ -145,7 +144,7 @@ export const useCoach = create<CoachState>()(
               }
           }
           
-          return 'Prompt cancelled.';
+          return stopped?.content || '';
         }
         return '';
       },
@@ -313,15 +312,18 @@ export const useCoach = create<CoachState>()(
           return { success: true };
         } catch (error: any) {
           console.error("Coach Error:", error);
-          const errorMessage = error.message || "Connection issue. Please try again.";
+          const errorMessage = error.name === 'AbortError'
+            ? 'That took too long. Try again.'
+            : error.message || "Connection issue. Please try again.";
           
-          if (error.name === 'AbortError') {
+          // apiClient's own timeout is also an AbortError; only this signal means Stop
+          if (abortController.signal.aborted) {
             console.log('[Coach] Generation stopped by user');
             return { success: false, error: 'Stopped by user' };
           }
 
           set(state => ({
-            messages: state.messages.filter(m => m.id !== userMsg.id),
+            messages: state.messages.map(m => m.id === userMsg.id ? { ...m, failed: true } : m),
             isLoading: false,
             error: errorMessage,
             connectionStatus: 'disconnected',
@@ -331,6 +333,13 @@ export const useCoach = create<CoachState>()(
 
           return { success: false, error: errorMessage };
         }
+      },
+
+      retryMessage: async (messageId: string) => {
+        const message = get().messages.find(m => m.id === messageId);
+        if (!message || get().isLoading) return { success: false };
+        set(state => ({ messages: state.messages.filter(m => m.id !== messageId) }));
+        return get().sendMessage(message.content);
       },
 
       // Appends messages that were produced outside the normal sendMessage
@@ -470,33 +479,42 @@ export const useCoach = create<CoachState>()(
         }
       },
 
-      undo: async () => {
-        const { lastUndoToken } = get();
-        if (!lastUndoToken) return false;
+      undo: async (messageId?: string) => {
+        const token = messageId
+          ? get().messages.find(m => m.id === messageId)?.undoToken
+          : get().lastUndoToken;
+        if (!token) return false;
 
         try {
-          const res = await apiClient.post<any>('/api/coach/undo', { undo_token: lastUndoToken });
+          const res = await apiClient.post<any>('/api/coach/undo', { undo_token: token });
 
           if (res?.success === false || res?.ok === false) {
             throw new Error(res?.error?.message || res?.error || 'Undo failed');
           }
 
-          set(state => ({ 
-            canUndo: false, 
-            lastUndoToken: null,
-            messages: [
-              ...state.messages,
-              {
-                id: crypto.randomUUID(),
-                role: 'assistant',
-                content: 'Change reverted',
-                timestamp: Date.now()
-              }
-            ]
-          }));
+          set(state => {
+            const messages = state.messages.map(m => m.undoToken === token ? { ...m, undoToken: null } : m);
+            const lastUndoToken = state.lastUndoToken === token
+              ? messages.findLast(m => m.undoToken)?.undoToken ?? null
+              : state.lastUndoToken;
+            return {
+              canUndo: !!lastUndoToken,
+              lastUndoToken,
+              messages: [
+                ...messages,
+                {
+                  id: crypto.randomUUID(),
+                  role: 'assistant',
+                  content: 'Change reverted',
+                  timestamp: Date.now()
+                }
+              ]
+            };
+          });
           return true;
         } catch (error) {
           console.error('[Coach] Undo error:', error);
+          set({ error: "Couldn't undo that change. It may have been undone already." });
           return false;
         }
       },
@@ -596,15 +614,23 @@ export const useCoach = create<CoachState>()(
         const { error, messages } = get();
         if (!error || messages.length === 0) return;
         
-        // Retry the last user message
-        const lastUserMessage = [...messages].reverse().find(m => m.role === 'user');
-        if (lastUserMessage) {
-          get().sendMessage(lastUserMessage.content);
-        }
+        // Retry the last message that got no reply
+        const failed = messages.findLast(m => m.failed);
+        if (failed) get().retryMessage(failed.id);
       }
     }),
     {
       name: STORAGE_KEY,
+      // A chat closed mid-apply was saved as still applying, and nothing would ever clear it
+      merge: (persisted, current) => {
+        const saved = (persisted || {}) as Partial<PersistentCoachData>;
+        return {
+          ...current,
+          ...saved,
+          messages: (saved.messages || []).map(m =>
+            m.isApplying ? { ...m, isApplying: false, selected_option_id: undefined } : m)
+        };
+      },
       partialize: (state): Partial<PersistentCoachData> => ({
         messages: state.messages.slice(-50),
         conversationId: state.conversationId,

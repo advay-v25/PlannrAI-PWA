@@ -47,14 +47,16 @@ export const GET = secureApiRoute(async (context) => {
         }
     }
 
-    const { data: messages } = await supabase
+    // Newest 50, then back into reading order
+    const { data: messages, error } = await supabase
         .from('coach_messages')
-        .select('id, role, content, mode, options, selected_option_id, patch_version_id, created_at')
+        .select('id, role, content, mode, options, selected_option_id, patch_applied, created_at')
         .eq('conversation_id', conversationId)
-        .order('created_at', { ascending: true })
-        .limit(50); // increased limit to load full history
+        .order('created_at', { ascending: false })
+        .limit(50);
 
-    let finalMessages = messages || [];
+    if (error) console.error('[Coach History] Messages query failed:', error.message);
+    const finalMessages = [...(messages || [])].reverse();
 
     if (finalMessages.length > 0) {
         const lastMsg = finalMessages[finalMessages.length - 1];
@@ -70,7 +72,7 @@ export const GET = secureApiRoute(async (context) => {
                     mode: null,
                     options: null
                 })
-                .select('id, role, content, mode, options, selected_option_id, patch_version_id, created_at')
+                .select('id, role, content, mode, options, selected_option_id, patch_applied, created_at')
                 .single();
 
             if (newMsg) {
@@ -81,6 +83,9 @@ export const GET = secureApiRoute(async (context) => {
 
     return apiSuccess({
         conversation_id: conversationId,
-        messages: finalMessages,
+        messages: finalMessages.map(({ patch_applied, ...message }: any) => ({
+            ...message,
+            undo_token: patch_applied?.undone ? null : patch_applied?.undo_token ?? null,
+        })),
     });
 }, { requireAuth: true, rateLimit: 'userStrict', auditAction: 'fetch_coach_history' });

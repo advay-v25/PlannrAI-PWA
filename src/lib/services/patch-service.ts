@@ -974,7 +974,10 @@ export class PatchService {
                 .from('coach_messages')
                 .update({
                     selected_option_id: optionId,
-                    patch_version_id: patchRunId // We use patchRunId as the undo token
+                    // Not patch_version_id: that references schedule_versions, so a
+                    // patch_runs id there gets the whole update rejected.
+                    patch_applied: { undo_token: patchRunId },
+                    patch_applied_at: new Date().toISOString()
                 })
                 .eq('id', latestMsg.id);
 
