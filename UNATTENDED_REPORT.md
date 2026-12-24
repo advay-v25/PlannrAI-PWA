@@ -113,6 +113,8 @@ The 16th was not a fault: the spinner already stands still when the device asks 
 - 200 messages scroll smoothly on a phone-sized window with the processor slowed 4 times, with a gradient and with a picture (no frame over 34 ms).
 - No approved colour was changed.
 
+Written but not tried out, because they are hard to provoke: a full or failing storage while replacing or removing a picture, removing the picture when an account is deleted, a picture added in a tab under the previous account, errors showing while the theme panel is open on a phone, a profile update with parts missing, the wait for an expired session offline, and photos with stray bytes.
+
 Safari, a real phone, your account and the real database were not tested.
 
 **Try on your own phone**
