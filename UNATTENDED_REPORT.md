@@ -1,6 +1,6 @@
 # Unattended run, 24 Dec 2026
 
-Finished. Nothing has been pushed, merged or deployed, and the live database was not changed. Everything after Prompt 57 was tested with mocks only: no browser, no real AI replies, no real database. `npm run build` was not run on the final code. (57 also had a browser run against a fake backend, and real AI replies to invented data.)
+Finished. Nothing has been pushed, merged or deployed, and the live database was not changed. The code was tested with mocks, and the changed screens in a real browser against a made-up backend (Prompt 61). Not tested since Prompt 57: real AI replies. Never tested: your account or the real database.
 
 ## 1. Needs you
 
@@ -23,11 +23,10 @@ Signed in, on your own account. None of this has been tested against it.
 4. Type a request, use a chip, follow "Do more today" from Home. Then open the coach in a second browser: one chat, in order.
 5. Leave the tab open overnight. The next day should start empty, with yesterday read-only.
 6. On a phone: the input stays above the keyboard.
-7. Rename the coach in Settings (try 20 characters on a phone). The chat should change without a reload. Ask "what's your name?", then reset.
+7. Rename the coach in Settings, ask "what's your name?", then reset.
 8. "remove the last 30 minutes of gym", and two requests in one message. Both now go to the AI, so they take a second or two.
-9. After the lint changes, which no test covers because the test setup has no browser: switch the theme and reload; open Plan Week and Optimize Day and pick a mode; add a goal, then open it; use a dropdown; rename a colour on the to-do board; check notifications in Settings; apply a plan and watch the blocks appear.
-10. Onboarding with a new test account, including at least one commitment and goal.
-11. Apply a plan on the calendar, then use Undo there. It never worked before, so nobody has seen it work.
+9. Onboarding with a new test account, including at least one commitment and goal.
+10. Apply a plan on the calendar, then use Undo there. It never worked before, so nobody has seen it work.
 
 ## 3. Done
 
@@ -44,6 +43,8 @@ On `chore/unattended-sweep`:
 - Task 5, writes that failed silently: `3e77ec5`. Onboarding was the important one: it could say "done" with no goals or commitments saved. It now fails, and trying again adds nothing twice. Bookkeeping failures (streak, audit log, memory) are logged.
 - Task 6, lint: `d470fa5`. 43 of 49 fixed. The six left are in components nothing uses.
 - Task 7, dead code: see `DEAD_CODE.md`. 44 routes and 84 files look unused. Nothing was deleted.
+- Prompt 61, chat: `e165f75`. "Thanks" gets an answer at once, and "my next block" means the next one. 34 new tests.
+- Prompt 61, screens: "fix(calendar): buttons cut off on phones, blocks fading in twice". Theme, Plan Week, Optimize Day, dropdowns, calendar, goal page, to-do board, notification switch and coach were checked at 1280px and 390px. The lint changes broke nothing. Two older faults turned up and are fixed: on a phone the calendar's last buttons, including "add a block", were off the screen, and every block faded in twice when the calendar opened.
 
 ## 4. Not done
 
@@ -52,16 +53,17 @@ On `chore/unattended-sweep`:
 - Task 5 left about 20 silent writes alone, all in routes and files nothing uses (see the dead code list): `ai/translate`, `deviation`, `goals/execute`, `goals/generate-strategy`, `habit-stacks/assist`, `habit-stacks/[id]/complete`, `routines/apply-to-calendar`, `week-service.ts`, `session-manager.ts`, `operation-logger.ts`, `optimization-service.ts`, and `applyPatch` in `calendar-engine.ts`.
 - The first plan after onboarding assumes the commitments are on the calendar. If only that step fails, it is logged and the next planned week repairs it.
 - Saying "undo" when the newest change can't be undone still stops there and says why. It does not go on to an older change, because that would be a guess.
-- Prompt 59: a 20-character name at 390px was handled in the code (the header and placeholder cut off with "…") but not looked at in a browser.
+- Dragging a block on the calendar works, but the block stays put until you let go. It was like that before this work.
+- "Next Friday" said on a Thursday means tomorrow, not the week after. Also not new.
 
 ## 5. Final results
 
-On `chore/unattended-sweep`, 24 Dec 2026, 15:04 IST. `npm test`:
+On `chore/unattended-sweep`, 24 Dec 2026, 15:32 IST. `npm test`:
 
 ```
-Test Suites: 38 passed, 38 total
-Tests:       582 passed, 582 total
+Test Suites: 39 passed, 39 total
+Tests:       616 passed, 616 total
 Snapshots:   1 passed, 1 total
 ```
 
-`npx tsc --noEmit`: no output, exit code 0.
+`npx tsc --noEmit`: no output, exit code 0. `npm run build`: exit code 0.

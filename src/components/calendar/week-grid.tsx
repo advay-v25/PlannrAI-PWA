@@ -721,7 +721,8 @@ function BlockCard({ block, travel: resolvedTravel, layout, onClick, isDayView, 
             onClick={() => { if (!isDragging) onClick(); }}
             className={cn(
                 "absolute rounded-xl overflow-hidden cursor-pointer flex flex-col touch-manipulation",
-                "transition-all duration-300 hover:scale-[1.03] hover:z-20 group backdrop-blur-xl shadow-lg",
+                // Not opacity: framer-motion fades the block in, and a transition on top fades it in twice
+                "[transition-property:all,opacity] [transition-duration:300ms,0s] ease-in-out hover:scale-[1.03] hover:z-20 group backdrop-blur-xl shadow-lg",
                 isDragging ? "opacity-60 z-50 shadow-[0_20px_40px_rgba(249,115,22,0.4)] ring-2 ring-orange-400/80 scale-[1.05]" : colors.edge,
                 colors.bg, colors.border, colors.borderWidth, colors.glow,
                 STATUS_STYLES[block.status] || ''

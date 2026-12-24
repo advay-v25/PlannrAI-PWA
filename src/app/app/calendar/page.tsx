@@ -411,7 +411,7 @@ function CalendarPageInner() {
 
             {/* ── Top Header ────────────────────────────────────── */}
             <div className="shrink-0 px-6 py-3 border-b border-[var(--glass-border)] bg-[var(--glass-bg)] backdrop-blur-xl">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-y-2">
                     {/* Left: Nav + Date */}
                     <div className="flex items-center gap-3">
                         <div className="flex items-center gap-0.5">
