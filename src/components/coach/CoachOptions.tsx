@@ -10,8 +10,7 @@ interface CoachOptionsProps {
     onChoose: (option: ProposedOption) => void;
 }
 
-const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-primary)]';
-const SOLID = 'min-h-10 px-4 rounded-full text-sm font-semibold bg-[var(--color-primary-soft)] text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-bg-primary)] focus-visible:ring-[var(--color-primary)]';
+const SOLID = 'min-h-10 px-4 rounded-full text-sm font-semibold bg-[var(--color-primary-soft)] text-white border border-[var(--bubble-line)] disabled:bg-[var(--chat-surface)] disabled:text-[var(--text-tertiary)]';
 
 /** Removes or shortens a block, so one tap is not enough. */
 const needsSecondTap = (o: ProposedOption) => !!(o.replaces || o.shortened);
@@ -37,7 +36,7 @@ export function CoachOptions({ options, disabled, expired, onChoose }: CoachOpti
         rows.current[id]?.focus();
     };
 
-    const note = expired && <p className="mt-1.5 text-xs text-[var(--text-tertiary)]">These have expired. Ask again for new ones.</p>;
+    const note = expired && <p className="chat-note mt-1.5">These have expired. Ask again for new ones.</p>;
 
     // Several changes at once: the message lists them, so there is only yes to say
     if (options.length === 1 && options[0].plan) {
@@ -51,7 +50,7 @@ export function CoachOptions({ options, disabled, expired, onChoose }: CoachOpti
 
     return (
         <div className="mt-2 max-w-[420px]">
-            <ul className="rounded-2xl border border-[var(--glass-border)] divide-y divide-[var(--glass-border)] overflow-hidden">
+            <ul className="chat-surface rounded-2xl divide-y divide-[var(--bubble-line)] overflow-hidden">
                 {options.map(option => {
                     const open = openId === option.id && !off;
                     return (
@@ -68,7 +67,7 @@ export function CoachOptions({ options, disabled, expired, onChoose }: CoachOpti
                                 onClick={() => (needsSecondTap(option) ? setOpenId(open ? null : option.id) : onChoose(option))}
                                 disabled={off}
                                 aria-expanded={needsSecondTap(option) ? open : undefined}
-                                className={`w-full min-h-11 text-left px-4 py-2.5 disabled:opacity-50 enabled:hover:bg-[var(--glass-bg-hover)] ${FOCUS}`}
+                                className="chat-focus-inside w-full min-h-11 text-left px-4 py-2.5 disabled:opacity-70 enabled:hover:bg-[color-mix(in_srgb,var(--chat-surface),var(--text-primary)_10%)]"
                             >
                                 <span className="block text-[15px] text-[var(--text-primary)]">{option.title}</span>
                                 {option.description && (
@@ -84,7 +83,7 @@ export function CoachOptions({ options, disabled, expired, onChoose }: CoachOpti
                                         </button>
                                         <button
                                             onClick={() => close(option.id)}
-                                            className="min-h-10 px-4 rounded-full text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
+                                            className="min-h-10 px-4 rounded-full text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                                         >
                                             Cancel
                                         </button>

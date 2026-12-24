@@ -199,7 +199,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                     </div>
 
                     {/* Bottom Navigation Dock (Mobile Only) */}
-                    <nav className="md:hidden fixed inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] max-w-md mx-auto h-16 glass-panel rounded-full flex items-center justify-around px-2 z-50">
+                    <nav className={cn(
+                        "md:hidden fixed inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] max-w-md mx-auto h-16 glass-panel rounded-full flex items-center justify-around px-2 z-50",
+                        // The chat's background runs on behind it and can be any colour
+                        pathname === '/app/coach' && "bg-[var(--color-bg-secondary)]!"
+                    )}>
                         {navItems.filter(item => item.label !== 'Review').map((item) => {
                             const isActive = pathname === item.href;
                             return (

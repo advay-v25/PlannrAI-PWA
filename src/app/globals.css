@@ -310,6 +310,35 @@ body::before {
   .coach-fade, .coach-dot { animation: none; }
 }
 
+/* Its colours are the variables that src/lib/chat-themes.ts sets on the chat column.
+   Everything in it is opaque, because the background can be any colour at any point. */
+.chat-surface {
+  background: var(--chat-surface);
+  border: 1px solid var(--bubble-line);
+}
+button.chat-surface:hover:enabled {
+  background: color-mix(in srgb, var(--chat-surface), var(--text-primary) 10%);
+}
+.chat-note {
+  width: fit-content;
+  padding: 2px 8px;
+  border: 1px solid var(--chat-note-line);
+  border-radius: 10px;
+  background: var(--chat-note);
+  color: var(--chat-note-text);
+  font-size: var(--text-xs);
+}
+/* Two rings, one light and one dark, so that one of them shows on any background */
+.chat-look :focus-visible {
+  outline: 2px solid var(--chat-ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--chat-surface);
+}
+.chat-look .chat-focus-inside:focus-visible {
+  outline-offset: -2px;
+  box-shadow: none;
+}
+
 @keyframes float {
   0% {
     transform: translateY(0px);
@@ -672,9 +701,18 @@ textarea::placeholder {
   outline-offset: 2px;
 }
 
+/* The fill colour too: gradient headings are drawn with a transparent one */
 ::selection {
-  background: var(--color-primary-muted);
+  background: var(--color-primary-soft);
   color: white;
+  -webkit-text-fill-color: white;
+}
+
+.chat-bubble-me ::selection,
+.chat-bubble-me::selection {
+  background: var(--bubble-me-text);
+  color: var(--bubble-me);
+  -webkit-text-fill-color: var(--bubble-me);
 }
 
 /* ═══════════════════════════════════════

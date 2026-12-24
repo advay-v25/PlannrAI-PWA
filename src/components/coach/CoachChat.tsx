@@ -1,10 +1,12 @@
 'use client';
 
-import { FormEvent, KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { CSSProperties, FormEvent, KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowUp, ChevronDown, History, Square, X } from 'lucide-react';
+import { useTheme } from '@/components/theme-provider';
 import { useToast } from '@/components/ui/toast';
 import { usePremiumCalendar } from '@/components/calendar/premium-calendar-styles';
 import { apiClient } from '@/lib/api-client';
+import { chatThemeVars, DEFAULT_CHAT_THEME } from '@/lib/chat-themes';
 import { chatDay, QUICK_ACTION_LABELS } from '@/lib/coach/wording';
 import { getFirstName } from '@/lib/profile-name';
 import { cn } from '@/lib/utils';
@@ -25,8 +27,8 @@ interface CoachChatProps {
 const HOUR = 60 * 60 * 1000;
 /** Matches the server's limit. */
 const MAX_LENGTH = 1000;
-const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]';
-const LINK = `text-xs underline underline-offset-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-50 rounded ${FOCUS}`;
+const LINK = 'underline underline-offset-2 disabled:no-underline';
+const ICON_BUTTON = 'w-11 h-11 shrink-0 flex items-center justify-center rounded-full text-[var(--text-secondary)] hover:text-[var(--text-primary)]';
 
 const localDate = (at: number) => new Date(at).toLocaleDateString('en-CA');
 const clock = (at: number) => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -75,6 +77,7 @@ export function CoachChat({ onCalendarUpdate }: CoachChatProps) {
     const isTyping = isLoading || isApplying;
     const coachName = useCoachName();
     const firstName = getFirstName(profile);
+    const { resolvedTheme: mode } = useTheme();
 
     useEffect(() => {
         if (!hasLoadedProactive) loadProactiveInsight();
@@ -253,22 +256,26 @@ export function CoachChat({ onCalendarUpdate }: CoachChatProps) {
     );
 
     return (
-        <div className="flex h-full bg-[var(--color-bg-primary)]">
-            <aside className="w-56 shrink-0 hidden md:flex flex-col border-r border-[var(--glass-border)]">
+        <div className="flex flex-col md:flex-row h-full bg-[var(--color-bg-primary)]">
+            <aside className={'w-56 shrink-0 hidden md:flex flex-col border-r border-[var(--glass-border)]'}>
                 <h2 className="px-5 h-14 shrink-0 flex items-center text-[15px] font-semibold text-[var(--text-primary)]">Chats</h2>
                 <div className="flex-1 overflow-y-auto">{chatList}</div>
             </aside>
 
-            <div className="flex-1 min-w-0 flex flex-col relative">
-                <header className="h-14 shrink-0 px-4 flex items-center gap-2.5 border-b border-[var(--glass-border)]">
+            <div className="chat-look flex-1 min-w-0 min-h-0 flex flex-col relative isolate" style={chatThemeVars(DEFAULT_CHAT_THEME, mode) as CSSProperties}>
+                {/* Stays still while the messages scroll. On a phone it runs on behind the navigation. */}
+                <div aria-hidden="true" className="absolute inset-x-0 top-0 -bottom-28 md:bottom-0 -z-10" style={{ background: 'var(--chat-background)' }} />
+                <header className="h-14 shrink-0 pl-4 pr-2 flex items-center gap-1 border-b border-[var(--bubble-line)] bg-[var(--chat-surface)]">
                     <DonnaAvatar />
-                    <h1 className="flex-1 min-w-0 truncate text-[15px] font-semibold text-[var(--text-primary)]">{coachName}</h1>
+                    <h1 className="ml-1.5 flex-1 min-w-0 truncate text-[15px] font-semibold text-[var(--text-primary)]">{coachName}</h1>
                     <button
                         ref={chatsButton}
-                        onClick={() => setShowChats(!showChats)}
+                        onClick={() => {
+                            setShowChats(!showChats);
+                        }}
                         aria-expanded={showChats}
                         aria-label="Past chats"
-                        className={`md:hidden w-11 h-11 -mr-2 flex items-center justify-center rounded-full text-[var(--text-secondary)] ${FOCUS}`}
+                        className={cn(ICON_BUTTON, 'md:hidden')}
                     >
                         {showChats ? <X className="w-5 h-5" aria-hidden="true" /> : <History className="w-5 h-5" aria-hidden="true" />}
                     </button>
@@ -276,7 +283,7 @@ export function CoachChat({ onCalendarUpdate }: CoachChatProps) {
 
                 {showChats && (
                     <div
-                        className="md:hidden absolute inset-x-0 top-14 bottom-0 z-20 overflow-y-auto bg-[var(--color-bg-primary)] pt-2"
+                        className="md:hidden absolute inset-x-0 top-14 -bottom-28 z-20 overflow-y-auto bg-[var(--color-bg-primary)] pt-2 pb-28"
                         onKeyDown={e => {
                             if (e.key !== 'Escape') return;
                             setShowChats(false);
@@ -291,7 +298,7 @@ export function CoachChat({ onCalendarUpdate }: CoachChatProps) {
                 <div ref={thread} onScroll={onScroll} className="flex-1 min-h-0 overflow-y-auto overscroll-contain [overflow-anchor:none]">
                     <div role="log" aria-label={`Chat with ${coachName}`} className="mx-auto w-full max-w-[720px] min-h-full px-4 py-4 flex flex-col justify-end">
                         {hasMore && (
-                            <button onClick={showEarlier} disabled={isLoadingHistory} className={`${LINK} self-center py-2`}>Earlier messages</button>
+                            <button onClick={showEarlier} disabled={isLoadingHistory} className={`chat-note ${LINK} self-center`}>Earlier messages</button>
                         )}
 
                         {isEmpty && (
@@ -321,11 +328,11 @@ export function CoachChat({ onCalendarUpdate }: CoachChatProps) {
                                         />
                                     )}
                                     {canUndo && (
-                                        <button onClick={() => handleUndo(entry.key)} disabled={isTyping} className={`${LINK} mt-0.5 px-1 py-1.5`}>Undo</button>
+                                        <button onClick={() => handleUndo(entry.key)} disabled={isTyping} className={`chat-note ${LINK} mt-1`}>Undo</button>
                                     )}
                                     {message?.failed && (
-                                        <p className="mt-1 text-right text-xs text-[var(--color-error)]">
-                                            Not sent.{' '}
+                                        <p className="chat-note mt-1 ml-auto">
+                                            <span className="text-[var(--chat-note-error)]">Not sent.</span>{' '}
                                             <button onClick={() => retryMessage(entry.key)} disabled={isTyping} className={LINK}>Try again</button>
                                         </p>
                                     )}
@@ -342,7 +349,7 @@ export function CoachChat({ onCalendarUpdate }: CoachChatProps) {
                             return (
                                 <div key={entry.key} className={startsNew(i) ? '' : entries[i - 1].from === from ? 'mt-0.5' : 'mt-3'}>
                                     {startsNew(i) && entry.at > 0 && (
-                                        <p className="py-3 text-center text-xs text-[var(--text-tertiary)]">
+                                        <p className="chat-note mx-auto my-3">
                                             {chatDay(localDate(entry.at), calendarToday)} {clock(entry.at)}
                                         </p>
                                     )}
@@ -367,20 +374,20 @@ export function CoachChat({ onCalendarUpdate }: CoachChatProps) {
 
                 <p role="status" className="sr-only">{isTyping ? `${coachName} is typing` : ''}</p>
 
-                <div className="relative shrink-0 mx-auto w-full max-w-[720px] px-4 pt-2 pb-3">
+                <div className={cn('relative shrink-0 mx-auto w-full max-w-[720px] px-4 pt-2 pb-3')}>
                     {hasNewBelow && (
                         <button
                             onClick={toBottom}
-                            className={`absolute -top-10 left-1/2 -translate-x-1/2 z-10 min-h-9 px-3.5 flex items-center gap-1 rounded-full border border-[var(--glass-border-hover)] bg-[var(--color-bg-secondary)] text-[13px] text-[var(--text-primary)] ${FOCUS}`}
+                            className="chat-surface absolute -top-10 left-1/2 -translate-x-1/2 z-10 min-h-9 px-3.5 flex items-center gap-1 rounded-full text-[13px] text-[var(--text-primary)]"
                         >
                             New message <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
                     )}
 
                     {error && (
-                        <div role="alert" className="mb-2 flex items-center gap-2 text-[13px] text-[var(--color-error)]">
-                            <span className="flex-1">{error}</span>
-                            <button onClick={clearError} aria-label="Dismiss error" className={`w-9 h-9 -my-2 flex items-center justify-center rounded-full ${FOCUS}`}>
+                        <div role="alert" className="chat-note mb-2 flex items-center gap-2">
+                            <span className="flex-1 text-[13px] text-[var(--chat-note-error)]">{error}</span>
+                            <button onClick={clearError} aria-label="Dismiss error" className="w-9 h-9 -my-1 flex items-center justify-center rounded-full">
                                 <X className="w-4 h-4" aria-hidden="true" />
                             </button>
                         </div>
@@ -407,14 +414,14 @@ export function CoachChat({ onCalendarUpdate }: CoachChatProps) {
                                     maxLength={MAX_LENGTH}
                                     placeholder={`Message ${coachName}`}
                                     aria-label={`Message ${coachName}`}
-                                    className="flex-1 min-w-0 min-h-11 resize-none rounded-[22px] border border-[var(--glass-border-hover)] bg-transparent px-4 py-[10px] text-base md:text-[15px] leading-[22px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] placeholder:truncate focus:outline-none focus:border-[var(--color-primary)]"
+                                    className="flex-1 min-w-0 min-h-11 resize-none chat-surface chat-focus-inside rounded-[22px] px-4 py-[10px] text-base md:text-[15px] leading-[22px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] placeholder:truncate"
                                 />
                                 {isLoading && abortController ? (
-                                    <button type="button" onClick={stop} aria-label="Stop" className={`w-11 h-11 shrink-0 rounded-full flex items-center justify-center bg-[var(--text-primary)] text-[var(--color-bg-primary)] ${FOCUS}`}>
+                                    <button type="button" onClick={stop} aria-label="Stop" className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center bg-[var(--text-primary)] text-[var(--color-bg-primary)]">
                                         <Square className="w-3.5 h-3.5" fill="currentColor" aria-hidden="true" />
                                     </button>
                                 ) : (
-                                    <button type="submit" disabled={isTyping || !input.trim()} aria-label="Send" className={cn('w-11 h-11 shrink-0 rounded-full flex items-center justify-center bg-[var(--color-primary-soft)] text-white disabled:opacity-40', FOCUS)}>
+                                    <button type="submit" disabled={isTyping || !input.trim()} aria-label="Send" className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center border border-[var(--bubble-line)] bg-[var(--color-primary-soft)] text-white disabled:bg-[var(--chat-surface)] disabled:text-[var(--text-tertiary)]">
                                         <ArrowUp className="w-5 h-5" aria-hidden="true" />
                                     </button>
                                 )}

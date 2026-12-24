@@ -17,7 +17,7 @@ function renderInline(text: string): React.ReactNode[] {
 export function DonnaAvatar() {
     const coachName = useCoachName();
     return (
-        <div aria-hidden="true" className="w-7 h-7 shrink-0 rounded-full bg-[var(--bubble-them)] flex items-center justify-center text-[13px] font-semibold text-[var(--text-secondary)]">
+        <div aria-hidden="true" className="w-7 h-7 shrink-0 rounded-full border border-[var(--bubble-line)] bg-[var(--bubble-them)] flex items-center justify-center text-[13px] font-semibold text-[var(--text-secondary)]">
             {coachInitial(coachName)}
         </div>
     );
@@ -47,8 +47,10 @@ export function CoachMessageBubble({ from, last, children }: CoachMessageBubbleP
         <div className={cn('flex coach-fade', isUser && 'justify-end')}>
             <div
                 className={cn(
-                    'max-w-[85%] md:max-w-[75%] px-3.5 py-[9px] rounded-[18px] text-[15px] leading-[1.45] whitespace-pre-line [overflow-wrap:anywhere]',
-                    isUser ? 'bg-[var(--color-primary-soft)] text-white' : 'bg-[var(--bubble-them)] text-[var(--text-primary)]',
+                    'max-w-[85%] md:max-w-[75%] border px-3.5 py-[9px] rounded-[18px] text-[15px] leading-[1.45] whitespace-pre-line [overflow-wrap:anywhere]',
+                    isUser
+                        ? 'chat-bubble-me border-[var(--bubble-me-line)] bg-[var(--bubble-me)] text-[var(--bubble-me-text)]'
+                        : 'border-[var(--bubble-line)] bg-[var(--bubble-them)] text-[var(--bubble-them-text)]',
                     last && (isUser ? 'rounded-br-[5px]' : 'rounded-bl-[5px]'),
                 )}
             >
@@ -63,13 +65,13 @@ export function TypingBubble({ slow }: { slow: boolean }) {
     return (
         <>
             <DonnaRow avatar>
-                <div className="coach-fade w-fit rounded-[18px] rounded-bl-[5px] bg-[var(--bubble-them)] px-3.5 h-10 flex items-center gap-1" aria-hidden="true">
+                <div className="coach-fade w-fit rounded-[18px] rounded-bl-[5px] border border-[var(--bubble-line)] bg-[var(--bubble-them)] px-3.5 h-10 flex items-center gap-1" aria-hidden="true">
                     {[0, 1, 2].map(i => (
                         <span key={i} className="coach-dot w-[7px] h-[7px] rounded-full bg-[var(--text-tertiary)]" style={{ animationDelay: `${i * 200}ms` }} />
                     ))}
                 </div>
             </DonnaRow>
-            {slow && <p className="mt-1 pl-9 text-xs text-[var(--text-tertiary)]">Still looking…</p>}
+            {slow && <p className="chat-note mt-1 ml-9">Still looking…</p>}
         </>
     );
 }
