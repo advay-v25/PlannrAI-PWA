@@ -141,3 +141,42 @@ it('one body block a day: when only today is planned again and Gym is in it, the
     await takeBack();
     expect(rows()).toEqual(before);
 });
+
+/** What was missed the day before, two on yes, "Do it", and on Monday the week is planned in the weekly review. */
+it.each([
+    ['Sunday\'s review on a Monday', LAST_SUN, `${MON}T07:10`],
+    ['Saturday\'s review on a Sunday', '2026-12-19', `${LAST_SUN}T21:00`],
+    ['Friday\'s review on a Saturday', '2026-12-18', '2026-12-19T21:30'],
+])('%s, and then the weekly review, through the routes', async (_name, missedOn, at) => {
+    const missed = () => [
+        block('Gym', missedOn, '16:00', '17:00', { status: 'missed' }), block('Reading', missedOn, '14:00', '14:45', { status: 'missed' }),
+    ];
+    // A day from which almost nothing can be used any more
+    const start = (now: string) => {
+        n = 0;
+        return setup(now, [...lastWeek().filter(b => b.date !== missedOn), ...missed(), ...(at.startsWith('2026-12-19') ? [block('Trip', LAST_SUN, '07:00', '23:00', { block_type: 'flex' })] : [])]);
+    };
+    const nextWeek = () => rows().filter((b: any) => b.date >= MON);
+
+    start(`${MON}T07:10`);
+    await review();
+    const plain = nextWeek().map(line);
+
+    user = `user-${Math.random()}`;
+    start(at);
+    const ids = supabase.tables.schedule_blocks.filter((b: any) => b.status === 'missed').map((b: any) => b.id);
+    const { messages } = await post(quickAction, { action: 'reschedule_missed', block_ids: ids, clientTimezone: 'Asia/Kolkata' });
+    const donnas = messages[messages.length - 1];
+    expect((await post(applyChoice, { message_id: donnas.id, option_id: donnas.options[0].id })).success).toBe(true);
+    expect(nextWeek().map((b: any) => b.title).sort()).toEqual(expect.arrayContaining(['Gym']));
+
+    jest.setSystemTime(new Date(`${MON}T07:10:00+05:30`));
+    const afterDoIt = rows();
+    const { undo: takeBack } = await review();
+
+    expect(rows().filter((b: any) => ids.includes(b.id)).map((b: any) => b.title).sort()).toEqual(['Gym', 'Reading']);
+    expect(nextWeek().filter((b: any) => !ids.includes(b.id)).map(line)).toEqual(plain);
+    expect(overlapping()).toEqual([]);
+    await takeBack();
+    expect(rows()).toEqual(afterDoIt);
+});

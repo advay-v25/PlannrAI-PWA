@@ -20,6 +20,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { BlockDraft } from './week-writer';
 import { timeToMin, addDaysIso } from './week-writer';
+import { firstPlace } from '@/lib/calendar/rescheduled';
 
 /** Block types the generator rebuilds deterministically from the profile. */
 export const BIO_TYPES = new Set(['sleep', 'meal', 'wind_down', 'routine']);
@@ -130,6 +131,24 @@ export function triageMissedBlock(
     };
 }
 
+/** How long after its week a block that was missed in it can still turn up. */
+const LATER_DAYS = 28;
+
+/**
+ * The week as it was planned. A rescheduled block was a one-off, so it counts once,
+ * where it was at first and as missed there, wherever it is now. One that came from
+ * an earlier week does not count at all.
+ */
+function asPlanned(rows: any[], start: string, end: string): any[] {
+    return rows
+        .map(b => {
+            const first = firstPlace(b);
+            return first ? { ...b, ...first, status: 'missed' } : b;
+        })
+        .filter(b => b.date >= start && b.date <= end)
+        .sort((a, b) => `${a.date} ${a.start_time}`.localeCompare(`${b.date} ${b.start_time}`));
+}
+
 /**
  * Copy `sourceWeekStart` forward to `targetWeekStart`.
  *
@@ -159,17 +178,19 @@ export async function copyWeekForward(args: {
     const shift = weekShiftDays(sourceWeekStart, targetWeekStart);
     if (shift !== 7) notes.push(`Copying ${shift / 7} weeks forward (${sourceWeekStart} → ${targetWeekStart}).`);
 
-    const { data: source, error } = await supabase
+    const sourceWeekEnd = addDaysIso(sourceWeekStart, 6);
+    const { data: rows, error } = await supabase
         .from('schedule_blocks')
-        .select('date, start_time, end_time, title, block_type, goal_id, pillar, checklist, status')
+        .select('date, start_time, end_time, title, block_type, goal_id, pillar, checklist, status, meta')
         .eq('user_id', userId)
         .gte('date', sourceWeekStart)
-        .lte('date', addDaysIso(sourceWeekStart, 6))
+        .lte('date', addDaysIso(sourceWeekEnd, LATER_DAYS))
         .order('date')
         .order('start_time');
     if (error) throw new Error(`Could not read the source week: ${error.message}`);
+    const source = asPlanned(rows || [], sourceWeekStart, sourceWeekEnd);
 
-    const goalBlocks = (source || []).filter((b: any) => b.block_type === 'goal' && b.goal_id);
+    const goalBlocks = source.filter((b: any) => b.block_type === 'goal' && b.goal_id);
     if (goalBlocks.length === 0) {
         notes.push(`Week ${sourceWeekStart} has no goal blocks to copy — falling back to a full generation.`);
         return {
@@ -193,7 +214,7 @@ export async function copyWeekForward(args: {
     }
 
     const byDate = new Map<string, any[]>();
-    for (const b of source || []) {
+    for (const b of source) {
         const list = byDate.get(b.date) || [];
         list.push(b);
         byDate.set(b.date, list);
