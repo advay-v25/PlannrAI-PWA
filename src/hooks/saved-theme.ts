@@ -22,6 +22,8 @@ interface Copy<T> {
     unsaved: boolean;
     /** What the server had when it was chosen. If that has changed, another device chose later. */
     base?: T | null;
+    /** What was on its way to the server when it was chosen, so finding that there is not a later choice. */
+    sent?: T | null;
 }
 
 interface Options<T> {
@@ -76,7 +78,7 @@ export function createSavedTheme<T extends Look>({ field, storageKey, name, clea
     function readCopy(userId: string): Copy<T> | null {
         try {
             const saved = JSON.parse(localStorage.getItem(keyOf(userId)) || 'null');
-            return saved && { theme: clean(saved.theme), unsaved: saved.unsaved === true, base: clean(saved.base) };
+            return saved && { theme: clean(saved.theme), unsaved: saved.unsaved === true, base: clean(saved.base), ...('sent' in saved && { sent: clean(saved.sent) }) };
         } catch {
             return null;
         }
@@ -116,6 +118,7 @@ export function createSavedTheme<T extends Look>({ field, storageKey, name, clea
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     let saving = false;
+    let sending: { userId: string; theme: T | null } | null = null;
     let toldAboutFailure = false;
 
     async function save(userId: string) {
@@ -125,6 +128,7 @@ export function createSavedTheme<T extends Look>({ field, storageKey, name, clea
         let saved = false;
         try {
             if (!await isSignedIn(userId)) return;
+            sending = { userId, theme: copy.theme };
             await apiClient.post('/api/settings/update', { [field]: copy.theme });
             saved = true;
             toldAboutFailure = false;
@@ -134,11 +138,12 @@ export function createSavedTheme<T extends Look>({ field, storageKey, name, clea
             toldAboutFailure = true;
         } finally {
             saving = false;
+            sending = null;
         }
         const now = useCopies.getState()[userId];
         if (now !== copy) {
             // Changed again in the meantime
-            if (now?.unsaved && saved) setCopy(userId, { ...now, base: copy.theme });
+            if (now?.unsaved && saved) setCopy(userId, { theme: now.theme, unsaved: true, base: copy.theme });
             saveSoon(userId);
         } else if (saved) {
             setOnProfile(userId, copy.theme);
@@ -162,8 +167,21 @@ export function createSavedTheme<T extends Look>({ field, storageKey, name, clea
         const { profile } = useUserStore.getState();
         const copy = loadCopy(userId);
         const base = copy?.unsaved ? copy.base : profile?.id === userId ? savedTheme(profile) : copy?.theme;
-        setCopy(userId, { theme, unsaved: true, base });
+        // An answer that never came does not mean that it did not arrive
+        const sent = sending?.userId === userId ? sending.theme : copy?.unsaved ? copy.sent : undefined;
+        setCopy(userId, { theme, unsaved: true, base, ...(sent !== undefined && { sent }) });
         saveSoon(userId);
+    }
+
+    /** One that never reached the server gets another try, unless another device has chosen since. */
+    function resume(userId: string) {
+        const fromLastVisit = !(userId in useCopies.getState());
+        const waiting = loadCopy(userId);
+        if (!waiting?.unsaved) return;
+        const onServer = savedTheme(useUserStore.getState().profile);
+        const isOurs = same(waiting.base, onServer) || (waiting.sent !== undefined && same(waiting.sent, onServer));
+        if (fromLastVisit && !isOurs) setCopy(userId, { theme: onServer, unsaved: false });
+        else saveSoon(userId);
     }
 
     /** `ready` is false until it is known whose theme this is. Null is the default. */
@@ -174,16 +192,14 @@ export function createSavedTheme<T extends Look>({ field, storageKey, name, clea
         const copy = held === undefined && userId ? readCopy(userId) : held;
         const theme = themeOf(copy, profile);
 
-        // One that never reached the server gets another try, unless another device has chosen since
+        // On every visit, and when the connection is back
         const hasProfile = !!profile;
         useEffect(() => {
             if (!userId || !hasProfile) return;
-            const fromLastVisit = !(userId in useCopies.getState());
-            const waiting = loadCopy(userId);
-            if (!waiting?.unsaved) return;
-            const onServer = savedTheme(useUserStore.getState().profile);
-            if (fromLastVisit && !same(waiting.base, onServer)) setCopy(userId, { theme: onServer, unsaved: false });
-            else saveSoon(userId);
+            const again = () => resume(userId);
+            again();
+            window.addEventListener('online', again);
+            return () => window.removeEventListener('online', again);
         }, [userId, hasProfile]);
 
         // Keep the copy up to date for the next visit
@@ -215,5 +231,5 @@ export function createSavedTheme<T extends Look>({ field, storageKey, name, clea
         };
     }
 
-    return { keyOf, current, choose, useSaved };
+    return { keyOf, current, choose, resume, useSaved };
 }

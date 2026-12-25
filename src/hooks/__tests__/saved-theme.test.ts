@@ -69,3 +69,45 @@ it('does not save to the account of whoever has signed in since', async () => {
     await jest.advanceTimersByTimeAsync(600);
     expect(mockPost).not.toHaveBeenCalled();
 });
+
+describe('chosen while an earlier choice is on its way, and then the page closes', () => {
+    const nextVisit = () => createSavedTheme<CalendarTheme>({ field: 'calendar_theme', storageKey: 'calendar', name: 'calendar theme', clean: cleanCalendarTheme });
+    const leave = async (first: CalendarTheme | null, last: CalendarTheme | null) => {
+        mockPost.mockImplementationOnce(() => new Promise<void>(() => {}));
+        calendar.choose('u1', first);
+        await jest.advanceTimersByTimeAsync(600);
+        calendar.choose('u1', last);
+        mockPost.mockClear();
+    };
+
+    it.each<[string, CalendarTheme | null, CalendarTheme | null]>([['a theme', OCEAN, GOLD], ['the default, then a theme', null, GOLD], ['a theme, then the default', OCEAN, null]])('keeps the last one: %s', async (_what, first, last) => {
+        mockStore.profile!.bio_data = { calendar_theme: { color: 'slate', background: 'solid' } };
+        await leave(first, last);
+        mockStore.profile = { id: 'u1', bio_data: { calendar_theme: first } }; // it did arrive
+        const visit = nextVisit();
+        visit.resume('u1');
+        await jest.advanceTimersByTimeAsync(600);
+        expect(mockPost.mock.calls.map(c => c[1])).toEqual([{ calendar_theme: last }]);
+        expect(visit.current('u1')).toEqual(last);
+    });
+
+    it('but not over what another device has chosen since', async () => {
+        await leave(OCEAN, GOLD);
+        const theirs = { color: 'copper', background: 'solid' };
+        mockStore.profile = { id: 'u1', bio_data: { calendar_theme: theirs } };
+        const visit = nextVisit();
+        visit.resume('u1');
+        await jest.advanceTimersByTimeAsync(600);
+        expect(mockPost).not.toHaveBeenCalled();
+        expect(visit.current('u1')).toEqual(theirs);
+    });
+});
+
+it('is saved when the connection is back', async () => {
+    mockPost.mockRejectedValueOnce(new Error('offline'));
+    calendar.choose('u1', OCEAN);
+    await jest.advanceTimersByTimeAsync(600);
+    calendar.resume('u1');
+    await jest.advanceTimersByTimeAsync(600);
+    expect(JSON.parse(stored['calendar:u1'])).toEqual({ theme: OCEAN, unsaved: false });
+});
