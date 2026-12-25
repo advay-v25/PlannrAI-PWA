@@ -73,3 +73,10 @@ it.each([
     expect(calendarThemeLike(coach)).toEqual(calendar);
     expect(sameCalendarTheme(calendarThemeLike(coach), calendar)).toBe(true);
 });
+
+it.each(['dark', 'light'] as const)('nothing that lies on the background is see-through (%s)', mode => {
+    const vars = calendarThemeVars({ color: 'ocean', background: 'gradient' }, mode);
+    const surfaces = Object.entries(vars).filter(([name]) => /^--(glass-bg|color-bg|chat-surface|cal-block)/.test(name));
+    expect(surfaces.map(([name]) => name)).toContain('--glass-bg-active'); // ghosts with reduced motion
+    for (const [name, value] of surfaces) expect([name, value]).toEqual([name, expect.not.stringMatching(/rgba|transparent/)]);
+});

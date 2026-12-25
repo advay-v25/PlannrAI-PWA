@@ -519,7 +519,8 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                             <div key={dayIndex} className={cn(
                                 "flex-1 border-r border-[var(--glass-border)] themed:border-[var(--cal-grid)] last:border-r-0 relative transition-colors",
                                 viewMode === 'day' ? 'min-w-0 max-w-full' : 'min-w-[110px]',
-                                isToday && "bg-[var(--glass-bg)] themed:bg-[var(--cal-today)]",
+                                isToday && "bg-[var(--glass-bg)] themed:bg-transparent",
+                                isToday && viewMode === 'week' && "themed:bg-[var(--cal-today)]",
                                 isPast && "bg-[var(--glass-bg)] opacity-80 themed:bg-transparent themed:opacity-100"
                             )}>
                                 {/* Hour Droppables */}
@@ -723,7 +724,8 @@ function BlockCard({ block, travel: resolvedTravel, layout, onClick, isDayView, 
             {...attributes}
             onClick={() => { if (!isDragging) onClick(); }}
             className={cn(
-                "absolute rounded-xl overflow-hidden cursor-pointer flex flex-col touch-manipulation",
+                // Isolated in a theme, as the blur does without one: a short block runs on under the next
+                "absolute rounded-xl overflow-hidden cursor-pointer flex flex-col touch-manipulation themed:isolate",
                 // Not opacity: framer-motion fades the block in, and a transition on top fades it in twice
                 "[transition-property:all,opacity] [transition-duration:300ms,0s] ease-in-out hover:scale-[1.03] hover:z-20 group backdrop-blur-xl shadow-lg",
                 isDragging ? "opacity-60 z-50 shadow-[0_20px_40px_rgba(249,115,22,0.4)] ring-2 ring-orange-400/80 scale-[1.05] themed:shadow-xl themed:ring-[var(--chat-ring)]" : colors.edge,

@@ -55,6 +55,7 @@ export function calendarThemeVars(theme: CalendarTheme | null, mode: ChatMode): 
         '--color-bg-primary': them,
         '--color-bg-secondary': them,
         '--glass-bg': tinted(8),
+        '--glass-bg-active': tinted(8),
         '--glass-bg-hover': tinted(14),
         '--glass-bg-elevated': them,
         '--glass-border': line,
