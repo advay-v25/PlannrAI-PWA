@@ -196,7 +196,18 @@ To see all this: Ctrl+C in the terminal where PlannrAI runs, then `npm run build
 - The default is the first choice. Apart from the new button it looks as before.
 - On a phone, a theme also keeps the hours in place, and the blocks under the names of their days, when you scroll sideways.
 
-`npm test`: 1119 passed, 61 suites. `tsc --noEmit`: clean. The production build succeeds, made in a copy of the repo so that the running app was not disturbed. In the browser: 1,368 checks of all 14 looks, light and dark, Day and Week, at 1440, 1024, 768 and 390px, and 230 of scrolling, dragging, details, planning, choosing and saving. None failed. The lowest contrast of text is 5.21; 4.5 is needed.
+After Prompt 76: `npm test`: 1126 passed, 61 suites. `tsc --noEmit`: clean. The production build succeeds, made in a copy of the repo so that the running app was not disturbed. In the browser: 1,368 checks of all 14 looks, light and dark, Day and Week, at 1440, 1024, 768 and 390px, and 348 of everything else in the calendar. None failed. The lowest contrast of text is 5.21; 4.5 is needed. With 65 blocks in a week, scrolling and dragging in a theme are as smooth as in the default or smoother, also with the processor slowed 4 times.
+
+### What was found and fixed (Prompt 76)
+
+- **The last theme could get lost.** You chose one, then another while the first was still being sent, and closed the page. On the next visit the first one was back. This also happened with the coach's theme.
+- A theme chosen offline waited for your next visit to be saved. Now it is saved when the connection is back, also for the coach.
+- With "reduce motion" on, the ghosts of a plan were see-through in a theme.
+- In Day view, today had a slightly different shade from the other days. The tint is now only for today's column in Week.
+- The text of a block shorter than 15 minutes showed through the block after it, in a theme.
+- After opening the panel from Settings, the address could turn back into `?panel=theme`, so that a refresh opened it again. Also for the coach.
+
+No approved colour was changed.
 
 ### Found in today's calendar, and left
 
@@ -206,6 +217,10 @@ These are in the default look too, and were there before:
 - On a phone, scrolling sideways lets blocks show beside the names of the days, and the hours slide off. With a theme both stay in place.
 - The month picker is see-through and lies behind the names of the days. With a theme it does not.
 - A block you drag hardly moves with the mouse. Only the place where it will land lights up. It does land there.
+- Moving a block by hand has no Undo. The button is only for plans.
+- The coach page also takes questions out of its address (from a button on another page). A refresh by the router could put them back in the same way as the panel. Read in the code, not tried, and left: it decides whether a question is asked twice.
+
+Left in the themes: if it takes more than 1.5 seconds to find out who is signed in, for instance offline, the default can show for a moment. On a very small phone (360 by 640) little of the calendar is left above the open panel.
 
 ### Try this by hand
 
@@ -213,5 +228,6 @@ These are in the default look too, and were there before:
 2. Drag a block, open its details, and use Plan Week.
 3. Change the coach's theme, then reload the calendar: each should keep its own.
 4. On your phone: open the panel, and scroll a week sideways.
+5. Choose a theme, a second later another one, and close the tab at once. The last one should be there when you come back.
 
 Tested with a made-up backend in Chromium only: not in Safari, on a real phone or with your account.
