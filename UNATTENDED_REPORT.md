@@ -185,3 +185,33 @@ A reviewer that had not seen the code checked every point of the three prompts. 
 Tested with a made-up backend in Chromium only: not in Safari, on a real phone or with your account.
 
 To see all this: Ctrl+C in the terminal where PlannrAI runs, then `npm run build && npm start -- -p 3456`.
+
+## 8. Calendar themes
+
+### What was built (Prompt 75, 25 Dec 2026)
+
+- The palette button in the calendar's bar opens a panel with the default look and the coach's seven colours, each as a gradient or a solid colour. Settings links to it.
+- In a theme every block has the same background and border. Only the colour of the title says what kind of block it is. The background stays in place while the blocks scroll over it.
+- The choice is saved on your account, next to the coach's theme and name. The three do not overwrite each other.
+- The default is the first choice. Apart from the new button it looks as before.
+- On a phone, a theme also stops the blocks from showing beside the names of the days when you scroll sideways.
+
+`npm test`: 1119 passed, 61 suites. `tsc --noEmit`: clean. The production build succeeds, made in a copy of the repo so that the running app was not disturbed. In the browser: 1,368 checks of all 14 looks, light and dark, Day and Week, at 1440, 1024, 768 and 390px, and 230 of scrolling, dragging, details, planning, choosing and saving. None failed. The lowest contrast of text is 5.21; 4.5 is needed.
+
+### Found in today's calendar, and left
+
+These are in the default look too, and were there before:
+
+- On a phone the bottom bar covers "Delete Block" in the details of a block. With a theme there is room for it.
+- On a phone, scrolling sideways lets blocks show beside the names of the days, and the hours slide off. With a theme the first is solved, the second is not.
+- The month picker is see-through and lies behind the names of the days. With a theme it does not.
+- A block you drag hardly moves with the mouse. Only the place where it will land lights up. It does land there.
+
+### Try this by hand
+
+1. Choose Ocean in the calendar, scroll in Day and Week, and switch between light and dark.
+2. Drag a block, open its details, and use Plan Week.
+3. Change the coach's theme, then reload the calendar: each should keep its own.
+4. On your phone: open the panel, and scroll a week sideways.
+
+Tested with a made-up backend in Chromium only: not in Safari, on a real phone or with your account.
