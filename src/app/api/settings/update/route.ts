@@ -1,5 +1,6 @@
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { ProfilePreferences } from '@/lib/types/settings';
+import { cleanCalendarTheme } from '@/lib/calendar-themes';
 import { cleanChatTheme } from '@/lib/chat-themes';
 import { cleanCoachName, COACH_NAME_HELP } from '@/lib/coach/coach-name';
 import { getUserToday } from '@/lib/timezone';
@@ -49,6 +50,7 @@ const PreferencesUpdateSchema = z.object({
     max_daily_load_min: z.number().min(0).max(1440).optional(),
     coach_name: z.string().optional(),
     chat_theme: z.unknown(), // checked by cleanChatTheme
+    calendar_theme: z.unknown(), // checked by cleanCalendarTheme
     proactive_level: z.enum(['off', 'low', 'standard']).optional(),
     ask_before_changes: z.boolean().optional(),
     max_ai_options: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
@@ -124,14 +126,19 @@ export const POST = secureApiRoute(
         const coachName = coachNameInput ? cleanCoachName(coachNameInput) : null;
         if (coachNameInput && !coachName) return apiError(COACH_NAME_HELP, 400);
 
-        // So does the look of the chat. Anything that is not a theme means the default.
-        if ('chat_theme' in patch) {
-            const chatTheme = cleanChatTheme(patch.chat_theme);
-            delete patch.chat_theme;
-            const { error } = await updateBioData(supabase, userId, () => ({ chat_theme: chatTheme ?? undefined }));
+        // So do the looks of the chat and the calendar. Anything that is not a theme means the default.
+        const themes = {
+            ...('chat_theme' in patch && { chat_theme: cleanChatTheme(patch.chat_theme) }),
+            ...('calendar_theme' in patch && { calendar_theme: cleanCalendarTheme(patch.calendar_theme) }),
+        };
+        delete patch.chat_theme;
+        delete patch.calendar_theme;
+        if (Object.keys(themes).length > 0) {
+            const toStore = Object.fromEntries(Object.entries(themes).map(([key, theme]) => [key, theme ?? undefined]));
+            const { error } = await updateBioData(supabase, userId, () => toStore);
             if (error) return apiError('Failed to update settings', 500);
             if (Object.keys(validation.data).length === 0 && coachNameInput === undefined && chronotypePatch === undefined) {
-                return apiSuccess({ preferences: { chat_theme: chatTheme } });
+                return apiSuccess({ preferences: themes });
             }
         }
 

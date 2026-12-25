@@ -1,7 +1,7 @@
 'use client';
 
 import { leaveFor } from '@/hooks/use-account-watch';
-import { forgetChatLook } from '@/hooks/use-chat-picture';
+import { forgetLooks } from '@/hooks/use-chat-picture';
 import { useMounted } from '@/hooks/use-mounted';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -453,7 +453,7 @@ function DangerZone() {
         try {
             const { data } = await createClient().auth.getSession();
             await apiClient.post('/api/auth/delete-account', { confirm: 'delete' });
-            if (data.session) await forgetChatLook(data.session.user.id);
+            if (data.session) await forgetLooks(data.session.user.id);
 
             toast.success('Account deleted. Goodbye!');
             // Sign out client and redirect

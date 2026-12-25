@@ -1,3 +1,4 @@
+import type { CalendarTheme } from '@/lib/calendar-themes';
 import type { ChatTheme } from '@/lib/chat-themes';
 
 interface MealWindow {
@@ -46,6 +47,8 @@ export interface ProfilePreferences {
     coach_name?: string;
     /** Lives on profiles.bio_data too. Null means the default look. */
     chat_theme?: ChatTheme | null;
+    /** Likewise for the calendar. */
+    calendar_theme?: CalendarTheme | null;
     proactive_level: 'off' | 'low' | 'standard';
     ask_before_changes: boolean;
     max_ai_options: 1 | 2 | 3;

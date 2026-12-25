@@ -1,6 +1,7 @@
 
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { createClient } from '@/lib/supabase/server';
+import { cleanCalendarTheme } from '@/lib/calendar-themes';
 import { cleanChatTheme } from '@/lib/chat-themes';
 import { cleanCoachName } from '@/lib/coach/coach-name';
 import { DEFAULT_PREFERENCES } from '@/lib/types/settings';
@@ -70,6 +71,7 @@ export const GET = secureApiRoute(
             // Likewise on profiles.bio_data. Empty when it has not been changed.
             coach_name: cleanCoachName(bioData?.coach_name) ?? '',
             chat_theme: cleanChatTheme(bioData?.chat_theme),
+            calendar_theme: cleanCalendarTheme(bioData?.calendar_theme),
         };
 
         return apiSuccess({

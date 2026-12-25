@@ -3,7 +3,9 @@
 import { useEffect } from 'react';
 import { toast } from 'sonner';
 import { create } from 'zustand';
-import { chatThemeKey, chooseChatTheme, currentChatTheme, isSignedIn } from '@/hooks/use-chat-theme';
+import { isSignedIn } from '@/hooks/saved-theme';
+import { calendarThemeKey } from '@/hooks/use-calendar-theme';
+import { chatThemeKey, chooseChatTheme, currentChatTheme } from '@/hooks/use-chat-theme';
 import { deletePicture, loadPicture, PictureError, preparePicture, storePicture } from '@/lib/chat-picture';
 
 interface Picture {
@@ -119,10 +121,11 @@ async function remove(userId: string) {
     }
 }
 
-/** The account is gone, so its look goes from this browser too. */
-export async function forgetChatLook(userId: string) {
+/** The account is gone, so its looks go from this browser too. */
+export async function forgetLooks(userId: string) {
     try {
         localStorage.removeItem(chatThemeKey(userId));
+        localStorage.removeItem(calendarThemeKey(userId));
     } catch {
         // Blocked, so there is nothing in it
     }
