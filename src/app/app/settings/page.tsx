@@ -406,13 +406,23 @@ function AccessibilitySection() {
                     </div>
                 </div>
 
-                <Link href="/app/coach?panel=theme" className="flex items-center gap-3 px-5 py-4 rounded-b-2xl hover:bg-[var(--glass-bg-hover)] transition-colors">
+                <Link href="/app/coach?panel=theme" className="flex items-center gap-3 px-5 py-4 hover:bg-[var(--glass-bg-hover)] transition-colors">
                     <div className="w-9 h-9 rounded-xl bg-[var(--color-primary)]/10 flex items-center justify-center">
                         <Palette className="w-4 h-4 text-[var(--color-primary)]" />
                     </div>
                     <div className="flex-1">
                         <p className="text-sm font-medium text-[var(--text-primary)]">Chat theme</p>
                         <p className="text-xs text-[var(--text-tertiary)]">Bubble colours and background, chosen in the coach</p>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-[var(--text-tertiary)]" aria-hidden="true" />
+                </Link>
+                <Link href="/app/calendar?panel=theme" className="flex items-center gap-3 px-5 py-4 rounded-b-2xl hover:bg-[var(--glass-bg-hover)] transition-colors">
+                    <div className="w-9 h-9 rounded-xl bg-[var(--color-primary)]/10 flex items-center justify-center">
+                        <Calendar className="w-4 h-4 text-[var(--color-primary)]" />
+                    </div>
+                    <div className="flex-1">
+                        <p className="text-sm font-medium text-[var(--text-primary)]">Calendar theme</p>
+                        <p className="text-xs text-[var(--text-tertiary)]">Colours and background, chosen in the calendar</p>
                     </div>
                     <ChevronRight className="w-4 h-4 text-[var(--text-tertiary)]" aria-hidden="true" />
                 </Link>

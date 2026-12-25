@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, useEffect, useMemo, useCallback, Suspense, type CSSProperties } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef, Suspense, type CSSProperties } from 'react';
 import { useCalendar } from '@/hooks/use-calendar';
 import { useCalendarTheme } from '@/hooks/use-calendar-theme';
+import { useChatTheme } from '@/hooks/use-chat-theme';
 import { calendarThemeVars } from '@/lib/calendar-themes';
 import { apiClient } from '@/lib/api-client';
 import Link from 'next/link';
@@ -11,13 +12,14 @@ import { cn } from '@/lib/utils';
 
 import { WeekGrid } from '@/components/calendar/week-grid';
 import { BlockInspector } from '@/components/calendar/block-inspector';
+import { CalendarThemePanel } from '@/components/calendar/calendar-theme-panel';
 import { useToast } from '@/components/ui/toast';
 import { format, startOfWeek, addDays, addWeeks, subWeeks, subDays, isSameDay, getDaysInMonth, startOfMonth, getDay } from 'date-fns';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
     ChevronLeft, ChevronRight, Plus, Zap, Layout,
     RotateCcw, Loader2, Calendar, Sparkles, MessageSquare,
-    Target, Clock, CheckCircle2, X, Download
+    Target, Clock, CheckCircle2, X, Download, Palette
 } from 'lucide-react';
 
 import { ConflictModal } from '@/components/calendar/conflict-modal';
@@ -225,7 +227,27 @@ function CalendarPageInner() {
     const [showPlanWeekModal, setShowPlanWeekModal] = useState(false);
     const [showOptimizerModal, setShowOptimizerModal] = useState(false);
 
-    const { theme, mode, ready } = useCalendarTheme();
+    // One panel at a time: the theme, or the details of a block
+    const { theme, mode, ready, choose } = useCalendarTheme();
+    const { theme: coachTheme } = useChatTheme();
+    const wantsThemes = searchParams.get('panel') === 'theme';
+    const [showThemes, setShowThemes] = useState(wantsThemes);
+    const themeButton = useRef<HTMLButtonElement>(null);
+    const openBlock = (block: any) => {
+        setShowThemes(false);
+        setSelectedBlock(block);
+    };
+    const closeThemes = () => {
+        setShowThemes(false);
+        themeButton.current?.focus();
+    };
+    // The link in Settings opens the panel. A refresh should not.
+    useEffect(() => {
+        if (!wantsThemes) return;
+        const url = new URL(window.location.href);
+        url.searchParams.delete('panel');
+        window.history.replaceState(window.history.state, '', url);
+    }, [wantsThemes]);
 
     const [autoPlanned, setAutoPlanned] = useState(false);
 
@@ -538,6 +560,20 @@ function CalendarPageInner() {
                             <Download className="w-4 h-4" />
                         </button>
 
+                        <button
+                            ref={themeButton}
+                            onClick={() => {
+                                setSelectedBlock(null);
+                                setShowThemes(!showThemes);
+                            }}
+                            aria-expanded={showThemes}
+                            aria-label="Calendar theme"
+                            title="Calendar theme"
+                            className="p-2 max-sm:px-1.5 rounded-lg text-[var(--text-tertiary)]
+                            hover:bg-[var(--glass-bg)] hover:text-[var(--text-primary)] transition-all">
+                            <Palette className="w-4 h-4" aria-hidden="true" />
+                        </button>
+
                         <div className={cn("w-px h-5 bg-[var(--glass-bg)] mx-1", lastUndoToken && "max-sm:hidden")} />
 
 
@@ -580,7 +616,7 @@ function CalendarPageInner() {
                 <WeeklyProgressBar blocks={blocks} weekStart={weekStart} />
 
                 {/* Grid Area */}
-                <main className={cn("flex-1 overflow-hidden relative", theme && "max-md:pb-28")}
+                <main className={cn("flex-1 overflow-hidden relative", theme && !showThemes && "max-md:pb-28")}
                     // It is this that is as tall as what can be seen. The grid scrolls over it.
                     style={theme ? { background: 'var(--cal-background)' } : undefined}>
                     {/* Empty State for Day view (any empty day) */}
@@ -615,7 +651,7 @@ function CalendarPageInner() {
                         date={selectedDate}
                         blocks={blocks}
                         onBlockMove={handleBlockMove}
-                        onBlockSelect={setSelectedBlock}
+                        onBlockSelect={openBlock}
                         onCellClick={handleCellClick}
                         viewMode={viewMode}
                         planningPhase={planningPhase}
@@ -671,6 +707,20 @@ function CalendarPageInner() {
                         </>
                     )}
                 </AnimatePresence>
+
+                {showThemes && (
+                    // Without a theme it lies on the normal page
+                    <div className="contents" style={theme ? undefined : { '--chat-surface': 'var(--color-bg-primary)' } as CSSProperties}>
+                        <CalendarThemePanel
+                            theme={theme}
+                            coach={coachTheme}
+                            mode={mode}
+                            covered={showAddModal || showPlanWeekModal || showOptimizerModal || !!conflictError}
+                            onChoose={choose}
+                            onClose={closeThemes}
+                        />
+                    </div>
+                )}
             </div>
             </div>
 
