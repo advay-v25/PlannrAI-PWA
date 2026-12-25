@@ -96,12 +96,13 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
     const firstName = getFirstName(profile);
     const { resolvedTheme: mode } = useTheme();
 
-    // The link in Settings opens the panel. A refresh should not.
+    // The link in Settings opens the panel. A refresh should not. {} and not the router's own state,
+    // or it would keep the old address and put it back later.
     useEffect(() => {
         if (!wantsThemes) return;
         const url = new URL(window.location.href);
         url.searchParams.delete('panel');
-        window.history.replaceState(window.history.state, '', url.toString());
+        window.history.replaceState({}, '', url.toString());
     }, [wantsThemes]);
 
     useEffect(() => {

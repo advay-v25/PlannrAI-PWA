@@ -241,12 +241,13 @@ function CalendarPageInner() {
         setShowThemes(false);
         themeButton.current?.focus();
     };
-    // The link in Settings opens the panel. A refresh should not.
+    // The link in Settings opens the panel. A refresh should not, so the router has to know too:
+    // with its own state passed on, it would keep the old address and put it back later.
     useEffect(() => {
         if (!wantsThemes) return;
         const url = new URL(window.location.href);
         url.searchParams.delete('panel');
-        window.history.replaceState(window.history.state, '', url);
+        window.history.replaceState({}, '', url);
     }, [wantsThemes]);
 
     const [autoPlanned, setAutoPlanned] = useState(false);
