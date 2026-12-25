@@ -1,5 +1,7 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
+/* In the calendar while it has a theme. Without one, nothing with this in front of it applies. */
+@custom-variant themed (.calendar-look &);
 
 :root {
   /* ========================================
@@ -14,6 +16,21 @@
   --color-primary-soft: hsl(16, 95%, 40%);
   --bubble-them-plain: #ebe7e2;
   --bubble-them: var(--bubble-them-plain); /* Donna's side of the chat, unless a theme sets its own */
+
+  /* The calendar's own look. A theme sets these again, in src/lib/calendar-themes.ts */
+  --cal-plain: var(--color-bg-secondary);
+  --cal-plain-block: #ffffff;
+  --cal-plain-line: #e7e4dc;
+  --cal-block: var(--cal-plain-block);
+  --cal-line: var(--cal-plain-line);
+  --cal-mind: #7c6fc0;
+  --cal-body: #5f9377;
+  --cal-craft: #b9954c;
+  --cal-fixed: #6e7889;
+  --cal-meal: #b97f6e;
+  --cal-break: #8f8c84;
+  --cal-time: #8f8c84;
+  --cal-travel: #8f8c84;
   --color-primary-muted: hsla(16, 95%, 54%, 0.1);
   --color-primary-glow: hsla(16, 95%, 54%, 0.35);
 
@@ -192,6 +209,16 @@
 .dark {
   --bubble-them-plain: #1c1c22;
   --bubble-them: var(--bubble-them-plain);
+  --cal-plain-block: #1b1b20;
+  --cal-plain-line: #2a2a31;
+  --cal-mind: #a99ce0;
+  --cal-body: #8fbfa3;
+  --cal-craft: #d6bb80;
+  --cal-fixed: #9aa4b5;
+  --cal-meal: #d6a797;
+  --cal-break: #8b8b96;
+  --cal-time: #8b8b96;
+  --cal-travel: #6f6f7a;
   --color-bg-primary: #050508;
   --color-bg-secondary: #0A0A0E;
   --color-bg-tertiary: #121218;
@@ -332,7 +359,8 @@ li.chat-surface:hover {
   font-size: var(--text-xs);
 }
 /* Two rings, one light and one dark, so that one of them shows on any background */
-.chat-look :focus-visible {
+.chat-look :focus-visible,
+.calendar-look :focus-visible {
   outline: 2px solid var(--chat-ring);
   outline-offset: 2px;
   box-shadow: 0 0 0 2px var(--chat-surface);
@@ -340,6 +368,16 @@ li.chat-surface:hover {
 .chat-look .chat-focus-inside:focus-visible {
   outline-offset: -2px;
   box-shadow: none;
+}
+
+/* The calendar in a theme: no glass, because the background can be any colour at any point */
+.calendar-look * {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.calendar-look .plan-scaffold-dim > * {
+  opacity: 1;
+  filter: none;
 }
 
 @keyframes float {

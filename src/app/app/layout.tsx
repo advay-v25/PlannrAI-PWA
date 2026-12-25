@@ -179,7 +179,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             {/* Content Area */}
             <div className="flex-1 relative min-w-0">
                 {/* Main Content */}
-                <main className="relative flex flex-col h-full overflow-hidden min-w-0 max-w-full">
+                <main className="group/page relative flex flex-col h-full overflow-hidden min-w-0 max-w-full">
                     {/* Top System Bar */}
                     <header className="h-auto min-h-14 pt-[env(safe-area-inset-top)] flex items-center justify-between px-6 border-b border-[var(--glass-border)] bg-[var(--color-bg-secondary)]/50 backdrop-blur-md z-20 md:hidden">
                         {/* Mobile Header Content */}
@@ -223,7 +223,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                     {/* Bottom Navigation Dock (Mobile Only) */}
                     <nav className={cn(
                         "md:hidden fixed inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] max-w-md mx-auto h-16 glass-panel rounded-full flex items-center justify-around px-2 z-50",
-                        // The chat's background runs on behind it and can be any colour
+                        // The background of the chat, or of a calendar with a theme, runs on behind it and can be any colour
+                        "group-has-[.calendar-look]/page:bg-[var(--color-bg-secondary)]!",
                         pathname === '/app/coach' && "bg-[var(--color-bg-secondary)]!"
                     )}>
                         {navItems.filter(item => item.label !== 'Review').map((item) => {

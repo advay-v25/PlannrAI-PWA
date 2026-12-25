@@ -110,92 +110,92 @@ const PILLAR_COLORS: Record<string, { bg: string; border: string; borderWidth?: 
     // depth. One consistent border language across all types = "unified";
     // color as an accent rather than an outline = "clean" instead of loud.
     mind: {
-        bg: 'bg-[#FFFFFF] dark:bg-[#1B1B20]',
-        border: 'border border-[#E7E4DC] dark:border-[#2A2A31]',
-        text: 'text-[#7C6FC0] dark:text-[#A99CE0]',
-        metaText: 'text-[#7C6FC0] dark:text-[#A99CE0]',
-        dot: 'bg-[#7C6FC0] dark:bg-[#A99CE0]',
+        bg: 'bg-[var(--cal-block)]',
+        border: 'border border-[var(--cal-line)]',
+        text: 'text-[var(--cal-mind)]',
+        metaText: 'text-[var(--cal-mind)]',
+        dot: 'bg-[var(--cal-mind)]',
         edge: '',
         glow: '',
     },
     body: {
-        bg: 'bg-[#FFFFFF] dark:bg-[#1B1B20]',
-        border: 'border border-[#E7E4DC] dark:border-[#2A2A31]',
-        text: 'text-[#5F9377] dark:text-[#8FBFA3]',
-        metaText: 'text-[#5F9377] dark:text-[#8FBFA3]',
-        dot: 'bg-[#5F9377] dark:bg-[#8FBFA3]',
+        bg: 'bg-[var(--cal-block)]',
+        border: 'border border-[var(--cal-line)]',
+        text: 'text-[var(--cal-body)]',
+        metaText: 'text-[var(--cal-body)]',
+        dot: 'bg-[var(--cal-body)]',
         edge: '',
         glow: '',
     },
     craft: {
-        bg: 'bg-[#FFFFFF] dark:bg-[#1B1B20]',
-        border: 'border border-[#E7E4DC] dark:border-[#2A2A31]',
-        text: 'text-[#B9954C] dark:text-[#D6BB80]',
-        metaText: 'text-[#B9954C] dark:text-[#D6BB80]',
-        dot: 'bg-[#B9954C] dark:bg-[#D6BB80]',
+        bg: 'bg-[var(--cal-block)]',
+        border: 'border border-[var(--cal-line)]',
+        text: 'text-[var(--cal-craft)]',
+        metaText: 'text-[var(--cal-craft)]',
+        dot: 'bg-[var(--cal-craft)]',
         edge: '',
         glow: '',
     },
     anchor: {
-        bg: 'bg-[#FFFFFF] dark:bg-[#1B1B20]',
-        border: 'border border-[#E7E4DC] dark:border-[#2A2A31]',
-        text: 'text-[#6E7889] dark:text-[#9AA4B5]',
-        metaText: 'text-[#6E7889] dark:text-[#9AA4B5]',
-        dot: 'bg-[#6E7889] dark:bg-[#9AA4B5]',
+        bg: 'bg-[var(--cal-block)]',
+        border: 'border border-[var(--cal-line)]',
+        text: 'text-[var(--cal-fixed)]',
+        metaText: 'text-[var(--cal-fixed)]',
+        dot: 'bg-[var(--cal-fixed)]',
         edge: '',
         glow: '',
     },
     routine: {
-        bg: 'bg-[#FFFFFF] dark:bg-[#1B1B20]',
-        border: 'border border-[#E7E4DC] dark:border-[#2A2A31]',
-        text: 'text-[#6E7889] dark:text-[#9AA4B5]',
-        metaText: 'text-[#6E7889] dark:text-[#9AA4B5]',
-        dot: 'bg-[#6E7889] dark:bg-[#9AA4B5]',
+        bg: 'bg-[var(--cal-block)]',
+        border: 'border border-[var(--cal-line)]',
+        text: 'text-[var(--cal-fixed)]',
+        metaText: 'text-[var(--cal-fixed)]',
+        dot: 'bg-[var(--cal-fixed)]',
         edge: '',
         glow: '',
     },
     wind_down: {
-        bg: 'bg-[#FFFFFF] dark:bg-[#1B1B20]',
-        border: 'border border-[#E7E4DC] dark:border-[#2A2A31]',
-        text: 'text-[#6E7889] dark:text-[#9AA4B5]',
-        metaText: 'text-[#6E7889] dark:text-[#9AA4B5]',
-        dot: 'bg-[#6E7889] dark:bg-[#9AA4B5]',
+        bg: 'bg-[var(--cal-block)]',
+        border: 'border border-[var(--cal-line)]',
+        text: 'text-[var(--cal-fixed)]',
+        metaText: 'text-[var(--cal-fixed)]',
+        dot: 'bg-[var(--cal-fixed)]',
         edge: '',
         glow: '',
     },
     meal: {
-        bg: 'bg-[#FFFFFF] dark:bg-[#1B1B20]',
-        border: 'border border-[#E7E4DC] dark:border-[#2A2A31]',
-        text: 'text-[#B97F6E] dark:text-[#D6A797]',
-        metaText: 'text-[#B97F6E] dark:text-[#D6A797]',
-        dot: 'bg-[#B97F6E] dark:bg-[#D6A797]',
+        bg: 'bg-[var(--cal-block)]',
+        border: 'border border-[var(--cal-line)]',
+        text: 'text-[var(--cal-meal)]',
+        metaText: 'text-[var(--cal-meal)]',
+        dot: 'bg-[var(--cal-meal)]',
         edge: '',
         glow: '',
     },
     sleep: {
-        bg: 'bg-[#FFFFFF] dark:bg-[#1B1B20]',
-        border: 'border border-[#E7E4DC] dark:border-[#2A2A31]',
-        text: 'text-[#6E7889] dark:text-[#9AA4B5]',
-        metaText: 'text-[#6E7889] dark:text-[#9AA4B5]',
-        dot: 'bg-[#6E7889] dark:bg-[#9AA4B5]',
+        bg: 'bg-[var(--cal-block)]',
+        border: 'border border-[var(--cal-line)]',
+        text: 'text-[var(--cal-fixed)]',
+        metaText: 'text-[var(--cal-fixed)]',
+        dot: 'bg-[var(--cal-fixed)]',
         glow: '',
         edge: '',
     },
     break: {
-        bg: 'bg-[#FFFFFF] dark:bg-[#1B1B20]',
-        border: 'border border-[#E7E4DC] dark:border-[#2A2A31]',
-        text: 'text-[#8F8C84] dark:text-[#8B8B96]',
-        metaText: 'text-[#8F8C84] dark:text-[#8B8B96]',
-        dot: 'bg-[#8F8C84] dark:bg-[#8B8B96]',
+        bg: 'bg-[var(--cal-block)]',
+        border: 'border border-[var(--cal-line)]',
+        text: 'text-[var(--cal-break)]',
+        metaText: 'text-[var(--cal-break)]',
+        dot: 'bg-[var(--cal-break)]',
         glow: '',
         edge: '',
     },
     default: {
-        bg: 'bg-[#FFFFFF] dark:bg-[#1B1B20]',
-        border: 'border border-[#E7E4DC] dark:border-[#2A2A31]',
-        text: 'text-[#7C6FC0] dark:text-[#A99CE0]',
-        metaText: 'text-[#7C6FC0] dark:text-[#A99CE0]',
-        dot: 'bg-[#7C6FC0] dark:bg-[#A99CE0]',
+        bg: 'bg-[var(--cal-block)]',
+        border: 'border border-[var(--cal-line)]',
+        text: 'text-[var(--cal-mind)]',
+        metaText: 'text-[var(--cal-mind)]',
+        dot: 'bg-[var(--cal-mind)]',
         edge: '',
         glow: '',
     },
@@ -227,10 +227,11 @@ function getBlockColors(block: any) {
     return PILLAR_COLORS[pillar] || PILLAR_COLORS.default;
 }
 
+/** Not in a theme: there every block looks the same, and only its tick or the line through its title tells. */
 const STATUS_STYLES: Record<string, string> = {
-    done: 'opacity-60 saturate-50',
-    missed: 'opacity-40 saturate-0',
-    cancelled: 'opacity-25 saturate-0 line-through',
+    done: 'opacity-60 saturate-50 themed:opacity-100 themed:filter-none',
+    missed: 'opacity-40 saturate-0 themed:opacity-100 themed:filter-none',
+    cancelled: 'opacity-25 saturate-0 line-through themed:opacity-100 themed:filter-none themed:no-underline',
 };
 
 export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick, viewMode = 'week', planningPhase = null, incomingBlocks, wakeTime, windDownTime }: WeekGridProps) {
@@ -442,10 +443,10 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
     return (
         <DndContext onDragEnd={handleDragEnd} sensors={sensors}>
             <div className={cn("h-full relative no-scrollbar overscroll-contain [-webkit-overflow-scrolling:touch] [touch-action:pan-x_pan-y]", viewMode === 'day' ? "overflow-y-auto overflow-x-hidden" : "overflow-auto")} ref={gridRef}>
-                <div className="calendar-galaxy-bg" />
+                <div className="calendar-galaxy-bg themed:hidden" />
 
-                {/* Day Headers */}
-                <div className="sticky top-0 z-20 flex border-b border-[var(--glass-border)] bg-[var(--color-bg-primary)] shadow-lg">
+                {/* Day Headers. As wide as the days in a theme, or blocks show beside it when a phone scrolls sideways. */}
+                <div className="sticky top-0 z-20 themed:w-max themed:min-w-full flex border-b border-[var(--glass-border)] bg-[var(--color-bg-primary)] shadow-lg">
                     <div className="w-14 shrink-0 sticky left-0 z-30 bg-[var(--color-bg-primary)] border-r border-[var(--glass-border)]" />
                     {days.map((day, i) => {
                         const isToday = isSameDay(day, new Date());
@@ -460,19 +461,19 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                 <div className="flex flex-col items-center gap-1">
                                     <div className={cn(
                                         "text-[10px] uppercase font-bold tracking-widest",
-                                        isToday ? "text-orange-400" : "text-[var(--text-tertiary)]"
+                                        isToday ? "text-orange-400 themed:text-[var(--text-primary)]" : "text-[var(--text-tertiary)]"
                                     )}>
                                         {format(day, 'EEE')}
                                     </div>
                                     <div className={cn(
                                         "w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold transition-all shadow-inner",
-                                        isToday ? "bg-gradient-to-tr from-orange-500/80 to-purple-500/80 text-white dark:text-[var(--text-primary)] backdrop-blur-md border border-white/40 dark:border-white/30 shadow-[0_0_15px_rgba(249,115,22,0.4)]" : "text-[var(--text-secondary)] hover:bg-[var(--glass-bg)]"
+                                        isToday ? "bg-gradient-to-tr from-orange-500/80 to-purple-500/80 text-white dark:text-[var(--text-primary)] backdrop-blur-md border border-white/40 dark:border-white/30 shadow-[0_0_15px_rgba(249,115,22,0.4)] themed:bg-none themed:bg-[var(--cal-chosen)] themed:text-[var(--cal-chosen-text)] themed:border-[var(--bubble-line)] themed:shadow-none" : "text-[var(--text-secondary)] hover:bg-[var(--glass-bg)]"
                                     )}>
                                         {format(day, 'd')}
                                     </div>
                                     {dayBlocks.length > 0 && (
                                         <div className="text-[9px] text-[var(--text-tertiary)] font-mono">
-                                            <span className={done === dayBlocks.length ? "text-emerald-400/80 drop-shadow-[0_0_5px_rgba(52,211,153,0.5)]" : ""}>
+                                            <span className={done === dayBlocks.length ? "text-emerald-400/80 drop-shadow-[0_0_5px_rgba(52,211,153,0.5)] themed:text-[var(--text-primary)] themed:drop-shadow-none" : ""}>
                                                 {done}/{dayBlocks.length}
                                             </span>
                                         </div>
@@ -485,7 +486,8 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
 
                 {/* Grid Body */}
                 <div
-                    className="flex relative"
+                    // In a theme nothing in here comes over the day names
+                    className="flex relative themed:isolate themed:w-max themed:min-w-full"
                     style={{ minHeight: HOURS.length * CELL_HEIGHT }}
                     aria-busy={planningPhase ? 'true' : undefined}
                 >
@@ -496,7 +498,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                     )}
 
                     {/* Time Column */}
-                    <div className="w-14 shrink-0 sticky left-0 z-10 bg-[var(--color-bg-primary)] border-r border-[var(--glass-border)]">
+                    <div className="w-14 shrink-0 sticky left-0 z-10 themed:z-40 bg-[var(--color-bg-primary)] border-r border-[var(--glass-border)]">
                         {HOURS.map(h => (
                             <div key={h} className="border-b border-dashed border-[var(--glass-border)] text-[10px] text-[var(--text-tertiary)] text-right pr-2 pt-1 font-mono"
                                 style={{ height: CELL_HEIGHT }}>
@@ -515,10 +517,10 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
 
                         return (
                             <div key={dayIndex} className={cn(
-                                "flex-1 border-r border-[var(--glass-border)] last:border-r-0 relative transition-colors",
+                                "flex-1 border-r border-[var(--glass-border)] themed:border-[var(--cal-grid)] last:border-r-0 relative transition-colors",
                                 viewMode === 'day' ? 'min-w-0 max-w-full' : 'min-w-[110px]',
-                                isToday && "bg-[var(--glass-bg)]",
-                                isPast && "bg-[var(--glass-bg)] opacity-80"
+                                isToday && "bg-[var(--glass-bg)] themed:bg-[var(--cal-today)]",
+                                isPast && "bg-[var(--glass-bg)] opacity-80 themed:bg-transparent themed:opacity-100"
                             )}>
                                 {/* Hour Droppables */}
                                 {HOURS.map(h => (
@@ -602,7 +604,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                                 <div className={cn('absolute inset-0 opacity-[0.18]', colors.dot)} />
                                                 <div className={cn('absolute left-0 top-0 bottom-0 w-[3px] opacity-60', colors.dot)} />
                                                 {block.title ? (
-                                                    <div className="relative px-2 py-1 text-[10px] font-semibold text-[var(--text-secondary)] truncate opacity-80">
+                                                    <div className="relative px-2 py-1 text-[10px] font-semibold text-[var(--text-secondary)] truncate opacity-80 themed:opacity-100">
                                                         {block.title}
                                                     </div>
                                                 ) : (
@@ -616,15 +618,16 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                 {/* Current Time Line — gradient */}
                                 {dayIndex === nowDayIndex && nowTop > 0 && (
                                     <div
-                                        className="absolute left-[-56px] right-0 z-30 pointer-events-none flex items-center"
+                                        className="absolute left-[-56px] right-0 z-30 themed:z-auto pointer-events-none flex items-center"
                                         style={{ top: nowTop - 6 }}
                                     >
-                                        <div className="w-14 text-[10px] text-orange-600 dark:text-orange-400 font-bold text-right pr-2 shrink-0 drop-shadow-[0_0_8px_rgba(251,146,60,0.8)]">
-                                            {format(new Date(), 'HH:mm')}
+                                        {/* In a theme it is on a colour of its own, and stays with the hours when the week goes sideways */}
+                                        <div className="w-14 text-[10px] text-orange-600 dark:text-orange-400 font-bold text-right pr-2 shrink-0 drop-shadow-[0_0_8px_rgba(251,146,60,0.8)] themed:sticky themed:left-0 themed:z-50 themed:text-[var(--cal-now)] themed:drop-shadow-none">
+                                            <span className="themed:px-1 themed:py-0.5 themed:rounded themed:bg-[var(--color-bg-primary)]">{format(new Date(), 'HH:mm')}</span>
                                         </div>
-                                        <div className="flex-1 relative flex items-center">
-                                            <div className="w-3 h-3 rounded-full bg-orange-500 dark:bg-orange-400 animate-pulse shadow-[0_0_15px_rgba(251,146,60,0.8)] -ml-1.5 shrink-0" />
-                                            <div className="flex-1 h-[2px] bg-gradient-to-r from-orange-600 dark:from-orange-500 via-[#d90479] to-purple-500 shadow-[0_0_15px_rgba(249,115,22,0.5)]" />
+                                        <div className="flex-1 relative themed:z-30 flex items-center">
+                                            <div className="w-3 h-3 rounded-full bg-orange-500 dark:bg-orange-400 animate-pulse shadow-[0_0_15px_rgba(251,146,60,0.8)] -ml-1.5 shrink-0 themed:bg-[var(--cal-now)] themed:shadow-none themed:animate-none" />
+                                            <div className="flex-1 h-[2px] bg-gradient-to-r from-orange-600 dark:from-orange-500 via-[#d90479] to-purple-500 shadow-[0_0_15px_rgba(249,115,22,0.5)] themed:bg-none themed:bg-[var(--cal-now)] themed:shadow-none" />
                                         </div>
                                     </div>
                                 )}
@@ -644,13 +647,13 @@ function DroppableHour({ dayIndex, hour, onClick }: { dayIndex: number; hour: nu
             ref={setNodeRef}
             onClick={onClick}
             className={cn(
-                "border-b border-dashed border-[var(--glass-border)] dark:border-white/[0.03] transition-colors cursor-pointer group",
-                isOver ? "bg-purple-500/20 border-l-2 border-purple-400/60 shadow-[inset_0_0_20px_rgba(168,85,247,0.15)]" : "hover:bg-[var(--glass-bg)]"
+                "border-b border-dashed border-[var(--glass-border)] dark:border-white/[0.03] themed:border-[var(--cal-grid)] transition-colors cursor-pointer group",
+                isOver ? "bg-purple-500/20 border-l-2 border-purple-400/60 shadow-[inset_0_0_20px_rgba(168,85,247,0.15)] themed:bg-[var(--cal-chosen)] themed:border-l-[var(--chat-ring)] themed:shadow-none" : "hover:bg-[var(--glass-bg)] themed:hover:bg-[var(--color-bg-primary)]"
             )}
             style={{ height: CELL_HEIGHT }}
         >
             <div className="opacity-100 md:opacity-0 md:group-hover:opacity-100 flex items-center justify-center h-full transition-opacity">
-                <Plus className="w-3 h-3 text-[var(--text-tertiary)]" />
+                <Plus className="w-3 h-3 text-[var(--text-tertiary)] themed:rounded-full themed:bg-[var(--color-bg-primary)] themed:shadow-[0_0_0_4px_var(--color-bg-primary)]" />
             </div>
         </div>
     );
@@ -723,7 +726,7 @@ function BlockCard({ block, travel: resolvedTravel, layout, onClick, isDayView, 
                 "absolute rounded-xl overflow-hidden cursor-pointer flex flex-col touch-manipulation",
                 // Not opacity: framer-motion fades the block in, and a transition on top fades it in twice
                 "[transition-property:all,opacity] [transition-duration:300ms,0s] ease-in-out hover:scale-[1.03] hover:z-20 group backdrop-blur-xl shadow-lg",
-                isDragging ? "opacity-60 z-50 shadow-[0_20px_40px_rgba(249,115,22,0.4)] ring-2 ring-orange-400/80 scale-[1.05]" : colors.edge,
+                isDragging ? "opacity-60 z-50 shadow-[0_20px_40px_rgba(249,115,22,0.4)] ring-2 ring-orange-400/80 scale-[1.05] themed:shadow-xl themed:ring-[var(--chat-ring)]" : colors.edge,
                 colors.bg, colors.border, colors.borderWidth, colors.glow,
                 STATUS_STYLES[block.status] || ''
             )}
@@ -735,17 +738,17 @@ function BlockCard({ block, travel: resolvedTravel, layout, onClick, isDayView, 
                         "text-[12px] font-bold leading-tight tracking-tight flex-1",
                         isDayView ? "text-[13px]" : "",
                         colors.text,
-                        isMissed && "line-through opacity-70"
+                        isMissed && "line-through opacity-70 themed:opacity-100"
                     )}>
                         {block.title || block.context || 'Untitled'}
                     </span>
-                    {isDone && <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />}
+                    {isDone && <Check className="w-3.5 h-3.5 text-emerald-400 themed:text-[var(--cal-tick)] shrink-0" />}
                     {(block.block_type === 'anchor' || block.block_type === 'meal') && <Lock className={cn("w-3 h-3 shrink-0", colors.metaText)} />}
                 </div>
 
                 {/* Time display — always show in day view, or when block is tall enough */}
                 {(isDayView || bodyHeight > 35) && (
-                    <div className="text-[10px] font-mono mt-0.5 text-[#8F8C84] dark:text-[#8B8B96]">
+                    <div className="text-[10px] font-mono mt-0.5 text-[var(--cal-time)]">
                         {block.start_time?.slice(0, 5)} - {block.end_time?.slice(0, 5)}
                     </div>
                 )}
@@ -759,7 +762,7 @@ function BlockCard({ block, travel: resolvedTravel, layout, onClick, isDayView, 
                             </div>
                         </div>
                         {isDone && (
-                            <div className="text-[9px] text-emerald-400/60 font-bold">DONE</div>
+                            <div className="text-[9px] text-emerald-400/60 themed:text-[var(--text-tertiary)] font-bold">DONE</div>
                         )}
                     </div>
                 )}
@@ -779,7 +782,7 @@ function TravelBand({ edge, mins, heightPx, dotClass }: { edge: 'before' | 'afte
     return (
         <div
             className={cn(
-                'relative shrink-0 overflow-hidden border-dashed border-[#E7E4DC] dark:border-[#2A2A31]',
+                'relative shrink-0 overflow-hidden border-dashed border-[var(--cal-line)]',
                 edge === 'before' ? 'border-b' : 'border-t'
             )}
             style={{ height: heightPx }}
@@ -787,7 +790,7 @@ function TravelBand({ edge, mins, heightPx, dotClass }: { edge: 'before' | 'afte
         >
             <div className={cn('absolute inset-0 opacity-[0.07] dark:opacity-[0.10]', dotClass)} aria-hidden="true" />
             {showLabel ? (
-                <div className="relative h-full flex items-center px-2.5 text-[9px] leading-none font-semibold uppercase tracking-wider text-[#8F8C84] dark:text-[#6F6F7A] truncate">
+                <div className="relative h-full flex items-center px-2.5 text-[9px] leading-none font-semibold uppercase tracking-wider text-[var(--cal-travel)] truncate">
                     Travel · {mins}m
                 </div>
             ) : (

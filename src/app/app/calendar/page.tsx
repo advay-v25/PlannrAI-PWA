@@ -1,7 +1,9 @@
 'use client';
 
-import { useState, useEffect, useMemo, useCallback, Suspense } from 'react';
+import { useState, useEffect, useMemo, useCallback, Suspense, type CSSProperties } from 'react';
 import { useCalendar } from '@/hooks/use-calendar';
+import { useCalendarTheme } from '@/hooks/use-calendar-theme';
+import { calendarThemeVars } from '@/lib/calendar-themes';
 import { apiClient } from '@/lib/api-client';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -70,8 +72,8 @@ function MiniCalendar({ selectedDate, onSelectDate }: { selectedDate: Date; onSe
                             onClick={() => onSelectDate(date)}
                             className={cn(
                                 "w-7 h-7 rounded-full text-xs font-medium transition-all flex items-center justify-center mx-auto",
-                                isSelected ? "bg-orange-500 text-black font-bold" :
-                                isToday ? "bg-[var(--glass-bg)] text-[var(--text-primary)] font-bold ring-1 ring-orange-500/50" :
+                                isSelected ? "bg-orange-500 text-black font-bold themed:bg-[var(--cal-chosen)] themed:text-[var(--cal-chosen-text)] themed:ring-1 themed:ring-[var(--bubble-line)]" :
+                                isToday ? "bg-[var(--glass-bg)] text-[var(--text-primary)] font-bold ring-1 ring-orange-500/50 themed:ring-[var(--chat-ring)]" :
                                 "text-[var(--text-secondary)] hover:bg-[var(--glass-bg)] hover:text-[var(--text-primary)]"
                             )}
                         >
@@ -130,7 +132,7 @@ function WeeklyProgressBar({ blocks, weekStart }: { blocks: any[]; weekStart: Da
         <motion.div
             initial={{ opacity: 0, x: -8 }}
             animate={{ opacity: 1, x: 0 }}
-            className="hidden lg:flex flex-col items-center gap-3 w-11 shrink-0 border-r border-[var(--glass-border)] py-8"
+            className="hidden lg:flex flex-col items-center gap-3 w-11 shrink-0 border-r border-[var(--glass-border)] themed:bg-[var(--color-bg-primary)] py-8"
         >
             <span
                 className="text-[9px] font-bold text-[var(--text-tertiary)] uppercase tracking-widest"
@@ -222,6 +224,8 @@ function CalendarPageInner() {
     const [showMiniCalendar, setShowMiniCalendar] = useState(false);
     const [showPlanWeekModal, setShowPlanWeekModal] = useState(false);
     const [showOptimizerModal, setShowOptimizerModal] = useState(false);
+
+    const { theme, mode, ready } = useCalendarTheme();
 
     const [autoPlanned, setAutoPlanned] = useState(false);
 
@@ -388,7 +392,7 @@ function CalendarPageInner() {
     // The full-page skeleton is for a genuine cold start only. A refresh in
     // place keeps the week header and navigation stable and dims the grid
     // instead — see `isBusy` below.
-    if (isLoading && blocks.length === 0) {
+    if (!ready || (isLoading && blocks.length === 0)) {
         return <CalendarSkeleton />;
     }
 
@@ -403,13 +407,22 @@ function CalendarPageInner() {
         ? `${format(weekStart, 'MMM d')} – ${format(addDays(weekStart, 6), 'MMM d, yyyy')}`
         : format(selectedDate, 'MMMM d, yyyy');
     return (
-        <div className="h-full w-full bg-transparent text-[var(--text-primary)] overflow-hidden flex flex-col relative">
-            {/* Dark-only overlay (removed for light mode to show ambient glows) */}
-            <div className="absolute inset-0 hidden dark:block bg-gradient-to-b from-black/60 via-black/80 to-[#050508] pointer-events-none -z-10" />
-            <PageBackground color="teal" variant="horizon" intensity="medium" />
+        <div className={cn("h-full w-full bg-transparent text-[var(--text-primary)] overflow-hidden flex flex-col relative",
+            // On a phone the theme's background runs on behind the navigation
+            theme && "max-md:h-[calc(100%+7rem)] max-md:-mb-28")}>
+            {!theme && (
+                <>
+                    {/* Dark-only overlay (removed for light mode to show ambient glows) */}
+                    <div className="absolute inset-0 hidden dark:block bg-gradient-to-b from-black/60 via-black/80 to-[#050508] pointer-events-none -z-10" />
+                    <PageBackground color="teal" variant="horizon" intensity="medium" />
+                </>
+            )}
+
+            {/* The theme is for the calendar and what opens in it. The dialogs further down keep their normal look. */}
+            <div className={cn("calendar-page contents", theme && "calendar-look")} style={calendarThemeVars(theme, mode) as CSSProperties}>
 
             {/* ── Top Header ────────────────────────────────────── */}
-            <div className="shrink-0 px-6 py-3 border-b border-[var(--glass-border)] bg-[var(--glass-bg)] backdrop-blur-xl">
+            <div className="shrink-0 px-6 py-3 border-b border-[var(--glass-border)] bg-[var(--glass-bg)] themed:bg-[var(--color-bg-primary)] backdrop-blur-xl">
                 <div className="flex flex-wrap items-center justify-between gap-y-2">
                     {/* Left: Nav + Date */}
                     <div className="flex items-center gap-3">
@@ -443,7 +456,7 @@ function CalendarPageInner() {
                                             animate={{ opacity: 1, y: 0, scale: 1 }}
                                             exit={{ opacity: 0, y: -10, scale: 0.95 }}
                                             transition={{ duration: 0.15, ease: "easeOut" }}
-                                            className="absolute top-full left-0 mt-2 z-50 origin-top-left"
+                                            className="absolute top-full left-0 mt-2 z-50 origin-top-left themed:w-64 themed:max-sm:-left-20 themed:p-3 themed:rounded-2xl themed:border themed:border-[var(--bubble-line)] themed:bg-[var(--color-bg-primary)] themed:shadow-2xl"
                                         >
                                             <MiniCalendar 
                                                 selectedDate={selectedDate} 
@@ -457,17 +470,18 @@ function CalendarPageInner() {
                     </div>
 
                     {/* Right: Compact Actions */}
-                    <div className="flex items-center gap-1.5">
+                    {/* On the smallest phones Undo only fits if the rest moves closer together */}
+                    <div className={cn("flex max-sm:flex-wrap items-center gap-1.5", lastUndoToken && "max-sm:gap-1 max-sm:-mr-5")}>
                         {/* View Toggle */}
                         <div className="flex bg-[var(--glass-bg)] rounded-lg p-0.5 mr-1">
                             <button onClick={() => setViewMode('day')}
                                 className={cn("px-2.5 py-1 rounded-md text-[11px] font-bold transition-all",
-                                    viewMode === 'day' ? "bg-orange-500 text-black" : "text-[var(--text-tertiary)] hover:text-[var(--text-primary)]")}>
+                                    viewMode === 'day' ? "bg-orange-500 text-black themed:bg-[var(--cal-chosen)] themed:text-[var(--cal-chosen-text)] themed:ring-1 themed:ring-[var(--bubble-line)]" : "text-[var(--text-tertiary)] hover:text-[var(--text-primary)]")}>
                                 Day
                             </button>
                             <button onClick={() => setViewMode('week')}
                                 className={cn("px-2.5 py-1 rounded-md text-[11px] font-bold transition-all",
-                                    viewMode === 'week' ? "bg-orange-500 text-black" : "text-[var(--text-tertiary)] hover:text-[var(--text-primary)]")}>
+                                    viewMode === 'week' ? "bg-orange-500 text-black themed:bg-[var(--cal-chosen)] themed:text-[var(--cal-chosen-text)] themed:ring-1 themed:ring-[var(--bubble-line)]" : "text-[var(--text-tertiary)] hover:text-[var(--text-primary)]")}>
                                 Week
                             </button>
                         </div>
@@ -481,7 +495,7 @@ function CalendarPageInner() {
                                     exit={{ scale: 0, opacity: 0 }}
                                     onClick={undoLastCalendarAction}
                                     title="Undo last action"
-                                    className="p-2 rounded-lg text-orange-400/80 bg-orange-500/10 border border-orange-500/15
+                                    className="p-2 rounded-lg text-orange-400/80 bg-orange-500/10 border border-orange-500/15 themed:text-[var(--text-primary)] themed:bg-[var(--glass-bg)] themed:border-[var(--bubble-line)]
                                     hover:bg-orange-500/20 transition-all">
                                     <RotateCcw className="w-3.5 h-3.5" />
                                 </motion.button>
@@ -520,18 +534,18 @@ function CalendarPageInner() {
                             }}
                             title="Export to Apple/Google Calendar"
                             className="p-2 rounded-lg text-[var(--text-tertiary)]
-                            hover:bg-[var(--glass-bg)] hover:text-orange-400 transition-all">
+                            hover:bg-[var(--glass-bg)] hover:text-orange-400 themed:hover:text-[var(--text-primary)] transition-all">
                             <Download className="w-4 h-4" />
                         </button>
 
-                        <div className="w-px h-5 bg-[var(--glass-bg)] mx-1" />
+                        <div className={cn("w-px h-5 bg-[var(--glass-bg)] mx-1", lastUndoToken && "max-sm:hidden")} />
 
 
 
                         {/* Add Task — minimal CTA */}
                         <button onClick={() => { setAddModalDefaults({}); setShowAddModal(true); }}
                             title="Add a new block"
-                            className="p-2 rounded-lg bg-orange-500 text-black hover:bg-orange-400 transition-all shadow-lg shadow-orange-500/15">
+                            className="p-2 rounded-lg bg-orange-500 text-black hover:bg-orange-400 transition-all shadow-lg shadow-orange-500/15 themed:shadow-none themed:ring-1 themed:ring-[var(--bubble-line)]">
                             <Plus className="w-4 h-4" />
                         </button>
                     </div>
@@ -552,7 +566,7 @@ function CalendarPageInner() {
                                 )}
                             />
                         </div>
-                        <span className={cn("text-[10px] font-bold",
+                        <span className={cn("text-[10px] font-bold themed:text-[var(--text-secondary)]",
                             dayStats.pct >= 70 ? 'text-emerald-400/70' : dayStats.pct >= 30 ? 'text-orange-400/70' : 'text-[var(--text-tertiary)]'
                         )}>{dayStats.pct}%</span>
                     </div>
@@ -560,13 +574,15 @@ function CalendarPageInner() {
             </div>
 
             {/* ── Main Content ──────────────────────────────────── */}
-            <div className="flex flex-1 overflow-hidden">
+            <div className="flex flex-col lg:flex-row flex-1 overflow-hidden">
 
                 {/* Weekly progress bar — left of grid */}
                 <WeeklyProgressBar blocks={blocks} weekStart={weekStart} />
 
                 {/* Grid Area */}
-                <main className="flex-1 overflow-hidden relative">
+                <main className={cn("flex-1 overflow-hidden relative", theme && "max-md:pb-28")}
+                    // It is this that is as tall as what can be seen. The grid scrolls over it.
+                    style={theme ? { background: 'var(--cal-background)' } : undefined}>
                     {/* Empty State for Day view (any empty day) */}
                     {viewMode === 'day' && viewDayBlocks.length === 0 && !isLoading && (
                         <motion.div
@@ -574,7 +590,7 @@ function CalendarPageInner() {
                             animate={{ opacity: 1, y: 0 }}
                             className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none"
                         >
-                            <div className="pointer-events-auto text-center p-8 rounded-2xl bg-[var(--glass-bg)] border border-[var(--glass-border)]
+                            <div className="pointer-events-auto text-center p-8 rounded-2xl bg-[var(--glass-bg)] themed:bg-[var(--color-bg-primary)] border border-[var(--glass-border)]
                                 backdrop-blur-xl max-w-sm shadow-2xl">
                                 <div className="w-14 h-14 rounded-2xl bg-orange-500/10 flex items-center justify-center mx-auto mb-4">
                                     <Calendar className="w-7 h-7 text-orange-400" />
@@ -620,7 +636,7 @@ function CalendarPageInner() {
                                 initial={{ width: 0, opacity: 0 }}
                                 animate={{ width: 320, opacity: 1 }}
                                 exit={{ width: 0, opacity: 0 }}
-                                className="hidden lg:flex flex-col shrink-0 border-l border-[var(--glass-border)] bg-[var(--glass-bg)] overflow-y-auto no-scrollbar"
+                                className="hidden lg:flex flex-col shrink-0 border-l border-[var(--glass-border)] bg-[var(--glass-bg)] themed:bg-[var(--color-bg-primary)] overflow-y-auto no-scrollbar"
                             >
                                 <div className="w-[320px] h-full">
                                     <BlockInspector
@@ -636,7 +652,7 @@ function CalendarPageInner() {
                                 initial={{ opacity: 0 }}
                                 animate={{ opacity: 1 }}
                                 exit={{ opacity: 0 }}
-                                className="fixed inset-0 z-40 bg-[var(--glass-bg)] backdrop-blur-sm lg:hidden"
+                                className="fixed inset-0 z-40 bg-[var(--glass-bg)] themed:bg-black/50 backdrop-blur-sm lg:hidden"
                                 onClick={() => setSelectedBlock(null)}
                             />
                             <motion.div
@@ -644,7 +660,7 @@ function CalendarPageInner() {
                                 animate={{ y: 0 }}
                                 exit={{ y: "100%" }}
                                 transition={{ type: "spring", damping: 25, stiffness: 200 }}
-                                className="fixed inset-x-0 bottom-0 z-50 max-h-[80vh] overflow-y-auto rounded-t-2xl lg:hidden bg-[var(--color-bg-primary)] border-t border-[var(--glass-border)]"
+                                className="fixed inset-x-0 bottom-0 z-50 max-h-[80vh] overflow-y-auto rounded-t-2xl lg:hidden bg-[var(--color-bg-primary)] border-t border-[var(--glass-border)] themed:max-md:pb-28"
                             >
                                 <BlockInspector
                                     block={selectedBlock}
@@ -655,6 +671,7 @@ function CalendarPageInner() {
                         </>
                     )}
                 </AnimatePresence>
+            </div>
             </div>
 
             {/* ── Modals ────────────────────────────────────────── */}
