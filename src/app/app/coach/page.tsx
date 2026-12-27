@@ -59,8 +59,7 @@ function CoachPageInner() {
     }, [context, prompt, blocks]);
 
     return (
-        // On mobile it runs on behind the navigation, so the background is flat there too
-        <div className="w-full h-[calc(100%+7rem)] -mb-28 pb-28 md:h-full md:mb-0 md:pb-0 overflow-hidden bg-[var(--color-bg-primary)]">
+        <div className="w-full h-full overflow-hidden bg-[var(--color-bg-primary)]">
             <CoachDashboard
                 isAsking={isAsking}
                 onCalendarUpdate={() => {

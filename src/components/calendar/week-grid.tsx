@@ -330,7 +330,8 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
         const bottoms = [...dayLayouts.values()].flatMap(day => [...day.values()].map(l => l.top + heightOf(l)));
         return Math.max(0, ...bottoms.map(bottom => bottom - 24 * CELL_HEIGHT));
     }, [dayLayouts]);
-    const room = { paddingTop: HOVER_ROOM, paddingBottom: HOVER_ROOM + overrun };
+    // Below that the line at the bottom of an iPhone
+    const room = { paddingTop: HOVER_ROOM, paddingBottom: `calc(${HOVER_ROOM + overrun}px + var(--screen-edge, 0px))` };
 
     // §3: ghost geometry comes from the SAME calculateLayout, the same
     // CELL_HEIGHT and the same 06:00 offset as the real blocks. There are two

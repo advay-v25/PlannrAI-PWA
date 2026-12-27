@@ -56,8 +56,7 @@ export function CalendarThemePanel({ theme, coach, mode, covered, onChoose, onCl
             plain={!theme}
             page=".calendar-page"
             covered={covered}
-            // On a phone its colour runs on behind the navigation, like the calendar's background
-            className="max-h-[55%] border-t rounded-t-2xl themed:max-md:max-h-[calc(55%+3rem)] themed:max-md:pb-28 themed:max-md:scroll-pb-28 lg:max-h-none lg:w-72 lg:border-t-0 lg:border-l lg:rounded-none"
+            className="max-h-[55%] border-t rounded-t-2xl lg:max-h-none lg:w-72 lg:border-t-0 lg:border-l lg:rounded-none"
             onReset={button => pick(button, null)}
             onClose={onClose}
         >

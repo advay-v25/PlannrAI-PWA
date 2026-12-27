@@ -156,7 +156,7 @@ export default function GoalsPage() {
                 </svg>
               </div>
             </div>
-            <div className="max-w-5xl mx-auto p-4 md:p-8 pb-32 md:pb-10 space-y-6">
+            <div className="max-w-5xl mx-auto p-4 md:p-8 pb-10 space-y-6">
             {/* 1. Header & Quick Actions */}
             <header className="flex items-center justify-between">
                 <div>

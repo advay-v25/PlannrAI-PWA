@@ -295,8 +295,8 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
     return (
         <>
             <div className="chat-look relative isolate flex flex-col md:flex-row h-full" style={chatThemeVars(theme, mode, picture.url) as CSSProperties}>
-                {/* One for the chats and the messages. Stays still while either scrolls. On a phone it runs on behind the navigation. */}
-                <div aria-hidden="true" className="absolute inset-x-0 top-0 -bottom-28 md:bottom-0 -z-10" style={{ background: 'var(--chat-background)' }} />
+                {/* One for the chats and the messages. Stays still while either scrolls. */}
+                <div aria-hidden="true" className="absolute inset-0 -z-10" style={{ background: 'var(--chat-background)' }} />
                 {/* The line on the right is drawn by both parts, so that in the title bar it lies on the bar's own colour */}
                 <aside className={cn('w-56 shrink-0 hidden flex-col', showThemes ? 'lg:flex' : 'md:flex')}>
                     <h2 className={cn('px-5 h-14 shrink-0 flex items-center border-r text-[15px] font-semibold text-[var(--text-primary)]', plain ? 'border-[var(--glass-border)]' : 'border-b border-[var(--bubble-line)] bg-[var(--chat-surface)]')}>Chats</h2>
@@ -336,7 +336,7 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
 
                     {showChats && (
                         <div
-                            className="md:hidden absolute inset-x-0 top-14 -bottom-28 z-20 overflow-y-auto pt-2 pb-28"
+                            className="md:hidden absolute inset-x-0 top-14 bottom-0 z-20 overflow-y-auto pt-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)]"
                             style={{ background: 'var(--chat-background)' }}
                             onKeyDown={e => {
                                 if (e.key !== 'Escape') return;
@@ -431,7 +431,7 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
 
                     <p role="status" className="sr-only">{isTyping ? `${coachName} is typing` : ''}</p>
 
-                    <div className="relative shrink-0 mx-auto w-full max-w-[720px] px-4 pt-2 pb-3">
+                    <div className="relative shrink-0 mx-auto w-full max-w-[720px] px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] md:pb-3">
                         {hasNewBelow && (
                             <button
                                 onClick={toBottom}

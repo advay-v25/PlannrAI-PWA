@@ -83,7 +83,7 @@ export default function GoalDetailPage() {
     const cycleProgress = Math.min(100, Math.round((cycleDaysElapsed / cycleTotalDays) * 100));
 
     return (
-        <div className="pb-24 space-y-8 animate-in fade-in duration-500">
+        <div className="pb-6 md:pb-24 space-y-8 animate-in fade-in duration-500">
             {/* 1. Header & Navigation */}
             <header className="flex items-center justify-between gap-4">
                 <div className="flex items-center gap-4">

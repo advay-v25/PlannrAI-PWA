@@ -17,7 +17,7 @@ export function QuickCaptureFAB() {
 
     return (
         <div 
-            className="fixed bottom-6 right-6 md:bottom-10 md:right-10 z-[100]"
+            className="fixed bottom-[calc(var(--home-bar-top)+12px)] right-4 md:bottom-10 md:right-10 z-[100]"
         >
             <AnimatePresence>
                 {isOpen && (

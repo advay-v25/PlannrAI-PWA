@@ -303,8 +303,8 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
                             </div>
 
                             {/* Buttons */}
-                            <div className="flex gap-3 pt-2">
-                                {hasStrategy && (
+                            {hasStrategy && (
+                                <div className="flex gap-3 pt-2">
                                     <GlassButton
                                         variant="ghost"
                                         className={`flex-1 justify-center border border-dashed border-[var(--color-primary)]/30 text-[var(--color-primary)] hover:bg-[var(--color-primary)]/5 ${!isPreview && 'opacity-50 cursor-not-allowed hover:bg-transparent'}`}
@@ -319,19 +319,19 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
                                         <Sparkles className="w-4 h-4 mr-2" />
                                         {goal.ai_strategy ? 'View Expert Strategy' : (isPreview ? 'Generate Expert Strategy' : 'Expert Strategy (Pro - Soon)')}
                                     </GlassButton>
-                                )}
 
-                                {isPreview && (
-                                    <GlassButton
-                                        variant="ghost"
-                                        className="flex-[0.3] justify-center border border-dashed border-[var(--text-tertiary)]/30 text-[var(--text-secondary)] hover:bg-[var(--text-secondary)]/5"
-                                        onClick={() => router.push(`/app/goals/${goal.id}`)}
-                                    >
-                                        <Target className="w-4 h-4 mr-2" />
-                                        Plan
-                                    </GlassButton>
-                                )}
-                            </div>
+                                    {isPreview && (
+                                        <GlassButton
+                                            variant="ghost"
+                                            className="flex-[0.3] justify-center border border-dashed border-[var(--text-tertiary)]/30 text-[var(--text-secondary)] hover:bg-[var(--text-secondary)]/5"
+                                            onClick={() => router.push(`/app/goals/${goal.id}`)}
+                                        >
+                                            <Target className="w-4 h-4 mr-2" />
+                                            Plan
+                                        </GlassButton>
+                                    )}
+                                </div>
+                            )}
 
                             {/* Footer Actions */}
                             <div className="flex justify-between items-center pt-4 border-t border-[var(--glass-border)]">

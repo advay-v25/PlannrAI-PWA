@@ -430,9 +430,7 @@ function CalendarPageInner() {
         ? `${format(weekStart, 'MMM d')} – ${format(addDays(weekStart, 6), 'MMM d, yyyy')}`
         : format(selectedDate, 'MMMM d, yyyy');
     return (
-        <div className={cn("h-full w-full bg-transparent text-[var(--text-primary)] overflow-hidden flex flex-col relative",
-            // On a phone the theme's background runs on behind the navigation
-            theme && "max-md:h-[calc(100%+7rem)] max-md:-mb-28")}>
+        <div className="h-full w-full bg-transparent text-[var(--text-primary)] overflow-hidden flex flex-col relative max-md:[--screen-edge:env(safe-area-inset-bottom)]">
             {!theme && (
                 <>
                     {/* Dark-only overlay (removed for light mode to show ambient glows) */}
@@ -617,7 +615,7 @@ function CalendarPageInner() {
                 <WeeklyProgressBar blocks={blocks} weekStart={weekStart} />
 
                 {/* Grid Area */}
-                <main className={cn("flex-1 overflow-hidden relative", theme && !showThemes && "max-md:pb-28")}
+                <main className="flex-1 overflow-hidden relative"
                     // It is this that is as tall as what can be seen. The grid scrolls over it.
                     style={theme ? { background: 'var(--cal-background)' } : undefined}>
                     {/* Empty State for Day view (any empty day) */}
@@ -697,7 +695,7 @@ function CalendarPageInner() {
                                 animate={{ y: 0 }}
                                 exit={{ y: "100%" }}
                                 transition={{ type: "spring", damping: 25, stiffness: 200 }}
-                                className="fixed inset-x-0 bottom-0 z-50 max-h-[80vh] overflow-y-auto rounded-t-2xl lg:hidden bg-[var(--color-bg-primary)] border-t border-[var(--glass-border)] themed:max-md:pb-28"
+                                className="fixed inset-x-0 bottom-0 z-50 max-h-[80dvh] overflow-y-auto rounded-t-2xl lg:hidden bg-[var(--color-bg-primary)] border-t border-[var(--glass-border)] max-md:pb-[env(safe-area-inset-bottom)]"
                             >
                                 <BlockInspector
                                     block={selectedBlock}

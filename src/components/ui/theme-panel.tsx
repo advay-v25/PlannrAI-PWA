@@ -66,7 +66,7 @@ export function ThemePanel({ id, title, plain, className, page, covered = false,
                     <X className="w-5 h-5" aria-hidden="true" />
                 </button>
             </div>
-            <div className="px-3 pt-1 pb-4 space-y-3">{children}</div>
+            <div className="px-3 pt-1 pb-[calc(env(safe-area-inset-bottom)+1rem)] md:pb-4 space-y-3">{children}</div>
         </section>
     );
 }

@@ -307,6 +307,13 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+/* The bar at the bottom of Home, on a phone, and what lies above it */
+.app-frame {
+  --home-bar-height: 58px;
+  --home-bar-bottom: max(10px, calc(env(safe-area-inset-bottom) - 4px));
+  --home-bar-top: calc(var(--home-bar-bottom) + var(--home-bar-height));
+}
+
 /* In the app only its content scrolls, never the page itself */
 html:has(.app-frame) {
   overflow: hidden;
@@ -1372,4 +1379,147 @@ textarea::placeholder {
 .wiping *::before,
 .wiping *::after {
   transition: none !important;
+}
+
+/*
+ * Frosted glass that the page shines through, for what lies over it on a phone. Its text is in
+ * --glass-text and --glass-accent, which are readable on it over any page and any theme.
+ */
+.liquid-glass {
+  --glass-text: #27272a;
+  --glass-accent: hsl(16, 95%, 27%);
+  --glass-line: rgba(0, 0, 0, 0.12);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.1) 40%), rgba(250, 250, 252, 0.66);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow: inset 0 1px 0 #fff, 0 24px 60px rgba(0, 0, 0, 0.22);
+}
+.dark .liquid-glass {
+  --glass-text: #f4f4f5;
+  --glass-accent: hsl(18, 100%, 79%);
+  --glass-line: rgba(255, 255, 255, 0.14);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03) 40%), rgba(24, 24, 31, 0.66);
+  border-color: rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+/* Also in the calendar with a theme, where all other glass is off */
+.liquid-glass,
+.calendar-look .liquid-glass {
+  -webkit-backdrop-filter: blur(26px) saturate(190%) !important;
+  backdrop-filter: blur(26px) saturate(190%) !important;
+}
+
+/* The menu on a phone: src/components/navigation/phone-menu.tsx. Closed, the panel is cut down to its button. */
+.phone-menu {
+  --top: calc(env(safe-area-inset-top) + 6px);
+  --spring: cubic-bezier(0.25, 1.1, 0.35, 1);
+}
+.phone-menu-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: rgba(0, 0, 0, 0.28);
+  opacity: 0;
+  pointer-events: none;
+  touch-action: none;
+  transition: opacity 300ms;
+}
+.phone-menu-panel {
+  position: fixed;
+  top: var(--top);
+  left: 10px;
+  z-index: 71;
+  width: 226px;
+  pointer-events: none;
+}
+/* The shadow of the glass, which would be cut off with it */
+.phone-menu-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 24px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.phone-menu-panel ul {
+  position: relative;
+  max-height: calc(100dvh - var(--top) - env(safe-area-inset-bottom) - 10px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 48px 8px 8px;
+  border-radius: 24px;
+  clip-path: inset(0 calc(100% - 38px) calc(100% - 38px) 0 round 13px);
+  opacity: 0;
+  transition: clip-path 280ms cubic-bezier(0.4, 0, 0.2, 1), opacity 100ms 200ms;
+}
+.phone-menu-panel li {
+  opacity: 0;
+  transform: translateX(-14px);
+  transition: opacity 120ms, transform 200ms;
+}
+.phone-menu-button {
+  position: fixed;
+  top: var(--top);
+  left: 10px;
+  z-index: 30;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--glass-border);
+  border-radius: 13px;
+  background: var(--glass-bg);
+  color: var(--text-primary);
+  /* It stays over the panel until that is back in it */
+  transition: border-color 200ms, background-color 200ms, opacity 200ms, visibility 200ms, z-index 0s 300ms;
+}
+.phone-menu-button path {
+  transform-box: view-box;
+  transform-origin: center;
+  transition: transform 350ms var(--spring), opacity 150ms;
+}
+.phone-menu-dot { transition: opacity 150ms; }
+.phone-menu.is-away .phone-menu-button {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.phone-menu.is-open .phone-menu-veil {
+  opacity: 1;
+  pointer-events: auto;
+}
+.phone-menu.is-open .phone-menu-panel { pointer-events: auto; }
+.phone-menu.is-open .phone-menu-panel::before {
+  opacity: 1;
+  transition: opacity 250ms 200ms;
+}
+.phone-menu.is-open .phone-menu-panel ul {
+  clip-path: inset(0 round 24px);
+  opacity: 1;
+  transition: clip-path 450ms var(--spring), opacity 80ms;
+}
+.phone-menu.is-open .phone-menu-panel li {
+  opacity: 1;
+  transform: none;
+  transition: opacity 250ms calc(var(--i) * 24ms + 90ms), transform 350ms cubic-bezier(0.2, 1.2, 0.4, 1) calc(var(--i) * 24ms + 90ms);
+}
+.phone-menu.is-open .phone-menu-button {
+  z-index: 72;
+  border-color: transparent;
+  background-color: transparent;
+  transition: border-color 200ms, background-color 200ms, z-index 0s;
+}
+.phone-menu.is-open .phone-menu-button path:nth-child(1) { transform: translateY(6px) rotate(45deg); }
+.phone-menu.is-open .phone-menu-button path:nth-child(2) { opacity: 0; transform: scaleX(0.3); }
+.phone-menu.is-open .phone-menu-button path:nth-child(3) { transform: translateY(-6px) rotate(-45deg); }
+.phone-menu.is-open .phone-menu-dot { opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .phone-menu .phone-menu-panel ul,
+  .phone-menu .phone-menu-panel::before,
+  .phone-menu .phone-menu-veil {
+    clip-path: none;
+    transition: opacity 150ms !important;
+  }
+  .phone-menu .phone-menu-panel li { transform: none; }
 }
