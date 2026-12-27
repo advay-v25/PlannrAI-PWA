@@ -14,8 +14,10 @@ import { QuickCaptureFAB } from '@/components/home/quick-capture-fab';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { RealtimeSync } from '@/components/realtime-sync';
 import { isDailyReview, isOpenItem, MENU_ITEMS } from '@/components/navigation/menu-items';
+import { MenuLink, useChosenPage } from '@/components/navigation/menu-link';
 import { PhoneBar } from '@/components/navigation/phone-bar';
 import { PhoneMenu } from '@/components/navigation/phone-menu';
+import { SidebarNav } from '@/components/navigation/sidebar-nav';
 import { ReviewPrompts } from '@/components/daily-review/review-prompts';
 import { useAboveKeyboard } from '@/hooks/use-above-keyboard';
 import { useDailyReview } from '@/hooks/use-daily-review';
@@ -32,6 +34,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
     const [isMenuOpen, setIsMenuOpen] = useState(false);
+    const chosenPage = useChosenPage(pathname);
 
     const isHome = pathname === '/app';
     // These go down to the edge of the screen themselves, under the line at the bottom of an iPhone
@@ -99,30 +102,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                     </AnimatePresence>
                 </div>
 
-                <nav className="flex-1 p-4 space-y-2 overflow-hidden mt-2">
-                    {MENU_ITEMS.sidebar.map((item) => {
-                        const isActive = isOpenItem(item, pathname, 'sidebar');
-                        return (
-                            <Link
-                                key={item.href}
-                                href={item.href}
-                                title={isSidebarCollapsed ? item.label : undefined}
-                                className={cn(
-                                    "flex items-center gap-3 px-4 py-3.5 rounded-xl transition-all group overflow-hidden whitespace-nowrap",
-                                    isActive
-                                        ? "bg-[var(--glass-bg)] border border-[var(--glass-border)] text-[var(--color-primary)] shadow-[var(--shadow-sm)]"
-                                        : "text-[var(--text-secondary)] hover:bg-[var(--glass-bg-hover)] hover:text-[var(--text-primary)]",
-                                    isSidebarCollapsed && "justify-center px-0 py-3"
-                                )}
-                            >
-                                <item.icon className={cn("w-5 h-5 flex-shrink-0", isActive ? "text-[var(--color-primary)]" : "text-[var(--text-tertiary)] group-hover:text-[var(--text-primary)]")} />
-                                {!isSidebarCollapsed && (
-                                    <span className="font-medium text-base flex-1 truncate">{item.label}</span>
-                                )}
-                            </Link>
-                        );
-                    })}
-                </nav>
+                <SidebarNav pathname={pathname} page={chosenPage} isCollapsed={isSidebarCollapsed} />
 
                 <div className="p-4 border-t border-[var(--glass-border)] flex flex-col gap-3 overflow-hidden">
                     {PRO_ENABLED && (
@@ -147,8 +127,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                         </Link>
                     )}
 
-                    <Link
+                    <MenuLink
                         href="/app/settings"
+                        page={chosenPage}
                         title={isSidebarCollapsed ? "Settings" : undefined}
                         className={cn("flex items-center gap-3 px-4 py-3 rounded-xl bg-[var(--glass-bg)] border border-[var(--glass-border)] hover:bg-[var(--glass-bg-hover)] transition-all cursor-pointer group whitespace-nowrap", isSidebarCollapsed && "justify-center px-0")}
                     >
@@ -161,7 +142,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                                 <p className="text-xs text-[var(--text-tertiary)] truncate">Settings</p>
                             </div>
                         )}
-                    </Link>
+                    </MenuLink>
                 </div>
             </motion.aside>
 
