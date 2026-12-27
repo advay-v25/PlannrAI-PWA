@@ -35,7 +35,9 @@ const MAX_RETRIES = 1; // Only 1 retry to avoid cascading abort waits
  * De-duplicating here fixes all of them at once and cannot be undone by the
  * next component that forgets to memoise its effect.
  */
-const inFlightGets = new Map<string, Promise<any>>();
+const inFlightGets = new Map<string, { answer: Promise<any>; since: number }>();
+/** One that takes longer may never answer. Whoever asks again then ("Try again") gets a new request. */
+const SHARED_FOR = 10_000;
 
 /**
  * §4: when the server says 429 with a `retryAfter`, wait that long and try
@@ -276,11 +278,11 @@ export const apiClient = {
         // §3: concurrent identical GETs share one request. Four components
         // asking for /api/goals in the same tick now cost one call, not four.
         const existing = inFlightGets.get(endpoint);
-        if (existing) return existing as Promise<T>;
+        if (existing && Date.now() - existing.since < SHARED_FOR) return existing.answer as Promise<T>;
 
-        const p = this.fetch<T>(endpoint, { ...options, method: 'GET' })
-            .finally(() => { inFlightGets.delete(endpoint); });
-        inFlightGets.set(endpoint, p);
+        const p: Promise<T> = this.fetch<T>(endpoint, { ...options, method: 'GET' })
+            .finally(() => { if (inFlightGets.get(endpoint)?.answer === p) inFlightGets.delete(endpoint); });
+        inFlightGets.set(endpoint, { answer: p, since: Date.now() });
         return p;
     },
 
