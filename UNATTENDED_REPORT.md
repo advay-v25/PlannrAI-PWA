@@ -287,3 +287,18 @@ Tested with a made-up backend in Chromium only: not in Safari, on a real phone o
 4. If you use Firefox, look for flickering during the circle.
 
 Tested with a made-up backend: not in the real Safari or Firefox, on a real phone or with your account.
+
+## 11. On a phone
+
+### The frame and the menu (Prompt 79, 27 Dec 2026)
+
+- **The app fits the screen.** On an iPhone it was made as tall as the screen without Safari's bars, so more than you can see. Now it is exactly as tall as what you see, the logo stays below the clock, and only the content scrolls.
+- **The bottom bar is only on Home**, with names under the icons and Review in it. On every other page the button at the top left opens a menu of frosted glass that grows out of the button. Both reviews are in it. A dot shows when yesterday's review is waiting.
+- **No search any more:** not in the top bar, not with Cmd+K, and not in Mindspace. The Vault button is still there.
+- **"Upgrade to Pro" is hidden, not deleted.** `PRO_ENABLED` in `src/lib/featureFlags.ts` brings it all back. Both ways were tried. While it is off, the "Strategy" buttons on a goal are hidden too, because they could not be used.
+
+What was found:
+
+- The text in the menu has a contrast of at least 4.85 over every page and theme, light and dark; 4.5 is needed.
+- Two old files that nothing used, with a second menu and an old calendar frame, were deleted.
+- From 768px up only the search and Pro are gone. One side effect: a goal's name has more room at 768px.
