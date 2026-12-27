@@ -21,19 +21,20 @@ export function RescheduleList({ rows, choices, failed, onChoose, onDidThis }: P
     return (
         <ul className="divide-y divide-[var(--glass-border)]">
             {rows.map(row => (
-                <li key={row.id} className="py-4 flex flex-col sm:flex-row sm:items-center gap-3">
+                <li key={row.id} className="py-4 max-md:py-2 flex flex-col sm:flex-row sm:items-center gap-3 max-md:gap-1">
                     <div className="flex-1 min-w-0 flex items-center gap-3">
                         {/* Kept free for a row without a goal, so that the names are in one line. The word is in the text. */}
                         <span className="w-1 shrink-0 inline-flex">
                             {row.importance && <PriorityBlocks importance={row.importance} color={pillarColorOf(row.pillar)} size="row" />}
                         </span>
-                        <div className="min-w-0">
+                        {/* On a phone the name and the time are on one line */}
+                        <div className="min-w-0 max-md:flex-1 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-baseline max-md:gap-x-3">
                             <p className="font-medium text-[var(--text-primary)] break-words">{row.title}</p>
-                            <p className="text-sm text-[var(--text-secondary)] tabular-nums">
+                            <p className="text-sm max-md:text-xs text-[var(--text-secondary)] tabular-nums">
                                 {row.importance ? IMPORTANCE[row.importance] : 'No goal'} · {row.start} – {row.end}
                             </p>
                             {failed.includes(row.id) && (
-                                <p role="alert" className="text-sm text-red-700 dark:text-red-400">Not saved. Try again.</p>
+                                <p role="alert" className="text-sm max-md:col-span-2 text-red-700 dark:text-red-400">Not saved. Try again.</p>
                             )}
                         </div>
                     </div>

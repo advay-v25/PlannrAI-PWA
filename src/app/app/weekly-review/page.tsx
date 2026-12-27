@@ -717,12 +717,12 @@ export default function WeeklyReviewPage() {
 
             {/* Content scrolls over the stationary background in its own
                 stacking context. */}
-            <div className="relative z-0 max-w-3xl mx-auto pb-20 p-4 md:p-6 flex flex-col h-full">
+            <div className="relative z-0 max-w-3xl mx-auto px-3.5 pt-2 pb-3.5 md:p-6 md:pb-20 flex flex-col h-full">
             <ReviewTabs active="week" />
-            <header className="mb-8 flex items-start justify-between gap-4">
+            <header className="mb-8 max-md:mb-2.5 flex items-start max-md:items-center justify-between gap-4">
                 <div>
-                    <h1 className="text-2xl font-bold tracking-tight">AI Weekly Review</h1>
-                    <p className="text-sm text-[var(--text-tertiary)]">
+                    <h1 className="text-2xl max-md:text-[22px] max-md:leading-7 font-bold tracking-tight">AI Weekly Review</h1>
+                    <p className="text-sm max-md:text-xs text-[var(--text-tertiary)]">
                         {reviewWindow && !reviewWindow.is_open
                             ? 'A Monday ritual — past weeks are read-only until then'
                             : 'Reflect and recalibrate with PlannrAI'}
@@ -731,12 +731,12 @@ export default function WeeklyReviewPage() {
                 <div className="flex items-center gap-2">
                     {/* Week switcher — without it there is no way to reach a
                         week that actually has data. */}
-                    <div className="flex items-center gap-1 rounded-xl bg-[var(--glass-bg)] border border-[var(--glass-border)] p-1">
+                    <div className="flex items-center gap-1 max-md:gap-0 rounded-xl bg-[var(--glass-bg)] border border-[var(--glass-border)] p-1 max-md:absolute max-md:top-2 max-md:right-3.5 max-md:h-[42px] max-md:p-0">
                         <button
                             onClick={() => setWeekStart(w => (w ? shift(w, -7) : w))}
                             disabled={statsLoading || !weekStart}
                             aria-label="Previous week"
-                            className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--glass-bg-hover)] disabled:opacity-40 transition-colors"
+                            className="p-1.5 max-md:p-0 max-md:w-11 max-md:h-full max-md:flex max-md:items-center max-md:justify-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--glass-bg-hover)] disabled:opacity-40 transition-colors"
                         >
                             <ChevronLeft className="w-4 h-4" />
                         </button>
@@ -756,14 +756,14 @@ export default function WeeklyReviewPage() {
                                 weekStart >= reviewWindow.last_monday
                             }
                             aria-label="Next week"
-                            className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--glass-bg-hover)] disabled:opacity-40 transition-colors"
+                            className="p-1.5 max-md:p-0 max-md:w-11 max-md:h-full max-md:flex max-md:items-center max-md:justify-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--glass-bg-hover)] disabled:opacity-40 transition-colors"
                         >
                             <ChevronRight className="w-4 h-4" />
                         </button>
                     </div>
                     <button
                         onClick={exitReview}
-                        className="p-2 rounded-xl bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] border border-[var(--glass-border)] text-[var(--text-secondary)] transition-colors flex items-center gap-2 text-sm font-medium"
+                        className="p-2 max-md:px-3 rounded-xl bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] border border-[var(--glass-border)] text-[var(--text-secondary)] transition-colors flex items-center gap-2 max-md:gap-1.5 text-sm font-medium"
                     >
                         <X className="w-4 h-4" /> Exit
                     </button>
@@ -778,10 +778,10 @@ export default function WeeklyReviewPage() {
                             initial={{ opacity: 0, scale: 0.98, filter: 'blur(10px)' }} 
                             animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }} 
                             exit={{ opacity: 0, scale: 0.98, filter: 'blur(10px)' }} 
-                            className="w-full flex-1 flex flex-col items-center justify-center py-10 md:py-20 relative"
+                            className="w-full flex-1 flex flex-col items-center justify-center py-10 max-md:pt-0 md:py-20 relative"
                         >
                             {/* The Premium Thick Heartbeat Path extending across the screen */}
-                            <div className="relative z-10 w-full h-72 mb-16 flex items-center justify-center pointer-events-none">
+                            <div className="relative z-10 w-full h-72 mb-16 max-md:h-40 max-md:mb-6 flex items-center justify-center pointer-events-none">
                                 <div className="absolute left-1/2 -translate-x-1/2 w-[200vw] md:w-[100vw] h-full flex items-center justify-center">
                                     <svg className="w-full h-full overflow-visible drop-shadow-[0_0_30px_rgba(217,70,239,0.5)]" viewBox="0 0 1000 300" preserveAspectRatio="none">
                                         <defs>
@@ -863,7 +863,7 @@ export default function WeeklyReviewPage() {
 
                             {/* Text Area */}
                             <div className="relative z-10 text-center flex flex-col items-center px-4">
-                                <h3 className="text-4xl md:text-5xl font-black tracking-tighter text-transparent bg-clip-text bg-gradient-to-br from-white to-purple-200 drop-shadow-sm mb-4">
+                                <h3 className="text-4xl md:text-5xl font-black tracking-tighter max-md:tracking-tight max-md:text-[var(--text-primary)] md:text-transparent md:bg-clip-text md:bg-gradient-to-br md:from-white md:to-purple-200 md:drop-shadow-sm mb-4 max-md:mb-1">
                                     Analyzing Your Week
                                 </h3>
                                 
@@ -875,7 +875,7 @@ export default function WeeklyReviewPage() {
                                             animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
                                             exit={{ opacity: 0, y: -15, filter: 'blur(8px)' }}
                                             transition={{ duration: 0.5, ease: "easeOut" }}
-                                            className="text-lg md:text-xl font-bold text-purple-300/80 tracking-wide"
+                                            className="text-lg md:text-xl font-bold text-purple-300/80 max-md:text-sm max-md:text-purple-800 max-md:dark:text-purple-300 tracking-wide"
                                         >
                                             {loadingMessage}
                                         </motion.p>
@@ -909,7 +909,7 @@ export default function WeeklyReviewPage() {
                     )}
 
                     {!statsLoading && !(reviewWindow && weekInfo && (weekInfo.is_current_week || weekInfo.is_future_week)) && (stats?.profile?.data_points ?? 0) === 0 && view === 'report' && (
-                        <motion.div key="empty" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="w-full flex flex-col items-center justify-center text-center py-16 md:py-24 space-y-4">
+                        <motion.div key="empty" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="w-full flex flex-col items-center justify-center text-center py-16 md:py-24 space-y-4 max-md:py-10 max-md:space-y-2.5">
                             <div className="w-16 h-16 rounded-full bg-[var(--glass-bg)] border border-[var(--glass-border)] flex items-center justify-center">
                                 <CalendarX className="w-7 h-7 text-[var(--text-tertiary)]" />
                             </div>
@@ -930,7 +930,7 @@ export default function WeeklyReviewPage() {
                     )}
 
                     {!statsLoading && stats && (stats.profile?.data_points ?? 0) > 0 && view === 'report' && (
-                        <motion.div key="report" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: -20 }} className="w-full space-y-8">
+                        <motion.div key="report" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: -20 }} className="w-full space-y-8 max-md:space-y-2.5">
 
                             {/* 1. Real numbers first — these come from a route
                                 that cannot fail, so they render immediately
@@ -955,14 +955,14 @@ export default function WeeklyReviewPage() {
                             ) : !reviewOpen ? (
                                 /* Status never arrived: the page still loads
                                    (§3) but the review is treated as closed. */
-                                <div className="p-6 rounded-3xl bg-[var(--glass-bg)] border border-[var(--glass-border)] backdrop-blur-xl">
+                                <div className="p-6 max-md:p-3.5 rounded-3xl max-md:rounded-2xl bg-[var(--glass-bg)] border border-[var(--glass-border)] backdrop-blur-xl">
                                     <h2 className="text-lg font-bold">The weekly review opens on Mondays</h2>
                                     <p className="text-sm text-[var(--text-tertiary)] mt-1">
                                         Couldn&apos;t confirm today&apos;s review status. Your numbers above are unaffected.
                                     </p>
                                 </div>
                             ) : aiLoading && !ai ? (
-                                <div className="p-6 rounded-3xl bg-[var(--glass-bg)] border border-[var(--glass-border)] backdrop-blur-xl animate-pulse">
+                                <div className="p-6 max-md:p-3.5 rounded-3xl max-md:rounded-2xl bg-[var(--glass-bg)] border border-[var(--glass-border)] backdrop-blur-xl animate-pulse">
                                     <div className="flex items-center gap-3 mb-5">
                                         <div className="w-10 h-10 rounded-full bg-[var(--glass-border)]/50" />
                                         <div className="h-5 w-40 rounded bg-[var(--glass-border)]/50" />
@@ -976,18 +976,18 @@ export default function WeeklyReviewPage() {
                             ) : ai?.available ? (
                                 <>
                                     {/* Summary Card */}
-                                    <div className="p-6 rounded-3xl bg-[var(--glass-bg)] border border-[var(--glass-border)] backdrop-blur-xl">
-                                        <div className="flex items-center gap-3 mb-4">
-                                            <div className="w-10 h-10 rounded-full bg-[var(--color-primary)]/10 flex items-center justify-center">
+                                    <div className="p-6 max-md:p-3.5 rounded-3xl max-md:rounded-2xl bg-[var(--glass-bg)] border border-[var(--glass-border)] backdrop-blur-xl">
+                                        <div className="flex items-center gap-3 mb-4 max-md:mb-1.5">
+                                            <div className="w-10 h-10 max-md:w-8 max-md:h-8 rounded-full bg-[var(--color-primary)]/10 flex items-center justify-center">
                                                 <Brain className="w-5 h-5 text-[var(--color-primary)]" />
                                             </div>
                                             <h2 className="text-xl font-bold">Week in Review</h2>
                                         </div>
-                                        <p className="text-[var(--text-primary)] leading-relaxed text-sm md:text-base">
+                                        <p className="text-[var(--text-primary)] leading-relaxed max-md:leading-normal text-sm md:text-base">
                                             {ai.summary}
                                         </p>
 
-                                        <div className="mt-6 flex gap-4 text-sm font-medium">
+                                        <div className="mt-6 max-md:mt-2.5 flex gap-4 text-sm font-medium">
                                             <div className="flex items-center gap-2">
                                                 <div className="w-2 h-2 rounded-full bg-emerald-500" />
                                                 <span>{Math.round((stats.metrics?.completedMinutes || 0) / 60)}h Completed</span>
@@ -1003,7 +1003,7 @@ export default function WeeklyReviewPage() {
                             ) : (
                                 /* Quiet and neutral. Your numbers above are fine;
                                    only the paragraph is missing. */
-                                <div className="p-6 rounded-3xl bg-[var(--glass-bg)] border border-[var(--glass-border)] backdrop-blur-xl flex items-center justify-between gap-4 flex-wrap">
+                                <div className="p-6 max-md:p-3.5 rounded-3xl max-md:rounded-2xl bg-[var(--glass-bg)] border border-[var(--glass-border)] backdrop-blur-xl flex items-center justify-between gap-4 flex-wrap">
                                     <div>
                                         <h2 className="text-base font-bold text-[var(--text-primary)]">
                                             {ai?.rate_limited
@@ -1076,12 +1076,12 @@ export default function WeeklyReviewPage() {
                                 payload. Neither card may ever render as an
                                 empty box with a heading. */}
                             {!statsLoading && (
-                                <div className="grid md:grid-cols-2 gap-4">
+                                <div className="grid md:grid-cols-2 gap-4 max-md:gap-2.5">
                                     <div
                                         style={{ background: 'var(--color-bg-primary)' }}
-                                        className="p-5 rounded-2xl border border-emerald-500/30"
+                                        className="p-5 max-md:p-3.5 rounded-2xl border border-emerald-500/30"
                                     >
-                                        <div className="flex items-center gap-2 mb-3">
+                                        <div className="flex items-center gap-2 mb-3 max-md:mb-1.5">
                                             <Star className="w-5 h-5 text-emerald-600 dark:text-emerald-500" />
                                             <h3 className="font-bold text-emerald-700 dark:text-emerald-500">Wins</h3>
                                         </div>
@@ -1103,9 +1103,9 @@ export default function WeeklyReviewPage() {
                                     </div>
                                     <div
                                         style={{ background: 'var(--color-bg-primary)' }}
-                                        className="p-5 rounded-2xl border border-red-500/30"
+                                        className="p-5 max-md:p-3.5 rounded-2xl border border-red-500/30"
                                     >
-                                        <div className="flex items-center gap-2 mb-3">
+                                        <div className="flex items-center gap-2 mb-3 max-md:mb-1.5">
                                             <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-500" />
                                             <h3 className="font-bold text-red-700 dark:text-red-500">Struggles</h3>
                                         </div>
@@ -1146,9 +1146,9 @@ export default function WeeklyReviewPage() {
                             {reviewOpen && (notices.length > 0 || untouched.length > 0) && (
                                 <div
                                     style={{ background: 'var(--color-bg-primary)' }}
-                                    className="p-5 rounded-2xl border border-amber-500/30"
+                                    className="p-5 max-md:p-3.5 rounded-2xl border border-amber-500/30"
                                 >
-                                    <div className="flex items-center gap-2 mb-3">
+                                    <div className="flex items-center gap-2 mb-3 max-md:mb-1.5">
                                         <AlertTriangle className="w-5 h-5 text-amber-700 dark:text-amber-400" />
                                         <h3 className="font-bold text-amber-700 dark:text-amber-400">
                                             Worth knowing
@@ -1159,7 +1159,7 @@ export default function WeeklyReviewPage() {
                                     </div>
                                     <ul className="space-y-2">
                                         {notices.map((n) => (
-                                            <li key={n.goal_id} className="text-sm text-[var(--text-secondary)]">
+                                            <li key={n.goal_id} className="max-md:[overflow-wrap:anywhere] text-sm text-[var(--text-secondary)]">
                                                 <strong>{n.title}:</strong> {formatMins(n.minutes)} of your{' '}
                                                 {formatMins(n.of_minutes)} couldn&apos;t be placed next week.
                                                 Everything that fits is scheduled — to change this, edit the
@@ -1167,7 +1167,7 @@ export default function WeeklyReviewPage() {
                                             </li>
                                         ))}
                                         {untouched.map((u) => (
-                                            <li key={u.goal_id} className="text-sm text-[var(--text-secondary)]">
+                                            <li key={u.goal_id} className="max-md:[overflow-wrap:anywhere] text-sm text-[var(--text-secondary)]">
                                                 You haven&apos;t touched <strong><NameWithPriority {...priorities[u.goal_id]}>{u.title}</NameWithPriority></strong> in two weeks.
                                                 You can pause it on the Goals page if you want to.
                                             </li>
@@ -1181,25 +1181,25 @@ export default function WeeklyReviewPage() {
                                 open for this week. A closed week has no
                                 execution controls at all. */}
                             {reviewOpen && (
-                            <div className="pt-8 border-t border-[var(--glass-border)]">
-                                <h3 className="text-lg font-bold mb-2 text-center">How would you like to proceed?</h3>
+                            <div className="pt-8 max-md:pt-3.5 border-t border-[var(--glass-border)]">
+                                <h3 className="text-lg font-bold mb-2 max-md:mb-0.5 text-center">How would you like to proceed?</h3>
                                 {/* A greyed-out button with a hover-only tooltip reads as a
                                     bug, and is invisible entirely on touch. */}
-                                <p className="text-sm text-center text-[var(--text-tertiary)] mb-4">
+                                <p className="text-sm text-center text-[var(--text-tertiary)] mb-4 max-md:mb-2.5">
                                     {hasProposals
                                         ? `${formatMins(missedMins)} missed this week — ${proposals.length} ${proposals.length === 1 ? 'adjustment' : 'adjustments'} suggested.`
                                         : missedOverFloor
                                           ? `${formatMins(missedMins)} missed this week. Nothing to change goal-by-goal, but next week can still be rebuilt.`
                                           : `You missed ${formatMins(missedMins)} this week — nothing worth changing.`}
                                 </p>
-                                <div className="grid md:grid-cols-3 gap-4">
+                                <div className="grid md:grid-cols-3 gap-4 max-md:gap-2.5">
                                     <button
                                         onClick={() => setPendingApply({ mode: 'auto', changes: proposals })}
                                         disabled={isExecuting || !canAct}
                                         title={!canAct ? `Only ${formatMins(missedMins)} missed — your goals matched your week.` : undefined}
-                                        className="flex flex-col items-start p-5 rounded-2xl bg-[var(--color-primary)]/10 hover:bg-[var(--color-primary)]/20 border border-[var(--color-primary)]/30 transition-all text-left disabled:opacity-50 disabled:cursor-not-allowed"
+                                        className="flex flex-col items-start p-5 max-md:px-3.5 max-md:py-2.5 rounded-2xl bg-[var(--color-primary)]/10 hover:bg-[var(--color-primary)]/20 border border-[var(--color-primary)]/30 transition-all text-left disabled:opacity-50 disabled:cursor-not-allowed"
                                     >
-                                        <span className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-2 mb-2">
+                                        <span className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-2 mb-2 max-md:mb-0.5">
                                             <Zap className="w-4 h-4 text-[var(--color-primary)]" /> Automatic
                                         </span>
                                         <span className="text-xs text-[var(--text-secondary)] leading-relaxed">
@@ -1211,9 +1211,9 @@ export default function WeeklyReviewPage() {
                                         onClick={() => handleExecute('semi-auto')}
                                         disabled={isExecuting || !canAct}
                                         title={!canAct ? `Only ${formatMins(missedMins)} missed — your goals matched your week.` : undefined}
-                                        className="flex flex-col items-start p-5 rounded-2xl bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] border border-[var(--glass-border)] transition-all text-left disabled:opacity-50 disabled:cursor-not-allowed"
+                                        className="flex flex-col items-start p-5 max-md:px-3.5 max-md:py-2.5 rounded-2xl bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] border border-[var(--glass-border)] transition-all text-left disabled:opacity-50 disabled:cursor-not-allowed"
                                     >
-                                        <span className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-2 mb-2">
+                                        <span className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-2 mb-2 max-md:mb-0.5">
                                             <Target className="w-4 h-4 text-[var(--color-mind)]" /> Semi-Automated
                                         </span>
                                         <span className="text-xs text-[var(--text-tertiary)] leading-relaxed">
@@ -1226,9 +1226,9 @@ export default function WeeklyReviewPage() {
                                     <button
                                         onClick={() => handleExecute('manual')}
                                         disabled={isExecuting}
-                                        className="flex flex-col items-start p-5 rounded-2xl bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] border border-[var(--glass-border)] transition-all text-left disabled:opacity-50"
+                                        className="flex flex-col items-start p-5 max-md:px-3.5 max-md:py-2.5 rounded-2xl bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] border border-[var(--glass-border)] transition-all text-left disabled:opacity-50"
                                     >
-                                        <span className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-2 mb-2">
+                                        <span className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-2 mb-2 max-md:mb-0.5">
                                             <MessageCircle className="w-4 h-4" /> Manual
                                         </span>
                                         <span className="text-xs text-[var(--text-tertiary)] leading-relaxed">
@@ -1242,15 +1242,15 @@ export default function WeeklyReviewPage() {
                     )}
 
                     {!statsLoading && reviewOpen && hasProposals && view === 'semi-auto' && (
-                        <motion.div key="semi-auto" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="w-full space-y-6">
-                            <div className="flex items-center gap-4 mb-6">
+                        <motion.div key="semi-auto" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="w-full space-y-6 max-md:space-y-2.5">
+                            <div className="flex items-center gap-4 max-md:gap-3 mb-6 max-md:mb-2.5">
                                 <button onClick={() => setView('report')} className="p-2 bg-[var(--glass-bg)] rounded-xl border border-[var(--glass-border)] text-[var(--text-secondary)] hover:text-white transition-colors">
                                     <ArrowLeft className="w-4 h-4" />
                                 </button>
                                 <h2 className="text-2xl font-bold">Review Goal Changes</h2>
                             </div>
 
-                            <div className="space-y-4">
+                            <div className="space-y-4 max-md:space-y-2.5">
                                 {proposals.map(change => {
                                     const isApproved = approvedChanges.has(change.goal_id);
                                     const st = styleFor(change.change_type);
@@ -1268,13 +1268,13 @@ export default function WeeklyReviewPage() {
                                             key={change.goal_id}
                                             onClick={() => toggleChange(change.goal_id)}
                                             style={{ background: 'var(--color-bg-primary)' }}
-                                            className={`p-5 rounded-2xl border cursor-pointer transition-all ${
+                                            className={`p-5 max-md:p-3.5 rounded-2xl border cursor-pointer transition-all ${
                                                 isApproved
                                                     ? st.ring
                                                     : 'border-[var(--glass-border)] opacity-60'
                                             }`}
                                         >
-                                            <div className="flex items-start gap-4">
+                                            <div className="flex items-start gap-4 max-md:gap-2.5">
                                                 <div className="mt-1">
                                                     {isApproved ? (
                                                         <CheckCircle2 className={`w-5 h-5 ${st.accent}`} />
@@ -1284,7 +1284,7 @@ export default function WeeklyReviewPage() {
                                                 </div>
                                                 <div className="flex-1 min-w-0">
                                                     <h4 className="font-bold text-[var(--text-primary)] mb-1 flex items-center gap-2 flex-wrap">
-                                                        <span className="min-w-0 break-words"><NameWithPriority {...priorities[change.goal_id]}>{change.title}</NameWithPriority></span>
+                                                        <span className="min-w-0 break-words max-md:[overflow-wrap:anywhere]"><NameWithPriority {...priorities[change.goal_id]}>{change.title}</NameWithPriority></span>
                                                         <span className={`text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full border ${st.chip}`}>
                                                             {st.label}
                                                         </span>
@@ -1299,7 +1299,7 @@ export default function WeeklyReviewPage() {
                                                         {change.headline}
                                                     </p>
 
-                                                    <div className="flex items-center gap-3 text-sm font-medium my-3 p-3 bg-[var(--glass-bg)] border border-[var(--glass-border)] rounded-xl flex-wrap">
+                                                    <div className="flex items-center gap-3 text-sm font-medium my-3 p-3 max-md:my-2 max-md:p-2.5 max-md:gap-2 bg-[var(--glass-bg)] border border-[var(--glass-border)] rounded-xl flex-wrap">
                                                         <span className="text-[var(--text-tertiary)] line-through">{change.old_value}</span>
                                                         <ArrowRight className={`w-4 h-4 ${st.accent}`} />
                                                         <span className="text-[var(--text-primary)]">{change.new_value}</span>
@@ -1343,11 +1343,12 @@ export default function WeeklyReviewPage() {
                                 })}
                             </div>
 
-                            <div className="pt-6">
+                            {/* On a phone always in sight, however many changes there are */}
+                            <div className="pt-6 max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-3.5 max-md:-mb-3.5 max-md:px-3.5 max-md:py-2.5 max-md:border-t max-md:border-[var(--glass-border)] max-md:bg-[var(--color-bg-primary)]">
                                 <button
                                     onClick={applySemiAuto}
                                     disabled={isExecuting}
-                                    className="w-full py-4 rounded-xl font-bold bg-[var(--color-primary)] text-white hover:brightness-110 flex items-center justify-center gap-2 disabled:opacity-50 transition-all shadow-lg shadow-[var(--color-primary)]/20"
+                                    className="w-full py-4 max-md:py-3 rounded-xl font-bold bg-[var(--color-primary)] text-white hover:brightness-110 flex items-center justify-center gap-2 disabled:opacity-50 transition-all shadow-lg shadow-[var(--color-primary)]/20"
                                 >
                                     {isExecuting ? <Loader2 className="w-5 h-5 animate-spin" /> : <Target className="w-5 h-5" />}
                                     Apply {approvedChanges.size} {approvedChanges.size === 1 ? 'Change' : 'Changes'}

@@ -23,7 +23,7 @@ export function ReviewPrompts({ daily }: { daily: ReturnType<typeof useDailyRevi
     // Until it has moved away, so the two do not cross
     const [isOnScreen, setIsOnScreen] = useState(false);
     const place = cn(
-        'fixed z-[60] left-4 right-4 md:left-auto md:right-6 md:w-[420px]',
+        'fixed z-[60] left-3.5 right-3.5 md:left-auto md:right-6 md:w-[420px]',
         // Home has its add button in that corner, and on a phone a bar under it. The coach has its text field there.
         pathname === '/app' ? 'bottom-[calc(var(--home-bar-top)+80px)] md:bottom-28'
             : pathname === '/app/coach' ? 'bottom-[calc(env(safe-area-inset-bottom)+5rem)] md:bottom-6'
@@ -47,7 +47,7 @@ export function ReviewPrompts({ daily }: { daily: ReturnType<typeof useDailyRevi
                         transition={{ type: 'spring', stiffness: 300, damping: 28 }}
                         className={place}
                     >
-                        <div className="relative p-5 rounded-3xl border border-[var(--color-primary)]/40 bg-[var(--color-bg-primary)] shadow-2xl shadow-[var(--color-primary)]/20">
+                        <div className="relative p-5 max-md:p-3.5 rounded-3xl border border-[var(--color-primary)]/40 bg-[var(--color-bg-primary)] shadow-2xl shadow-[var(--color-primary)]/20">
                             <button
                                 onClick={daily.putOff}
                                 aria-label="Close"
@@ -56,7 +56,7 @@ export function ReviewPrompts({ daily }: { daily: ReturnType<typeof useDailyRevi
                                 <X className="w-4 h-4" />
                             </button>
                             <div className="flex items-start gap-3 pr-6">
-                                <div className="w-10 h-10 shrink-0 rounded-full bg-[var(--color-primary)]/15 flex items-center justify-center">
+                                <div className="w-10 h-10 max-md:w-8 max-md:h-8 shrink-0 rounded-full bg-[var(--color-primary)]/15 flex items-center justify-center">
                                     <Activity className="w-5 h-5 text-[var(--color-primary)]" />
                                 </div>
                                 <div>
@@ -66,7 +66,7 @@ export function ReviewPrompts({ daily }: { daily: ReturnType<typeof useDailyRevi
                                     <p className="text-sm text-[var(--text-secondary)] mt-1">{daily.line}</p>
                                 </div>
                             </div>
-                            <div className="mt-4 flex gap-2">
+                            <div className="mt-4 max-md:mt-2.5 flex gap-2">
                                 <button
                                     onClick={() => router.push('/app/daily-review')}
                                     className="flex-1 min-h-11 px-4 rounded-xl bg-[var(--color-primary-soft)] text-white text-sm font-bold hover:brightness-110 transition-all"

@@ -17,8 +17,8 @@ const missedOn = ({ losses }: Day) =>
 export function DayByDay({ days }: { days: Day[] }) {
     if (days.length === 0) return null;
     return (
-        <section className="p-5 md:p-6 rounded-3xl border border-[var(--glass-border)] bg-[var(--color-bg-primary)]">
-            <h2 className="text-lg font-bold mb-2">Day by day</h2>
+        <section className="p-3.5 md:p-6 rounded-3xl max-md:rounded-2xl border border-[var(--glass-border)] bg-[var(--color-bg-primary)]">
+            <h2 className="text-lg font-bold mb-2 max-md:mb-1">Day by day</h2>
             <ul className="divide-y divide-[var(--glass-border)]">
                 {days.map(day => {
                     const missed = missedOn(day);
@@ -37,7 +37,7 @@ export function DayByDay({ days }: { days: Day[] }) {
                             {day.can_open && <ChevronRight aria-hidden className="w-4 h-4 shrink-0 text-[var(--text-tertiary)]" />}
                         </>
                     );
-                    const look = 'min-h-11 py-2.5 flex items-center gap-3';
+                    const look = 'min-h-11 py-2.5 max-md:py-2 flex items-center gap-3';
                     return (
                         <li key={day.date}>
                             {day.can_open

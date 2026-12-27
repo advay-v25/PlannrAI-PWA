@@ -1,5 +1,6 @@
 'use client';
 
+import { useIsPhone } from '@/hooks/use-is-phone';
 import { Share2 } from 'lucide-react';
 
 export interface ChainDay {
@@ -50,6 +51,8 @@ const HSW = SW + 12; // halo stroke width
 
 const LETTER_Y = 172;
 const PCT_Y = 206;
+/** On a phone the drawing is less than a third of its size, and so is what it says. */
+const PHONE = { viewBox: '60 24 960 226', letterY: 190, letter: 44, pctY: 242, pct: 41 };
 
 /**
  * The halo must be the card's literal solid background colour. A glass token
@@ -121,6 +124,7 @@ const parityOf = (i: number) => ((i % 2) + 2) % 2;
  * so it can never read as connected.
  */
 export function DayChain({ chain, loading = false }: { chain: ChainResponse | null; loading?: boolean }) {
+    const isPhone = useIsPhone();
     const handleShare = async () => {
         // The server-rendered share image is separate work; this is the hook for it.
         const text = chain
@@ -180,12 +184,12 @@ export function DayChain({ chain, loading = false }: { chain: ChainResponse | nu
         // hours all sit on the same surface. Glass here let the page's purple
         // ribbon run behind the streak and the hour figures.
         <div
-            className="chain-scope p-6 rounded-3xl border border-[var(--glass-border)]"
+            className="chain-scope p-6 max-md:p-3.5 rounded-3xl max-md:rounded-2xl border border-[var(--glass-border)]"
             style={{ background: CARD_BG }}
         >
             <style>{CHAIN_THEME_CSS}</style>
 
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center justify-between mb-4 max-md:mb-1">
                 <h2 className="text-xl font-bold tracking-tight">Day Chain</h2>
                 <button
                     onClick={handleShare}
@@ -197,7 +201,7 @@ export function DayChain({ chain, loading = false }: { chain: ChainResponse | nu
 
             <svg
                 width="100%"
-                viewBox={`0 0 ${VB_W} ${VB_H}`}
+                viewBox={isPhone ? PHONE.viewBox : `0 0 ${VB_W} ${VB_H}`}
                 preserveAspectRatio="xMidYMid meet"
                 fill="none"
                 role="img"
@@ -256,9 +260,9 @@ export function DayChain({ chain, loading = false }: { chain: ChainResponse | nu
                         <g key={`t-${day.date}`}>
                             <text
                                 x={X0 + i * S}
-                                y={LETTER_Y}
+                                y={isPhone ? PHONE.letterY : LETTER_Y}
                                 textAnchor="middle"
-                                fontSize={23}
+                                fontSize={isPhone ? PHONE.letter : 23}
                                 fill="var(--text-muted)"
                             >
                                 {DAY_LETTERS[i]}
@@ -266,9 +270,9 @@ export function DayChain({ chain, loading = false }: { chain: ChainResponse | nu
                             {!full && !day.is_future && (
                                 <text
                                     x={X0 + i * S}
-                                    y={PCT_Y}
+                                    y={isPhone ? PHONE.pctY : PCT_Y}
                                     textAnchor="middle"
-                                    fontSize={19}
+                                    fontSize={isPhone ? PHONE.pct : 19}
                                     fontWeight={500}
                                     fill="var(--text-tertiary)"
                                 >
@@ -282,7 +286,7 @@ export function DayChain({ chain, loading = false }: { chain: ChainResponse | nu
 
             {/* Streak */}
             <div className="mt-2 text-center">
-                <div className="text-5xl font-black tracking-tighter text-[var(--text-primary)] tabular-nums">
+                <div className="text-5xl max-md:text-3xl max-md:leading-8 font-black tracking-tighter text-[var(--text-primary)] tabular-nums">
                     {chain.streak}
                 </div>
                 <div
@@ -298,7 +302,7 @@ export function DayChain({ chain, loading = false }: { chain: ChainResponse | nu
             </div>
 
             {/* Descriptive hours — these have no effect on the chain */}
-            <div className="mt-6 pt-5 border-t border-[var(--glass-border)] grid grid-cols-3 gap-3 text-center">
+            <div className="mt-6 pt-5 max-md:mt-2.5 max-md:pt-2.5 border-t border-[var(--glass-border)] grid grid-cols-3 gap-3 text-center">
                 {[
                     { label: 'Committed', value: chain.hours.committed },
                     { label: 'Invested', value: chain.hours.invested },
