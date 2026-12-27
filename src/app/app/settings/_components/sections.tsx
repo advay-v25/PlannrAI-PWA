@@ -18,6 +18,7 @@ import WorkPreferences from './work-preferences';
 import { useCoachName } from '@/hooks/use-coach-name';
 import { useUserStore } from '@/stores';
 import { ProfilePreferences } from '@/lib/types/settings';
+import { shownPreferences } from '@/lib/shown-preferences';
 import { HoldButton } from '@/components/ui/hold-button';
 import { Switch } from '@/components/ui/switch';
 import { ensurePushSubscription, removePushSubscription } from '@/hooks/use-notifications';
@@ -40,7 +41,8 @@ interface SectionsProps {
  * left column holds the start of the reading order (account, then core scheduling) and the right
  * column continues it, ending on Danger Zone.
  */
-export function Sections({ profile, preferences, commitments, onChange, onNotificationsChange, onSignOut, isSigningOut }: SectionsProps) {
+export function Sections({ profile, preferences: saved, commitments, onChange, onNotificationsChange, onSignOut, isSigningOut }: SectionsProps) {
+    const preferences = saved && shownPreferences(saved, profile);
     return (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 max-md:gap-6">
             {/* Left Column: Account, Display, Privacy, Core Constraints */}

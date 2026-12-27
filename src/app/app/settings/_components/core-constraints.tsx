@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { CHRONOTYPE_ARCHETYPES } from '@/lib/chronotype';
+import { withCurrent } from '@/lib/shown-preferences';
 
 interface Props {
     preferences: ProfilePreferences;
@@ -18,6 +19,23 @@ const showMeal = (preferences: ProfilePreferences, meal: 'breakfast' | 'lunch' |
     // check against each fixed meal name works — no need to split/parse.
     return (preferences.two_meals_selection ?? 'breakfast_dinner').includes(meal);
 };
+
+function NumberChoice({ value, choices, unit = 'min', onChange }: { value: number; choices: [number, string][]; unit?: string; onChange: (n: number) => void }) {
+    return (
+        <Select
+            value={String(value)}
+            // The one that is set may not be on the list, and then it cannot be saved again
+            onValueChange={v => { if (Number(v) !== value) onChange(Number(v)); }}
+        >
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent className="max-md:right-0 max-md:max-w-[calc(100vw_-_3.5rem)]">
+                {withCurrent(choices, value, unit).map(([n, label]) => (
+                    <SelectItem key={n} value={String(n)}>{label}</SelectItem>
+                ))}
+            </SelectContent>
+        </Select>
+    );
+}
 
 export default function CoreConstraints({ preferences, onChange }: Props) {
     return (
@@ -68,36 +86,19 @@ export default function CoreConstraints({ preferences, onChange }: Props) {
                     </div>
                     <div className="space-y-2 max-md:space-y-0 max-md:grid max-md:grid-cols-[minmax(0,1fr)_minmax(0,10.5rem)] max-md:items-center max-md:gap-x-3">
                         <Label>Wind Down (Minutes)</Label>
-                        <Select
-                            value={String(preferences.wind_down_min)}
-                            onValueChange={(v: string) => onChange({ wind_down_min: parseInt(v) })}
-                        >
-                            <SelectTrigger><SelectValue /></SelectTrigger>
-                            <SelectContent className="max-md:right-0 max-md:max-w-[calc(100vw_-_3.5rem)]">
-                                <SelectItem value="15">15 min</SelectItem>
-                                <SelectItem value="30">30 min</SelectItem>
-                                <SelectItem value="45">45 min</SelectItem>
-                                <SelectItem value="60">1 hour</SelectItem>
-                            </SelectContent>
-                        </Select>
+                        <NumberChoice
+                            value={preferences.wind_down_min}
+                            choices={[[15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '1 hour']]}
+                            onChange={n => onChange({ wind_down_min: n })}
+                        />
                     </div>
                     <div className="space-y-2 max-md:space-y-0 max-md:grid max-md:grid-cols-[minmax(0,1fr)_minmax(0,10.5rem)] max-md:items-center max-md:gap-x-3">
                         <Label>Morning Routine Buffer (Minutes)</Label>
-                        <Select
-                            value={String(preferences.morning_routine_min ?? 0)}
-                            onValueChange={(v: string) => onChange({ morning_routine_min: parseInt(v) })}
-                        >
-                            <SelectTrigger>
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent className="max-md:right-0 max-md:max-w-[calc(100vw_-_3.5rem)]">
-                                <SelectItem value="0">None</SelectItem>
-                                <SelectItem value="15">15 min</SelectItem>
-                                <SelectItem value="30">30 min</SelectItem>
-                                <SelectItem value="45">45 min</SelectItem>
-                                <SelectItem value="60">60 min</SelectItem>
-                            </SelectContent>
-                        </Select>
+                        <NumberChoice
+                            value={preferences.morning_routine_min}
+                            choices={[[0, 'None'], [15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '60 min']]}
+                            onChange={n => onChange({ morning_routine_min: n })}
+                        />
                     </div>
                     {showMeal(preferences, 'breakfast') && (
                         <div className="space-y-2 max-md:space-y-1 col-span-1 md:col-span-2">
@@ -214,21 +215,17 @@ export default function CoreConstraints({ preferences, onChange }: Props) {
                 <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-6 max-md:gap-3">
                     <div className="space-y-2 max-md:space-y-0 max-md:grid max-md:grid-cols-[minmax(0,1fr)_minmax(0,10.5rem)] max-md:items-center max-md:gap-x-3">
                         <Label>Meals per Day</Label>
-                        <Select
-                            value={String(preferences.meals_per_day)}
-                            onValueChange={(v: string) => onChange({
-                                meals_per_day: parseInt(v) as 2 | 3,
-                                ...(parseInt(v) === 2 && !preferences.two_meals_selection
+                        <NumberChoice
+                            value={preferences.meals_per_day}
+                            choices={[[2, '2 Meals'], [3, '3 Meals']]}
+                            unit={preferences.meals_per_day as number === 1 ? 'Meal' : 'Meals'}
+                            onChange={n => onChange({
+                                meals_per_day: n as 2 | 3,
+                                ...(n === 2 && !preferences.two_meals_selection
                                     ? { two_meals_selection: 'breakfast_dinner' as const }
                                     : {})
                             })}
-                        >
-                            <SelectTrigger><SelectValue /></SelectTrigger>
-                            <SelectContent className="max-md:right-0 max-md:max-w-[calc(100vw_-_3.5rem)]">
-                                <SelectItem value="2">2 Meals</SelectItem>
-                                <SelectItem value="3">3 Meals</SelectItem>
-                            </SelectContent>
-                        </Select>
+                        />
                     </div>
 
                     {preferences.meals_per_day === 2 && (
@@ -259,17 +256,11 @@ export default function CoreConstraints({ preferences, onChange }: Props) {
 
                     <div className="space-y-2 max-md:space-y-0 max-md:grid max-md:grid-cols-[minmax(0,1fr)_minmax(0,10.5rem)] max-md:items-center max-md:gap-x-3">
                         <Label>Buffer Blocks</Label>
-                        <Select
-                            value={String(preferences.buffer_min)}
-                            onValueChange={(v: string) => onChange({ buffer_min: parseInt(v) as 5 | 10 | 15 })}
-                        >
-                            <SelectTrigger><SelectValue /></SelectTrigger>
-                            <SelectContent className="max-md:right-0 max-md:max-w-[calc(100vw_-_3.5rem)]">
-                                <SelectItem value="5">5 min</SelectItem>
-                                <SelectItem value="10">10 min</SelectItem>
-                                <SelectItem value="15">15 min</SelectItem>
-                            </SelectContent>
-                        </Select>
+                        <NumberChoice
+                            value={preferences.buffer_min}
+                            choices={[[5, '5 min'], [10, '10 min'], [15, '15 min']]}
+                            onChange={n => onChange({ buffer_min: n as 5 | 10 | 15 })}
+                        />
                     </div>
 
                     <div className="space-y-2 max-md:space-y-0">
