@@ -6,7 +6,7 @@ import DOMPurify from 'dompurify';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useTodos, TodoItem } from '@/hooks/use-todos';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Loader2, Plus, Trash2, CheckCircle2, Circle, Archive, GripHorizontal, CalendarIcon, AlertCircle, Search, Pin, PinOff, MoreVertical, Edit2, ChevronDown, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
+import { Loader2, Plus, Trash2, CheckCircle2, Circle, Archive, GripHorizontal, CalendarIcon, AlertCircle, Pin, PinOff, MoreVertical, Edit2, ChevronDown, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { format, formatDistanceToNow, startOfWeek, endOfWeek, isWithinInterval, subDays } from 'date-fns';
 import { RichTextEditor } from './RichTextEditor';
@@ -85,7 +85,6 @@ export function MindspaceBoard() {
     const [title, setTitle] = useState('');
     const [description, setDescription] = useState('');
     const [selectedColor, setSelectedColor] = useState<keyof typeof DEFAULT_LABELS>('teal');
-    const [searchQuery, setSearchQuery] = useState('');
     const [dueDate, setDueDate] = useState<string>('');
     const [priority, setPriority] = useState<'low' | 'medium' | 'high'>('medium');
     
@@ -113,16 +112,9 @@ export function MindspaceBoard() {
 
     // Parse and group todos
     const activeTodos = useMemo(() => {
-        let filtered = todos.filter(t => !t.description?.includes('[archived:true]'));
-        if (searchQuery) {
-            const q = searchQuery.toLowerCase();
-            filtered = filtered.filter(t => 
-                t.title.toLowerCase().includes(q) || 
-                (t.description || '').toLowerCase().includes(q)
-            );
-        }
-        return filtered.sort((a,b) => (a.order_index || 0) - (b.order_index || 0));
-    }, [todos, searchQuery]);
+        const active = todos.filter(t => !t.description?.includes('[archived:true]'));
+        return active.sort((a,b) => (a.order_index || 0) - (b.order_index || 0));
+    }, [todos]);
 
     const archivedTodos = useMemo(() => todos.filter(t => t.description?.includes('[archived:true]')).sort((a,b) => (b.created_at || '').localeCompare(a.created_at || '')), [todos]);
 
@@ -493,22 +485,11 @@ export function MindspaceBoard() {
                         </div>
                     </form>
 
-                    {/* SEARCH BAR & ARCHIVE TOGGLE */}
-                    <div className="flex items-center gap-3 w-full">
-                        <div className="relative group flex-1">
-                            <Search className="absolute left-3.5 md:left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)] group-focus-within:text-[var(--color-primary)] transition-colors" />
-                            <input
-                                type="text"
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                                placeholder="Search your notes..."
-                                className="w-full bg-[var(--glass-bg)] backdrop-blur-md border border-[var(--glass-border)] focus:border-[var(--glass-border-hover)] rounded-full py-3 pl-10 pr-3 md:pl-11 md:pr-4 text-sm text-[var(--text-primary)] outline-none transition-all placeholder:text-[var(--text-muted)]"
-                            />
-                        </div>
+                    <div className="flex justify-end w-full">
                         <button
                             type="button"
                             onClick={() => setShowArchived(true)}
-                            className="flex items-center gap-2 shrink-0 md:shrink px-3 md:px-5 py-3 rounded-full bg-[var(--glass-bg)] backdrop-blur-md border border-[var(--glass-border)] hover:border-[var(--glass-border-hover)] transition-all text-sm font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                            className="flex items-center gap-2 px-3 md:px-5 py-3 rounded-full bg-[var(--glass-bg)] backdrop-blur-md border border-[var(--glass-border)] hover:border-[var(--glass-border-hover)] transition-all text-sm font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                         >
                             <Archive className="w-4 h-4" />
                             <span className="md:hidden whitespace-nowrap">Vault {archivedTodos.length}/5</span>
@@ -527,7 +508,7 @@ export function MindspaceBoard() {
             </div>
 
             {/* MOBILE COLUMN PAGER — lives in the header strip so it can never overlap a card */}
-            {!(activeTodos.length === 0 && !searchQuery) && (
+            {activeTodos.length > 0 && (
                 <div className="md:hidden shrink-0 flex items-center justify-between gap-2 px-3 py-1 border-b border-[var(--glass-border)]">
                     <button
                         type="button"
@@ -555,7 +536,7 @@ export function MindspaceBoard() {
 
             {/* KANBAN BOARD AREA */}
             <div ref={boardScrollRef} className="flex-1 min-w-0 overflow-x-auto overflow-y-hidden snap-x snap-mandatory md:snap-none">
-                {activeTodos.length === 0 && !searchQuery ? (
+                {activeTodos.length === 0 ? (
                     <div className="h-full flex flex-col items-center justify-center opacity-40 pointer-events-none pb-20">
                         <div className="w-20 h-20 rounded-3xl border border-dashed border-[var(--glass-border)] flex items-center justify-center mb-6 bg-[var(--glass-bg)]">
                             <Plus className="w-8 h-8 text-[var(--text-primary)]" />

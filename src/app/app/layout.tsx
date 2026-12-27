@@ -5,9 +5,8 @@ import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
-import { LayoutDashboard, Calendar, Brain, Activity, User, Sparkles, Compass, Target, ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { LayoutDashboard, Calendar, Brain, Activity, User, Sparkles, Compass, Target, ChevronLeft, ChevronRight } from 'lucide-react';
 import Image from 'next/image';
-import { CommandMenu } from '@/components/ui/command-menu';
 import { cn } from '@/lib/utils';
 import { useUserStore } from '@/stores';
 import { createClient } from '@/lib/supabase/client';
@@ -54,7 +53,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <ErrorBoundary>
             <div className="app-frame flex h-visible w-full overflow-hidden text-[var(--text-primary)]">
                 <RealtimeSync />
-            <CommandMenu />
             {/* A review that is due is the first thing seen, on every /app route.
                 A dismissible prompt, never a redirect. */}
             <ReviewPrompts daily={dailyReview} />
@@ -206,12 +204,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                                     <span aria-hidden className="absolute top-0 right-0 w-2.5 h-2.5 rounded-full bg-[var(--color-primary)] border-2 border-[var(--color-bg-primary)]" />
                                 )}
                             </Link>
-                            <button
-                                onClick={() => window.dispatchEvent(new Event('open-command-menu'))}
-                                className="w-8 h-8 flex items-center justify-center rounded-full bg-[var(--glass-bg)] border border-[var(--glass-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                            >
-                                <Search className="w-4 h-4" />
-                            </button>
                         </div>
                     </header>
 
