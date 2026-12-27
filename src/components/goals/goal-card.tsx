@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -17,6 +17,8 @@ import {
 import { GlassCard } from '@/components/ui/glass-card';
 import { GlassButton } from '@/components/ui/glass-button';
 import { GlassInput } from '@/components/ui/glass-input';
+import { PriorityBlocks, PriorityMark } from '@/components/goals/priority-blocks';
+import { importanceOf } from '@/lib/goals/importance';
 import type { Goal } from '@/types/database';
 
 interface GoalCardProps {
@@ -25,9 +27,14 @@ interface GoalCardProps {
     onDelete: (id: string) => void;
     onOpenStrategy: (goal: Goal) => void;
     pillarColor: string;
+    /** Open from the first tap until it has closed all the way. */
+    onOpenChange?: (id: string, isOpen: boolean) => void;
 }
 
-export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor }: GoalCardProps) {
+/** A paused goal is grey: what is filled, its minutes and its progress. */
+const PAUSED_COLOR = 'color-mix(in srgb, var(--text-primary) 38%, transparent)';
+
+export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor, onOpenChange }: GoalCardProps) {
     const router = useRouter();
     const [isExpanded, setIsExpanded] = useState(false);
     const [isPreview, setIsPreview] = useState(false);
@@ -40,12 +47,15 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
     const [localDaysPerWeek, setLocalDaysPerWeek] = useState(goal.days_per_week || Math.max(1, Math.round((goal.weekly_target_minutes || 0) / 60)));
     const [localMinsPerDay, setLocalMinsPerDay] = useState(goal.minutes_per_day || Math.max(15, Math.round((goal.weekly_target_minutes || 0) / (goal.days_per_week || 1))));
 
-    // Sync local state if external goal prop changes
+    // Sync local state if external goal prop changes. The title on its own: a change
+    // of the hours must not take away a title that is still being typed.
     useEffect(() => {
         setLocalTitle(goal.title || '');
+    }, [goal.title]);
+    useEffect(() => {
         setLocalDaysPerWeek(goal.days_per_week || Math.max(1, Math.round((goal.weekly_target_minutes || 0) / 60)));
         setLocalMinsPerDay(goal.minutes_per_day || Math.max(15, Math.round((goal.weekly_target_minutes || 0) / (goal.days_per_week || 1))));
-    }, [goal.title, goal.weekly_target_minutes, goal.days_per_week, goal.minutes_per_day]);
+    }, [goal.weekly_target_minutes, goal.days_per_week, goal.minutes_per_day]);
 
     const handleTargetUpdate = () => {
         const weekly_target_minutes = localDaysPerWeek * localMinsPerDay;
@@ -64,6 +74,18 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
     // active while the planner correctly refused to schedule it — a goal that
     // silently stops appearing with no visible reason.
     const isPaused = goal.status === 'paused' || goal.is_paused === true;
+    const importance = importanceOf(goal);
+    const activeColor = isPaused ? PAUSED_COLOR : pillarColor;
+
+    // The page keeps the cards in their places while one is open. One that is taken
+    // away while open (deleted, or in another pillar now) counts as closed.
+    const openChange = useRef(onOpenChange);
+    useEffect(() => { openChange.current = onOpenChange; }, [onOpenChange]);
+    useEffect(() => () => openChange.current?.(goal.id, false), [goal.id]);
+    const toggle = () => {
+        if (!isExpanded) onOpenChange?.(goal.id, true);
+        setIsExpanded(!isExpanded);
+    };
 
     return (
         <GlassCard
@@ -72,19 +94,16 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
         >
             {/* Header / Summary View */}
             <div
-                onClick={() => setIsExpanded(!isExpanded)}
-                className="p-4 flex items-center justify-between cursor-pointer"
+                onClick={toggle}
+                className="p-4 flex items-center justify-between gap-3 cursor-pointer"
             >
-                <div className="flex items-center gap-3">
-                    {/* Status Indicator Bar */}
-                    <div
-                        className={`w-1 h-8 rounded-full transition-colors`}
-                        style={{ backgroundColor: isPaused ? 'var(--text-disabled)' : pillarColor }}
-                    />
+                <div className="min-w-[7.75rem] flex items-center gap-3">
+                    <PriorityMark importance={importance} color={activeColor} size={isExpanded ? 'cardOpen' : 'card'} />
 
-                    <div>
-                        <div className="flex items-center gap-2">
-                            <h3 className={`font-bold text-xl ${isPaused ? 'text-[var(--text-tertiary)] line-through decoration-2' : 'text-[var(--text-primary)]'}`}>
+                    {/* Room for a word at least, however little there is beside the buttons */}
+                    <div className="min-w-[6.5rem]">
+                        <div className="flex flex-wrap items-center gap-x-2">
+                            <h3 className={`min-w-0 font-bold text-xl break-words ${isPaused ? 'text-[var(--text-tertiary)] line-through decoration-2' : 'text-[var(--text-primary)]'}`}>
                                 {goal.title}
                             </h3>
                             {goal.ai_strategy && Object.keys(goal.ai_strategy).length > 0 && (
@@ -97,7 +116,7 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
                         {!isExpanded && (
                             <div className="mt-2 space-y-3">
                                 <div className="flex items-center gap-3 text-xs text-[var(--text-tertiary)]">
-                                    <span className="font-mono text-[var(--text-secondary)]"><span style={{ color: pillarColor }}>{goal.weekly_target_minutes || 0}m</span>/wk</span>
+                                    <span className="font-mono text-[var(--text-secondary)]"><span style={{ color: activeColor }}>{goal.weekly_target_minutes || 0}m</span>/wk</span>
                                 </div>
                                 {/* Weekly Progress Bar */}
                                 {(goal.weekly_target_minutes || 0) > 0 && (() => {
@@ -115,8 +134,8 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
                                                         transition={{ duration: 1, ease: "easeOut" }}
                                                         className="absolute top-0 left-0 h-full rounded-full"
                                                         style={{
-                                                            backgroundColor: pillarColor,
-                                                            boxShadow: `0 0 10px ${pillarColor}80`
+                                                            backgroundColor: activeColor,
+                                                            boxShadow: isPaused ? undefined : `0 0 10px ${pillarColor}80`
                                                         }}
                                                     />
                                                 )}
@@ -155,7 +174,7 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
             </div>
 
             {/* Expanded Content */}
-            <AnimatePresence>
+            <AnimatePresence onExitComplete={() => onOpenChange?.(goal.id, false)}>
                 {isExpanded && (
                     <motion.div
                         initial={{ height: 0, opacity: 0 }}
@@ -260,13 +279,16 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
                                             {(['low', 'medium', 'high'] as const).map(p => (
                                                 <button
                                                     key={p}
+                                                    type="button"
+                                                    aria-pressed={importance === p}
                                                     onClick={() => onUpdate(goal.id, { importance: p })}
-                                                    className={`flex-1 text-[10px] font-medium py-1.5 rounded-md transition-all ${goal.importance === p
+                                                    className={`flex-1 flex items-center justify-center gap-1.5 text-[10px] font-medium py-1.5 rounded-md transition-all ${importance === p
                                                         ? 'shadow-sm'
                                                         : 'text-[var(--text-secondary)] bg-[var(--glass-bg)] hover:text-[var(--text-primary)]'
                                                         }`}
-                                                    style={goal.importance === p ? { backgroundColor: pillarColor, color: 'white' } : {}}
+                                                    style={importance === p ? { backgroundColor: pillarColor, color: 'white' } : {}}
                                                 >
+                                                    <PriorityBlocks importance={p} color="currentColor" size="choice" />
                                                     {p}
                                                 </button>
                                             ))}
