@@ -26,7 +26,7 @@ function fakePage({ supported = true, reduced = false } = {}) {
             finish: () => { settle.finished(); return tick(); },
         };
         transitions.push(mine);
-        return { ready, finished, updateCallbackDone: Promise.resolve(), skipTransition: () => { mine.skipped = true; settle.finished(); } };
+        return { ready, finished, updateCallbackDone: Promise.resolve(), skipTransition: () => { mine.skipped = true; settle['no ready'](); callback(); settle.finished(); } };
     });
     Object.assign(globalThis, {
         document: { documentElement: root, elementFromPoint: () => under, ...(supported && { startViewTransition }) },
@@ -34,6 +34,7 @@ function fakePage({ supported = true, reduced = false } = {}) {
             innerWidth: 1000, innerHeight: 800, matchMedia: (query: string) => ({ matches: reduced && query.includes('reduce') }),
             addEventListener: (_: string, f: () => void) => leaving.add(f), removeEventListener: (_: string, f: () => void) => leaving.delete(f),
         },
+        requestAnimationFrame: (f: () => void) => setTimeout(f),
         MouseEvent: class { constructor(public type: string) {} },
     });
     const fire = (type: string, target: unknown = root) =>
@@ -52,7 +53,7 @@ beforeEach(() => {
     ({ wipeFrom, circleFrom } = require('../wipe'));
 });
 afterEach(() => {
-    for (const name of ['document', 'window', 'MouseEvent']) delete (globalThis as Record<string, unknown>)[name];
+    for (const name of ['document', 'window', 'MouseEvent', 'requestAnimationFrame']) delete (globalThis as Record<string, unknown>)[name];
 });
 
 describe('the circle', () => {
@@ -134,6 +135,19 @@ describe('the change', () => {
         expect(page.classes.size).toBe(0);
     });
 
+    it('does not wait for a browser that keeps it waiting', () => {
+        jest.useFakeTimers();
+        const page = fakePage();
+        const change = jest.fn();
+        wipeFrom(buttonAt(0, 0), change);
+        jest.advanceTimersByTime(499);
+        expect(change).not.toHaveBeenCalled();
+        jest.advanceTimersByTime(1);
+        jest.useRealTimers();
+        expect(page.transitions[0].skipped).toBe(true);
+        expect(change).toHaveBeenCalledTimes(1);
+    });
+
     it('is made at once when the page is closed before the browser gets to it', () => {
         const page = fakePage();
         const change = jest.fn();
@@ -153,6 +167,7 @@ describe('a second tap', () => {
         page.fire('click');
         expect(page.transitions[0].skipped).toBe(true);
         await tick();
+        await tick();
         expect(page.log).toEqual(['kept from the page', 'passed on: click']);
     });
 
@@ -165,6 +180,18 @@ describe('a second tap', () => {
         page.fire('click');
         expect(page.log).toEqual(['kept from the page', 'passed on: click']);
         page.fire('click');
+        expect(page.log).toHaveLength(2);
+    });
+
+    it('goes before a later one that the page gets itself', async () => {
+        const page = fakePage();
+        wipeFrom(buttonAt(0, 0), () => {});
+        await page.transitions[0].start();
+        page.fire('click');
+        page.fire('click', 'a button');
+        expect(page.log).toEqual(['kept from the page', 'passed on: click']);
+        await tick();
+        await tick();
         expect(page.log).toHaveLength(2);
     });
 

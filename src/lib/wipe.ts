@@ -1,6 +1,8 @@
 import { flushSync } from 'react-dom';
 
 const DURATION = 600;
+/** The browser first takes a picture of the old look. When that takes longer than this, the change is made without a wipe. */
+const PATIENCE = 500;
 const EASING = 'cubic-bezier(.4, 0, .2, 1)';
 /** On <html> while the look changes. See globals.css. */
 const NO_FADES = 'wiping';
@@ -60,6 +62,7 @@ export function wipeFrom(button: Element | null | undefined, change: () => void)
         return;
     }
     const mine: Wipe = { transition, apply };
+    setTimeout(() => { if (!isMade) transition.skipTransition(); }, PATIENCE);
     running = mine;
     // A newer one has the class now
     const letFadesBe = () => { if (running === mine || running === null) root.classList.remove(NO_FADES); };
@@ -86,6 +89,25 @@ export function wipeFrom(button: Element | null | undefined, change: () => void)
 let isListening = false;
 /** The finger or button went down during a wipe. It may be over by the time that is let go. */
 let pressedDuring = false;
+/** Taps that came during a wipe and wait for its end. */
+let held: MouseEvent[] = [];
+
+/** Gives a tap to what is at its place now. */
+function passOn(tap: MouseEvent) {
+    // The tap before this one may have started another by now
+    running?.apply();
+    const target = document.elementFromPoint(tap.clientX, tap.clientY);
+    if (!target || target === document.documentElement) return;
+    // Where a real click would have put it
+    target.closest<HTMLElement>('a[href], button, input, select, textarea, [tabindex]')?.focus({ preventScroll: true });
+    const { clientX, clientY, ctrlKey, metaKey, shiftKey, altKey } = tap;
+    target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true, view: window, detail: 1, clientX, clientY, ctrlKey, metaKey, shiftKey, altKey }));
+}
+function passOnHeld() {
+    const taps = held;
+    held = [];
+    taps.forEach(passOn);
+}
 
 /** During a wipe the page gets no clicks: they arrive at <html>. There they end the wipe and go on to what is under them. */
 function listenForTaps() {
@@ -98,24 +120,18 @@ function listenForTaps() {
         if (!e.isTrusted) return;
         const wipe = running;
         if (e.target !== root || !(wipe || pressedDuring)) {
-            // So early that the page still gets it. What it does may depend on the change before it.
-            wipe?.apply();
+            // The page gets this one itself. What came before it goes first: what it does may depend on that.
+            passOnHeld();
+            running?.apply();
             return;
         }
         e.stopImmediatePropagation();
         pressedDuring = false;
-        const passOn = () => {
-            // The tap before this one may have started another by now
-            running?.apply();
-            const target = document.elementFromPoint(e.clientX, e.clientY);
-            if (!target || target === root) return;
-            // Where a real click would have put it
-            target.closest<HTMLElement>('a[href], button, input, select, textarea, [tabindex]')?.focus({ preventScroll: true });
-            const { clientX, clientY, ctrlKey, metaKey, shiftKey, altKey } = e;
-            target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true, view: window, detail: 1, clientX, clientY, ctrlKey, metaKey, shiftKey, altKey }));
-        };
-        if (!wipe) return passOn();
+        held.push(e);
+        if (!wipe) return passOnHeld();
         wipe.transition.skipTransition();
-        wipe.transition.finished.then(passOn, passOn);
+        // A wipe that starts in the same moment as the last one ends can make Chrome wait seconds for it
+        const inNextFrame = () => requestAnimationFrame(passOnHeld);
+        wipe.transition.finished.then(inNextFrame, inNextFrame);
     }, true);
 }
