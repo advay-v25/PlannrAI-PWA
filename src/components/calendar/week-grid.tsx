@@ -50,6 +50,28 @@ function isFixedScaffolding(b: any): boolean {
 const HOURS = Array.from({ length: 18 }, (_, i) => i + 6); // 6am - 11pm
 const CELL_HEIGHT = 120;
 
+/**
+ * A block grows by 3% under the mouse, so by 1.5% on each side. This keeps that much free above
+ * the first hour and below the last one, for a block of up to eight hours.
+ */
+const HOVER_ROOM = 16;
+
+/**
+ * Where a block is across its day. At the outside of the day it leaves enough room to grow
+ * under the mouse without being cut off; between two side by side the gap is fixed.
+ */
+function placeAcross({ colIndex, totalCols }: LayoutBlock, isDayView: boolean): { left: string; width: string } {
+    const gap = isDayView ? 4 : 2;
+    const margin = `max(${gap}px, 1.6%)`;
+    const width = `(100% - 2 * ${margin} - ${(totalCols - 1) * gap * 2}px) / ${totalCols}`;
+    return {
+        left: `calc(${margin} + ${colIndex} * (${width} + ${gap * 2}px))`,
+        width: `calc(${width})`,
+    };
+}
+/** Never too low to read or to hit. */
+const heightOf = (layout: LayoutBlock) => Math.max(layout.height, 28);
+
 const NO_TRAVEL: Travel = { before: 0, after: 0 };
 
 /**
@@ -295,6 +317,13 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
         return layouts;
     }, [blocks, days, dayTravel]);
 
+    /** How far the lowest block goes on below the last hour. */
+    const overrun = useMemo(() => {
+        const bottoms = [...dayLayouts.values()].flatMap(day => [...day.values()].map(l => l.top + heightOf(l)));
+        return Math.max(0, ...bottoms.map(bottom => bottom - 24 * CELL_HEIGHT));
+    }, [dayLayouts]);
+    const room = { paddingTop: HOVER_ROOM, paddingBottom: HOVER_ROOM + overrun };
+
     // §3: ghost geometry comes from the SAME calculateLayout, the same
     // CELL_HEIGHT and the same 06:00 offset as the real blocks. There are two
     // ways to draw a rectangle at 14:30 on Wednesday, and a second layout
@@ -498,7 +527,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                     )}
 
                     {/* Time Column */}
-                    <div className="w-14 shrink-0 sticky left-0 z-10 themed:z-40 bg-[var(--color-bg-primary)] border-r border-[var(--glass-border)]">
+                    <div className="w-14 shrink-0 sticky left-0 z-10 themed:z-40 bg-[var(--color-bg-primary)] border-r border-[var(--glass-border)]" style={room}>
                         {HOURS.map(h => (
                             <div key={h} className="border-b border-dashed border-[var(--glass-border)] text-[10px] text-[var(--text-tertiary)] text-right pr-2 pt-1 font-mono"
                                 style={{ height: CELL_HEIGHT }}>
@@ -522,7 +551,8 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                 isToday && "bg-[var(--glass-bg)] themed:bg-transparent",
                                 isToday && viewMode === 'week' && "themed:bg-[var(--cal-today)]",
                                 isPast && "bg-[var(--glass-bg)] opacity-80 themed:bg-transparent themed:opacity-100"
-                            )}>
+                            )} style={room}>
+                              <div className="relative">
                                 {/* Hour Droppables */}
                                 {HOURS.map(h => (
                                     <DroppableHour
@@ -585,9 +615,8 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                             className="absolute pointer-events-none z-20 plan-ghost"
                                             style={{
                                                 top: layout.top,
-                                                height: Math.max(layout.height - 4, 18),
-                                                left: `calc(${(layout.colIndex / layout.totalCols) * 100}% + 3px)`,
-                                                width: `calc(${(1 / layout.totalCols) * 100}% - 6px)`,
+                                                height: heightOf(layout),
+                                                ...placeAcross(layout, viewMode === 'day'),
                                                 // §5: sweep Monday → Sunday so it
                                                 // reads as progress, not a stuck screen.
                                                 animationDelay: `${dayIndex * 60 + gi * 30}ms`,
@@ -632,6 +661,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                         </div>
                                     </div>
                                 )}
+                              </div>
                             </div>
                         );
                     })}
@@ -674,14 +704,10 @@ function BlockCard({ block, travel: resolvedTravel, layout, onClick, isDayView, 
     // range. A merged band between two anchors belongs to one of them only, so
     // it is drawn once.
     const travel = blockDisplayRange(block, resolvedTravel);
-    const cardHeight = Math.max(layout.height, 28);
+    const cardHeight = heightOf(layout);
     const beforePx = (travel.before / 60) * CELL_HEIGHT;
     const afterPx = (travel.after / 60) * CELL_HEIGHT;
     const bodyHeight = cardHeight - beforePx - afterPx;
-
-    const widthPercent = 100 / layout.totalCols;
-    const leftPercent = widthPercent * layout.colIndex;
-    const gap = isDayView ? 4 : 2;
 
     // dnd-kit's `transform` is a pointer *delta*, not an absolute position —
     // it must be layered on top of the block's resting top/left/width, never
@@ -691,8 +717,7 @@ function BlockCard({ block, travel: resolvedTravel, layout, onClick, isDayView, 
     const restingStyle: React.CSSProperties = {
         top: `${layout.top}px`,
         height: `${cardHeight}px`,
-        left: `calc(${leftPercent}% + ${gap}px)`,
-        width: `calc(${widthPercent}% - ${gap * 2}px)`
+        ...placeAcross(layout, !!isDayView),
     };
 
     const style: React.CSSProperties = transform ? {
