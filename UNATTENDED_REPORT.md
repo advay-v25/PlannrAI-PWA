@@ -327,3 +327,36 @@ Found, and left because the laptop's calendar should stay as it is:
 - **On a laptop a dragged block of an hour or more can land wrong.** A block of 2.5 hours from 13:00, dragged down by 20 minutes, goes to 14:00. It takes the hour that the block covers most. On a phone this is right now; `dropTime` in `src/lib/calendar/grid-size.ts` can do the same for the laptop.
 
 One change does count for a laptop too: adding a block at 23:00 filled in "24:00" as its end, which is not a time. It is 23:59 now.
+
+### The other pages (Prompt 81, 27 Dec 2026)
+
+Length of a page at 390x664, with the same made-up data:
+
+| Page | Before | Now |
+| --- | --- | --- |
+| Home | 3198 | 1463 |
+| Settings | 5050 | 3864 |
+| Goals | 844 | 664 |
+| A goal, both reviews | 672 to 752 | fit without scrolling |
+
+- **One set of sizes** for text, edges and cards on every page. Nothing is under 11px except the names in the bar, fields are 16px so that an iPhone does not zoom in, and whatever is tapped has at least 44px.
+- **Home** shows the start of the day without scrolling. The small cards are one row that goes sideways.
+- **Mindspace:** the notes have 72% of the screen. The field is one line until it is tapped. A note opens over the whole screen.
+- **The coach** ends above the keyboard: field, last message and the bar at the top all stay in sight. So does Mindspace.
+- **Goals, the reviews, Settings, login and onboarding** have lower cards and rows, and their main buttons stay in reach. On the front page the five icons no longer leave the screen.
+- A block of 10 minutes or less in the calendar no longer has a name in it. It was 7.5px high, which nobody can read. A tap still opens it.
+
+Checked with made-up data (much, little, none, very long names), light and dark, at 360x640, 390x664 and 430x932, and once in WebKit. From 768px up the pages look as before, except for the search and Upgrade to Pro that Prompt 79 removed.
+
+Try this on your iPhone, since a real keyboard cannot be tested here:
+
+1. Open the coach and tap the field. It should sit right on the keyboard, with the last message above it.
+2. Write five lines, then turn the phone sideways and back.
+3. In Mindspace, tap the field and add a note. Save and Cancel should be above the keyboard.
+4. Change a time in Settings.
+
+Found, and left:
+
+- **A note dragged to the edge in Mindspace shoots to the last column.** That speed comes from the drag library. The calendar had the same, and it was made slower there.
+- **The weekly review can say "0mcouldn't"**, with a space missing, in "Worth knowing".
+- **Settings shows "undefined" in a choice** when a profile has no value for it, such as meals per day.
