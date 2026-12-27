@@ -12,7 +12,7 @@ export function CalendarSkeleton() {
 
     return (
         <LoadingTimeout>
-            {ready && <div className={cn("h-screen bg-[var(--color-bg-primary)] overflow-hidden flex flex-col", theme && "calendar-look")} style={calendarThemeVars(theme, mode) as CSSProperties}>
+            {ready && <div className={cn("h-full bg-[var(--color-bg-primary)] overflow-hidden flex flex-col", theme && "calendar-look")} style={calendarThemeVars(theme, mode) as CSSProperties}>
                 {!theme && <PageBackground color="teal" variant="horizon" intensity="subtle" />}
 
                 {/* Top Header Skeleton */}

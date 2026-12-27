@@ -3,6 +3,17 @@
 /* In the calendar while it has a theme. Without one, nothing with this in front of it applies. */
 @custom-variant themed (.calendar-look &);
 
+/* As tall as what can be seen. On an iPhone 100vh is the height without the browser's bars, so more than
+   that. It is only here for browsers that do not know dvh: in one rule, the later line always wins. */
+@utility h-visible {
+  height: 100vh;
+  height: 100dvh;
+}
+@utility min-h-visible {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
 :root {
   /* ========================================
      PlannrAI - Neural OS Theme V2
@@ -296,6 +307,12 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+/* In the app only its content scrolls, never the page itself */
+html:has(.app-frame) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 body {
   margin: 0;
   background: var(--color-bg-primary);
@@ -308,6 +325,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   min-height: 100vh;
+  min-height: 100dvh;
   overflow-x: hidden;
 }
 

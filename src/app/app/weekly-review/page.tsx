@@ -657,7 +657,7 @@ export default function WeeklyReviewPage() {
     };
 
     return (
-        <div className="w-full min-h-screen min-h-dvh relative overflow-x-hidden">
+        <div className="w-full min-h-full relative overflow-x-hidden">
             {/* SVG organic ribbon flows — purple palette */}
             <div
               aria-hidden

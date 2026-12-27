@@ -32,7 +32,7 @@ export default function ProPlanPage() {
     ];
 
     return (
-        <div className="min-h-screen min-h-dvh relative flex flex-col items-center p-4 overflow-hidden bg-[#020104] text-white selection:bg-[var(--color-primary)]/30 selection:text-white font-[family-name:var(--font-geist-sans)] z-50">
+        <div className="min-h-visible relative flex flex-col items-center p-4 overflow-hidden bg-[#020104] text-white selection:bg-[var(--color-primary)]/30 selection:text-white font-[family-name:var(--font-geist-sans)] z-50">
             {/* Dynamic Ambient Background */}
             <div className="fixed inset-0 pointer-events-none z-0 opacity-80 mix-blend-screen">
                  <DynamicBackground variant="onboarding" />

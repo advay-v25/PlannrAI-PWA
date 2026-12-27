@@ -120,7 +120,7 @@ export default function LoginPage() {
     };
 
     return (
-        <div suppressHydrationWarning className="min-h-screen min-h-dvh flex items-center justify-center p-4 bg-[var(--color-bg-primary)] dark:bg-gradient-to-b dark:from-[#1a0a00] dark:via-neutral-950 dark:to-neutral-950 overflow-hidden relative">
+        <div suppressHydrationWarning className="min-h-visible flex items-center justify-center p-4 bg-[var(--color-bg-primary)] dark:bg-gradient-to-b dark:from-[#1a0a00] dark:via-neutral-950 dark:to-neutral-950 overflow-hidden relative">
             <div className="w-full max-w-md relative z-10">
                 <GlassCard variant="glow" padding="lg" className="shadow-2xl">
                     <div className="relative z-10">

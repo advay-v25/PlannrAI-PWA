@@ -52,7 +52,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
     return (
         <ErrorBoundary>
-            <div className="flex h-screen h-dvh w-full overflow-hidden text-[var(--text-primary)]">
+            <div className="app-frame flex h-visible w-full overflow-hidden text-[var(--text-primary)]">
                 <RealtimeSync />
             <CommandMenu />
             {/* A review that is due is the first thing seen, on every /app route.
