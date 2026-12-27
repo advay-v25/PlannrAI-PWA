@@ -231,3 +231,59 @@ Left in the themes: if it takes more than 1.5 seconds to find out who is signed 
 5. Choose a theme, a second later another one, and close the tab at once. The last one should be there when you come back.
 
 Tested with a made-up backend in Chromium only: not in Safari, on a real phone or with your account.
+
+## 9. Goal priority
+
+### What was built (Prompt 77, 27 Dec 2026)
+
+- A goal's priority is shown as three small blocks: one filled is low, two is medium, three is high. They are on the goal's card, in the New Goal window, in front of the name in the calendar, and beside what was missed in the daily and weekly review.
+- On the Goals page the most important goals come first. While a card is open nothing moves; the goal slides to its new place when you close it.
+- In the calendar, a block you point at is no longer cut off at the edges when it grows.
+
+`npm test`: 1126 passed before, 1151 after. `tsc --noEmit` is clean and the production build succeeds (in a copy of the repo).
+
+### What was found
+
+- A paused goal's line had a colour that did not exist. Fixed.
+- One very long word made the review cards wider than a phone. Fixed.
+- The daily review did not load everything it needed for the colours. A goal made in the New Goal window is saved with only a category, not a pillar, so the reviews now read both. How goals are saved is unchanged.
+- Left: the glow of the progress bar never shows, and on a tablet with the sidebar open the "View" button on a goal is cut off. Both are older.
+- If two goals have the same name but another priority or pillar, a review shows both.
+
+### Try this by hand
+
+1. Open a goal, change its priority and close it. It should slide to its new place.
+2. Make a goal in the New Goal window and choose a priority on your phone.
+3. In the calendar, point at blocks at the left, right, top and bottom edge, in Day and Week.
+4. Open the daily and the weekly review after missing something.
+
+## 10. The wipe
+
+### What was built (Prompt 78, 27 Dec 2026)
+
+- When you change the look, the new one spreads over the old one in a circle from the button you tapped, in 0.6 seconds. This works for Light, Dark and System in Settings, and for every choice of theme for the coach and the calendar.
+- No wipe when nothing changes, for the Dim slider, for a picture you just picked or removed, when the app opens, or when your computer changes to dark by itself.
+- In an older browser, or with "reduce motion" on, the look changes at once, as before.
+- If the browser is not ready for the wipe after half a second, the look also changes at once.
+
+`npm test`: 1151 passed before, 1171 after. `tsc --noEmit` is clean and the production build succeeds.
+
+### What was found
+
+- **Quick taps could lose the last choice.** Chrome can wait 4 seconds before a wipe that starts in the same moment as the last one ends. Fixed. Five quick taps now end on the fifth, in Chromium, Firefox and WebKit, and what is saved is what you see.
+- One thing differs from the prompt: the light or dark class is set by the wipe itself, not in a layout effect. That would have shown dark for a moment on loading.
+- A block's details and the theme panel cannot be open together: opening one closes the other. So a wipe with a block open could not be tested.
+- While the circle grows, the page does not know where your mouse is. A button under it loses its hover colour for that moment.
+- In 270 wipes in Chromium, frozen halfway and compared point by point, everything was either the old or the new look. A few points on rounded corners differ by a shade in the very first picture.
+- With 65 blocks and the processor slowed 4 times, the page stands still for about 72 ms before the circle starts, 86 ms at most. After that it runs at about 60 frames a second.
+- **Firefox is not settled.** The circle is there, but in videos of the test version some frames were blank. The same happens with your approved example, and on a simple page without a circle, so it is probably the test version. The real Firefox is not on this computer.
+- WebKit, the engine of Safari, shows the circle correctly. Text is drawn slightly differently while it grows.
+
+### Try this by hand
+
+1. In Settings, switch between Light and Dark.
+2. In the calendar and at the coach, tap several colours quickly. The last one should stay.
+3. Do both on your phone, and in Safari.
+4. If you use Firefox, look for flickering during the circle.
+
+Tested with a made-up backend: not in the real Safari or Firefox, on a real phone or with your account.
