@@ -1,9 +1,10 @@
 'use client';
 
+import { BusyLabel } from '@/components/ui/busy-label';
 import { useState } from 'react';
 import {
     X, Check, SkipForward, Clock, Trash2, Edit3, Save, ListTodo,
-    Circle, CheckCircle2, Sparkles, Loader2, Pencil, Tag,
+    Circle, CheckCircle2, Sparkles, Pencil, Tag,
     Lock, Unlock
 } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -378,11 +379,7 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
                             className="w-full"
                             variant="primary"
                         >
-                            {isGenerating ? (
-                                <><Loader2 className="w-4 h-4 animate-spin" /> Generating...</>
-                            ) : (
-                                <><Sparkles className="w-4 h-4" /> Generate Action Steps</>
-                            )}
+                            <BusyLabel isBusy={isGenerating} busy="Generating…"><Sparkles className="w-4 h-4" /> Generate Action Steps</BusyLabel>
                         </LiquidGlassButton>
                     )}
                 </div>

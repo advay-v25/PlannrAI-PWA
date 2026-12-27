@@ -148,6 +148,7 @@ export default function ResetPasswordPage() {
                                 variant="primary"
                                 size="lg"
                                 loading={isLoading}
+                                busyLabel="Updating…"
                                 className="w-full h-12 text-sm font-bold tracking-wide group"
                                 disabled={status.type === 'success'}
                             >

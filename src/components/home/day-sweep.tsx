@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Check, RotateCcw, X, SkipForward, Loader2 } from 'lucide-react';
+import { Check, RotateCcw, X, SkipForward } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
 import { getCelebrationMessage } from '@/lib/celebration';
 
@@ -148,9 +148,7 @@ export function DaySweep({
                                                     {trimTime(block.start_time)} – {trimTime(block.end_time)}
                                                 </div>
                                             </div>
-                                            {isPending && (
-                                                <Loader2 className="w-4 h-4 shrink-0 animate-spin text-[var(--text-tertiary)]" />
-                                            )}
+                                            {isPending && <span className="busy-text shrink-0 text-xs text-[var(--text-tertiary)]">Saving…</span>}
                                         </div>
 
                                         <div className="grid grid-cols-4 gap-2">

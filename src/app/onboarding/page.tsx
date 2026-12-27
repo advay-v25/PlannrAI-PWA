@@ -1,11 +1,12 @@
 'use client';
 
+import { BusyLabel } from '@/components/ui/busy-label';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useOnboardingStore } from '@/stores';
 import { createClient } from '@/lib/supabase/client';
-import { ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
 
 // New Step Components
@@ -198,10 +199,7 @@ export default function OnboardingPage() {
                         <div className="absolute inset-0 block w-full h-full transform -translate-x-full group-hover:animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-white/50 to-transparent" />
                         
                         {isSaving ? (
-                            <div className="flex items-center justify-center gap-2 relative z-10 w-[110px]">
-                                <Loader2 className="w-4.5 h-4.5 animate-spin" />
-                                <span className="text-base font-bold">Setting up...</span>
-                            </div>
+                            <BusyLabel isBusy busy="Setting up…" className="relative z-10 text-base font-bold"><span className="px-3">Plan Week</span></BusyLabel>
                         ) : isLastStep ? (
                             <span className="relative z-10 px-3 text-base font-bold">Plan Week</span>
                         ) : (

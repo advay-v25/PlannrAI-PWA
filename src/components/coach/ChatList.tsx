@@ -17,7 +17,6 @@ interface ChatListProps {
     chats: PastChat[];
     today: string;
     openId: string | null;
-    loading: boolean;
     /** No theme behind it: only the open chat stands out. */
     plain: boolean;
     onOpen: (chat: PastChat) => void;
@@ -26,8 +25,8 @@ interface ChatListProps {
 
 const cut = (text: string) => (text.length > 40 ? `${text.slice(0, 40).trimEnd()}…` : text);
 
-export function ChatList({ chats, today, openId, loading, plain, onOpen, onDelete }: ChatListProps) {
-    if (!loading && chats.length === 0) {
+export function ChatList({ chats, today, openId, plain, onOpen, onDelete }: ChatListProps) {
+    if (chats.length === 0) {
         return <div className="px-2 py-2.5"><p className="chat-note"><span className="text-[13px]">No chats yet.</span></p></div>;
     }
     const names = chatNames(chats, today);

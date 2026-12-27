@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Lock, Plus, Trash2, Edit3, Clock, Loader2, X, Check } from 'lucide-react';
+import { Lock, Plus, Trash2, Edit3, Clock, X, Check } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
 import { toast } from 'sonner';
+import { LoadProblem } from '@/components/ui/handoff';
 import { dispatchAppEvent } from '@/lib/events';
 import { TravelTimeSelect, mirrorTravel } from '@/components/commitments/travel-time-select';
 import { formatTravelOption, normalizeTravelMins, travelWarning } from '@/lib/calendar/travel';
@@ -23,9 +24,32 @@ interface Commitment {
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const DAY_NUM_MAP: Record<string, number> = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 0 };
 
-export default function CommitmentsManager() {
-    const [commitments, setCommitments] = useState<Commitment[]>([]);
-    const [loading, setLoading] = useState(true);
+/** Loaded with the rest of the page, which then arrives in one piece. Null until they are there. */
+export function useCommitments() {
+    const [commitments, setCommitments] = useState<Commitment[] | null>(null);
+    const [hasFailed, setHasFailed] = useState(false);
+
+    const loadCommitments = async () => {
+        try {
+            const data = await apiClient.schedule.getCommitments();
+            setCommitments(data.commitments?.filter(c => c.is_active) || []);
+            setHasFailed(false);
+        } catch (error) {
+            console.error('Failed to load commitments:', error);
+            setHasFailed(true);
+        }
+    };
+    useEffect(() => { loadCommitments(); }, []);
+
+    return { commitments, hasFailed, loadCommitments };
+}
+
+/** Nobody sees these: only their shape. */
+export const STAND_IN_COMMITMENTS: Commitment[] = ['College', 'Dinner'].map(title => ({
+    id: title, title, start_time: '09:00', end_time: '11:30', days_of_week: [1, 2, 3], is_active: true,
+}));
+
+export default function CommitmentsManager({ commitments, hasFailed, loadCommitments }: Omit<ReturnType<typeof useCommitments>, 'commitments'> & { commitments: Commitment[] }) {
     const [isAdding, setIsAdding] = useState(false);
     const [editId, setEditId] = useState<string | null>(null);
 
@@ -36,20 +60,6 @@ export default function CommitmentsManager() {
     const [days, setDays] = useState<string[]>([]);
     // Travel back mirrors travel time until the user edits it directly.
     const [travel, setTravel] = useState({ before: 0, after: 0, afterTouched: false });
-
-    useEffect(() => { loadCommitments(); }, []);
-
-    const loadCommitments = async () => {
-        try {
-            const data = await apiClient.schedule.getCommitments();
-            setCommitments(data.commitments?.filter(c => c.is_active) || []);
-        } catch (error) {
-            console.error('Failed to load commitments:', error);
-            toast.error('Failed to load commitments');
-        } finally {
-            setLoading(false);
-        }
-    };
 
     const resetForm = () => {
         setTitle(''); setStartTime('09:00'); setEndTime('17:00'); setDays([]);
@@ -128,20 +138,7 @@ export default function CommitmentsManager() {
         setIsAdding(true);
     };
 
-    if (loading) {
-        return (
-            <div className="space-y-6 animate-pulse">
-                <div className="flex justify-between items-center">
-                    <div className="h-8 w-48 bg-[var(--glass-border)] rounded-md"></div>
-                    <div className="h-10 w-24 bg-[var(--glass-border)] rounded-lg"></div>
-                </div>
-                <div className="space-y-4">
-                    <div className="h-32 w-full bg-[var(--glass-bg)] border border-[var(--glass-border)] rounded-2xl"></div>
-                    <div className="h-32 w-full bg-[var(--glass-bg)] border border-[var(--glass-border)] rounded-2xl"></div>
-                </div>
-            </div>
-        );
-    }
+    if (hasFailed && commitments.length === 0) return <LoadProblem text="Couldn't load your commitments." onRetry={loadCommitments} className="my-0" />;
 
     return (
         <div className="space-y-6 max-md:space-y-2.5">

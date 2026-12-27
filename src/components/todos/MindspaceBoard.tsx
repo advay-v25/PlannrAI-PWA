@@ -10,6 +10,8 @@ import { useState, useMemo, useEffect, useRef } from 'react';
 import { useTodos, TodoItem } from '@/hooks/use-todos';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Loader2, Plus, Trash2, CheckCircle2, Circle, Archive, GripHorizontal, CalendarIcon, AlertCircle, Pin, PinOff, MoreVertical, Edit2, ChevronDown, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
+import { Handoff } from '@/components/ui/handoff';
+import { Blank } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { format, formatDistanceToNow, startOfWeek, endOfWeek, isWithinInterval, subDays } from 'date-fns';
 import { RichTextEditor } from './RichTextEditor';
@@ -79,8 +81,40 @@ function useColorLabels() {
     return { labels, updateLabel };
 }
 
+/** Only the browser can clean it. On the server there is no more than the skeleton, which has none. */
+const cleanHtml = (html: string) => (DOMPurify.isSupported ? DOMPurify.sanitize(html) : '');
+
+type Todos = Pick<ReturnType<typeof useTodos>, 'todos' | 'addTodo' | 'updateTodo' | 'deleteTodo' | 'reorderTodos'>;
+
+const nothing = async () => {};
+/** Nobody sees these: only their shape. */
+const STAND_IN: Todos = {
+    todos: ([['teal', 4], ['purple', 2], ['orange', 1], ['blue', 2], ['pink', 1]] as const).flatMap(([color, count]) => Array.from({ length: count }, (_, i) => ({
+        id: `${color}-${i}`, title: i % 2 ? 'Ask about trains' : 'Repeat chapter 4', description: `[color:${color}] `, is_completed: false, created_at: '2026-01-05T09:00:00Z', order_index: i,
+    }))),
+    addTodo: nothing, updateTodo: nothing, deleteTodo: nothing, reorderTodos: nothing,
+};
+
+export const BoardSkeleton = () => <Blank className="h-full"><Board {...STAND_IN} /></Blank>;
+
 export function MindspaceBoard() {
-    const { todos, isLoading, addTodo, updateTodo, deleteTodo, reorderTodos } = useTodos();
+    const { isLoading, hasFailed, loadTodos, ...todos } = useTodos();
+    return (
+        <Handoff
+            isLoading={isLoading}
+            hasFailed={hasFailed}
+            onRetry={loadTodos}
+            what="your notes"
+            className="h-full min-h-0 grid-rows-[minmax(0,1fr)]"
+            layerClassName="h-full min-h-0"
+            skeleton={<BoardSkeleton />}
+        >
+            {() => <Board {...todos} />}
+        </Handoff>
+    );
+}
+
+function Board({ todos, addTodo, updateTodo, deleteTodo, reorderTodos }: Todos) {
     const { labels, updateLabel } = useColorLabels();
     
     // Quick Add State
@@ -331,7 +365,7 @@ export function MindspaceBoard() {
         };
         scroller.addEventListener('scroll', handleScroll, { passive: true });
         return () => scroller.removeEventListener('scroll', handleScroll);
-    }, [columns.length, isLoading]);
+    }, [columns.length]);
 
     // Weekly Stats Logic
     const weeklyStats = useMemo(() => {
@@ -367,14 +401,6 @@ export function MindspaceBoard() {
 
         return { addedCount, completedCount, addedWidth };
     }, [todos]);
-
-    if (isLoading) {
-        return (
-            <div className="flex h-full items-center justify-center text-[var(--text-tertiary)] min-h-[400px]">
-                <Loader2 className="w-8 h-8 animate-spin text-[var(--color-primary)]" />
-            </div>
-        );
-    }
 
     return (
         <div className="flex flex-col h-full w-full min-w-0 bg-transparent overflow-hidden">
@@ -627,7 +653,7 @@ export function MindspaceBoard() {
                                         <div key={todo.id} className="p-4 max-md:p-3.5 rounded-xl bg-[var(--glass-bg)] dark:bg-white/5 border border-[var(--glass-border)] dark:border-white/10 flex items-start justify-between gap-4 group hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/10 transition-colors">
                                             <div>
                                                 <h4 className="font-bold text-sm text-[var(--text-primary)] dark:text-white opacity-60 line-through">{todo.title || 'Untitled'}</h4>
-                                                <div className="text-xs text-[var(--text-secondary)] dark:text-white/40 mt-1 line-clamp-2" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(todo.description?.replace(/\[.*?\]/g, '').trim() || '') }} />
+                                                <div className="text-xs text-[var(--text-secondary)] dark:text-white/40 mt-1 line-clamp-2" dangerouslySetInnerHTML={{ __html: cleanHtml(todo.description?.replace(/\[.*?\]/g, '').trim() || '') }} />
                                                 <p className="text-[10px] text-[var(--text-muted)] dark:text-white/30 uppercase tracking-widest mt-3">Archived</p>
                                             </div>
                                             <div className="flex items-center gap-2">
@@ -963,7 +989,7 @@ function MindspaceCard({ todo, updateTodo, deleteTodo }: any) {
                 {displayDescription && (
                     <div
                         className="text-xs text-[var(--text-secondary)] dark:text-white/60 leading-relaxed [&_p]:m-0 [&_ul]:pl-4 [&_ul]:list-disc line-clamp-3"
-                        dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(displayDescription) }}
+                        dangerouslySetInnerHTML={{ __html: cleanHtml(displayDescription) }}
                     />
                 )}
 

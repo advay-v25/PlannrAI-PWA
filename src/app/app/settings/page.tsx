@@ -1,35 +1,23 @@
 'use client';
 
 import { leaveFor } from '@/hooks/use-account-watch';
-import { forgetLooks } from '@/hooks/use-chat-picture';
-import { useMounted } from '@/hooks/use-mounted';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import Link from 'next/link';
-import {
-    User, LogOut, Trash2, AlertTriangle, Loader2,
-    Clock, Brain, Shield, Save, ChevronRight, Calendar, Download, Bell, Sparkles, Moon, Sun, Monitor, Type, Lock, Palette
-} from 'lucide-react';
-import { useTheme } from '@/components/theme-provider';
+import { User, AlertTriangle, Clock, Brain, Save, Calendar } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { apiClient } from '@/lib/api-client';
 import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
-import CoreConstraints from './_components/core-constraints';
-import AIControls from './_components/ai-controls';
-import CommitmentsManager from './_components/commitments-manager';
-import BodyDiet from './_components/body-diet';
-import WorkPreferences from './_components/work-preferences';
-import { useCoachName } from '@/hooks/use-coach-name';
+import { useCommitments } from './_components/commitments-manager';
 import { cleanCoachName } from '@/lib/coach/coach-name';
 import { useUserStore } from '@/stores';
 import { ProfilePreferences } from '@/lib/types/settings';
-import { HoldButton } from '@/components/ui/hold-button';
-import { Switch } from '@/components/ui/switch';
 import { writeNotificationsEnabled } from '@/components/home/notification-scheduler';
-import { ensurePushSubscription, removePushSubscription } from '@/hooks/use-notifications';
 import { dispatchAppEvent } from '@/lib/events';
-import { UnifiedWorkspaceSkeleton } from '@/components/ui/skeletons/unified-workspace-skeleton';
+import { BusyLabel } from '@/components/ui/busy-label';
+import { Handoff } from '@/components/ui/handoff';
+import { Sections, SettingsSkeleton } from './_components/sections';
+import { SettingsFrame } from './_components/settings-frame';
 
 // ── Section types ──────────────────────────────────────────────────
 
@@ -52,7 +40,9 @@ export default function SettingsPage() {
     const [profile, setProfile] = useState<any>(null);
     const [preferences, setPreferences] = useState<ProfilePreferences | null>(null);
     const [unsavedChanges, setUnsavedChanges] = useState<Partial<ProfilePreferences>>({});
-    const [loading, setLoading] = useState(true);
+    const [isLoaded, setIsLoaded] = useState(false);
+    const [hasFailed, setHasFailed] = useState(false);
+    const commitments = useCommitments();
     const [isSaving, setIsSaving] = useState(false);
     const [isSigningOut, setIsSigningOut] = useState(false);
 
@@ -61,7 +51,7 @@ export default function SettingsPage() {
     }, []);
 
     const loadSettings = async () => {
-        setLoading(true);
+        setHasFailed(false);
         try {
             const res = await apiClient.get<{ profile: any; preferences: ProfilePreferences }>('/api/profile/me');
             setProfile(res.profile);
@@ -70,10 +60,10 @@ export default function SettingsPage() {
             if (typeof res.preferences?.notifications_enabled === 'boolean') {
                 writeNotificationsEnabled(res.preferences.notifications_enabled);
             }
+            setIsLoaded(true);
         } catch (err) {
-            toast.error('Failed to load settings');
-        } finally {
-            setLoading(false);
+            setHasFailed(true);
+            if (isLoaded) toast.error('Failed to load settings');
         }
     };
 
@@ -169,55 +159,30 @@ export default function SettingsPage() {
         }
     };
 
-    if (loading) {
-        return <UnifiedWorkspaceSkeleton />;
-    }
-
     return (
-        <div className="w-full min-h-full">
-            <div className="max-w-6xl mx-auto py-8 max-md:px-3.5 max-md:pt-3 max-md:pb-20">
-                <div className="mb-8 max-md:mb-3.5">
-                    <h1 className="text-3xl font-bold tracking-tight max-md:leading-7 text-[var(--text-primary)]">Settings</h1>
-                    <p className="text-[var(--text-tertiary)] mt-1 max-md:mt-0 max-md:text-xs">Manage your account, preferences, and AI engine.</p>
-                </div>
-
-                {/* Two equal columns, balanced by measured section height. On
-                    mobile they stack in DOM order, so the left column holds the
-                    start of the reading order (account, then core scheduling)
-                    and the right column continues it, ending on Danger Zone. */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 max-md:gap-6">
-                    {/* Left Column: Account, Display, Privacy, Core Constraints */}
-                    <div className="lg:col-span-6 flex flex-col gap-8 max-md:gap-6">
-                        <AccountSection
+        <SettingsFrame>
+                <Handoff
+                    isLoading={!isLoaded || !(commitments.commitments || commitments.hasFailed)}
+                    hasFailed={hasFailed}
+                    onRetry={() => {
+                        void loadSettings();
+                        if (commitments.hasFailed) void commitments.loadCommitments();
+                    }}
+                    what="your settings"
+                    skeleton={<SettingsSkeleton />}
+                >
+                    {() => (
+                        <Sections
                             profile={profile}
+                            preferences={preferences}
+                            commitments={{ ...commitments, commitments: commitments.commitments ?? [] }}
+                            onChange={handleUpdate}
+                            onNotificationsChange={setNotificationsEnabled}
                             onSignOut={handleSignOut}
                             isSigningOut={isSigningOut}
                         />
-                        <AccessibilitySection />
-                        <DataPrivacySection
-                            notificationsEnabled={preferences?.notifications_enabled ?? false}
-                            onNotificationsEnabledChange={setNotificationsEnabled}
-                        />
-                        {preferences && (
-                            <CoreConstraints preferences={preferences} onChange={handleUpdate} />
-                        )}
-                    </div>
-
-                    {/* Right Column: Body, Work, Commitments, AI, Danger */}
-                    <div className="lg:col-span-6 flex flex-col gap-8 max-md:gap-6">
-                        {preferences && (
-                            <>
-                                <BodyDiet preferences={preferences} onChange={handleUpdate} />
-                                <WorkPreferences preferences={preferences} onChange={handleUpdate} />
-                                <div className="border border-[var(--glass-border)] bg-[var(--glass-bg)] p-6 max-md:p-3.5 rounded-2xl">
-                                    <CommitmentsManager />
-                                </div>
-                                <AIControls preferences={preferences} onChange={handleUpdate} />
-                            </>
-                        )}
-                        <DangerZone />
-                    </div>
-                </div>
+                    )}
+                </Handoff>
 
                 {/* Floating Save Bar */}
                 <AnimatePresence>
@@ -249,402 +214,11 @@ export default function SettingsPage() {
                                     bg-[var(--color-primary)] text-white
                                     hover:brightness-110 disabled:opacity-50 transition-all flex items-center gap-1.5"
                             >
-                                {isSaving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
-                                Save
+                                <BusyLabel isBusy={isSaving} busy="Saving…"><Save className="w-3 h-3" /> Save</BusyLabel>
                             </button>
                         </motion.div>
                     )}
                 </AnimatePresence>
-            </div>
-        </div>
-    );
-}
-
-// ── Account Section ────────────────────────────────────────────────
-
-function AccountSection({
-    profile,
-    onSignOut,
-    isSigningOut,
-}: {
-    profile: any;
-    onSignOut: () => void;
-    isSigningOut: boolean;
-}) {
-    const coachName = useCoachName();
-    const displayName = profile?.full_name || profile?.display_name || profile?.first_name
-        || profile?.email?.split('@')[0] || 'User';
-    const email = profile?.email || '—';
-    const joined = profile?.created_at
-        ? new Date(profile.created_at).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
-        : '—';
-
-    return (
-        <div className="space-y-5 max-md:space-y-2.5">
-            <div>
-                <h2 className="text-lg font-semibold text-[var(--text-primary)]">Account</h2>
-                <p className="text-sm max-md:text-xs text-[var(--text-tertiary)] mt-0.5 max-md:mt-0">Your profile and session</p>
-            </div>
-
-            {/* Profile card */}
-            <div className="p-5 max-md:p-3.5 rounded-2xl bg-[var(--glass-bg)] border border-[var(--glass-border)]">
-                <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[var(--color-mind)]/20 to-[var(--color-primary)]/20
-                        flex items-center justify-center border border-[var(--glass-border)] text-lg font-bold text-[var(--text-primary)]">
-                        {displayName.charAt(0).toUpperCase()}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                        <p className="text-base font-semibold text-[var(--text-primary)] truncate">{displayName}</p>
-                        <p className="text-sm text-[var(--text-secondary)] truncate">{email}</p>
-                        <p className="text-xs text-[var(--text-tertiary)] mt-0.5">Member since {joined}</p>
-                    </div>
-                </div>
-            </div>
-
-            {/* App info */}
-            <div className="rounded-2xl bg-[var(--glass-bg)] border border-[var(--glass-border)] divide-y divide-[var(--glass-border)]">
-                <InfoRow label="Version" value="v2.0.0" />
-                <InfoRow label="Plan" value="Beta (Free)" />
-                <InfoRow label="Coach" value={coachName} />
-                <InfoRow label="Data" value="Supabase (encrypted)" icon={<Shield className="w-3 h-3 text-[var(--color-success)]" />} />
-            </div>
-
-            {/* Set Password (for Google-only users) */}
-            {profile?.providers && !profile.providers.includes('email') && (
-                <Link
-                    href="/set-password?next=/app/settings"
-                    className="flex items-center justify-between p-4 rounded-2xl bg-[var(--color-primary)]/5 border border-[var(--color-primary)]/20 hover:bg-[var(--color-primary)]/10 transition-all group"
-                >
-                    <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-xl bg-[var(--color-primary)]/10 flex items-center justify-center">
-                            <Lock className="w-4 h-4 text-[var(--color-primary)]" />
-                        </div>
-                        <div>
-                            <p className="text-sm font-semibold text-[var(--text-primary)]">Set Password</p>
-                            <p className="text-xs text-[var(--text-tertiary)]">Enable login with email & password</p>
-                        </div>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-[var(--text-tertiary)] group-hover:text-[var(--text-primary)] transition-colors" />
-                </Link>
-            )}
-
-            {/* Sign out */}
-            <button
-                onClick={onSignOut}
-                disabled={isSigningOut}
-                className="flex items-center justify-center gap-2 w-full py-3 rounded-xl text-sm font-semibold
-                    text-[var(--color-error)] bg-[var(--color-error)]/5 border border-[var(--color-error)]/15
-                    hover:bg-[var(--color-error)]/10 disabled:opacity-50 transition-all"
-            >
-                {isSigningOut ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogOut className="w-4 h-4" />}
-                {isSigningOut ? 'Signing out...' : 'Sign Out'}
-            </button>
-        </div>
-    );
-}
-
-function InfoRow({ label, value, icon }: { label: string; value: string; icon?: React.ReactNode }) {
-    return (
-        <div className="flex items-center justify-between px-5 py-3.5 max-md:px-3.5 max-md:py-2.5">
-            <span className="text-sm text-[var(--text-tertiary)]">{label}</span>
-            <div className="flex items-center gap-1.5">
-                {icon}
-                <span className="text-sm text-[var(--text-secondary)] font-medium">{value}</span>
-            </div>
-        </div>
-    );
-}
-
-// ── Accessibility & Display Section ────────────────────────────────
-
-function AccessibilitySection() {
-    const { theme, setTheme } = useTheme();
-    const mounted = useMounted();
-
-    if (!mounted) return null;
-
-    return (
-        <div className="space-y-5 max-md:space-y-2.5">
-            <div>
-                <h2 className="text-lg font-semibold text-[var(--text-primary)]">Accessibility & Display</h2>
-                <p className="text-sm max-md:text-xs text-[var(--text-tertiary)] mt-0.5 max-md:mt-0">Customize your visual experience.</p>
-            </div>
-
-            <div className="rounded-2xl bg-[var(--glass-bg)] border border-[var(--glass-border)] divide-y divide-[var(--glass-border)]">
-                {/* Theme Toggle */}
-                <div className="flex flex-col px-5 py-4 max-md:px-3.5 max-md:py-3 gap-3">
-                    <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-xl bg-[var(--color-primary)]/10 flex items-center justify-center">
-                            {theme === 'dark' ? <Moon className="w-4 h-4 text-[var(--color-primary)]" /> : theme === 'light' ? <Sun className="w-4 h-4 text-[var(--color-primary)]" /> : <Monitor className="w-4 h-4 text-[var(--color-primary)]" />}
-                        </div>
-                        <div>
-                            <p className="text-sm font-medium text-[var(--text-primary)]">Appearance</p>
-                            <p className="text-xs text-[var(--text-tertiary)]">Select your preferred theme</p>
-                        </div>
-                    </div>
-                    <div className="grid grid-cols-3 gap-2 mt-2 max-md:mt-0">
-                        <button
-                            onClick={e => setTheme('light', e.currentTarget)}
-                            className={`flex flex-col items-center gap-2 py-3 max-md:flex-row max-md:justify-center max-md:gap-1.5 max-md:py-2.5 rounded-xl border transition-all ${theme === 'light' ? 'border-[var(--color-primary)] bg-[var(--color-primary)]/5 text-[var(--color-primary)]' : 'border-[var(--glass-border)] text-[var(--text-secondary)] hover:bg-[var(--glass-bg-hover)]'}`}
-                        >
-                            <Sun className="w-5 h-5" />
-                            <span className="text-xs font-semibold">Light</span>
-                        </button>
-                        <button
-                            onClick={e => setTheme('dark', e.currentTarget)}
-                            className={`flex flex-col items-center gap-2 py-3 max-md:flex-row max-md:justify-center max-md:gap-1.5 max-md:py-2.5 rounded-xl border transition-all ${theme === 'dark' ? 'border-[var(--color-primary)] bg-[var(--color-primary)]/5 text-[var(--color-primary)]' : 'border-[var(--glass-border)] text-[var(--text-secondary)] hover:bg-[var(--glass-bg-hover)]'}`}
-                        >
-                            <Moon className="w-5 h-5" />
-                            <span className="text-xs font-semibold">Dark</span>
-                        </button>
-                        <button
-                            onClick={e => setTheme('system', e.currentTarget)}
-                            className={`flex flex-col items-center gap-2 py-3 max-md:flex-row max-md:justify-center max-md:gap-1.5 max-md:py-2.5 rounded-xl border transition-all ${theme === 'system' ? 'border-[var(--color-primary)] bg-[var(--color-primary)]/5 text-[var(--color-primary)]' : 'border-[var(--glass-border)] text-[var(--text-secondary)] hover:bg-[var(--glass-bg-hover)]'}`}
-                        >
-                            <Monitor className="w-5 h-5" />
-                            <span className="text-xs font-semibold">System</span>
-                        </button>
-                    </div>
-                </div>
-
-                <Link href="/app/coach?panel=theme" className="flex items-center gap-3 px-5 py-4 max-md:px-3.5 max-md:py-3 hover:bg-[var(--glass-bg-hover)] transition-colors">
-                    <div className="w-9 h-9 rounded-xl bg-[var(--color-primary)]/10 flex items-center justify-center">
-                        <Palette className="w-4 h-4 text-[var(--color-primary)]" />
-                    </div>
-                    <div className="flex-1">
-                        <p className="text-sm font-medium text-[var(--text-primary)]">Chat theme</p>
-                        <p className="text-xs text-[var(--text-tertiary)]">Bubble colours and background, chosen in the coach</p>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-[var(--text-tertiary)]" aria-hidden="true" />
-                </Link>
-                <Link href="/app/calendar?panel=theme" className="flex items-center gap-3 px-5 py-4 max-md:px-3.5 max-md:py-3 rounded-b-2xl hover:bg-[var(--glass-bg-hover)] transition-colors">
-                    <div className="w-9 h-9 rounded-xl bg-[var(--color-primary)]/10 flex items-center justify-center">
-                        <Calendar className="w-4 h-4 text-[var(--color-primary)]" />
-                    </div>
-                    <div className="flex-1">
-                        <p className="text-sm font-medium text-[var(--text-primary)]">Calendar theme</p>
-                        <p className="text-xs text-[var(--text-tertiary)]">Colours and background, chosen in the calendar</p>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-[var(--text-tertiary)]" aria-hidden="true" />
-                </Link>
-            </div>
-        </div>
-    );
-}
-
-// ── Danger Zone ────────────────────────────────────────────────────
-
-function DangerZone() {
-    const handleClearSchedule = async () => {
-        try {
-            await apiClient.post('/api/settings/update', { reset_schedule: true });
-            toast.success('Schedule cleared. Regenerate it from the Calendar.');
-            if (typeof window !== 'undefined') {
-                dispatchAppEvent({ type: 'calendar-refresh' });
-            }
-        } catch {
-            toast.error('Failed to clear schedule');
-        }
-        return false;
-    };
-
-    const handleDeleteAccount = async () => {
-        try {
-            const { data } = await createClient().auth.getSession();
-            await apiClient.post('/api/auth/delete-account', { confirm: 'delete' });
-            if (data.session) await forgetLooks(data.session.user.id);
-
-            toast.success('Account deleted. Goodbye!');
-            // Sign out client and redirect
-            const supabase = createClient();
-            await supabase.auth.signOut();
-            useUserStore.getState().setProfile(null);
-            leaveFor('/login');
-            return true;
-        } catch (err: any) {
-            toast.error(err.message || 'Failed to delete account');
-            return false;
-        }
-    };
-
-    return (
-        <div className="space-y-5 max-md:space-y-2.5">
-            <div className="pt-8 max-md:pt-0">
-                <h2 className="text-lg font-semibold text-[var(--color-error)]">Danger Zone</h2>
-                <p className="text-sm max-md:text-xs text-[var(--text-tertiary)] mt-0.5 max-md:mt-0">Irreversible actions — proceed carefully.</p>
-            </div>
-
-            {/* Clear Schedule */}
-            <div className="p-5 max-md:p-3.5 rounded-2xl bg-[var(--color-error)]/[0.03] border border-[var(--color-error)]/15 space-y-3">
-                <div className="flex items-start gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-[var(--color-error)]/10 flex items-center justify-center flex-shrink-0">
-                        <Trash2 className="w-4 h-4 text-[var(--color-error)]" />
-                    </div>
-                    <div>
-                        <h3 className="text-sm font-semibold text-[var(--text-primary)]">Clear Schedule</h3>
-                        <p className="text-xs text-[var(--text-tertiary)] mt-0.5">
-                            Clears today&apos;s remaining blocks and everything after. Past weeks are kept.
-                        </p>
-                    </div>
-                </div>
-
-                <HoldButton label="Hold to clear schedule" busyLabel="Clearing…" holdMs={1800} onHeld={handleClearSchedule} />
-            </div>
-
-            {/* Delete Account */}
-            <div className="p-5 max-md:p-3.5 rounded-2xl bg-[var(--color-error)]/[0.03] border border-[var(--color-error)]/15 space-y-3">
-                <div className="flex items-start gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-[var(--color-error)]/10 flex items-center justify-center flex-shrink-0">
-                        <AlertTriangle className="w-4 h-4 text-[var(--color-error)]" />
-                    </div>
-                    <div>
-                        <h3 className="text-sm font-semibold text-[var(--text-primary)]">Delete Account</h3>
-                        <p className="text-xs text-[var(--text-tertiary)] mt-0.5">
-                            Permanently deletes your account, all schedule blocks, goals, conversations, AI memory, and all associated data. This cannot be undone.
-                        </p>
-                    </div>
-                </div>
-
-                <HoldButton label="Hold to delete account" busyLabel="Deleting…" holdMs={3000} onHeld={handleDeleteAccount} />
-            </div>
-        </div>
-    );
-}
-
-// ── Data & Privacy Section ────────────────────────────────────────
-
-function DataPrivacySection({
-    notificationsEnabled,
-    onNotificationsEnabledChange,
-}: {
-    notificationsEnabled: boolean;
-    onNotificationsEnabledChange: (enabled: boolean) => Promise<void>;
-}) {
-    const [isExporting, setIsExporting] = useState(false);
-    const [notifPermission, setNotifPermission] = useState<string>('default');
-    const [notifSupported, setNotifSupported] = useState(false);
-    const [isTogglingNotif, setIsTogglingNotif] = useState(false);
-
-    useEffect(() => {
-        if (typeof window !== 'undefined' && 'Notification' in window) {
-            setNotifSupported(true);
-            setNotifPermission(Notification.permission);
-        }
-    }, []);
-
-    const handleExport = async () => {
-        setIsExporting(true);
-        try {
-            window.open('/api/settings/export-data', '_blank');
-            toast.success('Download started');
-        } catch {
-            toast.error('Export failed');
-        } finally {
-            setIsExporting(false);
-        }
-    };
-
-    // Permission is a prerequisite; `notifications_enabled` is the app-level switch.
-    const notifChecked = notifPermission === 'granted' && notificationsEnabled;
-
-    const handleNotifToggle = async (next: boolean) => {
-        if (notifPermission === 'denied' || isTogglingNotif) return;
-
-        // Turning off never touches browser permission — it must be instant.
-        if (!next || notifPermission === 'granted') {
-            setIsTogglingNotif(true);
-            await onNotificationsEnabledChange(next);
-            // Keep the push registry in step: off drops this device's endpoint,
-            // on re-registers it (permission is already granted here).
-            if (next) await ensurePushSubscription();
-            else await removePushSubscription();
-            setIsTogglingNotif(false);
-            return;
-        }
-
-        // permission === 'default': the request must stay inside the user gesture (iOS),
-        // so it runs before any other await.
-        let result: NotificationPermission;
-        try {
-            result = await Notification.requestPermission();
-        } catch {
-            toast.error('Failed to request notification permission');
-            return;
-        }
-        setNotifPermission(result);
-        if (result !== 'granted') {
-            toast.info('Notifications were not enabled.');
-            return;
-        }
-
-        setIsTogglingNotif(true);
-        try {
-            if ('serviceWorker' in navigator) {
-                await navigator.serviceWorker.register('/sw.js');
-            }
-        } catch {
-            /* notifications still work locally without the SW registration */
-        }
-        await onNotificationsEnabledChange(true);
-        await ensurePushSubscription();
-        setIsTogglingNotif(false);
-        toast.success('Notifications enabled! You\'ll be alerted when blocks start.');
-    };
-
-    return (
-        <div className="space-y-5 max-md:space-y-2.5">
-            <div>
-                <h2 className="text-lg font-semibold text-[var(--text-primary)]">Data & Privacy</h2>
-                <p className="text-sm max-md:text-xs text-[var(--text-tertiary)] mt-0.5 max-md:mt-0">Your data, your control.</p>
-            </div>
-
-            <div className="rounded-2xl bg-[var(--glass-bg)] border border-[var(--glass-border)] divide-y divide-[var(--glass-border)]">
-                {/* Notifications */}
-                {notifSupported && (
-                    <div className="flex items-center justify-between gap-3 px-5 py-4 max-md:px-3.5 max-md:py-3">
-                        <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-9 h-9 rounded-xl bg-purple-500/10 flex items-center justify-center shrink-0">
-                                <Bell className="w-4 h-4 text-purple-400" />
-                            </div>
-                            <div className="min-w-0">
-                                <p className="text-sm font-medium text-[var(--text-primary)]">Notifications</p>
-                                <p className="text-xs text-[var(--text-tertiary)]">Get notified before schedule blocks start</p>
-                                {notifPermission === 'denied' && (
-                                    <p className="text-xs text-[var(--text-secondary)] mt-1">Blocked in your browser settings</p>
-                                )}
-                            </div>
-                        </div>
-                        <Switch
-                            checked={notifChecked}
-                            disabled={notifPermission === 'denied' || isTogglingNotif}
-                            onCheckedChange={handleNotifToggle}
-                            className="shrink-0"
-                        />
-                    </div>
-                )}
-
-                {/* Export Data */}
-                <div className="flex items-center justify-between px-5 py-4 max-md:px-3.5 max-md:py-3">
-                    <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-xl bg-blue-500/10 flex items-center justify-center">
-                            <Download className="w-4 h-4 text-blue-400" />
-                        </div>
-                        <div>
-                            <p className="text-sm font-medium text-[var(--text-primary)]">Export My Data</p>
-                            <p className="text-xs text-[var(--text-tertiary)]">Download all your data as JSON</p>
-                        </div>
-                    </div>
-                    <button
-                        onClick={handleExport}
-                        disabled={isExporting}
-                        className="px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-500/15 text-blue-400
-                            hover:bg-blue-500/25 disabled:opacity-50 transition-all flex items-center gap-1.5"
-                    >
-                        {isExporting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
-                        Download
-                    </button>
-                </div>
-            </div>
-        </div>
+        </SettingsFrame>
     );
 }

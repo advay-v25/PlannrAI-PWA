@@ -16,7 +16,6 @@ interface CommandCenterProps {
     timeRemaining: number | null;
     timeUntilNext: number | null;
     onAction: (action: string, payload?: any) => void;
-    isLoading?: boolean;
 }
 
 function formatDuration(minutes: number) {
@@ -42,19 +41,8 @@ export function CommandCenter({
     nextBlock,
     timeRemaining,
     timeUntilNext,
-    onAction,
-    isLoading
+    onAction
 }: CommandCenterProps) {
-
-    if (isLoading) {
-        return (
-            <div className="h-[40vh] flex flex-col justify-center animate-pulse">
-                <div className="w-48 h-8 bg-[var(--glass-bg)] rounded-lg mb-4" />
-                <div className="w-64 h-4 bg-[var(--glass-bg)] rounded-lg mb-2" />
-                <div className="w-32 h-4 bg-[var(--glass-bg)] rounded-lg mb-12" />
-            </div>
-        );
-    }
 
     // Determine the next event text
     let nextEventText = null;

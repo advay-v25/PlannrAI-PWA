@@ -10,7 +10,8 @@ import { PriorityMark, pillarColorOf } from '@/components/goals/priority-blocks'
 import { RescheduleList, type Choice } from '@/components/daily-review/reschedule-list';
 import { ReviewTabs } from '@/components/daily-review/review-tabs';
 import { PageBackground } from '@/components/ui/PageBackground';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Handoff } from '@/components/ui/handoff';
+import { Blank } from '@/components/ui/skeleton';
 import { useCoachName } from '@/hooks/use-coach-name';
 import { apiClient } from '@/lib/api-client';
 import { dispatchAppEvent } from '@/lib/events';
@@ -71,18 +72,33 @@ function Day({ asked }: { asked: string | null }) {
         );
     }, [seen]);
 
-    if (!data && hasFailed) {
-        return (
-            <div role="alert" className={`${CARD} border-[var(--glass-border)] text-center py-12`}>
-                <p className="font-medium text-[var(--text-primary)]">Your review couldn&apos;t be loaded.</p>
-                <button onClick={() => { setHasFailed(false); void load(); }} className="mt-4 h-11 px-6 rounded-xl border border-[var(--glass-border-hover)] text-sm font-bold text-[var(--text-primary)] hover:bg-[var(--glass-bg-hover)]">
-                    Try again
-                </button>
-            </div>
-        );
-    }
-    if (!data) return <LoadingDay />;
+    return (
+        <Handoff
+            isLoading={!data}
+            hasFailed={hasFailed}
+            onRetry={() => { setHasFailed(false); void load(); }}
+            what="your review"
+            skeleton={<DaySkeleton />}
+        >
+            {() => data && <DayPage data={data} reload={load} />}
+        </Handoff>
+    );
+}
 
+const nothing = async () => {};
+/** Nobody sees this: only the shape of it. */
+const STAND_IN: DailyReviewResponse = {
+    yesterday: '2026-01-07', oldest: '2026-01-01',
+    review: {
+        date: '2026-01-07', weekday: 'Wednesday', empty: false, done: 3, total: 5, doneMinutes: 150, missedMinutes: 90,
+        wins: ['Gym, 60 min', 'Three of five done'],
+        losses: [{ title: 'Prepare for exams', minutes: 60, importance: null, pillar: null }, { title: 'Reading', minutes: 30, importance: null, pillar: null }],
+        reschedule: [], rescheduleCounted: 0,
+    },
+};
+export const DaySkeleton = () => <Blank><DayPage data={STAND_IN} reload={nothing} /></Blank>;
+
+function DayPage({ data, reload }: { data: DailyReviewResponse; reload: () => Promise<void> }) {
     const { review, yesterday, oldest } = data;
     return (
         <>
@@ -103,7 +119,7 @@ function Day({ asked }: { asked: string | null }) {
             </header>
             {review.empty
                 ? <p className="text-[var(--text-secondary)]">Nothing was planned on {review.weekday}.</p>
-                : <Review key={review.date} review={review} canReschedule={review.date === yesterday} reload={load} />}
+                : <Review key={review.date} review={review} canReschedule={review.date === yesterday} reload={reload} />}
             {review.date === yesterday && review.weekday === 'Sunday' && <ContinueToWeekly />}
         </>
     );
@@ -256,22 +272,5 @@ function Losses({ losses }: { losses: DayReview['losses'] }) {
                 </li>
             ))}
         </ul>
-    );
-}
-
-function LoadingDay() {
-    return (
-        <div role="status" aria-label="Loading your review" className="space-y-6 max-md:space-y-2.5">
-            <div className="space-y-2">
-                <Skeleton className="h-7 w-40" />
-                <Skeleton className="w-28" />
-            </div>
-            <Skeleton variant="card" className="h-24 max-md:h-16" />
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <Skeleton variant="card" className="h-36" />
-                <Skeleton variant="card" className="h-36" />
-            </div>
-            <Skeleton variant="card" className="h-64" />
-        </div>
     );
 }

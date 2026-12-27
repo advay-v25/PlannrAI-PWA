@@ -192,6 +192,7 @@ export default function LoginPage() {
                                 variant="primary"
                                 size="lg"
                                 loading={isLoading}
+                                busyLabel={mode === 'login' ? 'Signing in…' : 'Creating account…'}
                                 className="w-full h-12 text-sm font-bold tracking-wide group"
                             >
                                 {mode === 'login' ? 'Sign In' : 'Create Account'}

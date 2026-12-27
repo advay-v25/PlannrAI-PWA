@@ -153,6 +153,7 @@ export function ClearGoalsDialog({ onClose }: { onClose: () => void }) {
                         onClick={handleClear}
                         disabled={loading || (mode === 'delete' && confirmText !== 'DELETE')}
                         loading={loading}
+                        busyLabel={mode === 'delete' ? 'Deleting…' : 'Clearing…'}
                     >
                         {mode === 'delete' ? 'Delete' : 'Confirm'}
                     </GlassButton>

@@ -1,6 +1,6 @@
 'use client';
 
-import { CSSProperties, FormEvent, KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { CSSProperties, FormEvent, KeyboardEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { ArrowUp, ChevronDown, History, Palette, Square, X } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
@@ -19,6 +19,8 @@ import { useCoachName } from '@/hooks/use-coach-name';
 import { useUserStore } from '@/stores';
 import type { ProposedOption } from '@/types/coach-v4';
 import { ChatList, type PastChat } from './ChatList';
+import { BubblesSkeleton, ChatListSkeleton } from './CoachSkeleton';
+import { Handoff, LoadProblem, skeletonLook, useLoad } from '@/components/ui/handoff';
 import { ChatThemePanel } from './ChatThemePanel';
 import { CoachMessageBubble, DonnaAvatar, DonnaRow, TypingBubble } from './CoachMessageBubble';
 import { CoachOptions } from './CoachOptions';
@@ -74,12 +76,14 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
     const [input, setInput] = useState('');
     const [chats, setChats] = useState<PastChat[]>([]);
     const [isLoadingChats, setIsLoadingChats] = useState(true);
+    const [chatsFailed, setChatsFailed] = useState(false);
     const [showChats, setShowChats] = useState(false);
     const [asking, setAsking] = useState<{ option: ProposedOption; messageId: string } | null>(null);
     const [isApplying, setIsApplying] = useState(false);
     const [hasNewBelow, setHasNewBelow] = useState(false);
     const [isSlow, setIsSlow] = useState(false);
     const [isFirstLoad, setIsFirstLoad] = useState(true);
+    const [firstFailed, setFirstFailed] = useState(false);
     const searchParams = useSearchParams();
     const wantsThemes = searchParams.get('panel') === 'theme';
     const [showThemes, setShowThemes] = useState(wantsThemes);
@@ -111,11 +115,16 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
 
     // Today's chat from the server, and again when the tab comes back: the day may have changed.
     // Anything half-typed lives in this component and is not touched.
+    const firstLoad = useCallback(async (again = false) => {
+        setFirstFailed(false);
+        if (await openToday(again)) setIsFirstLoad(false);
+        else setFirstFailed(true);
+    }, [openToday]);
     useEffect(() => {
-        void openToday().then(() => setIsFirstLoad(false));
+        void firstLoad();
         const onFocus = () => {
             const state = useCoach.getState();
-            if (document.visibilityState === 'visible' && !state.isPast && !state.isLoading) void state.openToday();
+            if (document.visibilityState === 'visible' && !state.isPast && !state.isLoading) void state.openToday().then(isThere => { if (isThere) setIsFirstLoad(false); });
         };
         window.addEventListener('focus', onFocus);
         document.addEventListener('visibilitychange', onFocus);
@@ -123,15 +132,28 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
             window.removeEventListener('focus', onFocus);
             document.removeEventListener('visibilitychange', onFocus);
         };
-    }, [openToday]);
+    }, [firstLoad]);
 
     // On mount, and again once a new chat gets its id with the first reply
-    useEffect(() => {
+    const loadChats = useCallback(() => {
+        setChatsFailed(false);
         apiClient.get<any>('/api/coach/conversations')
-            .then(res => setChats(res?.conversations || []))
-            .catch(err => console.error('Failed to fetch conversations', err))
-            .finally(() => setIsLoadingChats(false));
-    }, [conversationId]);
+            .then(res => {
+                setChats(res?.conversations || []);
+                setIsLoadingChats(false);
+            })
+            .catch(err => {
+                console.error('Failed to fetch conversations', err);
+                setChatsFailed(true);
+            });
+    }, []);
+    useEffect(loadChats, [conversationId, loadChats]);
+
+    /** Both, since what kept one of them away kept the other. */
+    const loadAgain = () => {
+        if (isFirstLoad) void firstLoad(true);
+        if (isLoadingChats) loadChats();
+    };
 
     // Options expire while the page is open
     useEffect(() => {
@@ -295,12 +317,23 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
     const entries = entriesOf(messages);
     const calendarToday = localDate(now);
     const prompts = quickPromptsAs({ isPast, isFirstLoad, isTyping, isAsking, hasMessages: entries.length > 0 });
-    const isEmpty = prompts === 'cards';
+    // What is already here stays while it is refreshed, and something can be asked before the rest is there
+    const { phase, restart } = useLoad(isFirstLoad && !isAsking && !isTyping && entries.length === 0, firstFailed);
+    const isThere = phase === 'fading' || phase === 'done';
+    const isEmpty = isThere && prompts === 'cards';
     const nudge = !isPast && !isTyping && !isFirstLoad ? proactiveSuggestion : null;
     const startsNew = (i: number) => i === 0 || entries[i].at - entries[i - 1].at >= HOUR;
     const plain = theme.background === 'none';
     const chatList = (
-        <ChatList chats={chats} today={today || calendarToday} openId={conversationId} loading={isLoadingChats} plain={plain} onOpen={open} onDelete={deleteChat} />
+        <Handoff
+            isLoading={isLoadingChats}
+            hasFailed={chatsFailed}
+            onRetry={loadAgain}
+            what="your chats"
+            skeleton={<ChatListSkeleton plain={plain} />}
+        >
+            {() => <ChatList chats={chats} today={today || calendarToday} openId={conversationId} plain={plain} onOpen={open} onDelete={deleteChat} />}
+        </Handoff>
     );
 
     return (
@@ -362,6 +395,16 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
 
                     <div ref={thread} onScroll={onScroll} tabIndex={-1} className="outline-none! shadow-none! flex-1 min-h-0 overflow-y-auto overscroll-contain [overflow-anchor:none]">
                         <div role="log" aria-label={`Chat with ${coachName}`} className={cn('relative mx-auto w-full max-w-[720px] min-h-full px-4 py-4 max-md:px-3.5 max-md:pt-3 max-md:pb-2 flex flex-col', isEmpty ? 'justify-center' : 'justify-end')}>
+                            {(phase === 'quiet' || phase === 'shown' || phase === 'fading') && (
+                                <div aria-hidden="true" className={cn(skeletonLook(phase), phase === 'fading' && 'absolute inset-x-4 bottom-4 max-md:inset-x-3.5 max-md:bottom-2')}><BubblesSkeleton /></div>
+                            )}
+                            {(phase === 'late' || phase === 'failed') && (
+                                <LoadProblem
+                                    text={phase === 'late' ? 'Loading this chat takes longer than usual.' : "Couldn't load this chat."}
+                                    onRetry={() => { restart(); loadAgain(); }}
+                                    className="my-auto"
+                                />
+                            )}
                             {hasMore && (
                                 <button onClick={showEarlier} disabled={isLoadingHistory} className={`chat-note ${LINK} self-center`}>Earlier messages</button>
                             )}
@@ -374,7 +417,7 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
                                 </DonnaRow>
                             )}
 
-                            {entries.map((entry, i) => {
+                            {isThere && entries.map((entry, i) => {
                                 const { message, from } = entry;
                                 const last = i === entries.length - 1 || entries[i + 1].from !== from || startsNew(i + 1);
                                 const options = message?.role === 'assistant' && !message.selected_option_id ? message.options || [] : [];
@@ -440,7 +483,7 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
                         </div>
                     </div>
 
-                    <p role="status" className="sr-only">{isTyping ? `${coachName} is typing` : ''}</p>
+                    <p role="status" className="sr-only">{isTyping ? `${coachName} is typing` : phase === 'shown' ? 'Loading this chat' : ''}</p>
 
                     <div className="relative shrink-0 mx-auto w-full max-w-[720px] px-4 pt-2 max-md:px-2.5 max-md:pt-1.5 max-md:pb-[max(6px,var(--safe-bottom))] md:pb-3">
                         {hasNewBelow && (

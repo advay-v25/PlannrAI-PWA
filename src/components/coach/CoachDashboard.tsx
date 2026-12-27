@@ -4,6 +4,7 @@ import { useChatPicture } from '@/hooks/use-chat-picture';
 import { useChatTheme } from '@/hooks/use-chat-theme';
 import { useMounted } from '@/hooks/use-mounted';
 import { CoachChat } from './CoachChat';
+import { CoachSkeleton } from './CoachSkeleton';
 
 interface CoachDashboardProps {
     onCalendarUpdate?: () => void;
@@ -18,5 +19,5 @@ export function CoachDashboard({ onCalendarUpdate, isAsking = false }: CoachDash
     const { ready, userId, theme, choose } = useChatTheme();
     const picture = useChatPicture(userId, theme.background === 'picture');
 
-    return mounted && ready ? <CoachChat isAsking={isAsking} theme={theme} picture={picture} onChooseTheme={choose} onCalendarUpdate={onCalendarUpdate} /> : null;
+    return mounted && ready ? <CoachChat isAsking={isAsking} theme={theme} picture={picture} onChooseTheme={choose} onCalendarUpdate={onCalendarUpdate} /> : <CoachSkeleton />;
 }

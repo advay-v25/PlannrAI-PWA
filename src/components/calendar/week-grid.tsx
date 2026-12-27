@@ -6,6 +6,9 @@ import { DndContext, useDraggable, useDroppable, DragEndEvent, useSensor, useSen
 import { PriorityMark } from '@/components/goals/priority-blocks';
 import { importanceOf } from '@/lib/goals/importance';
 import { cn } from '@/lib/utils';
+import type { LoadPhase } from '@/lib/loading';
+import { skeletonLook } from '@/components/ui/handoff';
+import { SkeletonCard } from '@/components/ui/skeleton';
 import { Lock, Check, Plus } from 'lucide-react';
 import { calculateLayout, LayoutBlock } from '@/lib/calendar-layout';
 import { motion } from 'framer-motion';
@@ -44,7 +47,12 @@ interface WeekGridProps {
     /** Profile waking bounds, for Tier 3's plausible ghosts on an empty week. */
     wakeTime?: string;
     windDownTime?: string;
+    /** While the week is on its way: something in the shape of blocks, which fades once it is there. */
+    loadPhase?: LoadPhase;
 }
+
+/** Hour and length of what stands in for the blocks of a day. */
+const STAND_INS = [[0.5, 1], [2, 1.5], [4, 0.5], [5, 2], [7.5, 1], [9, 1.5], [11.5, 1], [13, 0.5], [14, 1.5], [16, 1]];
 
 /**
  * §2 Tier 1 — the fixed scaffolding a replan does not touch. `writeWeek`'s
@@ -63,7 +71,7 @@ const HOURS = Array.from({ length: 18 }, (_, i) => i + FIRST_HOUR); // 6am - 11p
  * Where a block is across its day. At the outside of the day it leaves enough room to grow
  * under the mouse without being cut off; between two side by side the gap is fixed.
  */
-function placeAcross({ colIndex, totalCols }: LayoutBlock, isDayView: boolean): { left: string; width: string } {
+function placeAcross({ colIndex, totalCols }: Pick<LayoutBlock, 'colIndex' | 'totalCols'>, isDayView: boolean): { left: string; width: string } {
     const gap = isDayView ? 4 : 2;
     const margin = `max(${gap}px, 1.6%)`;
     const width = `(100% - 2 * ${margin} - ${(totalCols - 1) * gap * 2}px) / ${totalCols}`;
@@ -266,10 +274,11 @@ const STATUS_STYLES: Record<string, string> = {
     cancelled: 'opacity-25 saturate-0 line-through themed:opacity-100 themed:filter-none themed:no-underline',
 };
 
-export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick, viewMode = 'week', planningPhase = null, incomingBlocks, wakeTime, windDownTime, topHour, toNow = 0 }: WeekGridProps) {
+export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick, viewMode = 'week', planningPhase = null, incomingBlocks, wakeTime, windDownTime, topHour, toNow = 0, loadPhase = 'done' }: WeekGridProps) {
     const isPhone = useIsPhone();
     const size = isPhone ? PHONE : LAPTOP;
     const cellHeight = size.hour;
+    const isWaiting = loadPhase === 'quiet' || loadPhase === 'shown';
     const days = useMemo(() => {
         const weekStart = startOfWeek(date, { weekStartsOn: 1 });
         return viewMode === 'week'
@@ -529,7 +538,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                 onScroll={e => { if (isPhone && topHour) topHour.current = e.currentTarget.scrollTop / PHONE.hour; }}>
                 <div className="calendar-galaxy-bg themed:hidden" />
 
-                {isPhone ? <PhoneDays days={days} blocks={blocks} isWeek={viewMode === 'week'} /> : (
+                {isPhone ? <PhoneDays days={days} blocks={blocks} isWeek={viewMode === 'week'} loadPhase={loadPhase} /> : (
                 /* Day Headers. As wide as the days in a theme, or blocks show beside it when it scrolls sideways. */
                 <div className="sticky top-0 z-20 themed:w-max themed:min-w-full flex border-b border-[var(--glass-border)] bg-[var(--color-bg-primary)] shadow-lg">
                     <div className="w-14 shrink-0 sticky left-0 z-30 bg-[var(--color-bg-primary)] border-r border-[var(--glass-border)]" />
@@ -556,7 +565,8 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                     )}>
                                         {format(day, 'd')}
                                     </div>
-                                    {dayBlocks.length > 0 && (
+                                    {isWaiting && <div className={cn('text-[9px] font-mono', skeletonLook(loadPhase, true))}>0/0</div>}
+                                    {!isWaiting && dayBlocks.length > 0 && (
                                         <div className="text-[9px] text-[var(--text-tertiary)] font-mono">
                                             <span className={done === dayBlocks.length ? "text-emerald-400/80 drop-shadow-[0_0_5px_rgba(52,211,153,0.5)] themed:text-[var(--text-primary)] themed:drop-shadow-none" : ""}>
                                                 {done}/{dayBlocks.length}
@@ -621,8 +631,20 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                     />
                                 ))}
 
+                                {(isWaiting || loadPhase === 'fading') && (
+                                    <div aria-hidden="true" className={cn('absolute inset-0 pointer-events-none', skeletonLook(loadPhase))}>
+                                        {STAND_INS.map(([hour, length]) => (
+                                            <SkeletonCard
+                                                key={hour}
+                                                className="skeleton-bar absolute border-0 rounded-lg"
+                                                style={{ ...placeAcross({ colIndex: 0, totalCols: 1 }, viewMode === 'day'), top: hour * cellHeight, height: length * cellHeight - 1 }}
+                                            />
+                                        ))}
+                                    </div>
+                                )}
+
                                 {/* Block Overlays */}
-                                {dayBlocks.map((block, index) => {
+                                {!isWaiting && dayBlocks.map((block, index) => {
                                     const layout = layoutMap.get(block.id);
                                     if (!layout) return null;
                                     // §2: while planning, the goal blocks in

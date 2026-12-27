@@ -6,6 +6,7 @@ import { CHOICE, CHOSEN, PREVIEW, SECTION_TITLE, ThemePanel } from '@/components
 import { CHAT_BACKGROUNDS, CHAT_THEMES, chatColours, type ChatBackground, type ChatMode, type ChatTheme, type ChatThemeId, DEFAULT_CHAT_THEME, DEFAULT_DIM, MAX_DIM } from '@/lib/chat-themes';
 import type { ChatPicture } from '@/hooks/use-chat-picture';
 import { PICTURE_TYPES } from '@/lib/chat-picture';
+import { SkeletonLine } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { wipeFrom } from '@/lib/wipe';
 
@@ -143,7 +144,7 @@ export function ChatThemePanel({ theme, picture, mode, onChoose, onClose }: Chat
                             style={picture.url ? { backgroundImage: `url("${picture.url}")` } : undefined}
                         >
                             {picture.preparing && (
-                                <span className="p-1 rounded-full bg-[var(--color-bg-primary)]"><Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /></span>
+                                <span aria-hidden="true" className="handoff-skeleton block w-full h-full rounded-[11px]"><SkeletonLine className="h-full rounded-[11px]" /></span>
                             )}
                         </button>
                     )}

@@ -69,6 +69,10 @@ export function useCalendar(initialDate: Date = new Date()) {
 
 
 
+    /** The first day of the week in `blocks`. */
+    const [loadedWeek, setLoadedWeek] = useState<string | null>(null);
+    const week = format(startOfWeek(selectedDate, { weekStartsOn: 1 }), 'yyyy-MM-dd');
+
     const loadData = useCallback(async () => {
         setState(prev => ({ ...prev, isLoading: true }));
         try {
@@ -86,6 +90,7 @@ export function useCalendar(initialDate: Date = new Date()) {
                 isLoading: false,
                 error: null
             });
+            setLoadedWeek(startStr);
         } catch (e: any) {
             console.error("Failed to load calendar", e);
             setState(prev => ({ ...prev, isLoading: false, error: e }));
@@ -512,6 +517,9 @@ export function useCalendar(initialDate: Date = new Date()) {
     const blocksForSelectedDate = state.blocks.filter(b => b.date === selectedDateStr);
 
     return {
+        /** The week that is shown has not arrived yet. */
+        isWaiting: loadedWeek !== week,
+        week,
         ...state,
         blocksForSelectedDate,
         selectedDate,

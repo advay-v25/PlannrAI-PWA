@@ -18,17 +18,20 @@ export interface TodoItem {
 export function useTodos() {
     const [todos, setTodos] = useState<TodoItem[]>([]);
     const [isLoading, setIsLoading] = useState(true);
+    /** They could not be loaded: not the same as having none. */
+    const [hasFailed, setHasFailed] = useState(false);
 
     const loadTodos = useCallback(async () => {
+        setHasFailed(false);
         try {
             const data = await apiClient.get<TodoItem[]>('/api/todos');
             if (data) {
                 setTodos(Array.isArray(data) ? data : []);
             }
+            setIsLoading(false);
         } catch (e) {
             console.error("Failed to load todos:", e);
-        } finally {
-            setIsLoading(false);
+            setHasFailed(true);
         }
     }, []);
 
@@ -116,6 +119,8 @@ export function useTodos() {
     return {
         todos,
         isLoading,
+        hasFailed,
+        loadTodos,
         addTodo,
         toggleTodo,
         updateTodo,

@@ -1060,6 +1060,82 @@ textarea::placeholder {
   100% { transform: translateX(100%); }
 }
 
+/* ── Loading ─────────────────────────────────────────────────
+   One light goes over a whole skeleton. As a mask it is only on what is drawn, so it fits every theme. */
+.handoff-skeleton {
+  --skeleton: color-mix(in srgb, var(--text-primary) 13%, var(--color-bg-primary));
+  -webkit-mask: linear-gradient(105deg, #000 42%, rgb(0 0 0 / 0.5) 50%, #000 58%) 0 0 / 300% 100%;
+  mask: linear-gradient(105deg, #000 42%, rgb(0 0 0 / 0.5) 50%, #000 58%) 0 0 / 300% 100%;
+  animation: skeleton-light 1.8s linear infinite;
+}
+/* At first only what the page has in any case, like its title */
+.handoff-skeleton.is-quiet {
+  visibility: hidden;
+  animation: none;
+}
+.handoff-skeleton.is-quiet .skeleton-keep { visibility: visible; }
+@keyframes skeleton-light {
+  from { -webkit-mask-position: 100% 0; mask-position: 100% 0; }
+  to { -webkit-mask-position: 0 0; mask-position: 0 0; }
+}
+.handoff-in { animation: handoff-in 250ms ease-out both; }
+.handoff-out {
+  pointer-events: none;
+  animation: handoff-out 250ms ease-in both;
+}
+@keyframes handoff-in { from { opacity: 0; } }
+@keyframes handoff-out { to { opacity: 0; } }
+
+.skeleton-bar { background: var(--skeleton, color-mix(in srgb, var(--text-primary) 13%, var(--color-bg-primary))); }
+
+/* The real thing with bars for its text. The bar is a thick line through the words, so it is exactly
+   as long as they are, on every line. */
+.skeleton-blank, .skeleton-blank :not(.skeleton-keep, .skeleton-keep *) {
+  -webkit-text-fill-color: transparent !important;
+  text-shadow: none !important;
+  animation: none !important;
+  transition: none !important;
+}
+.skeleton-blank :is(h1, h2, h3, h4, p, dt, dd, span, label, strong, b, li, time, a, button):not(.sr-only, .skeleton-keep, .skeleton-keep *, :has(> :is(div, p, span, svg):only-child)),
+.skeleton-blank div:not(:has(*)),
+.skeleton-blank:not(:has(*)) {
+  text-decoration: line-through 0.72em var(--skeleton) !important;
+}
+.skeleton-blank :is(svg, img, video, canvas) { opacity: 0 !important; }
+.skeleton-blank :is(input, textarea)::placeholder { color: transparent !important; }
+.skeleton-blank :is(input, select, textarea)::-webkit-calendar-picker-indicator { opacity: 0; }
+.skeleton-blank :is(.bg-\[var\(--color-primary\)\], [role="switch"], [aria-checked]) {
+  background: var(--skeleton) !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* A button at work keeps its size, and a soft light goes over it. */
+:is(button, a):has(> .busy-label[data-busy]) {
+  position: relative;
+  overflow: hidden;
+}
+.busy-label[data-busy]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, color-mix(in srgb, currentColor 28%, transparent) 50%, transparent 65%);
+  animation: scifi-sweep 1.4s linear infinite;
+}
+/* The same for a line of text that says what is going on. */
+.busy-text {
+  -webkit-mask: linear-gradient(105deg, #000 42%, rgb(0 0 0 / 0.45) 50%, #000 58%) 0 0 / 300% 100%;
+  mask: linear-gradient(105deg, #000 42%, rgb(0 0 0 / 0.45) 50%, #000 58%) 0 0 / 300% 100%;
+  animation: skeleton-light 1.8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .busy-text,
+  .handoff-skeleton { animation: none; -webkit-mask: none; mask: none; }
+  .handoff-in, .handoff-out { animation-duration: 1ms; }
+  .busy-label[data-busy]::before { animation: none; content: none; }
+}
+
 .skeleton-shimmer {
   position: relative;
   overflow: hidden;

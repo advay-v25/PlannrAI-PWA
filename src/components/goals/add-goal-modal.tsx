@@ -1,5 +1,6 @@
 'use client';
 
+import { BusyLabel } from '@/components/ui/busy-label';
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { createClient } from '@/lib/supabase/client';
@@ -156,7 +157,7 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
                             className="text-lg font-medium max-md:py-2.5"
                             autoFocus
                         />
-                        {loadingSuggestions && <p className="text-xs text-[var(--color-primary)] flex items-center gap-1"><Sparkles className="w-3 h-3 animate-pulse" /> AI analyzing...</p>}
+                        {loadingSuggestions && <p className="busy-text text-xs text-[var(--color-primary)] flex items-center gap-1"><Sparkles className="w-3 h-3" /> AI analyzing...</p>}
                     </div>
 
                     {/* 2. Pillar & Priority */}
@@ -279,15 +280,7 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
                         onClick={handleSubmit}
                         disabled={!title || isSubmitting}
                     >
-                        {isSubmitting ? (
-                            <span className="flex items-center gap-2 text-[var(--text-primary)]/70 dark:text-black/70">
-                                <Sparkles className="w-4 h-4 animate-spin" /> Creating...
-                            </span>
-                        ) : (
-                            <>
-                                <Plus className="w-5 h-5" /> Add Goal
-                            </>
-                        )}
+                        <BusyLabel isBusy={isSubmitting} busy="Creating…"><Plus className="w-5 h-5" /> Add Goal</BusyLabel>
                     </button>
                 </div>
             </motion.div>

@@ -1,11 +1,15 @@
 'use client';
 
+import { BusyLabel } from '@/components/ui/busy-label';
+import { AnalyzingWeek } from '@/components/weekly-review/analyzing-week';
+import { Handoff, LoadProblem, skeletonLook, useLoad } from '@/components/ui/handoff';
+import { Blank } from '@/components/ui/skeleton';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useRouter } from 'next/navigation';
 import { apiClient } from '@/lib/api-client';
 import { toast } from 'sonner';
-import { Loader2, ArrowRight, ArrowLeft, Brain, Zap, Target, Star, AlertTriangle, MessageCircle, X, CheckCircle2, Circle, ArrowDownRight, ChevronLeft, ChevronRight, RefreshCw, CalendarX, Shuffle } from 'lucide-react';
+import { ArrowRight, ArrowLeft, Brain, Zap, Target, Star, AlertTriangle, MessageCircle, X, CheckCircle2, Circle, ArrowDownRight, ChevronLeft, ChevronRight, RefreshCw, CalendarX, Shuffle } from 'lucide-react';
 import ProductivityProfile, { type ProfileAnalysis } from '@/components/weekly-review/productivity-profile';
 import { DayChain, type ChainResponse } from '@/components/weekly-review/day-chain';
 import { NameWithPriority } from '@/components/goals/priority-blocks';
@@ -212,6 +216,37 @@ const prettyDate = (iso: string) => {
     });
 };
 
+function SummaryCard({ summary, completed, skipped }: { summary?: string | null; completed: number; skipped: number }) {
+    return (
+        <div className="p-6 max-md:p-3.5 rounded-3xl max-md:rounded-2xl bg-[var(--glass-bg)] border border-[var(--glass-border)] backdrop-blur-xl">
+            <div className="flex items-center gap-3 mb-4 max-md:mb-1.5">
+                <div className="w-10 h-10 max-md:w-8 max-md:h-8 rounded-full bg-[var(--color-primary)]/10 flex items-center justify-center">
+                    <Brain className="w-5 h-5 text-[var(--color-primary)]" />
+                </div>
+                <h2 className="text-xl font-bold">Week in Review</h2>
+            </div>
+            <p className="text-[var(--text-primary)] leading-relaxed max-md:leading-normal text-sm md:text-base">
+                {summary}
+            </p>
+
+            <div className="mt-6 max-md:mt-2.5 flex gap-4 text-sm font-medium">
+                <div className="flex items-center gap-2">
+                    <div className="w-2 h-2 rounded-full bg-emerald-500" />
+                    <span>{Math.round(completed / 60)}h Completed</span>
+                </div>
+                <div className="flex items-center gap-2">
+                    <div className="w-2 h-2 rounded-full bg-red-500" />
+                    <span>{Math.round(skipped / 60)}h Skipped</span>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+const SummarySkeleton = () => (
+    <Blank><SummaryCard summary={'About as much as the coach writes about one week. '.repeat(6)} completed={600} skipped={60} /></Blank>
+);
+
 export default function WeeklyReviewPage() {
     const router = useRouter();
 
@@ -232,6 +267,7 @@ export default function WeeklyReviewPage() {
     // Deterministic data — drives the whole page and its loading state.
     const [stats, setStats] = useState<StatsResponse | null>(null);
     const [statsLoading, setStatsLoading] = useState(true);
+    const { phase: statsPhase, restart } = useLoad(statsLoading, false, weekStart || '');
 
     // AI narrative — drives exactly one optional card, with its own state.
     const [ai, setAi] = useState<AiResponse | null>(null);
@@ -740,8 +776,8 @@ export default function WeeklyReviewPage() {
                         >
                             <ChevronLeft className="w-4 h-4" />
                         </button>
-                        <span className="px-1 text-xs font-medium tabular-nums text-[var(--text-secondary)] whitespace-nowrap">
-                            {weekStart ? `${prettyDate(weekStart)} – ${prettyDate(weekEnd)}` : '…'}
+                        <span aria-hidden={!weekStart} className={`px-1 text-xs font-medium tabular-nums text-[var(--text-secondary)] whitespace-nowrap ${weekStart || statsPhase === 'late' ? '' : skeletonLook(statsPhase === 'quiet' ? 'quiet' : 'shown', true)}`}>
+                            {weekStart ? `${prettyDate(weekStart)} – ${prettyDate(weekEnd)}` : statsPhase === 'late' ? '…' : '21 Dec – 27 Dec'}
                         </span>
                         {/* §3a: the picker stops at LAST week. The current week
                             is in progress and its review is not due; it is
@@ -773,116 +809,15 @@ export default function WeeklyReviewPage() {
             <div className="flex-1 flex flex-col items-center">
                 <AnimatePresence mode="wait">
                     {statsLoading && (
-                        <motion.div 
-                            key="loading" 
-                            initial={{ opacity: 0, scale: 0.98, filter: 'blur(10px)' }} 
-                            animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }} 
-                            exit={{ opacity: 0, scale: 0.98, filter: 'blur(10px)' }} 
-                            className="w-full flex-1 flex flex-col items-center justify-center py-10 max-md:pt-0 md:py-20 relative"
-                        >
-                            {/* The Premium Thick Heartbeat Path extending across the screen */}
-                            <div className="relative z-10 w-full h-72 mb-16 max-md:h-40 max-md:mb-6 flex items-center justify-center pointer-events-none">
-                                <div className="absolute left-1/2 -translate-x-1/2 w-[200vw] md:w-[100vw] h-full flex items-center justify-center">
-                                    <svg className="w-full h-full overflow-visible drop-shadow-[0_0_30px_rgba(217,70,239,0.5)]" viewBox="0 0 1000 300" preserveAspectRatio="none">
-                                        <defs>
-                                            <linearGradient id="premium-pulse" x1="0" y1="0" x2="1" y2="0">
-                                                <stop offset="0%" stopColor="transparent" />
-                                                <stop offset="30%" stopColor="#7c3aed" /> {/* violet-600 */}
-                                                <stop offset="50%" stopColor="#d946ef" /> {/* fuchsia-500 */}
-                                                <stop offset="70%" stopColor="#f472b6" /> {/* pink-400 */}
-                                                <stop offset="100%" stopColor="transparent" />
-                                            </linearGradient>
-                                            <filter id="ultra-glow" x="-50%" y="-50%" width="200%" height="200%">
-                                                <feGaussianBlur stdDeviation="10" result="blur1" />
-                                                <feGaussianBlur stdDeviation="24" result="blur2" />
-                                                <feMerge>
-                                                    <feMergeNode in="blur2" />
-                                                    <feMergeNode in="blur1" />
-                                                    <feMergeNode in="SourceGraphic" />
-                                                </feMerge>
-                                            </filter>
-                                            <filter id="core-glow" x="-20%" y="-20%" width="140%" height="140%">
-                                                <feGaussianBlur stdDeviation="3" />
-                                            </filter>
-                                        </defs>
-                                        
-                                        {/* Thick Ambient Background Track */}
-                                        <path 
-                                            d="M 0 150 L 350 150 L 380 70 L 410 230 L 450 30 L 490 270 L 530 80 L 570 200 L 610 120 L 650 150 L 1000 150" 
-                                            stroke="url(#premium-pulse)" 
-                                            strokeWidth="16" 
-                                            strokeOpacity="0.2"
-                                            fill="none" 
-                                            strokeLinejoin="round"
-                                            strokeLinecap="round"
-                                        />
+                        <AnalyzingWeek key="loading" message={loadingMessage}>
+                            {statsPhase === 'late' && (
+                                <LoadProblem text="Loading your week takes longer than usual." onRetry={() => { if (!weekStart) return window.location.reload(); restart(); void loadWeek(weekStart); }} className="w-full" />
+                            )}
+                        </AnalyzingWeek>
+                    )}
 
-                                        {/* Deep Glowing Aura Trail */}
-                                        <motion.path 
-                                            d="M 0 150 L 350 150 L 380 70 L 410 230 L 450 30 L 490 270 L 530 80 L 570 200 L 610 120 L 650 150 L 1000 150" 
-                                            stroke="url(#premium-pulse)" 
-                                            strokeWidth="24" 
-                                            fill="none" 
-                                            strokeLinejoin="round"
-                                            strokeLinecap="round"
-                                            filter="url(#ultra-glow)"
-                                            initial={{ pathLength: 0.5, pathOffset: -0.5 }}
-                                            animate={{ pathOffset: 1 }}
-                                            transition={{ duration: 3.5, repeat: Infinity, ease: 'linear' }}
-                                        />
-
-                                        {/* The Thick Solid Colorful Tube */}
-                                        <motion.path 
-                                            d="M 0 150 L 350 150 L 380 70 L 410 230 L 450 30 L 490 270 L 530 80 L 570 200 L 610 120 L 650 150 L 1000 150" 
-                                            stroke="url(#premium-pulse)" 
-                                            strokeWidth="12" 
-                                            fill="none" 
-                                            strokeLinejoin="round"
-                                            strokeLinecap="round"
-                                            initial={{ pathLength: 0.35, pathOffset: -0.35 }}
-                                            animate={{ pathOffset: 1.15 }}
-                                            transition={{ duration: 3.5, repeat: Infinity, ease: 'linear' }}
-                                        />
-
-                                        {/* Bright White Volume Core */}
-                                        <motion.path 
-                                            d="M 0 150 L 350 150 L 380 70 L 410 230 L 450 30 L 490 270 L 530 80 L 570 200 L 610 120 L 650 150 L 1000 150" 
-                                            stroke="#ffffff" 
-                                            strokeWidth="4" 
-                                            fill="none" 
-                                            strokeLinejoin="round"
-                                            strokeLinecap="round"
-                                            filter="url(#core-glow)"
-                                            initial={{ pathLength: 0.25, pathOffset: -0.25 }}
-                                            animate={{ pathOffset: 1.25 }}
-                                            transition={{ duration: 3.5, repeat: Infinity, ease: 'linear' }}
-                                        />
-                                    </svg>
-                                </div>
-                            </div>
-
-                            {/* Text Area */}
-                            <div className="relative z-10 text-center flex flex-col items-center px-4">
-                                <h3 className="text-4xl md:text-5xl font-black tracking-tighter max-md:tracking-tight max-md:text-[var(--text-primary)] md:text-transparent md:bg-clip-text md:bg-gradient-to-br md:from-white md:to-purple-200 md:drop-shadow-sm mb-4 max-md:mb-1">
-                                    Analyzing Your Week
-                                </h3>
-                                
-                                <div className="h-10 flex items-center justify-center">
-                                    <AnimatePresence mode="wait">
-                                        <motion.p
-                                            key={loadingMessage}
-                                            initial={{ opacity: 0, y: 15, filter: 'blur(8px)' }}
-                                            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                                            exit={{ opacity: 0, y: -15, filter: 'blur(8px)' }}
-                                            transition={{ duration: 0.5, ease: "easeOut" }}
-                                            className="text-lg md:text-xl font-bold text-purple-300/80 max-md:text-sm max-md:text-purple-800 max-md:dark:text-purple-300 tracking-wide"
-                                        >
-                                            {loadingMessage}
-                                        </motion.p>
-                                    </AnimatePresence>
-                                </div>
-                            </div>
-                        </motion.div>
+                    {!statsLoading && !stats && view === 'report' && (
+                        <LoadProblem key="failed" text="Couldn't load this week." onRetry={weekStart ? () => void loadWeek(weekStart) : undefined} />
                     )}
 
                     {/* EMPTY WEEK — the default week is last week, which on a
@@ -892,7 +827,7 @@ export default function WeeklyReviewPage() {
                         has data yet, what renders where the review would be is
                         the closed-state message — never "no data", never a
                         half-populated dashboard with actions. */}
-                    {!statsLoading && reviewWindow && weekInfo && (weekInfo.is_current_week || weekInfo.is_future_week) && (stats?.profile?.data_points ?? 0) === 0 && view === 'report' && (
+                    {!statsLoading && reviewWindow && weekInfo && (weekInfo.is_current_week || weekInfo.is_future_week) && stats && (stats.profile?.data_points ?? 0) === 0 && view === 'report' && (
                         <motion.div key="current-empty" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="w-full space-y-6">
                             <ReviewStatePanel window={reviewWindow} week={weekInfo} refusal={serverRefusal} hasStats={false} />
                             {weekStart !== reviewWindow.last_monday && (
@@ -908,7 +843,7 @@ export default function WeeklyReviewPage() {
                         </motion.div>
                     )}
 
-                    {!statsLoading && !(reviewWindow && weekInfo && (weekInfo.is_current_week || weekInfo.is_future_week)) && (stats?.profile?.data_points ?? 0) === 0 && view === 'report' && (
+                    {!statsLoading && !(reviewWindow && weekInfo && (weekInfo.is_current_week || weekInfo.is_future_week)) && stats && (stats.profile?.data_points ?? 0) === 0 && view === 'report' && (
                         <motion.div key="empty" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="w-full flex flex-col items-center justify-center text-center py-16 md:py-24 space-y-4 max-md:py-10 max-md:space-y-2.5">
                             <div className="w-16 h-16 rounded-full bg-[var(--glass-bg)] border border-[var(--glass-border)] flex items-center justify-center">
                                 <CalendarX className="w-7 h-7 text-[var(--text-tertiary)]" />
@@ -961,45 +896,10 @@ export default function WeeklyReviewPage() {
                                         Couldn&apos;t confirm today&apos;s review status. Your numbers above are unaffected.
                                     </p>
                                 </div>
-                            ) : aiLoading && !ai ? (
-                                <div className="p-6 max-md:p-3.5 rounded-3xl max-md:rounded-2xl bg-[var(--glass-bg)] border border-[var(--glass-border)] backdrop-blur-xl animate-pulse">
-                                    <div className="flex items-center gap-3 mb-5">
-                                        <div className="w-10 h-10 rounded-full bg-[var(--glass-border)]/50" />
-                                        <div className="h-5 w-40 rounded bg-[var(--glass-border)]/50" />
-                                    </div>
-                                    <div className="space-y-2.5">
-                                        <div className="h-3.5 w-full rounded bg-[var(--glass-border)]/40" />
-                                        <div className="h-3.5 w-11/12 rounded bg-[var(--glass-border)]/40" />
-                                        <div className="h-3.5 w-3/5 rounded bg-[var(--glass-border)]/40" />
-                                    </div>
-                                </div>
-                            ) : ai?.available ? (
-                                <>
-                                    {/* Summary Card */}
-                                    <div className="p-6 max-md:p-3.5 rounded-3xl max-md:rounded-2xl bg-[var(--glass-bg)] border border-[var(--glass-border)] backdrop-blur-xl">
-                                        <div className="flex items-center gap-3 mb-4 max-md:mb-1.5">
-                                            <div className="w-10 h-10 max-md:w-8 max-md:h-8 rounded-full bg-[var(--color-primary)]/10 flex items-center justify-center">
-                                                <Brain className="w-5 h-5 text-[var(--color-primary)]" />
-                                            </div>
-                                            <h2 className="text-xl font-bold">Week in Review</h2>
-                                        </div>
-                                        <p className="text-[var(--text-primary)] leading-relaxed max-md:leading-normal text-sm md:text-base">
-                                            {ai.summary}
-                                        </p>
-
-                                        <div className="mt-6 max-md:mt-2.5 flex gap-4 text-sm font-medium">
-                                            <div className="flex items-center gap-2">
-                                                <div className="w-2 h-2 rounded-full bg-emerald-500" />
-                                                <span>{Math.round((stats.metrics?.completedMinutes || 0) / 60)}h Completed</span>
-                                            </div>
-                                            <div className="flex items-center gap-2">
-                                                <div className="w-2 h-2 rounded-full bg-red-500" />
-                                                <span>{Math.round((stats.metrics?.skippedMinutes || 0) / 60)}h Skipped</span>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                </>
+                            ) : (
+                                <Handoff isLoading={aiLoading && !ai} what="the summary" skeleton={<SummarySkeleton />}>
+                                    {() => ai?.available ? (
+                                        <SummaryCard summary={ai.summary} completed={stats.metrics?.completedMinutes || 0} skipped={stats.metrics?.skippedMinutes || 0} />
                             ) : (
                                 /* Quiet and neutral. Your numbers above are fine;
                                    only the paragraph is missing. */
@@ -1050,21 +950,11 @@ export default function WeeklyReviewPage() {
                                         }
                                         className="shrink-0 flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] border border-[var(--glass-border)] text-sm font-medium text-[var(--text-secondary)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                     >
-                                        {aiLoading ? (
-                                            <>
-                                                <Loader2 className="w-4 h-4 animate-spin" /> Retrying…
-                                            </>
-                                        ) : cooldownLeft > 0 ? (
-                                            <>
-                                                <RefreshCw className="w-4 h-4" /> Retry in {cooldownLeft}s
-                                            </>
-                                        ) : (
-                                            <>
-                                                <RefreshCw className="w-4 h-4" /> Retry
-                                            </>
-                                        )}
+                                        <BusyLabel isBusy={aiLoading} busy="Retrying…"><RefreshCw className="w-4 h-4" /> {cooldownLeft > 0 ? `Retry in ${cooldownLeft}s` : 'Retry'}</BusyLabel>
                                     </button>
                                 </div>
+                                    )}
+                                </Handoff>
                             )}
 
                             {/* Wins & Struggles.
@@ -1350,8 +1240,7 @@ export default function WeeklyReviewPage() {
                                     disabled={isExecuting}
                                     className="w-full py-4 max-md:py-3 rounded-xl font-bold bg-[var(--color-primary)] text-white hover:brightness-110 flex items-center justify-center gap-2 disabled:opacity-50 transition-all shadow-lg shadow-[var(--color-primary)]/20"
                                 >
-                                    {isExecuting ? <Loader2 className="w-5 h-5 animate-spin" /> : <Target className="w-5 h-5" />}
-                                    Apply {approvedChanges.size} {approvedChanges.size === 1 ? 'Change' : 'Changes'}
+                                    <BusyLabel isBusy={isExecuting} busy="Applying…"><Target className="w-5 h-5" /> Apply {approvedChanges.size} {approvedChanges.size === 1 ? 'Change' : 'Changes'}</BusyLabel>
                                 </button>
                             </div>
                         </motion.div>

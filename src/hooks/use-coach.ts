@@ -57,7 +57,8 @@ interface CoachState extends SavedChat {
   checkingProactive: boolean;
   abortController: AbortController | null;
 
-  openToday: () => Promise<void>;
+  /** False when it could not be loaded. `again` does not wait for one that is on its way. */
+  openToday: (again?: boolean) => Promise<boolean>;
   openChat: (conversationId: string) => Promise<void>;
   loadEarlier: () => Promise<void>;
   sendMessage: (text: string) => Promise<{ success: boolean; error?: string }>;
@@ -119,7 +120,7 @@ export const useCoach = create<CoachState>()(
     (set, get) => {
       /** Counts loads, so a slow one cannot replace the chat opened after it. */
       let loads = 0;
-      let opening: Promise<void> | null = null;
+      let opening: Promise<boolean> | null = null;
       /** The load that is opening another chat. */
       let openingChat = 0;
       /** Something was done in the chat on screen, so the one being opened must not replace it. */
@@ -161,7 +162,11 @@ export const useCoach = create<CoachState>()(
         abortController: null,
 
         // The page and the chat both ask on arrival; they share one load
-        openToday: () => (opening ??= loadToday().finally(() => { opening = null; })),
+        openToday: (again = false) => {
+          if (opening && !again) return opening;
+          const mine: Promise<boolean> = loadToday().finally(() => { if (opening === mine) opening = null; });
+          return (opening = mine);
+        },
 
         openChat: async (conversationId: string) => {
           if (get().isLoading) return;
@@ -361,7 +366,7 @@ export const useCoach = create<CoachState>()(
         },
       };
 
-      async function loadToday(): Promise<void> {
+      async function loadToday(): Promise<boolean> {
         const load = ++loads;
         const startedAt = Date.now();
         set({ isLoadingHistory: true });
@@ -375,7 +380,7 @@ export const useCoach = create<CoachState>()(
         set({ isReady: true, userId, ...(keep ? {} : { messages: [], conversationId: null, day: null }) });
         try {
           const res = await apiClient.get<any>(`/api/coach/history?tz=${encodeURIComponent(timezone())}`);
-          if (load !== loads) return;
+          if (load !== loads) return true;
           const saved = (res.messages || []).map(fromServer);
           const sameDay = get().day === res.day;
           set(state => ({
@@ -388,12 +393,14 @@ export const useCoach = create<CoachState>()(
             isPast: false,
             error: null,
           }));
+          return true;
         } catch (error) {
           console.error('[Coach] Failed to load today\'s chat:', error);
           // Coming back from a past day, that chat must not pose as today's
           if (load === loads && get().isPast) {
             set({ messages: [], conversationId: null, day: null, hasMore: false, isPast: false });
           }
+          return false;
         } finally {
           if (load === loads) set({ isLoadingHistory: false });
         }

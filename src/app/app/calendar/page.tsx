@@ -22,7 +22,7 @@ import { format, startOfWeek, addDays, addWeeks, subWeeks, subDays } from 'date-
 import { AnimatePresence, motion } from 'framer-motion';
 import {
     ChevronLeft, ChevronRight, Plus, Zap, Layout,
-    RotateCcw, Loader2, Calendar, Sparkles, MessageSquare,
+    RotateCcw, Calendar, Sparkles, MessageSquare,
     Target, Clock, CheckCircle2, X, Download, Palette
 } from 'lucide-react';
 
@@ -30,7 +30,9 @@ import { ConflictModal } from '@/components/calendar/conflict-modal';
 import { PlanWeekModal } from '@/components/calendar/plan-week-modal';
 import { DayOptimizerModal } from '@/components/calendar/day-optimizer-modal';
 import { PageBackground } from '@/components/ui/PageBackground';
-import { CalendarSkeleton } from '@/components/calendar/calendar-skeleton';
+import { CalendarSkeleton, CalendarStatsSkeleton } from '@/components/calendar/calendar-skeleton';
+import { LoadProblem, skeletonLook, useLoad } from '@/components/ui/handoff';
+import type { LoadPhase } from '@/lib/loading';
 import { LiquidGlassButton } from '@/components/ui/liquid-glass-button';
 
 
@@ -65,7 +67,7 @@ function DailyGoalRing({ pct }: { pct: number }) {
 }
 
 // ── Weekly Progress Sidebar ──────────────────────────────────────
-function WeeklyProgressBar({ blocks, weekStart }: { blocks: any[]; weekStart: Date }) {
+function WeeklyProgressBar({ blocks, weekStart, loadPhase }: { blocks: any[]; weekStart: Date; loadPhase: LoadPhase }) {
     const weekStats = useMemo(() => {
         const weekEnd = addDays(weekStart, 6);
         const ws = format(weekStart, 'yyyy-MM-dd');
@@ -100,7 +102,7 @@ function WeeklyProgressBar({ blocks, weekStart }: { blocks: any[]; weekStart: Da
                     style={{ background: 'linear-gradient(to top, hsla(158, 76%, 50%, 1), hsla(158, 76%, 50%, 0.35))' }}
                 />
             </div>
-            <div className="flex flex-col items-center gap-0.5">
+            <div className={cn("flex flex-col items-center gap-0.5", (loadPhase === 'quiet' || loadPhase === 'shown') && skeletonLook(loadPhase, true))}>
                 <span className="text-xs font-bold text-[var(--text-secondary)]">{weekStats.pct}%</span>
                 <span className="text-[8px] text-[var(--text-tertiary)] font-medium">{weekStats.done}/{weekStats.total}</span>
             </div>
@@ -157,7 +159,7 @@ function CalendarPageInner() {
     const {
         selectedDate, setSelectedDate,
         blocks, inbox, goals,
-        isLoading,
+        isLoading, isWaiting, error, week,
         addBlock, autoPlace, moveBlock, updateBlock, deleteBlock,
         createCommitment, refresh,
         planWeek, optimizeDay, applyOption,
@@ -165,6 +167,9 @@ function CalendarPageInner() {
         lastUndoToken, undoLastCalendarAction,
         conflictError, dismissConflict
     } = useCalendar();
+
+    const { phase: loadPhase, restart } = useLoad(isWaiting, !!error && !isLoading, week);
+    const isShimmering = loadPhase === 'quiet' || loadPhase === 'shown';
 
     const { showToast } = useToast();
     const searchParams = useSearchParams();
@@ -382,16 +387,12 @@ function CalendarPageInner() {
     };
 
     // ── Loading ──────────────────────────────────────────────────
-    // The full-page skeleton is for a genuine cold start only. A refresh in
-    // place keeps the week header and navigation stable and dims the grid
-    // instead — see `isBusy` below.
-    if (!ready || (isLoading && blocks.length === 0)) {
-        return <CalendarSkeleton view={viewMode} />;
-    }
+    // Only until it is known whose theme to show. After that the bars and the grid are
+    // there at once, and only the blocks and their numbers wait.
+    if (!ready) return <CalendarSkeleton />;
 
     // Prompt 53: the grid renders its own in-place skeleton instead of being
-    // covered by an overlay, so this is just which phase to draw. The
-    // page-level CalendarSkeleton above still handles the genuine cold start.
+    // covered by an overlay, so this is just which phase to draw.
     const planningPhase: 'generating' | 'applying' | null =
         skeletonExpired ? null : isApplying ? 'applying' : isPlanning ? 'generating' : null;
 
@@ -575,7 +576,8 @@ function CalendarPageInner() {
                 </div>
 
                 {/* Minimal Stats Strip */}
-                {viewDayBlocks.length > 0 && (
+                {isShimmering && <CalendarStatsSkeleton phase={loadPhase} />}
+                {!isShimmering && viewDayBlocks.length > 0 && (
                     <div className="flex items-center gap-3 mt-2 pt-2 border-t border-[var(--glass-border)] dark:border-white/[0.03]">
                         <span className="text-[10px] text-[var(--text-tertiary)] font-medium">
                             {dayStats.total} blocks · {dayStats.hours}h
@@ -601,14 +603,14 @@ function CalendarPageInner() {
             <div className="flex flex-col lg:flex-row flex-1 overflow-hidden">
 
                 {/* Weekly progress bar — left of grid */}
-                <WeeklyProgressBar blocks={blocks} weekStart={weekStart} />
+                <WeeklyProgressBar blocks={blocks} weekStart={weekStart} loadPhase={loadPhase} />
 
                 {/* Grid Area */}
                 <main className="flex-1 overflow-hidden relative"
                     // It is this that is as tall as what can be seen. The grid scrolls over it.
                     style={theme ? { background: 'var(--cal-background)' } : undefined}>
                     {/* Empty State for Day view (any empty day) */}
-                    {viewMode === 'day' && viewDayBlocks.length === 0 && !isLoading && (
+                    {viewMode === 'day' && viewDayBlocks.length === 0 && loadPhase === 'done' && (
                         <motion.div
                             initial={{ opacity: 0, y: 20 }}
                             animate={{ opacity: 1, y: 0 }}
@@ -635,7 +637,19 @@ function CalendarPageInner() {
                         </motion.div>
                     )}
 
+                    <span role="status" className="sr-only">{loadPhase === 'shown' ? 'Loading your calendar' : ''}</span>
+                    {(loadPhase === 'late' || loadPhase === 'failed') && (
+                        <div className="absolute inset-0 z-10 flex items-center justify-center p-3 pointer-events-none">
+                            <LoadProblem
+                                text={loadPhase === 'late' ? 'Loading your calendar takes longer than usual.' : "Couldn't load your calendar."}
+                                onRetry={() => { restart(); void refresh(); }}
+                                className="pointer-events-auto"
+                            />
+                        </div>
+                    )}
+
                     <WeekGrid
+                        loadPhase={loadPhase}
                         date={selectedDate}
                         blocks={blocks}
                         onBlockMove={handleBlockMove}

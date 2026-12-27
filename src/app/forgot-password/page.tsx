@@ -112,11 +112,12 @@ export default function ForgotPasswordPage() {
                                 variant="primary"
                                 size="lg"
                                 loading={isLoading}
+                                busyLabel="Sending…"
                                 className="w-full h-12 text-sm font-bold tracking-wide group"
                                 disabled={status.type === 'success'}
                             >
                                 Send Reset Link
-                                {!isLoading && <Send className="w-4 h-4 ml-2" />}
+                                <Send className="w-4 h-4 ml-2" />
                             </GlassButton>
                         </form>
 

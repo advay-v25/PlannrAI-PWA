@@ -1,5 +1,7 @@
 'use client';
 
+import { BootScreen } from '@/components/home/boot-screen';
+import { BusyLabel } from '@/components/ui/busy-label';
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { HomeLayout } from '@/components/home/home-layout';
@@ -16,7 +18,6 @@ import { Settings, Zap, Shield, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { PageBackground } from '@/components/ui/PageBackground';
-import { motion } from 'framer-motion';
 import { useUserStore } from '@/stores';
 import { NotificationScheduler } from '@/components/home/notification-scheduler';
 import { DaySweep } from '@/components/home/day-sweep';
@@ -30,7 +31,6 @@ export default function HomePage() {
     const [briefing, setBriefing] = useState<string | undefined>(undefined);
     const [briefingTone, setBriefingTone] = useState<string | undefined>(undefined);
     const [priorities, setPriorities] = useState<string[]>([]);
-    const [briefingLoading, setBriefingLoading] = useState(false);
     const [generating, setGenerating] = useState(false);
 
     const briefingAttempted = useRef(false);
@@ -114,7 +114,6 @@ export default function HomePage() {
     };
 
     const handleGenerateBriefing = async () => {
-        setBriefingLoading(true);
         briefingAttempted.current = true;
         try {
             const result = await apiClient.post<any>('/api/narrative/briefing', {
@@ -127,8 +126,6 @@ export default function HomePage() {
         } catch (e: any) {
             console.warn('[Briefing] Skipped or rate-limited:', e.message || e);
             setBriefing('Systems ready.');
-        } finally {
-            setBriefingLoading(false);
         }
     };
 
@@ -160,63 +157,8 @@ export default function HomePage() {
         setManualFeedback(null);
     };
 
-    if (loading) {
-        return (
-            <div className="h-full bg-[var(--color-bg-primary)] text-[var(--text-primary)] flex flex-col items-center justify-center p-6 relative overflow-hidden font-mono">
-                {/* Immersive background glow */}
-                <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(168,85,247,0.08)_0%,transparent_60%)]" />
-                
-                {/* Boot Sequence Container */}
-                <div className="relative z-10 w-full max-w-md flex flex-col items-center">
-                    {/* Sci-fi Orb Core */}
-                    <div className="relative w-32 h-32 mb-10 flex items-center justify-center">
-                        <div className="absolute inset-0 bg-orange-500 rounded-full blur-[50px] opacity-20 animate-pulse" />
-                        <div className="absolute inset-2 border-[1px] border-orange-500/30 rounded-full opacity-60 animate-ping" style={{ animationDuration: '3s' }} />
-                        <div className="absolute inset-6 border-[2px] border-l-orange-500 border-r-purple-500 border-t-transparent border-b-transparent rounded-full animate-spin" style={{ animationDuration: '2s' }} />
-                        <div className="absolute inset-10 border-[1px] border-purple-500/50 border-t-transparent rounded-full animate-spin" style={{ animationDuration: '1.5s', animationDirection: 'reverse' }} />
-                        <div className="w-4 h-4 bg-[var(--text-primary)] rounded-full shadow-[0_0_20px_rgba(255,255,255,0.5)] dark:shadow-[0_0_20px_rgba(255,255,255,1)] animate-pulse" />
-                    </div>
-                    
-                    {/* Boot Logs */}
-                    <div className="w-full bg-[var(--glass-bg)] backdrop-blur-md border border-[var(--glass-border)] p-5 rounded-lg shadow-2xl relative">
-                        <div className="absolute top-0 left-0 w-full h-[1px] bg-gradient-to-r from-transparent via-orange-500/50 to-transparent" />
-                        
-                        <div className="flex items-center justify-between mb-4 pb-2 border-b border-[var(--glass-border)]">
-                            <h2 className="text-sm font-bold tracking-[0.2em] text-[var(--text-secondary)]">
-                                PLANNRAI <span className="text-orange-500">OS</span>
-                            </h2>
-                            <span className="text-[10px] text-orange-500/70 animate-pulse">V2.5.0</span>
-                        </div>
-                        
-                        <div className="space-y-2 text-[11px] text-[var(--text-secondary)] tracking-wider h-[80px]">
-                            <div className="flex items-center gap-2">
-                                <span className="text-purple-400">SYS</span>
-                                <span className="animate-fade-in text-[var(--text-secondary)]">Establishing neural link...</span>
-                            </div>
-                            <div className="flex items-center gap-2" style={{ animationDelay: '0.4s' }}>
-                                <span className="text-orange-400">SYNC</span>
-                                <span className="animate-fade-in opacity-0" style={{ animationDelay: '0.4s', animationFillMode: 'forwards' }}>Loading timeline anchors...</span>
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <span className="text-emerald-400 opacity-0 animate-fade-in" style={{ animationDelay: '0.8s', animationFillMode: 'forwards' }}>OPT</span>
-                                <span className="animate-fade-in opacity-0" style={{ animationDelay: '0.8s', animationFillMode: 'forwards' }}>Optimizing schedule matrix...</span>
-                            </div>
-                        </div>
-
-                        {/* Progress Bar */}
-                        <div className="mt-4 h-[2px] w-full bg-[var(--glass-bg)] rounded-full overflow-hidden">
-                            <motion.div 
-                                className="h-full bg-gradient-to-r from-purple-500 to-orange-500"
-                                initial={{ width: 0 }}
-                                animate={{ width: "100%" }}
-                                transition={{ duration: 1.5, ease: "easeInOut" }}
-                            />
-                        </div>
-                    </div>
-                </div>
-            </div>
-        );
-    }
+    // The first load failed when there is nothing at all: an empty day would not be true
+    if (loading || !data) return <BootScreen hasFailed={!loading} onRetry={() => { setLoading(true); void fetchHomeData(); }} />;
 
     // Safe defaults if APIs fail
     const effectiveData = data || {
@@ -356,8 +298,7 @@ export default function HomePage() {
                                     : 'bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30'
                             }`}
                         >
-                            <RefreshCw className={`h-3 w-3 ${isReoptimizing ? 'animate-spin' : ''}`} />
-                            {isReoptimizing ? 'Optimizing...' : currentMode.actionLabel}
+                            <BusyLabel isBusy={isReoptimizing} busy="Optimizing…"><RefreshCw className="h-3 w-3" /> {currentMode.actionLabel}</BusyLabel>
                         </button>
                     </div>
                 </div>
@@ -459,7 +400,6 @@ export default function HomePage() {
                         nextBlock={effectiveState.next_block}
                         timeRemaining={effectiveState.metrics?.time_remaining_in_block ?? null}
                         timeUntilNext={effectiveState.metrics?.time_until_next_block ?? null}
-                        isLoading={loading || briefingLoading}
                         onAction={async (action, payload) => {
                             if (action === 'generate_schedule') {
                                 handleGenerateSchedule();

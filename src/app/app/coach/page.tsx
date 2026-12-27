@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { CoachDashboard } from '@/components/coach/CoachDashboard';
+import { CoachSkeleton } from '@/components/coach/CoachSkeleton';
 import { useCoach, type QuickAction } from '@/hooks/use-coach';
 import { dispatchAppEvent } from '@/lib/events';
 
@@ -73,7 +74,7 @@ function CoachPageInner() {
 
 export default function CoachPage() {
     return (
-        <Suspense fallback={<div className="h-full bg-[var(--color-bg-primary)]" />}>
+        <Suspense fallback={<CoachSkeleton />}>
             <CoachPageInner />
         </Suspense>
     );

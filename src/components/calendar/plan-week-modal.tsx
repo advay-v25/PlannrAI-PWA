@@ -1,11 +1,12 @@
 'use client';
 
+import { BusyLabel } from '@/components/ui/busy-label';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { LiquidGlassButton } from '@/components/ui/liquid-glass-button';
 import type { Patch } from '@/lib/ai/schemas';
 import {
-    Calendar, Sparkles, X, Check, Loader2, ArrowRight, Zap, Battery, Activity, AlertTriangle
+    Calendar, Sparkles, X, Check, ArrowRight, Zap, Battery, Activity, AlertTriangle
 } from 'lucide-react';
 
 export interface CalendarOption {
@@ -285,13 +286,12 @@ export function PlanWeekModal({ onClose, onApply, planWeek, context, defaultAllo
                                 exit={{ opacity: 0 }}
                                 className="flex items-center gap-2.5 whitespace-nowrap"
                             >
-                                <Loader2 className="w-4 h-4 animate-spin text-[var(--color-primary)] shrink-0" />
                                 <motion.span
                                     key={loadingStage}
                                     initial={{ opacity: 0, y: 5 }}
                                     animate={{ opacity: 1, y: 0 }}
                                     exit={{ opacity: 0, y: -5 }}
-                                    className="text-sm font-medium animate-crossfade-in"
+                                    className="busy-text text-sm font-medium"
                                 >
                                     {LOADING_TEXTS[loadingStage]}
                                 </motion.span>
@@ -362,11 +362,7 @@ export function PlanWeekModal({ onClose, onApply, planWeek, context, defaultAllo
                                         Back
                                     </LiquidGlassButton>
                                     <LiquidGlassButton variant="primary" size="md" className="flex-[2]" onClick={handleApply} disabled={!selectedOption || isApplying}>
-                                        {isApplying ? (
-                                            <span className="flex items-center gap-2">
-                                                <Loader2 className="w-4 h-4 animate-spin" /> Applying…
-                                            </span>
-                                        ) : 'Apply Plan'}
+                                        <BusyLabel isBusy={isApplying} busy="Applying…">Apply Plan</BusyLabel>
                                     </LiquidGlassButton>
                                 </div>
                             </motion.div>

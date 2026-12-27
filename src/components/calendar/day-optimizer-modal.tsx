@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { Handoff, LoadProblem } from '@/components/ui/handoff';
+import { Blank } from '@/components/ui/skeleton';
 import { LiquidGlassButton } from '@/components/ui/liquid-glass-button';
 import { Sparkles, ArrowRight, Check, X, Battery, Activity, Clock, Zap, AlertTriangle } from 'lucide-react';
 import { format } from 'date-fns';
@@ -173,23 +175,18 @@ export function DayOptimizerModal({ date, onClose, onApply, optimizeDay }: DayOp
                                 initial={{ opacity: 0 }}
                                 animate={{ opacity: 1 }}
                                 exit={{ opacity: 0 }}
-                                className="py-12 text-center space-y-4"
+                                className="text-center space-y-4"
                             >
-                                <div className="relative w-20 h-20 mx-auto">
-                                    <div className="absolute inset-0 rounded-full border border-purple-500/30 ring-loader-1" />
-                                    <div className="absolute inset-2 rounded-full border border-[#d90479]/25 ring-loader-2" />
-                                    <div className="absolute inset-4 rounded-full border border-amber-500/20 ring-loader-3" />
-                                    <Sparkles className="absolute inset-0 m-auto w-5 h-5 text-purple-400 animate-pulse" />
-                                </div>
                                 <motion.p 
                                     key={loadingStage}
                                     initial={{ opacity: 0, y: 5 }}
                                     animate={{ opacity: 1, y: 0 }}
                                     exit={{ opacity: 0, y: -5 }}
-                                    className="text-sm font-medium animate-crossfade-in"
+                                    className="busy-text text-sm font-medium"
                                 >
                                     {LOADING_TEXTS[loadingStage]}
                                 </motion.p>
+                                <Handoff isLoading what="your plan" skeleton={<Blank className="text-left"><Review {...STAND_IN} /></Blank>} problem={<LoadProblem text="Your plan takes longer than usual. It is still being made." />}>{() => null}</Handoff>
                             </motion.div>
                         )}
 
@@ -202,71 +199,7 @@ export function DayOptimizerModal({ date, onClose, onApply, optimizeDay }: DayOp
                                 className="space-y-6"
                             >
 
-                                {/* Analysis Cards */}
-                                {result.analysis && (
-                                    <div className="grid grid-cols-2 gap-3">
-                                        <div className={`glass-panel p-4 rounded-xl border-l-4 ${result.analysis.schedule_health === 'balanced' ? 'border-green-400' : 'border-orange-400'}`}>
-                                            <p className="text-xs uppercase text-[var(--text-tertiary)] mb-1">Health</p>
-                                            <p className="font-bold capitalize">{result.analysis.schedule_health}</p>
-                                        </div>
-                                        <div className="glass-panel p-4 rounded-xl border-l-4 border-blue-400">
-                                            <p className="text-xs uppercase text-[var(--text-tertiary)] mb-1">Energy State</p>
-                                            <p className="font-bold">{result.analysis.energy_state}</p>
-                                        </div>
-                                    </div>
-                                )}
-
-                                {/* Warnings Alert */}
-                                {result.warnings && result.warnings.length > 0 && (
-                                    <div className="flex items-center gap-3 p-3 rounded-lg bg-orange-500/10 border border-orange-500/20">
-                                        <AlertTriangle className="w-4 h-4 text-orange-500 shrink-0" />
-                                        <p className="text-xs text-orange-200">
-                                            {result.warnings.join(' ')}
-                                        </p>
-                                    </div>
-                                )}
-
-                                {/* Selection Options */}
-                                <div className="space-y-4">
-                                    <p className="text-sm text-[var(--text-secondary)]">
-                                        Choose an optimization strategy:
-                                    </p>
-                                    <div className="space-y-3 max-h-[300px] overflow-y-auto custom-scrollbar">
-                                        {result.options?.map((opt: CalendarOption, i: number) => (
-                                            <button
-                                                key={i}
-                                                onClick={() => setSelectedOption(opt)}
-                                                className={`w-full p-4 rounded-xl text-left transition-all duration-300 hover:scale-[1.02] ${selectedOption?.id === opt.id
-                                                    ? 'glass-panel bg-[var(--color-success)]/10 border-[var(--color-success)] shadow-lg shadow-[var(--color-success)]/10'
-                                                    : 'glass-panel hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/[0.08] hover:border-[var(--color-primary)]/20 dark:hover:border-white/[0.15]'
-                                                    }`}
-                                            >
-                                                <div className="flex justify-between items-start mb-1">
-                                                    <h4 className="font-bold">{opt.label}</h4>
-                                                    {selectedOption?.id === opt.id && <Check className="w-4 h-4 text-[var(--color-success)]" />}
-                                                </div>
-                                                <p className="text-xs text-[var(--text-secondary)] mb-2">{opt.description}</p>
-                                                <p className="text-[10px] text-[var(--text-tertiary)] italic">Tradeoff: {opt.tradeoff}</p>
-                                                <div className="mt-2 flex gap-2">
-                                                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--glass-bg)] dark:bg-white/5 text-[var(--text-tertiary)]">
-                                                        {opt.patch?.ops?.length || 0} Block Changes
-                                                    </span>
-                                                </div>
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
-
-                                {/* Action Buttons */}
-                                <div className="flex gap-3 pt-2">
-                                    <LiquidGlassButton variant="ghost" size="md" className="flex-1" onClick={() => setStep('mode')}>
-                                        Back
-                                    </LiquidGlassButton>
-                                    <LiquidGlassButton variant="primary" size="md" className="flex-[2]" onClick={handleApply} disabled={!selectedOption}>
-                                        <Check className="w-4 h-4 mr-2" />
-                                        Apply Strategy
-                                    </LiquidGlassButton>
-                                </div>
+                                <Review result={result} selected={selectedOption} onSelect={setSelectedOption} onBack={() => setStep('mode')} onApply={handleApply} />
                             </motion.div>
                         )}
                     </AnimatePresence>
@@ -275,3 +208,96 @@ export function DayOptimizerModal({ date, onClose, onApply, optimizeDay }: DayOp
         </div>
     );
 }
+
+interface ReviewProps {
+    result: any;
+    selected: CalendarOption | null;
+    onSelect: (option: CalendarOption) => void;
+    onBack: () => void;
+    onApply: () => void;
+}
+
+/** What there is to choose from. */
+function Review({ result, selected, onSelect, onBack, onApply }: ReviewProps) {
+    return (
+        <div className="space-y-6">
+            {/* Analysis Cards */}
+            {result.analysis && (
+                <div className="grid grid-cols-2 gap-3">
+                    <div className={`glass-panel p-4 rounded-xl border-l-4 ${result.analysis.schedule_health === 'balanced' ? 'border-green-400' : 'border-orange-400'}`}>
+                        <p className="text-xs uppercase text-[var(--text-tertiary)] mb-1">Health</p>
+                        <p className="font-bold capitalize">{result.analysis.schedule_health}</p>
+                    </div>
+                    <div className="glass-panel p-4 rounded-xl border-l-4 border-blue-400">
+                        <p className="text-xs uppercase text-[var(--text-tertiary)] mb-1">Energy State</p>
+                        <p className="font-bold">{result.analysis.energy_state}</p>
+                    </div>
+                </div>
+            )}
+
+            {/* Warnings Alert */}
+            {result.warnings && result.warnings.length > 0 && (
+                <div className="flex items-center gap-3 p-3 rounded-lg bg-orange-500/10 border border-orange-500/20">
+                    <AlertTriangle className="w-4 h-4 text-orange-500 shrink-0" />
+                    <p className="text-xs text-orange-200">
+                        {result.warnings.join(' ')}
+                    </p>
+                </div>
+            )}
+
+            {/* Selection Options */}
+            <div className="space-y-4">
+                <p className="text-sm text-[var(--text-secondary)]">
+                    Choose an optimization strategy:
+                </p>
+                <div className="space-y-3 max-h-[300px] overflow-y-auto custom-scrollbar">
+                    {result.options?.map((opt: CalendarOption, i: number) => (
+                        <button
+                            key={i}
+                            onClick={() => onSelect(opt)}
+                            className={`w-full p-4 rounded-xl text-left transition-all duration-300 hover:scale-[1.02] ${selected?.id === opt.id
+                                ? 'glass-panel bg-[var(--color-success)]/10 border-[var(--color-success)] shadow-lg shadow-[var(--color-success)]/10'
+                                : 'glass-panel hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/[0.08] hover:border-[var(--color-primary)]/20 dark:hover:border-white/[0.15]'
+                                }`}
+                        >
+                            <div className="flex justify-between items-start mb-1">
+                                <h4 className="font-bold">{opt.label}</h4>
+                                {selected?.id === opt.id && <Check className="w-4 h-4 text-[var(--color-success)]" />}
+                            </div>
+                            <p className="text-xs text-[var(--text-secondary)] mb-2">{opt.description}</p>
+                            <p className="text-[10px] text-[var(--text-tertiary)] italic">Tradeoff: {opt.tradeoff}</p>
+                            <div className="mt-2 flex gap-2">
+                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--glass-bg)] dark:bg-white/5 text-[var(--text-tertiary)]">
+                                    {opt.patch?.ops?.length || 0} Block Changes
+                                </span>
+                            </div>
+                        </button>
+                    ))}
+                </div>
+            </div>
+
+            {/* Action Buttons */}
+            <div className="flex gap-3 pt-2">
+                <LiquidGlassButton variant="ghost" size="md" className="flex-1" onClick={onBack}>
+                    Back
+                </LiquidGlassButton>
+                <LiquidGlassButton variant="primary" size="md" className="flex-[2]" onClick={onApply} disabled={!selected}>
+                    <Check className="w-4 h-4 mr-2" />
+                    Apply Strategy
+                </LiquidGlassButton>
+            </div>
+        </div>
+    );
+}
+
+const nothing = () => {};
+/** Nobody sees this: only its shape. */
+const STAND_IN: ReviewProps = {
+    result: {
+        analysis: { schedule_health: 'balanced', energy_state: 'Medium' },
+        options: ['Protect the evening', 'Work ahead'].map((label, i) => ({
+            id: `${i}`, label, description: 'Moves two blocks to a quieter time and leaves the rest as it is.', tradeoff: 'One later finish', patch: { ops: [] },
+        })),
+    },
+    selected: null, onSelect: nothing, onBack: nothing, onApply: nothing,
+};

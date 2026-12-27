@@ -11,6 +11,8 @@ export interface GoalCapacity {
     available_minutes: number;
     load_percentage: number;
     over_by_min_per_day: number;
+    /** The fullest day of the week. */
+    busiest_day?: { label: string; planned_minutes: number; free_minutes: number; is_over: boolean };
 }
 
 export function useGoalsManager() {
@@ -19,6 +21,8 @@ export function useGoalsManager() {
     const { showToast } = useToast();
     const [isSyncing, setIsSyncing] = useState(false);
     const [capacity, setCapacity] = useState<GoalCapacity | null>(null);
+    /** They have arrived once, even if there are none. */
+    const [hasLoaded, setHasLoaded] = useState(false);
     /** §4: a load failure, kept apart from "you have no goals". */
     const [loadError, setLoadError] = useState<
         { message: string; rateLimited: boolean; retryAfter: number } | null
@@ -126,6 +130,7 @@ export function useGoalsManager() {
             const data = await apiClient.get<{ goals: Goal[], capacity: GoalCapacity }>('/api/goals');
             if (data?.goals) setGoals(data.goals);
             if (data?.capacity) setCapacity(data.capacity);
+            setHasLoaded(true);
         } catch (error: any) {
             console.error('Failed to fetch goals:', error);
             const rateLimited = error?.status === 429;
@@ -151,6 +156,7 @@ export function useGoalsManager() {
         goals,
         capacity,
         isSyncing,
+        hasLoaded,
         loadError,
         updateGoal: handleUpdateGoal,
         deleteGoal: handleDeleteGoal,
