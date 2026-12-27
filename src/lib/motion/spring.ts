@@ -4,7 +4,7 @@ export interface Spring {
 }
 
 /** Longer than this between two frames and the page was busy: the movement goes on from where it was. */
-const LONGEST_FRAME = 0.064;
+const LONGEST_FRAME = 0.034;
 const STEP = 1 / 240;
 
 /** The seconds between two frames that a movement may count. */
