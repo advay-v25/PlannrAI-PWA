@@ -51,7 +51,7 @@ export default function ForgotPasswordPage() {
     };
 
     return (
-        <div className="min-h-visible flex items-center justify-center p-4 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-amber-950/40 via-neutral-950 to-neutral-950 overflow-hidden relative">
+        <div className="phone-sizes min-h-visible flex items-center justify-center p-4 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-amber-950/40 via-neutral-950 to-neutral-950 overflow-hidden relative">
             {/* Background Orbs */}
             <div className="absolute top-1/4 -left-20 w-[500px] h-[500px] bg-orange-500/10 rounded-full blur-[150px]" />
             <div className="absolute bottom-1/4 -right-20 w-[500px] h-[500px] bg-orange-600/5 rounded-full blur-[150px]" />
@@ -62,12 +62,12 @@ export default function ForgotPasswordPage() {
                 <GlassCard variant="glow" padding="lg" className="border-[var(--glass-border)] dark:border-white/10 shadow-2xl">
                     <div className="relative z-10">
                         {/* Title */}
-                        <div className="text-center mb-8">
+                        <div className="text-center mb-8 max-md:mb-4">
                             <motion.div
                                 initial={{ scale: 0 }}
                                 animate={{ scale: 1 }}
                                 transition={{ delay: 0.2, type: 'spring', stiffness: 200 }}
-                                className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-orange-500/20 mb-4 border border-orange-500/30"
+                                className="inline-flex items-center justify-center w-16 max-md:w-12 h-16 max-md:h-12 rounded-2xl bg-orange-500/20 mb-4 border border-orange-500/30"
                             >
                                 <Mail className="w-8 h-8 text-orange-500" />
                             </motion.div>
@@ -81,7 +81,7 @@ export default function ForgotPasswordPage() {
                         </div>
 
                         {/* Email Form */}
-                        <form onSubmit={handleResetPassword} className="space-y-4 mb-6">
+                        <form onSubmit={handleResetPassword} className="space-y-4 mb-6 max-md:mb-3.5">
                             <GlassInput
                                 type="email"
                                 placeholder="your@email.com"

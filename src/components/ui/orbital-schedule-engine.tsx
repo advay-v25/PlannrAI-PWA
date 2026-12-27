@@ -1,13 +1,18 @@
 'use client';
 
 import React from 'react';
+import { useIsPhone } from '@/hooks/use-is-phone';
 import { useMounted } from '@/hooks/use-mounted';
 import { motion } from 'framer-motion';
 import { Lock, Sparkles, Calendar, Activity, Target, Compass } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
+/** The widest orbit on a phone. What is left over is for the icons on it, which come closer to the eye at the front. */
+const PHONE_ORBIT = 'min(100vw - 76px, 420px)';
+
 export function OrbitalScheduleEngine({ className }: { className?: string }) {
     const mounted = useMounted();
+    const isPhone = useIsPhone();
 
     // Premium nodes inspired by Stitch generation
     const nodes = [
@@ -24,6 +29,9 @@ export function OrbitalScheduleEngine({ className }: { className?: string }) {
         { size: 750, speed: -90, border: 'border-white/5 border-[1px]' },
         { size: 1000, speed: 120, border: 'border-white/5 border-[1px]' },
     ];
+
+    /** A length of the laptop's drawing. On a phone every orbit stays inside the screen. */
+    const length = (px: number) => (isPhone ? `calc(${PHONE_ORBIT} * ${px / rings[2].size})` : `${px}px`);
 
     if (!mounted) return <div className={cn("relative w-full aspect-square", className)} />;
 
@@ -48,8 +56,8 @@ export function OrbitalScheduleEngine({ className }: { className?: string }) {
                             key={`ring-${idx}`}
                             className={cn("absolute rounded-full", ring.border)}
                             style={{ 
-                                width: ring.size, 
-                                height: ring.size,
+                                width: length(ring.size),
+                                height: length(ring.size),
                                 transformStyle: 'preserve-3d',
                             }}
                             animate={{ rotateZ: 360 * (ring.speed > 0 ? 1 : -1) }}
@@ -85,9 +93,9 @@ export function OrbitalScheduleEngine({ className }: { className?: string }) {
                                     transition={{ duration: duration, repeat: Infinity, ease: 'linear' }}
                                 >
                                     <div
-                                        className="absolute w-20 h-20 -ml-10 -mt-10 flex items-center justify-center z-20 pointer-events-auto"
+                                        className="absolute w-20 h-20 -ml-10 -mt-10 max-md:w-11 max-md:h-11 max-md:-ml-[22px] max-md:-mt-[22px] flex items-center justify-center z-20 pointer-events-auto"
                                         style={{
-                                            left: `calc(50% + ${radius}px)`,
+                                            left: `calc(50% + ${length(radius)})`,
                                             top: '50%',
                                             transformStyle: 'preserve-3d'
                                         }}
@@ -111,7 +119,7 @@ export function OrbitalScheduleEngine({ className }: { className?: string }) {
                                                     boxShadow: 'inset 0 2px 4px rgba(255,255,255,0.2), 0 15px 40px rgba(0,0,0,0.6), inset 0 0 20px rgba(255,255,255,0.1)' 
                                                 }}
                                             >
-                                                <node.Icon className="w-8 h-8 text-white drop-shadow-[0_0_10px_rgba(255,255,255,0.8)]" strokeWidth={1.5} />
+                                                <node.Icon className="w-8 h-8 max-md:w-5 max-md:h-5 text-white drop-shadow-[0_0_10px_rgba(255,255,255,0.8)]" strokeWidth={1.5} />
                                                 
                                                 {/* Tooltip */}
                                                 <div className="absolute -top-12 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 bg-black/80 backdrop-blur-md text-white text-sm font-medium tracking-wide px-4 py-2 rounded-full border border-white/10 pointer-events-none whitespace-nowrap shadow-xl">
@@ -131,8 +139,8 @@ export function OrbitalScheduleEngine({ className }: { className?: string }) {
                 <div 
                     className="absolute rounded-full flex items-center justify-center z-30 pointer-events-none"
                     style={{ 
-                        width: 140, 
-                        height: 140,
+                        width: isPhone ? 64 : 140,
+                        height: isPhone ? 64 : 140,
                     }}
                 >
                     {/* The Indigo Star Core */}
@@ -140,7 +148,7 @@ export function OrbitalScheduleEngine({ className }: { className?: string }) {
                         className="absolute inset-0 rounded-full"
                         style={{
                             background: 'radial-gradient(circle at 40% 40%, #7c3aed 0%, #4c1d95 50%, #2e1065 100%)',
-                            boxShadow: `
+                            boxShadow: isPhone ? '0 0 28px 8px rgba(139, 92, 246, 0.6), 0 0 70px 24px rgba(88, 28, 135, 0.45), inset 0 0 10px rgba(255, 255, 255, 0.3)' : `
                                 0 0 60px 20px rgba(139, 92, 246, 0.7),
                                 0 0 150px 60px rgba(88, 28, 135, 0.5),
                                 inset 0 0 20px rgba(255, 255, 255, 0.3)
@@ -151,7 +159,7 @@ export function OrbitalScheduleEngine({ className }: { className?: string }) {
                     />
 
                     {/* AI Spark (PlannrAI Logo) */}
-                    <Sparkles className="w-12 h-12 text-white/90 z-40" strokeWidth={1.5} style={{ filter: 'drop-shadow(0 0 15px rgba(255,255,255,0.8))' }} />
+                    <Sparkles className="w-12 h-12 max-md:w-6 max-md:h-6 text-white/90 z-40" strokeWidth={1.5} style={{ filter: 'drop-shadow(0 0 15px rgba(255,255,255,0.8))' }} />
                 </div>
             </div>
         </div>

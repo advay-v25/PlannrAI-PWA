@@ -174,19 +174,19 @@ export default function SettingsPage() {
 
     return (
         <div className="w-full min-h-full">
-            <div className="max-w-6xl mx-auto py-8">
-                <div className="mb-8">
-                    <h1 className="text-3xl font-bold tracking-tight text-[var(--text-primary)]">Settings</h1>
-                    <p className="text-[var(--text-tertiary)] mt-1">Manage your account, preferences, and AI engine.</p>
+            <div className="max-w-6xl mx-auto py-8 max-md:px-3.5 max-md:pt-3 max-md:pb-20">
+                <div className="mb-8 max-md:mb-3.5">
+                    <h1 className="text-3xl font-bold tracking-tight max-md:leading-7 text-[var(--text-primary)]">Settings</h1>
+                    <p className="text-[var(--text-tertiary)] mt-1 max-md:mt-0 max-md:text-xs">Manage your account, preferences, and AI engine.</p>
                 </div>
 
                 {/* Two equal columns, balanced by measured section height. On
                     mobile they stack in DOM order, so the left column holds the
                     start of the reading order (account, then core scheduling)
                     and the right column continues it, ending on Danger Zone. */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 max-md:gap-6">
                     {/* Left Column: Account, Display, Privacy, Core Constraints */}
-                    <div className="lg:col-span-6 flex flex-col gap-8">
+                    <div className="lg:col-span-6 flex flex-col gap-8 max-md:gap-6">
                         <AccountSection
                             profile={profile}
                             onSignOut={handleSignOut}
@@ -203,12 +203,12 @@ export default function SettingsPage() {
                     </div>
 
                     {/* Right Column: Body, Work, Commitments, AI, Danger */}
-                    <div className="lg:col-span-6 flex flex-col gap-8">
+                    <div className="lg:col-span-6 flex flex-col gap-8 max-md:gap-6">
                         {preferences && (
                             <>
                                 <BodyDiet preferences={preferences} onChange={handleUpdate} />
                                 <WorkPreferences preferences={preferences} onChange={handleUpdate} />
-                                <div className="border border-[var(--glass-border)] bg-[var(--glass-bg)] p-6 rounded-2xl">
+                                <div className="border border-[var(--glass-border)] bg-[var(--glass-bg)] p-6 max-md:p-3.5 rounded-2xl">
                                     <CommitmentsManager />
                                 </div>
                                 <AIControls preferences={preferences} onChange={handleUpdate} />
@@ -225,10 +225,10 @@ export default function SettingsPage() {
                             initial={{ y: 80, opacity: 0 }}
                             animate={{ y: 0, opacity: 1 }}
                             exit={{ y: 80, opacity: 0 }}
-                            className="fixed bottom-[calc(env(safe-area-inset-bottom)+1rem)] md:bottom-6 left-1/2 -translate-x-1/2 z-50
-                                bg-[var(--glass-bg)] border border-[var(--glass-border)]
-                                shadow-2xl backdrop-blur-xl rounded-2xl p-3.5
-                                flex items-center gap-3 w-[90%] max-w-sm"
+                            className="fixed bottom-0 md:bottom-6 inset-x-0 md:right-auto md:left-1/2 md:-translate-x-1/2 z-50
+                                bg-[var(--glass-bg)] max-md:bg-[var(--color-bg-secondary)] border max-md:border-x-0 max-md:border-b-0 border-[var(--glass-border)]
+                                shadow-2xl backdrop-blur-xl md:rounded-2xl p-3.5 max-md:pt-2.5 max-md:pb-[max(10px,env(safe-area-inset-bottom))]
+                                flex items-center gap-3 md:w-[90%] md:max-w-sm"
                         >
                             <div className="flex-1">
                                 <p className="text-xs font-semibold text-[var(--text-primary)]">Unsaved changes</p>
@@ -236,7 +236,7 @@ export default function SettingsPage() {
                             </div>
                             <button
                                 onClick={() => { setUnsavedChanges({}); loadSettings(); }}
-                                className="px-3 py-1.5 rounded-lg text-xs font-medium text-[var(--text-secondary)]
+                                className="px-3 py-1.5 max-md:h-10 max-md:text-sm rounded-lg text-xs font-medium text-[var(--text-secondary)]
                                     hover:text-[var(--text-primary)] hover:bg-[var(--glass-bg-hover)] transition-all"
                             >
                                 Reset
@@ -244,7 +244,7 @@ export default function SettingsPage() {
                             <button
                                 onClick={saveChanges}
                                 disabled={isSaving || hasInvalidName}
-                                className="px-4 py-1.5 rounded-lg text-xs font-semibold
+                                className="px-4 py-1.5 max-md:h-10 max-md:px-6 max-md:text-sm rounded-lg text-xs font-semibold
                                     bg-[var(--color-primary)] text-white
                                     hover:brightness-110 disabled:opacity-50 transition-all flex items-center gap-1.5"
                             >
@@ -279,14 +279,14 @@ function AccountSection({
         : '—';
 
     return (
-        <div className="space-y-5">
+        <div className="space-y-5 max-md:space-y-2.5">
             <div>
                 <h2 className="text-lg font-semibold text-[var(--text-primary)]">Account</h2>
-                <p className="text-sm text-[var(--text-tertiary)] mt-0.5">Your profile and session</p>
+                <p className="text-sm max-md:text-xs text-[var(--text-tertiary)] mt-0.5 max-md:mt-0">Your profile and session</p>
             </div>
 
             {/* Profile card */}
-            <div className="p-5 rounded-2xl bg-[var(--glass-bg)] border border-[var(--glass-border)]">
+            <div className="p-5 max-md:p-3.5 rounded-2xl bg-[var(--glass-bg)] border border-[var(--glass-border)]">
                 <div className="flex items-center gap-4">
                     <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[var(--color-mind)]/20 to-[var(--color-primary)]/20
                         flex items-center justify-center border border-[var(--glass-border)] text-lg font-bold text-[var(--text-primary)]">
@@ -344,7 +344,7 @@ function AccountSection({
 
 function InfoRow({ label, value, icon }: { label: string; value: string; icon?: React.ReactNode }) {
     return (
-        <div className="flex items-center justify-between px-5 py-3.5">
+        <div className="flex items-center justify-between px-5 py-3.5 max-md:px-3.5 max-md:py-2.5">
             <span className="text-sm text-[var(--text-tertiary)]">{label}</span>
             <div className="flex items-center gap-1.5">
                 {icon}
@@ -363,15 +363,15 @@ function AccessibilitySection() {
     if (!mounted) return null;
 
     return (
-        <div className="space-y-5">
+        <div className="space-y-5 max-md:space-y-2.5">
             <div>
                 <h2 className="text-lg font-semibold text-[var(--text-primary)]">Accessibility & Display</h2>
-                <p className="text-sm text-[var(--text-tertiary)] mt-0.5">Customize your visual experience.</p>
+                <p className="text-sm max-md:text-xs text-[var(--text-tertiary)] mt-0.5 max-md:mt-0">Customize your visual experience.</p>
             </div>
 
             <div className="rounded-2xl bg-[var(--glass-bg)] border border-[var(--glass-border)] divide-y divide-[var(--glass-border)]">
                 {/* Theme Toggle */}
-                <div className="flex flex-col px-5 py-4 gap-3">
+                <div className="flex flex-col px-5 py-4 max-md:px-3.5 max-md:py-3 gap-3">
                     <div className="flex items-center gap-3">
                         <div className="w-9 h-9 rounded-xl bg-[var(--color-primary)]/10 flex items-center justify-center">
                             {theme === 'dark' ? <Moon className="w-4 h-4 text-[var(--color-primary)]" /> : theme === 'light' ? <Sun className="w-4 h-4 text-[var(--color-primary)]" /> : <Monitor className="w-4 h-4 text-[var(--color-primary)]" />}
@@ -381,24 +381,24 @@ function AccessibilitySection() {
                             <p className="text-xs text-[var(--text-tertiary)]">Select your preferred theme</p>
                         </div>
                     </div>
-                    <div className="grid grid-cols-3 gap-2 mt-2">
+                    <div className="grid grid-cols-3 gap-2 mt-2 max-md:mt-0">
                         <button
                             onClick={e => setTheme('light', e.currentTarget)}
-                            className={`flex flex-col items-center gap-2 py-3 rounded-xl border transition-all ${theme === 'light' ? 'border-[var(--color-primary)] bg-[var(--color-primary)]/5 text-[var(--color-primary)]' : 'border-[var(--glass-border)] text-[var(--text-secondary)] hover:bg-[var(--glass-bg-hover)]'}`}
+                            className={`flex flex-col items-center gap-2 py-3 max-md:flex-row max-md:justify-center max-md:gap-1.5 max-md:py-2.5 rounded-xl border transition-all ${theme === 'light' ? 'border-[var(--color-primary)] bg-[var(--color-primary)]/5 text-[var(--color-primary)]' : 'border-[var(--glass-border)] text-[var(--text-secondary)] hover:bg-[var(--glass-bg-hover)]'}`}
                         >
                             <Sun className="w-5 h-5" />
                             <span className="text-xs font-semibold">Light</span>
                         </button>
                         <button
                             onClick={e => setTheme('dark', e.currentTarget)}
-                            className={`flex flex-col items-center gap-2 py-3 rounded-xl border transition-all ${theme === 'dark' ? 'border-[var(--color-primary)] bg-[var(--color-primary)]/5 text-[var(--color-primary)]' : 'border-[var(--glass-border)] text-[var(--text-secondary)] hover:bg-[var(--glass-bg-hover)]'}`}
+                            className={`flex flex-col items-center gap-2 py-3 max-md:flex-row max-md:justify-center max-md:gap-1.5 max-md:py-2.5 rounded-xl border transition-all ${theme === 'dark' ? 'border-[var(--color-primary)] bg-[var(--color-primary)]/5 text-[var(--color-primary)]' : 'border-[var(--glass-border)] text-[var(--text-secondary)] hover:bg-[var(--glass-bg-hover)]'}`}
                         >
                             <Moon className="w-5 h-5" />
                             <span className="text-xs font-semibold">Dark</span>
                         </button>
                         <button
                             onClick={e => setTheme('system', e.currentTarget)}
-                            className={`flex flex-col items-center gap-2 py-3 rounded-xl border transition-all ${theme === 'system' ? 'border-[var(--color-primary)] bg-[var(--color-primary)]/5 text-[var(--color-primary)]' : 'border-[var(--glass-border)] text-[var(--text-secondary)] hover:bg-[var(--glass-bg-hover)]'}`}
+                            className={`flex flex-col items-center gap-2 py-3 max-md:flex-row max-md:justify-center max-md:gap-1.5 max-md:py-2.5 rounded-xl border transition-all ${theme === 'system' ? 'border-[var(--color-primary)] bg-[var(--color-primary)]/5 text-[var(--color-primary)]' : 'border-[var(--glass-border)] text-[var(--text-secondary)] hover:bg-[var(--glass-bg-hover)]'}`}
                         >
                             <Monitor className="w-5 h-5" />
                             <span className="text-xs font-semibold">System</span>
@@ -406,7 +406,7 @@ function AccessibilitySection() {
                     </div>
                 </div>
 
-                <Link href="/app/coach?panel=theme" className="flex items-center gap-3 px-5 py-4 hover:bg-[var(--glass-bg-hover)] transition-colors">
+                <Link href="/app/coach?panel=theme" className="flex items-center gap-3 px-5 py-4 max-md:px-3.5 max-md:py-3 hover:bg-[var(--glass-bg-hover)] transition-colors">
                     <div className="w-9 h-9 rounded-xl bg-[var(--color-primary)]/10 flex items-center justify-center">
                         <Palette className="w-4 h-4 text-[var(--color-primary)]" />
                     </div>
@@ -416,7 +416,7 @@ function AccessibilitySection() {
                     </div>
                     <ChevronRight className="w-4 h-4 text-[var(--text-tertiary)]" aria-hidden="true" />
                 </Link>
-                <Link href="/app/calendar?panel=theme" className="flex items-center gap-3 px-5 py-4 rounded-b-2xl hover:bg-[var(--glass-bg-hover)] transition-colors">
+                <Link href="/app/calendar?panel=theme" className="flex items-center gap-3 px-5 py-4 max-md:px-3.5 max-md:py-3 rounded-b-2xl hover:bg-[var(--glass-bg-hover)] transition-colors">
                     <div className="w-9 h-9 rounded-xl bg-[var(--color-primary)]/10 flex items-center justify-center">
                         <Calendar className="w-4 h-4 text-[var(--color-primary)]" />
                     </div>
@@ -478,16 +478,16 @@ function DangerZone() {
     };
 
     return (
-        <div className="space-y-5">
-            <div className="pt-8">
+        <div className="space-y-5 max-md:space-y-2.5">
+            <div className="pt-8 max-md:pt-0">
                 <h2 className="text-lg font-semibold text-[var(--color-error)]">Danger Zone</h2>
-                <p className="text-sm text-[var(--text-tertiary)] mt-0.5">Irreversible actions — proceed carefully.</p>
+                <p className="text-sm max-md:text-xs text-[var(--text-tertiary)] mt-0.5 max-md:mt-0">Irreversible actions — proceed carefully.</p>
             </div>
 
 
 
             {/* Clear Schedule */}
-            <div className="p-5 rounded-2xl bg-[var(--color-error)]/[0.03] border border-[var(--color-error)]/15 space-y-3">
+            <div className="p-5 max-md:p-3.5 rounded-2xl bg-[var(--color-error)]/[0.03] border border-[var(--color-error)]/15 space-y-3">
                 <div className="flex items-start gap-3">
                     <div className="w-9 h-9 rounded-xl bg-[var(--color-error)]/10 flex items-center justify-center flex-shrink-0">
                         <Trash2 className="w-4 h-4 text-[var(--color-error)]" />
@@ -530,7 +530,7 @@ function DangerZone() {
             </div>
 
             {/* Delete Account */}
-            <div className="p-5 rounded-2xl bg-[var(--color-error)]/[0.03] border border-[var(--color-error)]/15 space-y-3">
+            <div className="p-5 max-md:p-3.5 rounded-2xl bg-[var(--color-error)]/[0.03] border border-[var(--color-error)]/15 space-y-3">
                 <div className="flex items-start gap-3">
                     <div className="w-9 h-9 rounded-xl bg-[var(--color-error)]/10 flex items-center justify-center flex-shrink-0">
                         <AlertTriangle className="w-4 h-4 text-[var(--color-error)]" />
@@ -670,16 +670,16 @@ function DataPrivacySection({
     };
 
     return (
-        <div className="space-y-5">
+        <div className="space-y-5 max-md:space-y-2.5">
             <div>
                 <h2 className="text-lg font-semibold text-[var(--text-primary)]">Data & Privacy</h2>
-                <p className="text-sm text-[var(--text-tertiary)] mt-0.5">Your data, your control.</p>
+                <p className="text-sm max-md:text-xs text-[var(--text-tertiary)] mt-0.5 max-md:mt-0">Your data, your control.</p>
             </div>
 
             <div className="rounded-2xl bg-[var(--glass-bg)] border border-[var(--glass-border)] divide-y divide-[var(--glass-border)]">
                 {/* Notifications */}
                 {notifSupported && (
-                    <div className="flex items-center justify-between gap-3 px-5 py-4">
+                    <div className="flex items-center justify-between gap-3 px-5 py-4 max-md:px-3.5 max-md:py-3">
                         <div className="flex items-center gap-3 min-w-0">
                             <div className="w-9 h-9 rounded-xl bg-purple-500/10 flex items-center justify-center shrink-0">
                                 <Bell className="w-4 h-4 text-purple-400" />
@@ -702,7 +702,7 @@ function DataPrivacySection({
                 )}
 
                 {/* Export Data */}
-                <div className="flex items-center justify-between px-5 py-4">
+                <div className="flex items-center justify-between px-5 py-4 max-md:px-3.5 max-md:py-3">
                     <div className="flex items-center gap-3">
                         <div className="w-9 h-9 rounded-xl bg-blue-500/10 flex items-center justify-center">
                             <Download className="w-4 h-4 text-blue-400" />

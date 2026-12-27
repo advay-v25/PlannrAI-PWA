@@ -120,7 +120,7 @@ export function Step3Anchors() {
     };
 
     return (
-        <div className="flex flex-col items-center justify-start space-y-8 w-full max-w-xl mx-auto pb-24">
+        <div className="flex flex-col items-center justify-start space-y-8 max-md:space-y-3.5 w-full max-w-xl mx-auto pb-24 max-md:pb-20">
             <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-3 text-center">
                 <h2 className="text-4xl font-bold tracking-tight text-[var(--text-primary)] font-mono">
                     Locked <span className="text-[var(--color-primary)]">Anchors</span>
@@ -130,19 +130,19 @@ export function Step3Anchors() {
                 </p>
             </motion.div>
 
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.1 }} className="w-full space-y-10 mt-4">
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.1 }} className="w-full space-y-10 max-md:space-y-3.5 mt-4">
                 
                 {/* Templates */}
-                <div className="space-y-5 bg-[var(--glass-bg)] border border-[var(--glass-border)] p-7 rounded-3xl backdrop-blur-md shadow-lg">
-                    <p className="flex items-center gap-3 text-lg font-bold text-[var(--text-primary)] uppercase tracking-widest border-b border-[var(--glass-border)] pb-4">
+                <div className="space-y-5 max-md:space-y-3.5 bg-[var(--glass-bg)] border border-[var(--glass-border)] p-7 max-md:p-3.5 rounded-3xl backdrop-blur-md shadow-lg">
+                    <p className="flex items-center gap-3 text-lg font-bold text-[var(--text-primary)] uppercase tracking-widest border-b border-[var(--glass-border)] pb-4 max-md:pb-2.5">
                         <span className="text-2xl drop-shadow-[0_0_10px_rgba(255,255,255,0.3)]">⚡</span> Quick Templates
                     </p>
-                    <div className="grid grid-cols-2 gap-5">
+                    <div className="grid grid-cols-2 gap-5 max-md:gap-3">
                         {TEMPLATES.map((t, i) => (
                             <button
                                 key={i}
                                 onClick={() => addCommitment(t)}
-                                className="p-6 rounded-2xl bg-[var(--glass-bg-active)] border border-[var(--glass-border)] hover:bg-[var(--glass-bg)] hover:scale-[1.03] hover:border-[var(--glass-border)] text-left transition-all duration-300 group shadow-inner"
+                                className="p-6 max-md:p-3.5 rounded-2xl bg-[var(--glass-bg-active)] border border-[var(--glass-border)] hover:bg-[var(--glass-bg)] hover:scale-[1.03] hover:border-[var(--glass-border)] text-left transition-all duration-300 group shadow-inner"
                             >
                                 <div className="font-bold text-lg text-[var(--text-primary)] tracking-wide group-hover:text-[var(--color-primary)] transition-colors drop-shadow-md">{t.title}</div>
                                 <div className="text-xs text-[var(--text-primary)]/50 mt-2 font-mono tracking-wider flex items-center gap-1.5 opacity-80">
@@ -154,7 +154,7 @@ export function Step3Anchors() {
                 </div>
 
                 {/* List */}
-                <div className="space-y-6">
+                <div className="space-y-6 max-md:space-y-3.5">
                     <div className="flex items-center justify-between px-2">
                         <h3 className="text-sm font-bold text-[var(--text-primary)]/80 tracking-widest uppercase">Your Commitments</h3>
                         <div className="text-[10px] font-black tracking-[0.2em] text-white bg-[var(--color-primary)] px-3 py-1.5 rounded-full shadow-[0_0_15px_var(--color-primary-glow)]">
@@ -165,7 +165,7 @@ export function Step3Anchors() {
                     <div className="space-y-4">
                         <AnimatePresence>
                             {commitments.length === 0 && !isAdding && (
-                                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-center p-10 border-2 border-dashed border-[var(--glass-border)] rounded-3xl text-[var(--text-primary)]/40 text-sm font-medium tracking-wide bg-[var(--glass-bg)]">
+                                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-center p-10 max-md:p-3.5 border-2 border-dashed border-[var(--glass-border)] rounded-3xl text-[var(--text-primary)]/40 text-sm font-medium tracking-wide bg-[var(--glass-bg)]">
                                     No locked commitments added yet.
                                 </motion.div>
                             )}
@@ -176,7 +176,7 @@ export function Step3Anchors() {
                                     initial={{ opacity: 0, height: 0, scale: 0.95 }}
                                     animate={{ opacity: 1, height: 'auto', scale: 1 }}
                                     exit={{ opacity: 0, height: 0, scale: 0.9 }}
-                                    className="bg-[var(--glass-bg)] border border-[var(--glass-border)] p-6 rounded-3xl overflow-hidden backdrop-blur-md hover:bg-[var(--glass-bg-hover)] hover:border-[var(--glass-border)] transition-all shadow-lg"
+                                    className="bg-[var(--glass-bg)] border border-[var(--glass-border)] p-6 max-md:p-3.5 rounded-3xl overflow-hidden backdrop-blur-md hover:bg-[var(--glass-bg-hover)] hover:border-[var(--glass-border)] transition-all shadow-lg"
                                 >
                                     {editingIndex === i ? (
                                         <div className="w-full space-y-4">
@@ -282,7 +282,7 @@ export function Step3Anchors() {
                                         </div>
                                     ) : (
                                         <div className="flex items-center justify-between w-full">
-                                            <div className="space-y-2 text-left">
+                                            <div className="space-y-2 max-md:space-y-1 max-md:min-w-0 max-md:break-words text-left">
                                                 <div className="font-black text-[var(--text-primary)] text-xl tracking-tight drop-shadow-md">{c.title}</div>
                                                 <div className="text-xs text-[var(--color-primary)] flex items-center gap-2 font-bold tracking-widest uppercase">
                                                     <Calendar className="w-4 h-4" />
@@ -331,7 +331,7 @@ export function Step3Anchors() {
                                 initial={{ opacity: 0, y: 10, height: 0 }}
                                 animate={{ opacity: 1, y: 0, height: 'auto' }}
                                 exit={{ opacity: 0, height: 0, scale: 0.95 }}
-                                className="bg-[var(--glass-bg-active)] border border-[var(--color-primary)]/30 p-7 rounded-3xl space-y-6 overflow-hidden backdrop-blur-xl shadow-[0_0_30px_rgba(var(--color-primary-rgb),0.15)] mt-4"
+                                className="bg-[var(--glass-bg-active)] border border-[var(--color-primary)]/30 p-7 max-md:p-3.5 rounded-3xl space-y-6 max-md:space-y-3.5 overflow-hidden backdrop-blur-xl shadow-[0_0_30px_rgba(var(--color-primary-rgb),0.15)] mt-4"
                             >
                                 <div className="space-y-4">
                                     <label className="text-[10px] font-bold text-[var(--color-primary)] uppercase tracking-widest pl-1">Block Title</label>
@@ -339,13 +339,13 @@ export function Step3Anchors() {
                                         placeholder="e.g. Deep Work, Gym, Class"
                                         value={newComm.title}
                                         onChange={e => setNewComm({ ...newComm, title: e.target.value })}
-                                        className="w-full bg-[var(--glass-bg)] border border-[var(--glass-border)] p-5 rounded-2xl text-[var(--text-primary)] text-lg focus:outline-none focus:border-[var(--color-primary)] focus:ring-1 focus:ring-[var(--color-primary)] transition-all font-bold placeholder:text-[var(--text-primary)]/20 placeholder:font-normal"
+                                        className="w-full bg-[var(--glass-bg)] border border-[var(--glass-border)] p-5 max-md:p-3.5 rounded-2xl text-[var(--text-primary)] text-lg focus:outline-none focus:border-[var(--color-primary)] focus:ring-1 focus:ring-[var(--color-primary)] transition-all font-bold placeholder:text-[var(--text-primary)]/20 placeholder:font-normal"
                                         autoFocus
                                     />
                                 </div>
                                 {/* Reading order: Start → Travel time → End → Travel time back */}
-                                <div className="grid grid-cols-2 gap-5">
-                                    <div className="space-y-5">
+                                <div className="grid grid-cols-2 gap-5 max-md:gap-3">
+                                    <div className="space-y-5 max-md:space-y-3.5">
                                         <div className="space-y-3 relative">
                                             <label htmlFor="new-start" className="text-[10px] font-bold text-[var(--color-primary)] uppercase tracking-widest pl-1">Start Time</label>
                                             <input
@@ -366,7 +366,7 @@ export function Step3Anchors() {
                                             />
                                         </div>
                                     </div>
-                                    <div className="space-y-5">
+                                    <div className="space-y-5 max-md:space-y-3.5">
                                         <div className="space-y-3 relative">
                                             <label htmlFor="new-end" className="text-[10px] font-bold text-[var(--color-primary)] uppercase tracking-widest pl-1">End Time</label>
                                             <input
@@ -411,7 +411,7 @@ export function Step3Anchors() {
                                     </div>
                                 </div>
 
-                                <div className="flex gap-4 pt-6">
+                                <div className="flex gap-4 pt-6 max-md:pt-3">
                                     <button onClick={() => setIsAdding(false)} className="flex-[0.4] py-4 text-xs font-bold uppercase tracking-widest text-[var(--text-primary)]/50 hover:text-[var(--text-primary)] border border-[var(--glass-border)] rounded-2xl hover:bg-[var(--glass-bg)] hover:border-[var(--glass-border)] transition-all bg-[var(--glass-bg-active)]">
                                         Cancel
                                     </button>
@@ -421,7 +421,7 @@ export function Step3Anchors() {
                                 </div>
                             </motion.div>
                         ) : (
-                            <button onClick={() => setIsAdding(true)} className="w-full py-8 mt-4 border border-dashed border-[var(--glass-border)] hover:border-[var(--color-primary)] hover:bg-[var(--color-primary)]/[0.03] rounded-3xl flex items-center justify-center gap-3 text-[var(--text-primary)]/40 hover:text-[var(--text-primary)] transition-all duration-300 font-bold text-sm group tracking-widest uppercase">
+                            <button onClick={() => setIsAdding(true)} className="w-full py-8 max-md:py-4 mt-4 border border-dashed border-[var(--glass-border)] hover:border-[var(--color-primary)] hover:bg-[var(--color-primary)]/[0.03] rounded-3xl flex items-center justify-center gap-3 text-[var(--text-primary)]/40 hover:text-[var(--text-primary)] transition-all duration-300 font-bold text-sm group tracking-widest uppercase">
                                 <Plus className="w-5 h-5 group-hover:scale-125 transition-transform duration-300 group-hover:text-[var(--color-primary)]" strokeWidth={3} /> Add Custom Commitment
                             </button>
                         )}

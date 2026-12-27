@@ -144,16 +144,16 @@ export default function CommitmentsManager() {
     }
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-6 max-md:space-y-2.5">
             <div className="flex items-center justify-between">
                 <div>
                     <h2 className="text-xl font-bold text-[var(--text-primary)] tracking-tight">Commitments</h2>
-                    <p className="text-sm text-[var(--text-tertiary)] mt-1">Locked blocks that AI cannot move</p>
+                    <p className="text-sm text-[var(--text-tertiary)] mt-1 max-md:mt-0 max-md:text-xs">Locked blocks that AI cannot move</p>
                 </div>
                 {!isAdding && (
                     <button
                         onClick={() => setIsAdding(true)}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold
+                        className="flex items-center gap-1.5 px-3 py-1.5 max-md:shrink-0 max-md:h-9 rounded-lg text-xs font-bold
                             bg-[var(--color-primary)]/10 border border-[var(--color-primary)]/20 text-[var(--color-primary)]
                             hover:bg-[var(--color-primary)]/20 transition-all"
                     >
@@ -169,7 +169,7 @@ export default function CommitmentsManager() {
                         initial={{ opacity: 0, height: 0 }}
                         animate={{ opacity: 1, height: 'auto' }}
                         exit={{ opacity: 0, height: 0 }}
-                        className="rounded-2xl border border-[var(--glass-border)] bg-[var(--glass-bg)] p-5 space-y-4"
+                        className="rounded-2xl border border-[var(--glass-border)] bg-[var(--glass-bg)] p-5 space-y-4 max-md:p-3.5 max-md:space-y-3"
                     >
                         <div className="flex items-center justify-between">
                             <h3 className="text-sm font-bold text-[var(--text-primary)]">{editId ? 'Edit' : 'New'} Commitment</h3>
@@ -227,12 +227,12 @@ export default function CommitmentsManager() {
                         })()}
                         <div className="space-y-1.5">
                             <label className="text-[10px] text-[var(--text-tertiary)] uppercase tracking-wider font-bold">Days</label>
-                            <div className="flex gap-1.5">
+                            <div className="flex gap-1.5 max-md:gap-1">
                                 {DAYS.map(day => (
                                     <button
                                         key={day}
                                         onClick={() => toggleDay(day)}
-                                        className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all ${days.includes(day)
+                                        className={`flex-1 py-2 max-md:h-10 max-md:py-0 rounded-lg text-xs font-bold transition-all ${days.includes(day)
                                                 ? 'bg-[var(--color-primary)] text-[var(--text-primary-inverse,white)]'
                                                 : 'bg-[var(--color-bg-primary)] border border-[var(--glass-border)] text-[var(--text-tertiary)] hover:bg-[var(--glass-bg-hover)]'
                                             }`}
@@ -255,9 +255,9 @@ export default function CommitmentsManager() {
             </AnimatePresence>
 
             {/* Commitment List */}
-            <div className="space-y-3">
+            <div className="space-y-3 max-md:space-y-2">
                 {commitments.length === 0 && !isAdding && (
-                    <div className="text-center py-12 border border-[var(--glass-border)] rounded-2xl bg-[var(--glass-bg)]">
+                    <div className="text-center py-12 max-md:py-6 border border-[var(--glass-border)] rounded-2xl bg-[var(--glass-bg)]">
                         <Lock className="w-10 h-10 text-[var(--text-muted)] mx-auto mb-3" />
                         <p className="text-sm text-[var(--text-tertiary)]">No commitments yet</p>
                         <p className="text-xs text-[var(--text-muted)] mt-1">Add blocks that AI should never move</p>
@@ -268,10 +268,10 @@ export default function CommitmentsManager() {
                         key={c.id}
                         initial={{ opacity: 0, y: 5 }}
                         animate={{ opacity: 1, y: 0 }}
-                        className="rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg)] p-4"
+                        className="rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg)] p-4 max-md:px-3.5 max-md:py-2.5"
                     >
                         <div className="flex items-start justify-between">
-                            <div>
+                            <div className="min-w-0 max-md:break-words">
                                 <div className="flex items-center gap-2">
                                     <Lock className="w-3.5 h-3.5 text-amber-400" />
                                     <h4 className="text-sm font-bold text-[var(--text-primary)] uppercase tracking-wide">{c.title}</h4>
@@ -293,16 +293,16 @@ export default function CommitmentsManager() {
                                     )}
                                 </div>
                             </div>
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-1.5 max-md:gap-0 max-md:-mt-1.5 max-md:-mr-3">
                                 <button
                                     onClick={() => startEdit(c)}
-                                    className="p-1.5 rounded-lg text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--glass-bg-hover)] transition-all"
+                                    className="p-1.5 max-md:w-11 max-md:h-9 max-md:flex max-md:items-center max-md:justify-center rounded-lg text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--glass-bg-hover)] transition-all"
                                 >
                                     <Edit3 className="w-3.5 h-3.5" />
                                 </button>
                                 <button
                                     onClick={() => handleDelete(c.id)}
-                                    className="p-1.5 rounded-lg text-[var(--text-tertiary)] hover:text-red-400 hover:bg-red-500/10 transition-all"
+                                    className="p-1.5 max-md:w-11 max-md:h-9 max-md:flex max-md:items-center max-md:justify-center rounded-lg text-[var(--text-tertiary)] hover:text-red-400 hover:bg-red-500/10 transition-all"
                                 >
                                     <Trash2 className="w-3.5 h-3.5" />
                                 </button>

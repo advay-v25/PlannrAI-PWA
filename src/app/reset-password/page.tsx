@@ -69,7 +69,7 @@ export default function ResetPasswordPage() {
     };
 
     return (
-        <div className="min-h-visible flex items-center justify-center p-4 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-amber-950/40 via-neutral-950 to-neutral-950 overflow-hidden relative">
+        <div className="phone-sizes min-h-visible flex items-center justify-center p-4 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-amber-950/40 via-neutral-950 to-neutral-950 overflow-hidden relative">
             {/* Background Orbs */}
             <div className="absolute top-1/4 -left-20 w-[500px] h-[500px] bg-orange-500/10 rounded-full blur-[150px]" />
             <div className="absolute bottom-1/4 -right-20 w-[500px] h-[500px] bg-orange-600/5 rounded-full blur-[150px]" />
@@ -83,7 +83,7 @@ export default function ResetPasswordPage() {
                     
                     <div className="relative z-10">
                         {/* Title */}
-                        <div className="text-center mb-10">
+                        <div className="text-center mb-10 max-md:mb-4">
                             <motion.div
                                 initial={{ scale: 0, rotate: -45 }}
                                 animate={{ scale: 1, rotate: 0 }}
@@ -93,7 +93,7 @@ export default function ResetPasswordPage() {
                                     stiffness: 260, 
                                     damping: 20 
                                 }}
-                                className="inline-flex items-center justify-center w-20 h-20 rounded-3xl bg-gradient-to-br from-orange-500/20 to-orange-600/5 border border-orange-500/30 mb-6 shadow-inner-glow"
+                                className="inline-flex items-center justify-center w-20 max-md:w-12 h-20 max-md:h-12 rounded-3xl bg-gradient-to-br from-orange-500/20 to-orange-600/5 border border-orange-500/30 mb-6 max-md:mb-3.5 shadow-inner-glow"
                             >
                                 <Lock className="w-9 h-9 text-orange-500 filter drop-shadow-[0_0_8px_rgba(249,115,22,0.4)]" />
                             </motion.div>
@@ -107,7 +107,7 @@ export default function ResetPasswordPage() {
                         </div>
 
                         {/* Password Form */}
-                        <form onSubmit={handleUpdatePassword} className="space-y-4 mb-6">
+                        <form onSubmit={handleUpdatePassword} className="space-y-4 mb-6 max-md:mb-3.5">
                             <GlassInput
                                 type="password"
                                 placeholder="••••••••"

@@ -58,7 +58,7 @@ export function Step2Rhythm() {
     };
 
     return (
-        <div className="flex flex-col items-center justify-start space-y-8 w-full max-w-xl mx-auto pb-24">
+        <div className="flex flex-col items-center justify-start space-y-8 max-md:space-y-3.5 w-full max-w-xl mx-auto pb-24 max-md:pb-20">
             <motion.div
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -76,15 +76,15 @@ export function Step2Rhythm() {
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.1 }}
-                className="w-full space-y-8 mt-4"
+                className="w-full space-y-8 max-md:space-y-3.5 mt-4"
             >
                 {/* 🌙 SLEEP & WAKE */}
-                <div className="space-y-6 bg-[var(--glass-bg)] border border-[var(--glass-border)] p-7 rounded-3xl backdrop-blur-md shadow-lg">
-                    <div className="flex items-center gap-3 text-lg font-bold text-[var(--text-primary)] uppercase tracking-widest border-b border-[var(--glass-border)] pb-4">
+                <div className="space-y-6 max-md:space-y-3.5 bg-[var(--glass-bg)] border border-[var(--glass-border)] p-7 max-md:p-3.5 rounded-3xl backdrop-blur-md shadow-lg">
+                    <div className="flex items-center gap-3 text-lg font-bold text-[var(--text-primary)] uppercase tracking-widest border-b border-[var(--glass-border)] pb-4 max-md:pb-2.5">
                         <span className="text-2xl drop-shadow-[0_0_10px_rgba(255,255,255,0.3)]">🌙</span> SLEEP & WAKE
                     </div>
                     
-                    <div className="grid grid-cols-2 gap-5">
+                    <div className="grid grid-cols-2 gap-5 max-md:gap-3">
                         <div className="space-y-3">
                             <label className="text-[10px] font-bold tracking-widest text-[var(--text-primary)]/50 uppercase ml-1">Usually fall asleep</label>
                             <input
@@ -146,8 +146,8 @@ export function Step2Rhythm() {
                 </div>
 
                 {/* ⏰ ARCHETYPE */}
-                <div className="space-y-6 bg-[var(--glass-bg)] border border-[var(--glass-border)] p-7 rounded-3xl backdrop-blur-md shadow-lg">
-                    <div className="flex items-center gap-3 text-lg font-bold text-[var(--text-primary)] uppercase tracking-widest border-b border-[var(--glass-border)] pb-4">
+                <div className="space-y-6 max-md:space-y-3.5 bg-[var(--glass-bg)] border border-[var(--glass-border)] p-7 max-md:p-3.5 rounded-3xl backdrop-blur-md shadow-lg">
+                    <div className="flex items-center gap-3 text-lg font-bold text-[var(--text-primary)] uppercase tracking-widest border-b border-[var(--glass-border)] pb-4 max-md:pb-2.5">
                         <span className="text-2xl drop-shadow-[0_0_10px_rgba(255,255,255,0.3)]">⏰</span> ARCHETYPE
                     </div>
 
@@ -178,8 +178,8 @@ export function Step2Rhythm() {
                 </div>
 
                 {/* 🍽️ MEALS */}
-                <div className="space-y-6 bg-[var(--glass-bg)] border border-[var(--glass-border)] p-7 rounded-3xl backdrop-blur-md shadow-lg">
-                    <div className="flex items-center gap-3 text-lg font-bold text-[var(--text-primary)] uppercase tracking-widest border-b border-[var(--glass-border)] pb-4">
+                <div className="space-y-6 max-md:space-y-3.5 bg-[var(--glass-bg)] border border-[var(--glass-border)] p-7 max-md:p-3.5 rounded-3xl backdrop-blur-md shadow-lg">
+                    <div className="flex items-center gap-3 text-lg font-bold text-[var(--text-primary)] uppercase tracking-widest border-b border-[var(--glass-border)] pb-4 max-md:pb-2.5">
                         <span className="text-2xl drop-shadow-[0_0_10px_rgba(255,255,255,0.3)]">🍽️</span> MEALS
                     </div>
                     
@@ -243,37 +243,37 @@ export function Step2Rhythm() {
 
                     <div className="space-y-3 pt-4">
                         <label className="text-[10px] font-bold tracking-widest text-[var(--text-primary)]/50 uppercase ml-1">Usual Meal Times</label>
-                        <div className="grid grid-cols-3 gap-3">
+                        <div className="grid grid-cols-3 max-md:grid-cols-1 gap-3 max-md:gap-2">
                             {(data.meals_per_day === 3 || data.two_meals_selection?.includes('breakfast')) && (
-                                <div className="space-y-2">
+                                <div className="space-y-2 max-md:space-y-0 max-md:flex max-md:items-center max-md:justify-between">
                                     <label className="text-[10px] font-bold text-[var(--text-primary)]/50 uppercase ml-1 block">Breakfast</label>
                                     <input
                                         type="time"
                                         value={data.custom_meal_times?.breakfast || '08:00'}
                                         onChange={(e) => updateData({ custom_meal_times: { ...(data.custom_meal_times || {}), breakfast: e.target.value } })}
-                                        className="w-full bg-[var(--glass-bg-active)] border border-[var(--glass-border)] hover:border-[var(--glass-border)] rounded-xl p-3 text-[var(--text-primary)] focus:outline-none focus:border-white transition-all font-mono text-sm text-center shadow-inner"
+                                        className="w-full max-md:w-40 bg-[var(--glass-bg-active)] border border-[var(--glass-border)] hover:border-[var(--glass-border)] rounded-xl p-3 max-md:py-2 text-[var(--text-primary)] focus:outline-none focus:border-white transition-all font-mono text-sm text-center shadow-inner"
                                     />
                                 </div>
                             )}
                             {(data.meals_per_day === 3 || data.two_meals_selection?.includes('lunch')) && (
-                                <div className="space-y-2">
+                                <div className="space-y-2 max-md:space-y-0 max-md:flex max-md:items-center max-md:justify-between">
                                     <label className="text-[10px] font-bold text-[var(--text-primary)]/50 uppercase ml-1 block">Lunch</label>
                                     <input
                                         type="time"
                                         value={data.custom_meal_times?.lunch || '13:00'}
                                         onChange={(e) => updateData({ custom_meal_times: { ...(data.custom_meal_times || {}), lunch: e.target.value } })}
-                                        className="w-full bg-[var(--glass-bg-active)] border border-[var(--glass-border)] hover:border-[var(--glass-border)] rounded-xl p-3 text-[var(--text-primary)] focus:outline-none focus:border-white transition-all font-mono text-sm text-center shadow-inner"
+                                        className="w-full max-md:w-40 bg-[var(--glass-bg-active)] border border-[var(--glass-border)] hover:border-[var(--glass-border)] rounded-xl p-3 max-md:py-2 text-[var(--text-primary)] focus:outline-none focus:border-white transition-all font-mono text-sm text-center shadow-inner"
                                     />
                                 </div>
                             )}
                             {(data.meals_per_day === 3 || data.two_meals_selection?.includes('dinner')) && (
-                                <div className="space-y-2">
+                                <div className="space-y-2 max-md:space-y-0 max-md:flex max-md:items-center max-md:justify-between">
                                     <label className="text-[10px] font-bold text-[var(--text-primary)]/50 uppercase ml-1 block">Dinner</label>
                                     <input
                                         type="time"
                                         value={data.custom_meal_times?.dinner || '19:30'}
                                         onChange={(e) => updateData({ custom_meal_times: { ...(data.custom_meal_times || {}), dinner: e.target.value } })}
-                                        className="w-full bg-[var(--glass-bg-active)] border border-[var(--glass-border)] hover:border-[var(--glass-border)] rounded-xl p-3 text-[var(--text-primary)] focus:outline-none focus:border-white transition-all font-mono text-sm text-center shadow-inner"
+                                        className="w-full max-md:w-40 bg-[var(--glass-bg-active)] border border-[var(--glass-border)] hover:border-[var(--glass-border)] rounded-xl p-3 max-md:py-2 text-[var(--text-primary)] focus:outline-none focus:border-white transition-all font-mono text-sm text-center shadow-inner"
                                     />
                                 </div>
                             )}
@@ -282,8 +282,8 @@ export function Step2Rhythm() {
                 </div>
 
                 {/* ⏱️ BUFFER TIME */}
-                <div className="space-y-6 bg-[var(--glass-bg)] border border-[var(--glass-border)] p-7 rounded-3xl backdrop-blur-md shadow-lg">
-                    <div className="flex items-center gap-3 text-lg font-bold text-[var(--text-primary)] uppercase tracking-widest border-b border-[var(--glass-border)] pb-4">
+                <div className="space-y-6 max-md:space-y-3.5 bg-[var(--glass-bg)] border border-[var(--glass-border)] p-7 max-md:p-3.5 rounded-3xl backdrop-blur-md shadow-lg">
+                    <div className="flex items-center gap-3 text-lg font-bold text-[var(--text-primary)] uppercase tracking-widest border-b border-[var(--glass-border)] pb-4 max-md:pb-2.5">
                         <span className="text-2xl drop-shadow-[0_0_10px_rgba(255,255,255,0.3)]">⏱️</span> BUFFER TIME
                     </div>
                     
@@ -316,7 +316,7 @@ export function Step2Rhythm() {
                             initial={{ opacity: 0, scale: 0.95, y: 15 }}
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.95, y: 15 }}
-                            className="bg-[var(--glass-bg)] border border-[var(--glass-border)] p-6 max-w-sm w-full mx-4 space-y-4 rounded-3xl shadow-2xl text-center backdrop-blur-xl animate-fade-in"
+                            className="bg-[var(--glass-bg)] border border-[var(--glass-border)] p-6 max-md:p-3.5 max-w-sm w-full mx-4 space-y-4 rounded-3xl shadow-2xl text-center backdrop-blur-xl animate-fade-in"
                         >
                             <h3 className="text-lg font-bold text-[var(--text-primary)] font-mono uppercase tracking-wide">
                                 Switch Meal Selection?

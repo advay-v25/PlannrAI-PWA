@@ -176,7 +176,7 @@ export function Step6Generate() {
                         initial={{ opacity: 0, scale: 0.9 }}
                         animate={{ opacity: 1, scale: 1 }}
                         exit={{ opacity: 0, scale: 1.1 }}
-                        className="flex flex-col items-center space-y-12 w-full"
+                        className="flex flex-col items-center space-y-12 max-md:space-y-3.5 w-full"
                     >
                         <div className="relative">
                             <motion.div
@@ -189,7 +189,7 @@ export function Step6Generate() {
                             </div>
                         </div>
 
-                        <div className="text-center space-y-5 w-full max-w-sm">
+                        <div className="text-center space-y-5 max-md:space-y-3.5 w-full max-w-sm">
                             <h3 className="text-xl font-semibold text-[var(--text-primary)] tracking-tight h-8">{status}</h3>
                             <div className="w-full h-1.5 bg-[var(--glass-bg)] rounded-full overflow-hidden shadow-inner">
                                 <motion.div
@@ -206,23 +206,23 @@ export function Step6Generate() {
                         key="options"
                         initial={{ opacity: 0, y: 20 }}
                         animate={{ opacity: 1, y: 0 }}
-                        className="space-y-8 w-full pb-10"
+                        className="space-y-8 max-md:space-y-3.5 w-full pb-10 max-md:pb-20"
                     >
-                        <div className="text-center space-y-3 mb-10">
+                        <div className="text-center space-y-3 mb-10 max-md:mb-4">
                             <h2 className="text-4xl font-bold tracking-tight text-[var(--text-primary)] font-mono">
                                 Your <span className="text-[var(--color-primary)]">Options</span>
                             </h2>
                             <p className="text-[var(--text-primary)]/60 text-sm">Choose your preferred approach for your first week.</p>
                         </div>
 
-                        <div className="space-y-5">
+                        <div className="space-y-5 max-md:space-y-3.5">
                             {options.map((opt) => (
                                 <button
                                     key={opt.id}
                                     onClick={() => updateData({ selected_variant_id: opt.id })}
-                                    className={`w-full p-6 text-left relative group transition-all duration-500 rounded-3xl backdrop-blur-md shadow-xl ${
+                                    className={`w-full p-6 max-md:p-3.5 text-left relative group transition-all duration-500 rounded-3xl backdrop-blur-md shadow-xl ${
                                         selectedOption === opt.id
-                                            ? 'scale-[1.03]'
+                                            ? 'scale-[1.03] max-md:scale-100'
                                             : 'hover:scale-[1.01]'
                                     }`}
                                 >
@@ -245,7 +245,7 @@ export function Step6Generate() {
                                     )}
 
                                     <div className="relative z-10 w-full flex flex-col">
-                                        <div className="flex justify-between items-start mb-6">
+                                        <div className="flex justify-between items-start mb-6 max-md:mb-3.5">
                                             <div>
                                                 <div className={`text-xl font-semibold tracking-tight transition-colors duration-300 ${selectedOption === opt.id ? 'text-[var(--color-primary)]' : 'text-[var(--text-primary)]'}`}>
                                                     {opt.label}
@@ -260,7 +260,7 @@ export function Step6Generate() {
                                         </div>
 
                                         {opt.id !== 'skip' && (
-                                            <div className="grid grid-cols-4 gap-3 p-4 rounded-2xl bg-[var(--glass-bg-active)] border border-[var(--glass-border)] shadow-inner">
+                                            <div className="grid grid-cols-4 gap-3 p-4 max-md:gap-1 max-md:px-1.5 max-md:py-2.5 rounded-2xl bg-[var(--glass-bg-active)] border border-[var(--glass-border)] shadow-inner">
                                                 <Metric label="Blocks" value={opt.metrics.total_blocks} active={selectedOption === opt.id} />
                                                 <Metric label="Buffer" value={`${opt.metrics.buffer_percentage}%`} active={selectedOption === opt.id} />
                                                 <Metric label="Intensity" value={`${opt.metrics.intensity}/10`} active={selectedOption === opt.id} />
@@ -273,7 +273,7 @@ export function Step6Generate() {
                                                 initial={{ opacity: 0, height: 0 }}
                                                 animate={{ opacity: 1, height: 'auto' }}
                                                 exit={{ opacity: 0, height: 0 }}
-                                                className="mt-6 pt-5 border-t border-[var(--glass-border)] space-y-4 text-xs overflow-hidden"
+                                                className="mt-6 max-md:mt-3.5 pt-5 border-t border-[var(--glass-border)] space-y-4 text-xs overflow-hidden"
                                             >
                                                 <p className="font-bold text-[10px] text-[var(--color-primary)] tracking-widest uppercase">
                                                     Estimated Daily Time Distribution

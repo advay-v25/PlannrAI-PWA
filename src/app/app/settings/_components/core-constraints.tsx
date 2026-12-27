@@ -21,10 +21,10 @@ const showMeal = (preferences: ProfilePreferences, meal: 'breakfast' | 'lunch' |
 
 export default function CoreConstraints({ preferences, onChange }: Props) {
     return (
-        <div className="space-y-6">
-            <div className="space-y-1">
+        <div className="space-y-6 max-md:space-y-2.5">
+            <div className="space-y-1 max-md:space-y-0">
                 <h2 className="text-lg font-semibold">Core Constraints</h2>
-                <p className="text-sm text-[var(--text-secondary)]">
+                <p className="text-sm max-md:text-xs text-[var(--text-secondary)]">
                     These hard limits define the boundaries of your day. Changing them impacts your entire schedule.
                 </p>
             </div>
@@ -33,8 +33,8 @@ export default function CoreConstraints({ preferences, onChange }: Props) {
                 <CardHeader>
                     <CardTitle className="text-base">Sleep & Recovery</CardTitle>
                 </CardHeader>
-                <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div className="space-y-2">
+                <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-6 max-md:gap-3">
+                    <div className="space-y-2 max-md:space-y-0 max-md:grid max-md:grid-cols-[minmax(0,1fr)_minmax(0,10.5rem)] max-md:items-center max-md:gap-x-3">
                         <Label>Wake Time</Label>
                         <Input
                             type="time"
@@ -43,7 +43,7 @@ export default function CoreConstraints({ preferences, onChange }: Props) {
                             className="w-full bg-[var(--color-bg-primary)] border border-[var(--glass-border)] rounded-md px-3 py-2 text-sm"
                         />
                     </div>
-                    <div className="space-y-2">
+                    <div className="space-y-2 max-md:space-y-0 max-md:grid max-md:grid-cols-[minmax(0,1fr)_minmax(0,10.5rem)] max-md:items-center max-md:gap-x-3">
                         <Label>Sleep Start</Label>
                         <Input
                             type="time"
@@ -52,28 +52,28 @@ export default function CoreConstraints({ preferences, onChange }: Props) {
                             className="w-full bg-[var(--color-bg-primary)] border border-[var(--glass-border)] rounded-md px-3 py-2 text-sm"
                         />
                     </div>
-                    <div className="space-y-2">
+                    <div className="space-y-2 max-md:space-y-0 max-md:grid max-md:grid-cols-[minmax(0,1fr)_minmax(0,10.5rem)] max-md:items-center max-md:gap-x-3">
                         <Label>Archetype</Label>
                         <Select
                             value={preferences.chronotype || 'bear'}
                             onValueChange={(v: string) => onChange({ chronotype: v as 'lark' | 'bear' | 'owl' | 'wolf' })}
                         >
                             <SelectTrigger><SelectValue /></SelectTrigger>
-                            <SelectContent>
+                            <SelectContent className="max-md:right-0 max-md:max-w-[calc(100vw_-_3.5rem)]">
                                 {CHRONOTYPE_ARCHETYPES.map(opt => (
                                     <SelectItem key={opt.id} value={opt.id}>{opt.label} — {opt.hint}</SelectItem>
                                 ))}
                             </SelectContent>
                         </Select>
                     </div>
-                    <div className="space-y-2">
+                    <div className="space-y-2 max-md:space-y-0 max-md:grid max-md:grid-cols-[minmax(0,1fr)_minmax(0,10.5rem)] max-md:items-center max-md:gap-x-3">
                         <Label>Wind Down (Minutes)</Label>
                         <Select
                             value={String(preferences.wind_down_min)}
                             onValueChange={(v: string) => onChange({ wind_down_min: parseInt(v) })}
                         >
                             <SelectTrigger><SelectValue /></SelectTrigger>
-                            <SelectContent>
+                            <SelectContent className="max-md:right-0 max-md:max-w-[calc(100vw_-_3.5rem)]">
                                 <SelectItem value="15">15 min</SelectItem>
                                 <SelectItem value="30">30 min</SelectItem>
                                 <SelectItem value="45">45 min</SelectItem>
@@ -81,7 +81,7 @@ export default function CoreConstraints({ preferences, onChange }: Props) {
                             </SelectContent>
                         </Select>
                     </div>
-                    <div className="space-y-2">
+                    <div className="space-y-2 max-md:space-y-0 max-md:grid max-md:grid-cols-[minmax(0,1fr)_minmax(0,10.5rem)] max-md:items-center max-md:gap-x-3">
                         <Label>Morning Routine Buffer (Minutes)</Label>
                         <Select
                             value={String(preferences.morning_routine_min ?? 0)}
@@ -90,7 +90,7 @@ export default function CoreConstraints({ preferences, onChange }: Props) {
                             <SelectTrigger>
                                 <SelectValue />
                             </SelectTrigger>
-                            <SelectContent>
+                            <SelectContent className="max-md:right-0 max-md:max-w-[calc(100vw_-_3.5rem)]">
                                 <SelectItem value="0">None</SelectItem>
                                 <SelectItem value="15">15 min</SelectItem>
                                 <SelectItem value="30">30 min</SelectItem>
@@ -100,7 +100,7 @@ export default function CoreConstraints({ preferences, onChange }: Props) {
                         </Select>
                     </div>
                     {showMeal(preferences, 'breakfast') && (
-                        <div className="space-y-2 col-span-1 md:col-span-2">
+                        <div className="space-y-2 max-md:space-y-1 col-span-1 md:col-span-2">
                             <Label>Breakfast Window</Label>
                             <div className="flex items-center gap-3">
                                 <div className="flex-1">
@@ -135,7 +135,7 @@ export default function CoreConstraints({ preferences, onChange }: Props) {
                         </div>
                     )}
                     {showMeal(preferences, 'lunch') && (
-                        <div className="space-y-2 col-span-1 md:col-span-2">
+                        <div className="space-y-2 max-md:space-y-1 col-span-1 md:col-span-2">
                             <Label>Lunch Window</Label>
                             <div className="flex items-center gap-3">
                                 <div className="flex-1">
@@ -170,7 +170,7 @@ export default function CoreConstraints({ preferences, onChange }: Props) {
                         </div>
                     )}
                     {showMeal(preferences, 'dinner') && (
-                        <div className="space-y-2 col-span-1 md:col-span-2">
+                        <div className="space-y-2 max-md:space-y-1 col-span-1 md:col-span-2">
                             <Label>Dinner Window</Label>
                             <div className="flex items-center gap-3">
                                 <div className="flex-1">
@@ -211,8 +211,8 @@ export default function CoreConstraints({ preferences, onChange }: Props) {
                 <CardHeader>
                     <CardTitle className="text-base">Structure</CardTitle>
                 </CardHeader>
-                <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div className="space-y-2">
+                <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-6 max-md:gap-3">
+                    <div className="space-y-2 max-md:space-y-0 max-md:grid max-md:grid-cols-[minmax(0,1fr)_minmax(0,10.5rem)] max-md:items-center max-md:gap-x-3">
                         <Label>Meals per Day</Label>
                         <Select
                             value={String(preferences.meals_per_day)}
@@ -224,7 +224,7 @@ export default function CoreConstraints({ preferences, onChange }: Props) {
                             })}
                         >
                             <SelectTrigger><SelectValue /></SelectTrigger>
-                            <SelectContent>
+                            <SelectContent className="max-md:right-0 max-md:max-w-[calc(100vw_-_3.5rem)]">
                                 <SelectItem value="2">2 Meals</SelectItem>
                                 <SelectItem value="3">3 Meals</SelectItem>
                             </SelectContent>
@@ -244,7 +244,7 @@ export default function CoreConstraints({ preferences, onChange }: Props) {
                                         key={opt.id}
                                         type="button"
                                         onClick={() => onChange({ two_meals_selection: opt.id })}
-                                        className={`flex-1 py-2 px-2 rounded-md text-xs font-semibold text-center transition-colors border ${
+                                        className={`flex-1 py-2 px-2 max-md:px-1 max-md:min-h-11 rounded-md text-xs font-semibold text-center transition-colors border ${
                                             (preferences.two_meals_selection ?? 'breakfast_dinner') === opt.id
                                                 ? 'bg-[var(--color-primary)] text-white border-transparent'
                                                 : 'bg-[var(--color-bg-primary)] text-[var(--text-secondary)] border-[var(--glass-border)] hover:bg-[var(--glass-bg-hover)]'
@@ -257,14 +257,14 @@ export default function CoreConstraints({ preferences, onChange }: Props) {
                         </div>
                     )}
 
-                    <div className="space-y-2">
+                    <div className="space-y-2 max-md:space-y-0 max-md:grid max-md:grid-cols-[minmax(0,1fr)_minmax(0,10.5rem)] max-md:items-center max-md:gap-x-3">
                         <Label>Buffer Blocks</Label>
                         <Select
                             value={String(preferences.buffer_min)}
                             onValueChange={(v: string) => onChange({ buffer_min: parseInt(v) as 5 | 10 | 15 })}
                         >
                             <SelectTrigger><SelectValue /></SelectTrigger>
-                            <SelectContent>
+                            <SelectContent className="max-md:right-0 max-md:max-w-[calc(100vw_-_3.5rem)]">
                                 <SelectItem value="5">5 min</SelectItem>
                                 <SelectItem value="10">10 min</SelectItem>
                                 <SelectItem value="15">15 min</SelectItem>
@@ -272,8 +272,8 @@ export default function CoreConstraints({ preferences, onChange }: Props) {
                         </Select>
                     </div>
 
-                    <div className="space-y-2">
-                        <div className="flex items-center justify-between mb-2">
+                    <div className="space-y-2 max-md:space-y-0">
+                        <div className="flex items-center justify-between mb-2 max-md:mb-0">
                             <Label>Weekend Work</Label>
                             <Switch
                                 checked={preferences.allow_weekend_work}
@@ -284,14 +284,14 @@ export default function CoreConstraints({ preferences, onChange }: Props) {
                     </div>
 
                     {preferences.allow_weekend_work && (
-                        <div className="space-y-2">
+                        <div className="space-y-2 max-md:space-y-0 max-md:grid max-md:grid-cols-[minmax(0,1fr)_minmax(0,10.5rem)] max-md:items-center max-md:gap-x-3">
                             <Label>Weekend Intensity</Label>
                             <Select
                                 value={preferences.weekend_intensity}
                                 onValueChange={(v: string) => onChange({ weekend_intensity: v as 'light' | 'normal' })}
                             >
                                 <SelectTrigger><SelectValue /></SelectTrigger>
-                                <SelectContent>
+                                <SelectContent className="max-md:right-0 max-md:max-w-[calc(100vw_-_3.5rem)]">
                                     <SelectItem value="light">Light Mode</SelectItem>
                                     <SelectItem value="normal">Full Speed</SelectItem>
                                 </SelectContent>

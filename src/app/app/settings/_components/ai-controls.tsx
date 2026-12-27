@@ -18,16 +18,16 @@ export default function AIControls({ preferences, onChange }: Props) {
     const isInvalid = !!coachName.trim() && !cleanCoachName(coachName);
 
     return (
-        <div className="space-y-6">
-            <div className="space-y-1">
+        <div className="space-y-6 max-md:space-y-2.5">
+            <div className="space-y-1 max-md:space-y-0">
                 <h2 className="text-lg font-semibold">Intelligence</h2>
-                <p className="text-sm text-[var(--text-secondary)]">
+                <p className="text-sm max-md:text-xs text-[var(--text-secondary)]">
                     Calibrate how proactive the AI is in managing your life.
                 </p>
             </div>
 
             <Card className="bg-[var(--glass-bg)] border-[var(--glass-border)]">
-                <CardContent className="pt-6 space-y-2">
+                <CardContent className="pt-6 max-md:pt-3.5 space-y-2">
                     <div className="flex items-center justify-between">
                         <Label htmlFor="coach-name">Coach&apos;s name</Label>
                         {coachName.trim() && coachName.trim() !== DEFAULT_COACH_NAME && (
@@ -60,8 +60,8 @@ export default function AIControls({ preferences, onChange }: Props) {
                 <CardHeader>
                     <CardTitle className="text-base">Proactivity</CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-6">
-                    <div className="space-y-4">
+                <CardContent className="space-y-6 max-md:space-y-3.5">
+                    <div className="space-y-4 max-md:space-y-2">
                         <div className="flex justify-between">
                             <Label>Proactive Level</Label>
                             <span className="text-xs font-mono text-[var(--color-primary)] uppercase">{preferences.proactive_level}</span>
@@ -72,7 +72,7 @@ export default function AIControls({ preferences, onChange }: Props) {
                             onValueChange={(v: string) => onChange({ proactive_level: v as 'off' | 'low' | 'standard' })}
                         >
                             <SelectTrigger><SelectValue /></SelectTrigger>
-                            <SelectContent>
+                            <SelectContent className="max-md:right-0 max-md:max-w-[calc(100vw_-_3.5rem)]">
                                 <SelectItem value="off">Off (Passive)</SelectItem>
                                 <SelectItem value="low">Low (Suggestions only)</SelectItem>
                                 <SelectItem value="standard">Standard (Full Assistant)</SelectItem>
@@ -99,7 +99,7 @@ export default function AIControls({ preferences, onChange }: Props) {
                 <CardHeader>
                     <CardTitle className="text-base">Energy Overrides</CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-4">
+                <CardContent className="space-y-4 max-md:space-y-3.5">
                     <div className="flex items-center justify-between">
                         <Label>Low Energy Mode</Label>
                         <Switch

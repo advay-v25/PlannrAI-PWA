@@ -71,7 +71,7 @@ function SetPasswordContent() {
     };
 
     return (
-        <div className="min-h-visible flex items-center justify-center p-4 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-amber-950/40 via-neutral-950 to-neutral-950 overflow-hidden relative">
+        <div className="phone-sizes min-h-visible flex items-center justify-center p-4 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-amber-950/40 via-neutral-950 to-neutral-950 overflow-hidden relative">
             {/* Background Orbs */}
             <div className="absolute top-1/4 -left-20 w-[500px] h-[500px] bg-orange-500/10 rounded-full blur-[150px]" />
             <div className="absolute bottom-1/4 -right-20 w-[500px] h-[500px] bg-orange-600/5 rounded-full blur-[150px]" />
@@ -86,12 +86,12 @@ function SetPasswordContent() {
                     <div className="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-orange-500 to-transparent opacity-50" />
                     
                     <div className="relative z-10">
-                        <div className="text-center mb-8">
+                        <div className="text-center mb-8 max-md:mb-4">
                             <motion.div
                                 initial={{ scale: 0, rotate: -45 }}
                                 animate={{ scale: 1, rotate: 0 }}
                                 transition={{ delay: 0.2, type: 'spring', stiffness: 260, damping: 20 }}
-                                className="inline-flex items-center justify-center w-16 h-16 rounded-3xl bg-gradient-to-br from-orange-500/20 to-orange-600/5 border border-orange-500/30 mb-6 shadow-inner-glow"
+                                className="inline-flex items-center justify-center w-16 max-md:w-12 h-16 max-md:h-12 rounded-3xl bg-gradient-to-br from-orange-500/20 to-orange-600/5 border border-orange-500/30 mb-6 max-md:mb-3.5 shadow-inner-glow"
                             >
                                 <Lock className="w-8 h-8 text-orange-500 filter drop-shadow-[0_0_8px_rgba(249,115,22,0.4)]" />
                             </motion.div>
@@ -104,7 +104,7 @@ function SetPasswordContent() {
                             </p>
                         </div>
 
-                        <form onSubmit={handleUpdatePassword} className="space-y-4 mb-6">
+                        <form onSubmit={handleUpdatePassword} className="space-y-4 mb-6 max-md:mb-3.5">
                             <GlassInput
                                 type="password"
                                 placeholder="••••••••"
@@ -172,7 +172,7 @@ function SetPasswordContent() {
 
 export default function SetPasswordPage() {
     return (
-        <Suspense fallback={<div className="min-h-visible bg-[var(--color-bg-primary)] dark:bg-neutral-950 flex items-center justify-center text-[var(--text-muted)] dark:text-white/40 text-xs">Loading...</div>}>
+        <Suspense fallback={<div className="phone-sizes min-h-visible bg-[var(--color-bg-primary)] dark:bg-neutral-950 flex items-center justify-center text-[var(--text-muted)] dark:text-white/40 text-xs">Loading...</div>}>
             <SetPasswordContent />
         </Suspense>
     );

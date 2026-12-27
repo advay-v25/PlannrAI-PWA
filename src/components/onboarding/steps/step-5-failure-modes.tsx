@@ -36,7 +36,7 @@ export function Step5FailureModes() {
     };
 
     return (
-        <div className="flex flex-col items-center justify-start space-y-8 w-full max-w-lg mx-auto pb-10">
+        <div className="flex flex-col items-center justify-start space-y-8 max-md:space-y-3.5 w-full max-w-lg mx-auto pb-10 max-md:pb-20">
             <motion.div
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -54,7 +54,7 @@ export function Step5FailureModes() {
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 transition={{ delay: 0.1 }}
-                className="w-full grid grid-cols-1 gap-4"
+                className="w-full grid grid-cols-1 gap-4 max-md:gap-2.5"
             >
                 {FAILURE_MODES.map((mode) => {
                     const isSelected = modes.includes(mode.id);
@@ -62,7 +62,7 @@ export function Step5FailureModes() {
                         <button
                             key={mode.id}
                             onClick={() => toggleFailureMode(mode.id)}
-                            className={`flex items-start gap-4 p-5 rounded-2xl border transition-all duration-300 text-left group backdrop-blur-md shadow-lg ${
+                            className={`flex items-start gap-4 p-5 max-md:gap-3 max-md:px-3.5 max-md:py-2.5 rounded-2xl border transition-all duration-300 text-left group backdrop-blur-md shadow-lg ${
                                 isSelected
                                     ? 'bg-[var(--glass-bg)] border-[var(--glass-border)] shadow-[0_0_30px_rgba(255,255,255,0.05)] scale-[1.02]'
                                     : 'bg-[var(--glass-bg)] border-[var(--glass-border)] hover:border-[var(--glass-border)] hover:bg-[var(--glass-bg-hover)] hover:scale-[1.01]'
@@ -79,7 +79,7 @@ export function Step5FailureModes() {
                                 <div className={`font-semibold tracking-wide transition-colors duration-300 ${isSelected ? 'text-[var(--color-primary)]' : 'text-[var(--text-primary)]'}`}>
                                     {mode.label}
                                 </div>
-                                <div className="text-xs text-[var(--text-primary)]/50 mt-1.5 font-medium leading-relaxed">
+                                <div className="text-xs text-[var(--text-primary)]/50 max-md:text-[var(--text-primary)]/60 mt-1.5 max-md:mt-0 font-medium leading-relaxed">
                                     {mode.description}
                                 </div>
                             </div>
@@ -87,7 +87,7 @@ export function Step5FailureModes() {
                     );
                 })}
 
-                <div className="mt-8 p-5 rounded-2xl bg-[var(--glass-bg)] border border-[var(--glass-border)] flex gap-4 items-start backdrop-blur-md shadow-lg">
+                <div className="mt-8 max-md:mt-3.5 p-5 max-md:p-3.5 rounded-2xl bg-[var(--glass-bg)] border border-[var(--glass-border)] flex gap-4 items-start backdrop-blur-md shadow-lg">
                     <Info className="w-5 h-5 text-[var(--color-primary)] mt-0.5 flex-shrink-0" />
                     <p className="text-xs text-[var(--text-primary)]/70 leading-relaxed font-mono tracking-wide uppercase">
                         We use these points of failure to inject protective buffers and build adaptive flexibility directly into your generated week.

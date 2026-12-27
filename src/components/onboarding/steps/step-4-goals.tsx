@@ -67,7 +67,7 @@ export function Step4Goals() {
     const calcPct = Math.min((totalGoalMins / availableMins) * 100, 100);
 
     return (
-        <div className="flex flex-col items-center justify-start space-y-8 w-full max-w-xl mx-auto pb-32">
+        <div className="flex flex-col items-center justify-start space-y-8 max-md:space-y-3.5 w-full max-w-xl mx-auto pb-32 max-md:pb-20">
             <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="text-center space-y-2">
                 <h2 className="text-4xl font-bold tracking-tight text-[var(--text-primary)] font-mono">
                     Goal <span className="text-[var(--color-primary)]">Discovery</span>
@@ -77,7 +77,7 @@ export function Step4Goals() {
                 </p>
             </motion.div>
 
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.1 }} className="w-full space-y-8">
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.1 }} className="w-full space-y-8 max-md:space-y-3.5">
                 
                 {/* Pillar Nav */}
                 <div className="flex gap-3">
@@ -98,7 +98,7 @@ export function Step4Goals() {
                 </div>
 
                 {/* Main Action Area */}
-                <div className="bg-[var(--glass-bg)] border border-[var(--glass-border)] p-6 rounded-3xl backdrop-blur-xl shadow-2xl space-y-8">
+                <div className="bg-[var(--glass-bg)] border border-[var(--glass-border)] p-6 max-md:p-3.5 rounded-3xl backdrop-blur-xl shadow-2xl space-y-8 max-md:space-y-3.5">
                     {/* Quick Add Area */}
                     <div>
                         <p className="text-xs font-semibold text-[var(--text-primary)]/50 uppercase tracking-widest mb-4">
@@ -124,7 +124,7 @@ export function Step4Goals() {
                     </div>
 
                     {/* Capacity Visualization - Now inside the card flow */}
-                    <div className="pt-6 border-t border-[var(--glass-border)]">
+                    <div className="pt-6 max-md:pt-3 border-t border-[var(--glass-border)]">
                         <div className="flex justify-between text-[10px] font-bold tracking-widest mb-3 uppercase">
                             <span className="text-[var(--text-primary)]/50">Weekly Commitment Load</span>
                             <span className="text-[var(--text-primary)]">{Math.round(totalGoalMins / 60 * 10) / 10} / 56.0 HRS</span>
@@ -154,17 +154,17 @@ export function Step4Goals() {
                                 const isEditing = editingGoalIndex === i;
 
                                 return (
-                                    <div key={i} className={`bg-[var(--glass-bg)] border backdrop-blur-xl ${isEditing ? 'border-[var(--glass-border)] ring-1 ring-[var(--glass-border)] shadow-2xl' : 'border-[var(--glass-border)] hover:border-[var(--glass-border)] hover:bg-[var(--glass-bg-hover)]'} p-6 rounded-3xl transition-all duration-500 overflow-hidden`}>
+                                    <div key={i} className={`bg-[var(--glass-bg)] border backdrop-blur-xl ${isEditing ? 'border-[var(--glass-border)] ring-1 ring-[var(--glass-border)] shadow-2xl' : 'border-[var(--glass-border)] hover:border-[var(--glass-border)] hover:bg-[var(--glass-bg-hover)]'} p-6 max-md:p-3.5 rounded-3xl transition-all duration-500 overflow-hidden`}>
                                         
                                         {!isEditing ? (
                                             <div className="flex items-center justify-between">
-                                                <div className="flex items-center gap-5">
-                                                    <div className={`p-3.5 rounded-2xl ${pillarData?.bg} ${pillarData?.color} shadow-lg ring-1 ring-white/5`}>
+                                                <div className="flex items-center gap-5 max-md:gap-3 max-md:flex-1 max-md:min-w-0">
+                                                    <div className={`p-3.5 max-md:p-2.5 rounded-2xl ${pillarData?.bg} ${pillarData?.color} shadow-lg ring-1 ring-white/5`}>
                                                         {pillarData && <pillarData.icon className="w-5 h-5" />}
                                                     </div>
-                                                    <div>
-                                                        <div className="font-bold text-[var(--text-primary)] tracking-tight text-lg">{goal.title || 'Untitled Goal'}</div>
-                                                        <div className="text-[11px] text-[var(--text-primary)]/40 flex items-center gap-3 mt-1.5 font-bold uppercase tracking-wider">
+                                                    <div className="max-md:min-w-0">
+                                                        <div className="font-bold text-[var(--text-primary)] tracking-tight text-lg max-md:break-words">{goal.title || 'Untitled Goal'}</div>
+                                                        <div className="text-[11px] text-[var(--text-primary)]/40 flex items-center gap-3 mt-1.5 max-md:mt-0.5 max-md:flex-wrap max-md:gap-x-2 max-md:gap-y-0 max-md:text-[var(--text-primary)]/60 max-md:tracking-normal font-bold uppercase tracking-wider">
                                                             <span className="capitalize">{goal.preferred_time_of_day}</span>
                                                             <span className="w-1 h-1 rounded-full bg-[var(--glass-bg)]" />
                                                             <span>{goal.days_per_week || 7}d/wk</span>
@@ -173,7 +173,7 @@ export function Step4Goals() {
                                                         </div>
                                                     </div>
                                                 </div>
-                                                <div className="flex gap-2">
+                                                <div className="flex gap-2 max-md:gap-0 max-md:shrink-0 max-md:-mr-2">
                                                     <button onClick={() => setEditingGoalIndex(i)} className="p-3 text-[var(--text-primary)]/30 hover:text-[var(--text-primary)] hover:bg-[var(--glass-bg)] rounded-2xl transition-all border border-transparent hover:border-[var(--glass-border)]">
                                                         <Settings2 className="w-4 h-4" />
                                                     </button>
@@ -183,7 +183,7 @@ export function Step4Goals() {
                                                 </div>
                                             </div>
                                         ) : (
-                                            <div className="space-y-6">
+                                            <div className="space-y-6 max-md:space-y-3.5">
                                                 <div className="flex items-center justify-between">
                                                     <h4 className="text-[10px] font-black tracking-[0.2em] uppercase text-[var(--text-primary)]/40">Calibrating Goal</h4>
                                                     <button onClick={() => setEditingGoalIndex(null)} className="p-1 text-[var(--text-primary)]/40 hover:text-[var(--text-primary)] transition-colors">
@@ -199,7 +199,7 @@ export function Step4Goals() {
                                                     autoFocus
                                                 />
                                                 
-                                                <div className="grid grid-cols-2 gap-8">
+                                                <div className="grid grid-cols-2 gap-8 max-md:gap-3">
                                                     <div className="space-y-4">
                                                         <div className="flex justify-between items-center px-1">
                                                             <label className="text-[10px] font-black tracking-widest text-[var(--text-primary)]/40 uppercase">Days / Week</label>
@@ -294,7 +294,7 @@ export function Step4Goals() {
                                                 <button 
                                                     onClick={() => setEditingGoalIndex(null)} 
                                                     disabled={!goal.title} 
-                                                    className="w-full py-5 bg-[var(--color-primary)] text-white font-black text-xs tracking-[0.3em] uppercase rounded-2xl disabled:opacity-50 mt-4 hover:scale-[1.01] active:scale-95 transition-all shadow-xl hover:shadow-[0_0_30px_var(--color-primary-glow)]"
+                                                    className="w-full py-5 max-md:py-3 bg-[var(--color-primary)] text-white font-black text-xs tracking-[0.3em] uppercase rounded-2xl disabled:opacity-50 mt-4 hover:scale-[1.01] active:scale-95 transition-all shadow-xl hover:shadow-[0_0_30px_var(--color-primary-glow)]"
                                                 >
                                                     SAVE CALIBRATION
                                                 </button>
