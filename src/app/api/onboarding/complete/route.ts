@@ -6,6 +6,8 @@ import { getUserToday } from '@/lib/timezone';
 import { parseISO } from 'date-fns';
 import { normalizeTravelMins } from '@/lib/calendar/travel';
 
+const TWO_MEALS = ['breakfast_lunch', 'lunch_dinner', 'breakfast_dinner'];
+
 const onboardingSchema = z.object({
     full_name: z.string().min(1, 'Name is required'),
     timezone: z.string().optional(),
@@ -150,6 +152,11 @@ export const POST = secureApiRoute(
 
         if (prefError) {
             throw new Error(`Preferences could not be saved: ${prefError.message}`);
+        }
+        // On its own: without it the planner takes breakfast and dinner, and that is no reason to stop here
+        if (isTwoMeals && TWO_MEALS.includes(two_meals_selection)) {
+            await orLog(supabase.from('profile_preferences').update({ two_meals_selection })
+                .eq('user_id', effectiveUserId), 'which two meals were chosen');
         }
 
         // Onboarding is only complete once all of it is saved. If a later step fails, what

@@ -10,10 +10,8 @@
  * and the weekly-review proposals all read from here.
  */
 
+import { MEAL_DURATIONS, mealsOf } from '@/lib/calendar/day-settings';
 import { resolveDayTravel } from '@/lib/calendar/travel';
-
-/** Meal durations as actually placed by plan-week.ts (bioTemplates). */
-export const MEAL_DURATIONS = { breakfast: 30, lunch: 45, dinner: 45 } as const;
 
 /** Per-block buffer by scheduling mode, mirroring getBufferMinutes(). */
 export const MODE_BUFFER_MINS: Record<string, number> = {
@@ -61,6 +59,7 @@ export interface CapacityProfileInput {
     wind_down_mins?: number | null;
     morning_routine_mins?: number | null;
     meals_per_day?: number | null;
+    two_meals_selection?: string | null;
 }
 
 export interface CapacityGoalInput {
@@ -93,10 +92,8 @@ export function sleepMinutesPerDay(sleepStart?: string | null, sleepEnd?: string
 }
 
 /** Minutes of meals per day, using the durations the generator actually places. */
-export function mealMinutesPerDay(mealsPerDay?: number | null): number {
-    const n = Math.max(0, Math.min(3, Math.round(mealsPerDay ?? 3)));
-    const order = [MEAL_DURATIONS.breakfast, MEAL_DURATIONS.lunch, MEAL_DURATIONS.dinner];
-    return order.slice(0, n).reduce((s, d) => s + d, 0);
+export function mealMinutesPerDay(profile: CapacityProfileInput): number {
+    return mealsOf(profile).reduce((sum, meal) => sum + MEAL_DURATIONS[meal], 0);
 }
 
 /** A goal counts towards the target only if it will actually be scheduled. */
@@ -151,7 +148,7 @@ export function computeWeekCapacity(
 
     const morningRoutineMins = Math.max(0, profile.morning_routine_mins ?? 0) * 7;
     const windDownMins = Math.max(0, profile.wind_down_mins ?? 30) * 7;
-    const mealMins = mealMinutesPerDay(profile.meals_per_day) * 7;
+    const mealMins = mealMinutesPerDay(profile) * 7;
 
     // Anchor time plus resolved travel, day by day.
     const commitmentMins = [...commitmentMinsByIsoDay(commitments, profile).values()].reduce((s, m) => s + m, 0);
@@ -176,7 +173,7 @@ export function computeWeekCapacity(
     // made `availableMins` optimistic — and Prompt 28 decides whether to ever
     // ask the user to cut a target from that number.
     const goalBlocks = activeGoals.reduce((sum, g) => sum + (g.days_per_week || 0), 0);
-    const mealsPerDay = Math.max(0, Math.min(3, Math.round(profile.meals_per_day ?? 3)));
+    const mealsPerDay = mealsOf(profile).length;
     // Per day: wind-down, the morning routine when set, and each meal. Sleep
     // bounds the day rather than sitting inside it, so it buys no usable gap.
     const bioBlocksPerDay = 1 + ((profile.morning_routine_mins ?? 0) > 0 ? 1 : 0) + mealsPerDay;
@@ -261,8 +258,8 @@ export function computeDayCapacities(
     const awakePerDay = 1440 - sleepPerDay;
     const routinePerDay = Math.max(0, profile.morning_routine_mins ?? 0);
     const windDownPerDay = Math.max(0, profile.wind_down_mins ?? 30);
-    const mealPerDay = mealMinutesPerDay(profile.meals_per_day);
-    const mealsPerDay = Math.max(0, Math.min(3, Math.round(profile.meals_per_day ?? 3)));
+    const mealPerDay = mealMinutesPerDay(profile);
+    const mealsPerDay = mealsOf(profile).length;
     const perBlockBuffer = Math.min(MODE_BUFFER_MINS[mode] ?? MODE_BUFFER_MINS.balanced, MAX_CAPACITY_BUFFER_PER_BLOCK);
     const bioBlocksPerDay = 1 + (routinePerDay > 0 ? 1 : 0) + mealsPerDay;
 

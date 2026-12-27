@@ -12,7 +12,7 @@ import { orLog } from '@/lib/or-log';
 // Fields that should trigger schedule regeneration when changed
 const SCHEDULE_AFFECTING_FIELDS = [
     'sleep_start', 'sleep_end', 'wake_time', 'scheduling_strategy',
-    'focus_hours_start', 'focus_hours_end', 'meal_times',
+    'focus_hours_start', 'focus_hours_end', 'meals_per_day', 'two_meals_selection', 'meal_windows',
     'work_start', 'work_end', 'wind_down_min', 'morning_routine_min', 'chronotype'
 ];
 

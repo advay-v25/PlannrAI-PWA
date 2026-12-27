@@ -6,19 +6,15 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { CHRONOTYPE_ARCHETYPES } from '@/lib/chronotype';
+import { mealsOf, readMealWindows } from '@/lib/calendar/day-settings';
 import { withCurrent } from '@/lib/shown-preferences';
 
 interface Props {
     preferences: ProfilePreferences;
+    /** The meal times as they are saved, which can be fewer than are shown. */
+    savedMeals: ProfilePreferences['meal_windows'] | null | undefined;
     onChange: (patch: Partial<ProfilePreferences>) => void;
 }
-
-const showMeal = (preferences: ProfilePreferences, meal: 'breakfast' | 'lunch' | 'dinner') => {
-    if (preferences.meals_per_day === 3) return true;
-    // two_meals_selection values are literally "<meal>_<meal>", so a substring
-    // check against each fixed meal name works — no need to split/parse.
-    return (preferences.two_meals_selection ?? 'breakfast_dinner').includes(meal);
-};
 
 function NumberChoice({ value, choices, unit = 'min', onChange }: { value: number; choices: [number, string][]; unit?: string; onChange: (n: number) => void }) {
     return (
@@ -37,7 +33,7 @@ function NumberChoice({ value, choices, unit = 'min', onChange }: { value: numbe
     );
 }
 
-export default function CoreConstraints({ preferences, onChange }: Props) {
+export default function CoreConstraints({ preferences, savedMeals, onChange }: Props) {
     return (
         <div className="space-y-6 max-md:space-y-2.5">
             <div className="space-y-1 max-md:space-y-0">
@@ -100,111 +96,30 @@ export default function CoreConstraints({ preferences, onChange }: Props) {
                             onChange={n => onChange({ morning_routine_min: n })}
                         />
                     </div>
-                    {showMeal(preferences, 'breakfast') && (
-                        <div className="space-y-2 max-md:space-y-1 col-span-1 md:col-span-2">
-                            <Label>Breakfast Window</Label>
-                            <div className="flex items-center gap-3">
-                                <div className="flex-1">
-                                    <label className="text-xs text-[var(--text-tertiary)] block mb-1">Start</label>
-                                    <Input
-                                        type="time"
-                                        value={preferences.meal_windows?.breakfast?.start || '07:00'}
-                                        onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange({
-                                            meal_windows: {
-                                                ...preferences.meal_windows,
-                                                breakfast: { start: e.target.value, end: preferences.meal_windows?.breakfast?.end || '10:00' }
-                                            }
-                                        })}
-                                        className="w-full bg-[var(--color-bg-primary)] border border-[var(--glass-border)] rounded-md px-3 py-2 text-sm"
-                                    />
-                                </div>
-                                <div className="flex-1">
-                                    <label className="text-xs text-[var(--text-tertiary)] block mb-1">End</label>
-                                    <Input
-                                        type="time"
-                                        value={preferences.meal_windows?.breakfast?.end || '10:00'}
-                                        onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange({
-                                            meal_windows: {
-                                                ...preferences.meal_windows,
-                                                breakfast: { start: preferences.meal_windows?.breakfast?.start || '07:00', end: e.target.value }
-                                            }
-                                        })}
-                                        className="w-full bg-[var(--color-bg-primary)] border border-[var(--glass-border)] rounded-md px-3 py-2 text-sm"
-                                    />
+                    {mealsOf(preferences).map(meal => {
+                        const window = preferences.meal_windows[meal]!;
+                        return (
+                            <div key={meal} className="space-y-2 max-md:space-y-1 col-span-1 md:col-span-2">
+                                <Label>{meal[0].toUpperCase() + meal.slice(1)} Window</Label>
+                                <div className="flex items-center gap-3">
+                                    {(['start', 'end'] as const).map(edge => (
+                                        <div key={edge} className="flex-1">
+                                            <label className="text-xs text-[var(--text-tertiary)] block mb-1">{edge === 'start' ? 'Start' : 'End'}</label>
+                                            <Input
+                                                type="time"
+                                                value={window[edge]}
+                                                // Only this meal: the others may be shown without being saved
+                                                onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange({
+                                                    meal_windows: { ...readMealWindows(savedMeals), [meal]: { ...window, [edge]: e.target.value } }
+                                                })}
+                                                className="w-full bg-[var(--color-bg-primary)] border border-[var(--glass-border)] rounded-md px-3 py-2 text-sm"
+                                            />
+                                        </div>
+                                    ))}
                                 </div>
                             </div>
-                        </div>
-                    )}
-                    {showMeal(preferences, 'lunch') && (
-                        <div className="space-y-2 max-md:space-y-1 col-span-1 md:col-span-2">
-                            <Label>Lunch Window</Label>
-                            <div className="flex items-center gap-3">
-                                <div className="flex-1">
-                                    <label className="text-xs text-[var(--text-tertiary)] block mb-1">Start</label>
-                                    <Input
-                                        type="time"
-                                        value={preferences.meal_windows?.lunch?.start || '12:00'}
-                                        onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange({
-                                            meal_windows: {
-                                                ...preferences.meal_windows,
-                                                lunch: { start: e.target.value, end: preferences.meal_windows?.lunch?.end || '15:00' }
-                                            }
-                                        })}
-                                        className="w-full bg-[var(--color-bg-primary)] border border-[var(--glass-border)] rounded-md px-3 py-2 text-sm"
-                                    />
-                                </div>
-                                <div className="flex-1">
-                                    <label className="text-xs text-[var(--text-tertiary)] block mb-1">End</label>
-                                    <Input
-                                        type="time"
-                                        value={preferences.meal_windows?.lunch?.end || '15:00'}
-                                        onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange({
-                                            meal_windows: {
-                                                ...preferences.meal_windows,
-                                                lunch: { start: preferences.meal_windows?.lunch?.start || '12:00', end: e.target.value }
-                                            }
-                                        })}
-                                        className="w-full bg-[var(--color-bg-primary)] border border-[var(--glass-border)] rounded-md px-3 py-2 text-sm"
-                                    />
-                                </div>
-                            </div>
-                        </div>
-                    )}
-                    {showMeal(preferences, 'dinner') && (
-                        <div className="space-y-2 max-md:space-y-1 col-span-1 md:col-span-2">
-                            <Label>Dinner Window</Label>
-                            <div className="flex items-center gap-3">
-                                <div className="flex-1">
-                                    <label className="text-xs text-[var(--text-tertiary)] block mb-1">Start</label>
-                                    <Input
-                                        type="time"
-                                        value={preferences.meal_windows?.dinner?.start || '20:00'}
-                                        onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange({
-                                            meal_windows: {
-                                                ...preferences.meal_windows,
-                                                dinner: { start: e.target.value, end: preferences.meal_windows?.dinner?.end || '21:30' }
-                                            }
-                                        })}
-                                        className="w-full bg-[var(--color-bg-primary)] border border-[var(--glass-border)] rounded-md px-3 py-2 text-sm"
-                                    />
-                                </div>
-                                <div className="flex-1">
-                                    <label className="text-xs text-[var(--text-tertiary)] block mb-1">End</label>
-                                    <Input
-                                        type="time"
-                                        value={preferences.meal_windows?.dinner?.end || '21:30'}
-                                        onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange({
-                                            meal_windows: {
-                                                ...preferences.meal_windows,
-                                                dinner: { start: preferences.meal_windows?.dinner?.start || '20:00', end: e.target.value }
-                                            }
-                                        })}
-                                        className="w-full bg-[var(--color-bg-primary)] border border-[var(--glass-border)] rounded-md px-3 py-2 text-sm"
-                                    />
-                                </div>
-                            </div>
-                        </div>
-                    )}
+                        );
+                    })}
                 </CardContent>
             </Card>
 

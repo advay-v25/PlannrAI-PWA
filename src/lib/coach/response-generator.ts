@@ -3,6 +3,7 @@ import { hhmm, lengthOf, minutesOf, timeAndDay, whenLabel } from '@/lib/coach/wo
 import { CoachIntent, IntentClassification, classifyIntent } from '@/lib/coach/intent-classifier';
 import { CoachContext } from '@/lib/coach/context-builder';
 import { buildCalendarContext, CalendarContext } from '@/lib/calendar/context-builder';
+import { mealsOf } from '@/lib/calendar/day-settings';
 import { callAI } from '@/lib/ai/unified-client';
 import { format } from 'date-fns';
 import {
@@ -354,12 +355,13 @@ Tomorrow (${tomorrowDate}): ${tomorrowFreeSlots.length > 0 ? tomorrowFreeSlots.m
         const progressContext = buildGoalProgressFragment(calCtx);
         flowContext += '\n' + progressContext;
 
+        const mealTimes = mealsOf(calCtx.user).map(meal => `${meal} ${calCtx.user.meal_windows[meal].start}`).join(', ');
         bioContext = `
 ━━━ BIO-CONTEXT ━━━
 Energy: ${energyDesc} (${calCtx.user.energy_level}/5)
 Stress: ${stressDesc} (${calCtx.user.stress_level}/5)
 Chronotype: ${calCtx.user.chronotype}
-Meals/day: ${calCtx.user.meals_per_day}
+Meals/day: ${calCtx.user.meals_per_day}${mealTimes ? ` (${mealTimes})` : ''}
 Performance (7-day): ${calCtx.performance.last_7_days_completion_rate}% completion (${calCtx.performance.completed_blocks_last_7}/${calCtx.performance.total_blocks_last_7} blocks)
 Capacity: ${calCtx.capacity.daily_awake_hours}h awake, ${calCtx.capacity.weekly_available_hours}h available/week
 ${calCtx.capacity.is_overcommitted ? '⚠️ USER IS OVERCOMMITTED — reduce load' : '✓ Capacity OK'}

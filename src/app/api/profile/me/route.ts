@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { cleanCalendarTheme } from '@/lib/calendar-themes';
 import { cleanChatTheme } from '@/lib/chat-themes';
 import { cleanCoachName } from '@/lib/coach/coach-name';
+import { resolveDaySettings } from '@/lib/calendar/day-settings';
 import { DEFAULT_PREFERENCES } from '@/lib/types/settings';
 
 export const GET = secureApiRoute(
@@ -33,11 +34,22 @@ export const GET = secureApiRoute(
         // 3. Auto-Bootstrap if missing
         if (!preferences && (prefError?.code === 'PGRST116' || !prefError)) { // PGRST116 is "Row not found"
             console.log("Bootstrapping preferences for user", userId);
+            // What is saved here counts before the profile, so a new row has to say what already counted
+            const now = resolveDaySettings(profile, null);
             const { data: newPrefs, error: insertError } = await supabase
                 .from('profile_preferences')
                 .insert({
                     user_id: userId,
-                    ...DEFAULT_PREFERENCES
+                    ...DEFAULT_PREFERENCES,
+                    sleep_start: now.sleep_start,
+                    wake_time: now.sleep_end,
+                    wind_down_min: now.wind_down_mins,
+                    morning_routine_min: now.morning_routine_mins,
+                    meal_windows: now.meal_windows,
+                    // The table takes no other values than these
+                    ...([2, 3].includes(now.meals_per_day) && { meals_per_day: now.meals_per_day }),
+                    ...([5, 10, 15].includes(now.default_buffer_duration) && { buffer_min: now.default_buffer_duration }),
+                    ...(['off', 'light', 'normal'].includes(now.weekend_intensity) && { weekend_intensity: now.weekend_intensity }),
                 })
                 .select()
                 .single();

@@ -33,7 +33,7 @@ const setup = (now: string, timezone = 'Asia/Kolkata', columns = columnsByTable(
     jest.setSystemTime(new Date(now));
     const goal = (id: string, extra: any = {}) => ({ id, user_id: 'u1', title: id, minutes_per_day: 60, days_per_week: 5, weekly_target_minutes: 300, total_completed_minutes: 9999, sort_order: 0, ...extra });
     supabase = fakeSupabase({
-        profiles: [{ id: 'u1', timezone }], commitments: [], schedule_blocks: structuredClone(BLOCKS),
+        profiles: [{ id: 'u1', timezone }], profile_preferences: [], commitments: [], schedule_blocks: structuredClone(BLOCKS),
         goals: [goal('read'), goal('gym'), goal('new', { total_completed_minutes: 0 })],
     }, columns);
 };

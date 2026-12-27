@@ -168,7 +168,7 @@ function commitmentAnchorsForDate(context: CalendarContext, date: string) {
 function buildAllocator(context: CalendarContext, date: string, extraBlocked: Interval[] = []): DayAllocator {
     const wakeMins = timeToMinutes(context.user.sleep_end || '07:00');
     const sleepMins = timeToMinutes(context.user.sleep_start || '23:00');
-    const windDownStart = ((sleepMins - (context.user.wind_down_mins || 30)) + 1440) % 1440;
+    const windDownStart = ((sleepMins - (context.user.wind_down_mins ?? 30)) + 1440) % 1440;
 
     const dayStartBase = wakeMins + (context.user.morning_routine_mins || 0);
     // If wind-down lands "before" wake numerically (sleep after midnight), cap at 23:59

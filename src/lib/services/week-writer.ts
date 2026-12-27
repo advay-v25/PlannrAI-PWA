@@ -492,6 +492,24 @@ async function writePlan(
         });
     }
 
+    // ── 6a-2. No meal twice ───────────────────────────────────────────
+    //
+    // A finished, locked or earlier meal stays. When its time was changed since, the
+    // planned one no longer lies on top of it, and both would be on the day. On a day
+    // that is not cleared, the meals it has are the meals it keeps.
+    if (candidates.some(b => b.block_type === 'meal')) {
+        const { data: meals, error } = await supabase
+            .from('schedule_blocks')
+            .select('id, date, title')
+            .eq('user_id', userId)
+            .eq('block_type', 'meal')
+            .in('date', targetDates);
+        if (error) console.error(`[WeekWriter] Could not read the meals that stay: ${error.message}`);
+        const staying = (meals || []).filter((m: any) => !clearedIds.has(m.id) && !remove.includes(m.id));
+        candidates = candidates.filter(b => b.block_type !== 'meal' || !staying.some((m: any) => m.date === b.date
+            && (m.title === b.title || (notBefore && b.date <= notBefore))));
+    }
+
     // ── 6b. Reject malformed rows outright ───────────────────────────
     //
     // This used to rewrite any block whose end was not after its start to

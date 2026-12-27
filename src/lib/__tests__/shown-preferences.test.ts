@@ -14,12 +14,22 @@ describe('what Settings shows when nothing is saved', () => {
             expect(shownPreferences(saved, profile)).toMatchObject({
                 sleep_start: planner.sleep_start, wake_time: planner.sleep_end, wind_down_min: planner.wind_down_mins,
                 morning_routine_min: planner.morning_routine_mins, meals_per_day: planner.meals_per_day, buffer_min: 10, weekend_intensity: 'light',
+                meal_windows: planner.meal_windows,
             });
         }
     });
 
     it('takes the buffer from the profile, as the planner does', () => {
         expect(shownPreferences(none, { bio_data: { default_buffer_duration: 5 } }).buffer_min).toBe(5);
+    });
+
+    it('shows the meal times the planner uses, one by one, without saving them', () => {
+        const saved = { ...none, meal_windows: { lunch: { start: '13:15', end: '14:00' } } };
+        const before = structuredClone(saved);
+        expect(shownPreferences(saved, { meal_windows: { breakfast: '08:20', lunch: '12:30' }, sleep_end: '07:00' }).meal_windows).toEqual({
+            breakfast: { start: '08:20', end: '08:50' }, lunch: { start: '13:15', end: '14:00' }, dinner: { start: '18:00', end: '19:30' },
+        });
+        expect(saved).toEqual(before);
     });
 
     it('leaves nothing empty', () => {

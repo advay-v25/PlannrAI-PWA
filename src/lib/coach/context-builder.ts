@@ -2,6 +2,7 @@ import { DEFAULT_TIMEZONE } from '@/lib/timezone';
 import { shiftDate } from '@/lib/coach/block-resolver';
 import { getCoachName } from '@/lib/coach/coach-name';
 import { getFirstName } from '@/lib/profile-name';
+import { resolveDaySettings } from '@/lib/calendar/day-settings';
 import { getCommitmentTravel, occupiedRanges } from '@/lib/calendar/travel';
 
 export interface CoachContext {
@@ -281,7 +282,7 @@ export async function buildCoachContext(
             .limit(5),
             
         supabase.from('profile_preferences')
-            .select('morning_routine_min, meals_per_day, buffer_min, weekend_intensity')
+            .select('*')
             .eq('user_id', userId)
             .maybeSingle()
     ]);
@@ -359,6 +360,9 @@ export async function buildCoachContext(
 
     const mostProductiveWindow = Object.keys(windowCounts).sort((a, b) => windowCounts[b] - windowCounts[a])[0] || 'morning';
 
+    // The same hours and meals the planner uses
+    const settings = resolveDaySettings(profile, profilePrefs);
+
     // Calculate total momentum (streak) by summing active goal streaks
     const currentStreak = goals.reduce((acc: number, g: any) => acc + (g.current_streak_days || 0), 0);
 
@@ -367,14 +371,14 @@ export async function buildCoachContext(
             id: userId,
             first_name: getFirstName(profile, 'there'),
             coach_name: getCoachName(profile),
-            sleep_start: profile.sleep_start || '23:00',
-            sleep_end: profile.sleep_end || '07:00',
-            wind_down_mins: profile.wind_down_mins || 60,
-            morning_routine_mins: profilePrefs.morning_routine_min || profile.morning_routine_mins || 0,
+            sleep_start: settings.sleep_start,
+            sleep_end: settings.sleep_end,
+            wind_down_mins: settings.wind_down_mins,
+            morning_routine_mins: settings.morning_routine_mins,
             timezone: profile.timezone || DEFAULT_TIMEZONE,
-            meals_per_day: profilePrefs.meals_per_day || profile.meals_per_day || 3,
-            buffer_min: profilePrefs.buffer_min || 10,
-            weekend_intensity: profilePrefs.weekend_intensity || profile.weekend_intensity || 'light',
+            meals_per_day: settings.meals_per_day,
+            buffer_min: settings.default_buffer_duration,
+            weekend_intensity: settings.weekend_intensity,
             failure_modes: (profile.bio_data as any)?.failure_modes || [],
         },
         goals,

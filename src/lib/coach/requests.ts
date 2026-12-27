@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { resolveDaySettings, type Meal } from '@/lib/calendar/day-settings';
 import { applyCoachPatch } from './apply-patch';
 import {
     findNamedBlocks, hasEnded, isImmutableTarget, resolveComingDay, resolveTargetBlock, resolveTargetDay, shiftDate, toWords,
@@ -628,7 +629,10 @@ async function findNear(env: CoachEnv, calendar: CalendarDays, date: string, nam
         const start = minutesOf(block.start_time);
         return { start, end: start + lengthOf(block.start_time, block.end_time) };
     }
-    const { data } = await env.supabase.from('profile_preferences').select('meal_windows').eq('user_id', env.userId).maybeSingle();
-    const meal = (data?.meal_windows as any)?.[name];
-    return meal?.start && meal?.end ? { start: minutesOf(meal.start), end: minutesOf(meal.end) } : null;
+    const [{ data: profile }, { data: prefs }] = await Promise.all([
+        env.supabase.from('profiles').select('sleep_end, meal_windows, bio_data').eq('id', env.userId).maybeSingle(),
+        env.supabase.from('profile_preferences').select('wake_time, meal_windows').eq('user_id', env.userId).maybeSingle(),
+    ]);
+    const meal = resolveDaySettings(profile, prefs).meal_windows[name as Meal];
+    return meal ? { start: minutesOf(meal.start), end: minutesOf(meal.end) } : null;
 }

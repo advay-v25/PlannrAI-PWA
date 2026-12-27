@@ -1,4 +1,5 @@
 import { CoachContext } from '@/lib/coach/context-builder';
+import { resolveDaySettings } from '@/lib/calendar/day-settings';
 import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
 
 export interface ProactiveSuggestion {
@@ -15,11 +16,10 @@ export async function checkProactiveTriggers(
     userId: string,
     supabase: any
 ): Promise<ProactiveSuggestion | null> {
-    const { data: profile } = await supabase
-        .from('profiles')
-        .select('timezone, sleep_start, sleep_end, wind_down_mins')
-        .eq('id', userId)
-        .single();
+    const [{ data: profile }, { data: prefs }] = await Promise.all([
+        supabase.from('profiles').select('timezone, sleep_start, sleep_end, wind_down_mins').eq('id', userId).single(),
+        supabase.from('profile_preferences').select('sleep_start, wake_time, wind_down_min').eq('user_id', userId).maybeSingle(),
+    ]);
 
     const tz = profile?.timezone || DEFAULT_TIMEZONE;
 
@@ -33,7 +33,7 @@ export async function checkProactiveTriggers(
 
     // Check triggers in priority order
     const triggers = [
-        () => checkTomorrowOverload(userId, supabase, tomorrow, profile),
+        () => checkTomorrowOverload(userId, supabase, tomorrow, profile && resolveDaySettings(profile, prefs)),
         () => checkEnergyMismatch(userId, supabase, today, tz),
         () => checkConsecutiveMisses(userId, supabase),
         () => checkGoalBehind(userId, supabase, tz),
@@ -53,7 +53,7 @@ async function checkTomorrowOverload(
     userId: string,
     supabase: any,
     tomorrow: string,
-    profile: any
+    settings: { sleep_start: string; sleep_end: string; wind_down_mins: number } | null
 ): Promise<ProactiveSuggestion | null> {
     const { data: blocks } = await supabase
         .from('schedule_blocks')
@@ -64,15 +64,15 @@ async function checkTomorrowOverload(
 
     if (!blocks || blocks.length === 0) return null;
 
-    if (!profile) return null;
+    if (!settings) return null;
 
     const scheduledMinutes = blocks.reduce((total: number, block: any) => {
         const duration = timeToMinutes(block.end_time) - timeToMinutes(block.start_time);
         return total + duration;
     }, 0);
 
-    const sleepEnd = timeToMinutes(profile.sleep_end);
-    const sleepStart = timeToMinutes(profile.sleep_start) - (profile.wind_down_mins || 0);
+    const sleepEnd = timeToMinutes(settings.sleep_end);
+    const sleepStart = timeToMinutes(settings.sleep_start) - settings.wind_down_mins;
     const availableMinutes = sleepStart - sleepEnd;
 
     const utilizationRate = scheduledMinutes / availableMinutes;

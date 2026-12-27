@@ -5,6 +5,7 @@
  */
 
 import type { CalendarContext } from '@/lib/calendar/context-builder';
+import { plannedMeals } from '@/lib/calendar/day-settings';
 import { addDays, format, parseISO } from 'date-fns';
 import { describeCapacity } from '@/lib/scheduling/capacity';
 import { fitMorningRoutine, mergeIntervals as unionIntervals, occupiedRanges, resolvedAnchorRanges } from '@/lib/calendar/travel';
@@ -79,7 +80,7 @@ interface PlanBlock {
 
 function calculateWindDown(ctx: CalendarContext): string {
     const sleepMins = timeToMinutes(ctx.user.sleep_start);
-    const windDownStart = sleepMins - (ctx.user.wind_down_mins || 30);
+    const windDownStart = sleepMins - (ctx.user.wind_down_mins ?? 30);
     const h = Math.floor((windDownStart + 1440) % 1440 / 60);
     const m = (windDownStart + 1440) % 1440 % 60;
     return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
@@ -105,12 +106,6 @@ function minutesToTime(mins: number): string {
     const h = Math.floor(clamped / 60);
     const m = clamped % 60;
     return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
-}
-
-function safeAddMins(hhmm: string, mins: number) {
-    const [h, m] = hhmm.split(':').map(Number);
-    const total = (h * 60 + m + mins) % 1440;
-    return `${Math.floor(total / 60).toString().padStart(2, '0')}:${(total % 60).toString().padStart(2, '0')}`;
 }
 
 // ── Protocol Config (from SchedulingProtocol) ───────────────────
@@ -1498,7 +1493,9 @@ export async function generateWeekPlan(
 ): Promise<WeekPlanVariant[]> {
     const windDown = calculateWindDown(context);
     const wakeMins = timeToMinutes(context.user.sleep_end || '07:00');
-    const windDownMins = timeToMinutes(windDown);
+    const windsDown = context.user.wind_down_mins !== 0;
+    // Winding down after midnight does not end this day: without this nothing at all would fit in it
+    const windDownMins = timeToMinutes(windDown) > wakeMins ? timeToMinutes(windDown) : 1439;
     // We no longer manually constrain windows with wakeMins and windDownMins.
     // Instead, we just let Sleep and Wind Down blocks act as natural bounds.
     
@@ -1506,16 +1503,15 @@ export async function generateWeekPlan(
     // Explicitly typed: these are now read from inside the tryPush closures
     // below, which defeats TypeScript's evolving-any inference for `[]`.
     const bioTemplates: Array<{ title: string; block_type: string; start: string; end: string }> = [];
-    const mealsPerDay = context.user.meals_per_day || 3;
-    const mealWindows = context.user.meal_windows || {};
-    
     const sleepStart = context.user.sleep_start || '23:00';
     const sleepEnd = context.user.sleep_end || '07:00';
 
     if (timeToMinutes(sleepStart) < timeToMinutes(sleepEnd)) {
         // Sleep happens entirely within the same calendar day (e.g., 01:00 to 08:00 or 00:00 to 08:00)
         bioTemplates.push({ title: 'Sleep', block_type: 'sleep', start: sleepStart, end: sleepEnd });
-        if (sleepStart === '00:00') {
+        if (!windsDown) {
+            // Bedtime follows straight on the day
+        } else if (sleepStart === '00:00') {
             // Sleep starts at midnight — wind down occupies the tail end of the active calendar day
             bioTemplates.push({ title: 'Wind Down', block_type: 'wind_down', start: windDown, end: '23:59' });
         } else if (timeToMinutes(windDown) < timeToMinutes(sleepStart)) {
@@ -1527,9 +1523,9 @@ export async function generateWeekPlan(
         if (timeToMinutes(sleepStart) < 1439) { // 1439 is 23:59
             bioTemplates.push({ title: 'Sleep', block_type: 'sleep', start: sleepStart, end: '23:59' });
         }
-        if (timeToMinutes(windDown) < timeToMinutes(sleepStart)) {
+        if (windsDown && timeToMinutes(windDown) < timeToMinutes(sleepStart)) {
             bioTemplates.push({ title: 'Wind Down', block_type: 'wind_down', start: windDown, end: sleepStart });
-        } else {
+        } else if (windsDown) {
             // Wind down crosses midnight
             bioTemplates.push({ title: 'Wind Down', block_type: 'wind_down', start: windDown, end: '23:59' });
             if (timeToMinutes(sleepStart) > 0) {
@@ -1542,7 +1538,7 @@ export async function generateWeekPlan(
     // Built BEFORE the meal templates (and pushed into bioTemplates first) so the
     // Tier-2 resolver processes it first and Breakfast naturally lands after
     // wherever Morning Routine's REAL (possibly anchor-shifted) position ends up.
-    const morningRoutineMins = (context.user as any).morning_routine_mins || 0;
+    const morningRoutineMins = context.user.morning_routine_mins || 0;
     if (morningRoutineMins > 0) {
         const wakeTimeMins = timeToMinutes(context.user.sleep_end || '07:00');
         const morningRoutineEnd = wakeTimeMins + morningRoutineMins;
@@ -1554,39 +1550,9 @@ export async function generateWeekPlan(
         });
     }
 
-    if (mealsPerDay >= 1) {
-        const wakeTime = context.user.sleep_end || '07:00';
-        const effWakeMins = timeToMinutes(wakeTime) + morningRoutineMins;
-        const windowStart = (mealWindows as any)?.breakfast?.start;
-        // Prefer the user's onboarding breakfast time. If it falls during the
-        // morning routine (or before wake), the routine wins and breakfast
-        // follows immediately after it.
-        const start = (windowStart && timeToMinutes(windowStart) >= effWakeMins)
-            ? windowStart
-            : minutesToTime(effWakeMins);
-        bioTemplates.push({ title: 'Breakfast', block_type: 'meal', start, end: safeAddMins(start, 30) });
-    }
-    if (mealsPerDay >= 2) {
-        const start = (mealWindows as any)?.lunch?.start || '12:30';
-        bioTemplates.push({ title: 'Lunch', block_type: 'meal', start, end: safeAddMins(start, 45) });
-    }
-    if (mealsPerDay >= 3) {
-        let start = (mealWindows as any)?.dinner?.start || '19:30';
-        let end = safeAddMins(start, 45);
-        // Ensure dinner ends before wind down starts to avoid clashing
-        const wdMins = timeToMinutes(windDown);
-        const endMins = timeToMinutes(end);
-        if (wdMins > 720 && endMins > wdMins) {
-            // Dinner overlaps with wind down, compress or shift back
-            const startMins = timeToMinutes(start);
-            if (wdMins - startMins >= 30) {
-                end = minutesToTime(wdMins); // Compress to at least 30 mins
-            } else {
-                start = minutesToTime(wdMins - 45); // Shift back
-                end = minutesToTime(wdMins);
-            }
-        }
-        bioTemplates.push({ title: 'Dinner', block_type: 'meal', start, end });
+    // Same order as they are on the day: breakfast after the routine, dinner before winding down
+    for (const { title, start, end } of plannedMeals(context.user, { dayStart: wakeMins + morningRoutineMins, windDown: windDownMins })) {
+        bioTemplates.push({ title, block_type: 'meal', start, end });
     }
 
     const commitmentsByDay = new Map<number, ExclusionZone[]>();

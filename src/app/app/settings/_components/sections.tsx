@@ -58,7 +58,7 @@ export function Sections({ profile, preferences: saved, commitments, onChange, o
                     onNotificationsEnabledChange={onNotificationsChange}
                 />
                 {preferences && (
-                    <CoreConstraints preferences={preferences} onChange={onChange} />
+                    <CoreConstraints preferences={preferences} savedMeals={saved.meal_windows} onChange={onChange} />
                 )}
             </div>
 
