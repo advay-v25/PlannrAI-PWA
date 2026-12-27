@@ -18,6 +18,7 @@ import { GlassCard } from '@/components/ui/glass-card';
 import { GlassButton } from '@/components/ui/glass-button';
 import { GlassInput } from '@/components/ui/glass-input';
 import { PriorityBlocks, PriorityMark } from '@/components/goals/priority-blocks';
+import { PRO_ENABLED } from '@/lib/featureFlags';
 import { importanceOf } from '@/lib/goals/importance';
 import type { Goal } from '@/types/database';
 
@@ -41,6 +42,8 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
     useEffect(() => {
         import('@/lib/featureFlags').then(m => setIsPreview(m.isPreviewEnabled()));
     }, []);
+    /** Where it cannot be used it is only shown to say that it comes with Pro. */
+    const hasStrategy = isPreview || PRO_ENABLED;
 
     // Local buffering for inputs to prevent API spam on every keystroke/pixel drag
     const [localTitle, setLocalTitle] = useState(goal.title || '');
@@ -152,20 +155,22 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
                 </div>
 
                 <div className="flex items-center gap-3 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
-                    <button
-                        onClick={(e) => { 
-                            e.stopPropagation(); 
-                            if (isPreview) onOpenStrategy(goal); 
-                        }}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full transition-all text-xs font-semibold ${goal.ai_strategy
-                            ? 'bg-[var(--color-primary)]/10 text-[var(--color-primary)] hover:bg-[var(--color-primary)]/20'
-                            : 'bg-[var(--glass-bg)] hover:bg-[var(--glass-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                            } ${!isPreview && 'opacity-50 cursor-not-allowed hover:text-[var(--text-tertiary)] hover:bg-transparent'}`}
-                        title={isPreview ? "AI Strategy" : "Pro Feature - Coming Soon"}
-                    >
-                        <Sparkles className="w-3.5 h-3.5" />
-                        ✨ Strategy
-                    </button>
+                    {hasStrategy && (
+                        <button
+                            onClick={(e) => { 
+                                e.stopPropagation(); 
+                                if (isPreview) onOpenStrategy(goal); 
+                            }}
+                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full transition-all text-xs font-semibold ${goal.ai_strategy
+                                ? 'bg-[var(--color-primary)]/10 text-[var(--color-primary)] hover:bg-[var(--color-primary)]/20'
+                                : 'bg-[var(--glass-bg)] hover:bg-[var(--glass-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                                } ${!isPreview && 'opacity-50 cursor-not-allowed hover:text-[var(--text-tertiary)] hover:bg-transparent'}`}
+                            title={isPreview ? "AI Strategy" : "Pro Feature - Coming Soon"}
+                        >
+                            <Sparkles className="w-3.5 h-3.5" />
+                            ✨ Strategy
+                        </button>
+                    )}
 
                     <button className="text-xs font-semibold text-[var(--text-tertiary)] hover:text-[var(--text-primary)] transition-colors">
                         {isExpanded ? "Close" : "View →"}
@@ -299,20 +304,22 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
 
                             {/* Buttons */}
                             <div className="flex gap-3 pt-2">
-                                <GlassButton
-                                    variant="ghost"
-                                    className={`flex-1 justify-center border border-dashed border-[var(--color-primary)]/30 text-[var(--color-primary)] hover:bg-[var(--color-primary)]/5 ${!isPreview && 'opacity-50 cursor-not-allowed hover:bg-transparent'}`}
-                                    onClick={(e) => {
-                                        if (isPreview) {
-                                            onOpenStrategy(goal);
-                                        } else {
-                                            e.preventDefault();
-                                        }
-                                    }}
-                                >
-                                    <Sparkles className="w-4 h-4 mr-2" />
-                                    {goal.ai_strategy ? 'View Expert Strategy' : (isPreview ? 'Generate Expert Strategy' : 'Expert Strategy (Pro - Soon)')}
-                                </GlassButton>
+                                {hasStrategy && (
+                                    <GlassButton
+                                        variant="ghost"
+                                        className={`flex-1 justify-center border border-dashed border-[var(--color-primary)]/30 text-[var(--color-primary)] hover:bg-[var(--color-primary)]/5 ${!isPreview && 'opacity-50 cursor-not-allowed hover:bg-transparent'}`}
+                                        onClick={(e) => {
+                                            if (isPreview) {
+                                                onOpenStrategy(goal);
+                                            } else {
+                                                e.preventDefault();
+                                            }
+                                        }}
+                                    >
+                                        <Sparkles className="w-4 h-4 mr-2" />
+                                        {goal.ai_strategy ? 'View Expert Strategy' : (isPreview ? 'Generate Expert Strategy' : 'Expert Strategy (Pro - Soon)')}
+                                    </GlassButton>
+                                )}
 
                                 {isPreview && (
                                     <GlassButton

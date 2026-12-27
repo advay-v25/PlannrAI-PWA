@@ -1,7 +1,7 @@
 // Removed @ts-nocheck
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -16,6 +16,7 @@ import { RealtimeSync } from '@/components/realtime-sync';
 import { isReviewPage } from '@/components/daily-review/review-tabs';
 import { ReviewPrompts } from '@/components/daily-review/review-prompts';
 import { useDailyReview } from '@/hooks/use-daily-review';
+import { PRO_ENABLED } from '@/lib/featureFlags';
 
 type NavItem = {
     href: string;
@@ -43,11 +44,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     const dailyReview = useDailyReview();
 
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
-
-    const [isPreview, setIsPreview] = useState(false);
-    useEffect(() => {
-        import('@/lib/featureFlags').then(m => setIsPreview(m.isPreviewEnabled()));
-    }, []);
 
     return (
         <ErrorBoundary>
@@ -135,26 +131,27 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 </nav>
 
                 <div className="p-4 border-t border-[var(--glass-border)] flex flex-col gap-3 overflow-hidden">
-                    {/* Pro Upgrade Button */}
-                    <Link
-                        href="/app/pro"
-                        title={isSidebarCollapsed ? "Upgrade to Pro" : undefined}
-                        className={cn(
-                            "flex items-center gap-3 px-4 py-3 rounded-xl bg-orange-500/10 border border-orange-500/20 hover:bg-orange-500/20 transition-all cursor-pointer group whitespace-nowrap shadow-[0_0_15px_rgba(249,115,22,0.1)]", 
-                            isSidebarCollapsed && "justify-center px-0"
-                        )}
-                    >
-                        <div className="w-8 h-8 rounded-full bg-gradient-to-br from-orange-400 to-orange-600 flex items-center justify-center group-hover:scale-110 transition-transform shadow-[0_0_10px_rgba(249,115,22,0.5)] flex-shrink-0">
-                            <Sparkles className="w-4 h-4 text-white" />
-                        </div>
-                        {!isSidebarCollapsed && (
-                            <div className="flex-1 min-w-0 flex flex-col justify-center">
-                                <p className="text-sm font-bold text-orange-400 group-hover:text-orange-300 transition-colors truncate flex items-center gap-2">
-                                    Upgrade to Pro
-                                </p>
+                    {PRO_ENABLED && (
+                        <Link
+                            href="/app/pro"
+                            title={isSidebarCollapsed ? "Upgrade to Pro" : undefined}
+                            className={cn(
+                                "flex items-center gap-3 px-4 py-3 rounded-xl bg-orange-500/10 border border-orange-500/20 hover:bg-orange-500/20 transition-all cursor-pointer group whitespace-nowrap shadow-[0_0_15px_rgba(249,115,22,0.1)]", 
+                                isSidebarCollapsed && "justify-center px-0"
+                            )}
+                        >
+                            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-orange-400 to-orange-600 flex items-center justify-center group-hover:scale-110 transition-transform shadow-[0_0_10px_rgba(249,115,22,0.5)] flex-shrink-0">
+                                <Sparkles className="w-4 h-4 text-white" />
                             </div>
-                        )}
-                    </Link>
+                            {!isSidebarCollapsed && (
+                                <div className="flex-1 min-w-0 flex flex-col justify-center">
+                                    <p className="text-sm font-bold text-orange-400 group-hover:text-orange-300 transition-colors truncate flex items-center gap-2">
+                                        Upgrade to Pro
+                                    </p>
+                                </div>
+                            )}
+                        </Link>
+                    )}
 
                     <Link
                         href="/app/settings"
