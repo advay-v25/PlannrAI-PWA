@@ -17,11 +17,12 @@ import { format, formatDistanceToNow, startOfWeek, endOfWeek, isWithinInterval, 
 import { RichTextEditor } from './RichTextEditor';
 import { WeeklyStatsBar } from './WeeklyStatsBar';
 import { DndContext, DragOverlay, PointerSensor, TouchSensor, useSensor, useSensors, defaultDropAnimationSideEffects, type DragStartEvent, type DragEndEvent } from '@dnd-kit/core';
-import { SortableContext, arrayMove, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
+import { SortableContext, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { useDroppable } from '@dnd-kit/core';
 import { SLOW_SCROLL } from '@/lib/drag-scroll';
 import { inColumnUnder } from '@/lib/note-column';
+import { byPlace, colorOf, moveNote } from '@/lib/note-order';
 
 const DEFAULT_LABELS = {
     teal: 'Notes',
@@ -247,89 +248,14 @@ function Board({ todos, addTodo, updateTodo, deleteTodo, reorderTodos }: Todos) 
         }
 
         // Within-column reorder
-        const sortColumn = (columnTodos: TodoItem[]) => {
-            return [...columnTodos].sort((a, b) => {
-                const aPinned = a.description?.includes('[pinned:true]') ? 1 : 0;
-                const bPinned = b.description?.includes('[pinned:true]') ? 1 : 0;
-                if (aPinned !== bPinned) return bPinned - aPinned;
-        
-                const aOrder = a.order_index ?? 0;
-                const bOrder = b.order_index ?? 0;
-                if (aOrder !== bOrder) return aOrder - bOrder;
-        
-                if (a.due_date && b.due_date) {
-                    const dateCmp = new Date(a.due_date).getTime() - new Date(b.due_date).getTime();
-                    if (dateCmp !== 0) return dateCmp;
-                } else if (a.due_date) {
-                    return -1;
-                } else if (b.due_date) {
-                    return 1;
-                }
-        
-                return (b.created_at || '').localeCompare(a.created_at || '');
-            });
-        };
-
-        const columnTodos = sortColumn(activeTodos.filter(t => {
-            const match = (t.description || '').match(/^\[color:(teal|purple|orange|blue|pink)\]\s*/i);
-            const c = match ? match[1].toLowerCase() : 'teal';
-            return c === currentColor;
-        }));
-
-        const oldIndex = columnTodos.findIndex(t => t.id === activeIdStr);
-        const newIndex = columnTodos.findIndex(t => t.id === overIdStr);
-
-        if (oldIndex !== -1 && newIndex !== -1) {
-            const newColumnOrder = arrayMove(columnTodos, oldIndex, newIndex);
-            
-            // Reconstruct global todos array to preserve absolute order for other columns
-            const newTodos = [...todos];
-            const globalIndices = columnTodos.map(ct => todos.findIndex(t => t.id === ct.id)).sort((a, b) => a - b);
-            
-            newColumnOrder.forEach((item, i) => {
-                const globalIndex = globalIndices[i];
-                if (globalIndex !== -1) {
-                    newTodos[globalIndex] = item;
-                }
-            });
-            
-            reorderTodos(newTodos);
-        }
-    };
-
-    // Columns (sort using the same logic)
-    const sortColumnLogic = (a: TodoItem, b: TodoItem) => {
-        const aPinned = a.description?.includes('[pinned:true]') ? 1 : 0;
-        const bPinned = b.description?.includes('[pinned:true]') ? 1 : 0;
-        if (aPinned !== bPinned) return bPinned - aPinned;
-
-        const aOrder = a.order_index ?? 0;
-        const bOrder = b.order_index ?? 0;
-        if (aOrder !== bOrder) return aOrder - bOrder;
-
-        if (a.due_date && b.due_date) {
-            const dateCmp = new Date(a.due_date).getTime() - new Date(b.due_date).getTime();
-            if (dateCmp !== 0) return dateCmp;
-        } else if (a.due_date) {
-            return -1;
-        } else if (b.due_date) {
-            return 1;
-        }
-
-        return (b.created_at || '').localeCompare(a.created_at || '');
+        if (activeTodos.some(t => t.id === overIdStr)) reorderTodos(moveNote(todos, activeIdStr, overIdStr));
     };
 
     const columns = (Object.keys(DEFAULT_LABELS) as Array<keyof typeof DEFAULT_LABELS>).map(color => {
-        const columnTodos = activeTodos.filter(t => {
-            const match = (t.description || '').match(/^\[color:(teal|purple|orange|blue|pink)\]\s*/i);
-            const c = match ? match[1].toLowerCase() : 'teal';
-            return c === color;
-        });
-
         return {
             color,
             label: labels[color],
-            todos: [...columnTodos].sort(sortColumnLogic)
+            todos: activeTodos.filter(t => colorOf(t) === color).sort(byPlace)
         };
     });
 

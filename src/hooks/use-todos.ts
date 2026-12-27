@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect } from 'react';
 import { apiClient } from '@/lib/api-client';
 import { toast } from 'sonner';
 import { dispatchAppEvent } from '@/lib/events';
+import { orderSaver, withOrder } from '@/lib/note-order';
 
 export interface TodoItem {
     id: string;
@@ -20,6 +21,14 @@ export function useTodos() {
     const [isLoading, setIsLoading] = useState(true);
     /** They could not be loaded: not the same as having none. */
     const [hasFailed, setHasFailed] = useState(false);
+
+    const [saveOrder] = useState(() => orderSaver(
+        notes => apiClient.post('/api/todos', { action: 'reorder_todos', updates: notes.map(({ id, order_index }) => ({ id, order_index })) }),
+        saved => {
+            setTodos(prev => withOrder(prev, saved));
+            toast.error('The new order could not be saved. Your notes are back where they were.');
+        },
+    ));
 
     const loadTodos = useCallback(async () => {
         setHasFailed(false);
@@ -111,9 +120,10 @@ export function useTodos() {
     };
 
     const reorderTodos = async (reorderedTodos: TodoItem[]) => {
-        setTodos(reorderedTodos);
-        const updates = reorderedTodos.map((t, index) => ({ id: t.id, order_index: index }));
-        await apiClient.post('/api/todos', { action: 'reorder_todos', updates });
+        // The columns sort by this, so it has to be the new one at once
+        const placed = reorderedTodos.map((t, index) => ({ ...t, order_index: index }));
+        setTodos(placed);
+        await saveOrder(todos, placed);
     };
 
     return {
