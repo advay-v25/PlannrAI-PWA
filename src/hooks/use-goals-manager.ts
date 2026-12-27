@@ -3,6 +3,7 @@ import { useGoalsStore, useUserStore } from '@/stores'; // Assuming these exist
 import { apiClient } from '@/lib/api-client';
 import { useToast } from '@/components/ui/toast';
 import type { Goal } from '@/types/database';
+import type { GoalThisWeek } from '@/lib/goals/week-percent';
 import { dispatchAppEvent } from '@/lib/events';
 
 export interface GoalCapacity {
@@ -92,7 +93,8 @@ export function useGoalsManager() {
         try {
             const response = await apiClient.post<{ goal: Goal }>('/api/goals', goalData);
             if (response?.goal) {
-                addGoal(response.goal);
+                const created: GoalThisWeek = { ...response.goal, minutes_this_week: 0 };
+                addGoal(created);
                 showToast('✅ Goal created! Calendar updated.', 'success');
                 fetchGoals(); // Refresh capacity
                 dispatchAppEvent({ type: 'calendar-refresh' });

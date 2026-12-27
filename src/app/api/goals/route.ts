@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/server';
 import { z } from 'zod';
 import { GoalWritableSchema } from '@/lib/goals/schema';
 import { zSanitizedString, validateWithZod } from '@/lib/security/zod-validator';
+import { minutesThisWeek } from '@/lib/goals/this-week';
 import { computeWeekCapacity, computeDayCapacities, busiestDay } from '@/lib/scheduling/capacity';
 
 export const dynamic = 'force-dynamic';
@@ -18,7 +19,7 @@ export const GET = secureApiRoute(
         const parentId = searchParams.get('parent_id');
 
         // Parallel Fetch: Goals, Commitments (Anchors), User Preferences (if stored)
-        const [goalsRes, anchorsRes, profileRes] = await Promise.all([
+        const [goalsRes, anchorsRes, profileRes, thisWeek] = await Promise.all([
             // 1. Goals
             (async () => {
                 let query = supabase
@@ -36,7 +37,9 @@ export const GET = secureApiRoute(
             // 2. Anchors (Commitments)
             supabase.from('commitments').select('days_of_week, start_time, end_time, travel_time_before, travel_time_after').eq('user_id', context.userId),
             // 3. Profile for capacity math
-            supabase.from('profiles').select('sleep_start, sleep_end, wind_down_mins, morning_routine_mins, meals_per_day').eq('id', context.userId).maybeSingle()
+            supabase.from('profiles').select('sleep_start, sleep_end, wind_down_mins, morning_routine_mins, meals_per_day').eq('id', context.userId).maybeSingle(),
+            // 4. What was done this week
+            minutesThisWeek(supabase, context.userId)
         ]);
 
         if (goalsRes.error) return apiError('Failed to fetch goals', 500);
@@ -62,7 +65,7 @@ export const GET = secureApiRoute(
         const percentage = available_min_per_day > 0 ? Math.round((committed_min_per_day / available_min_per_day) * 100) : 0;
 
         return apiSuccess({
-            goals,
+            goals: thisWeek ? goals.map(goal => ({ ...goal, minutes_this_week: thisWeek.get(goal.id) ?? 0 })) : goals,
             capacity: {
                 total_minutes: available_min_per_day + committed_min_per_day,
                 used_minutes: committed_min_per_day,

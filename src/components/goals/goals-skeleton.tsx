@@ -9,7 +9,7 @@ import { LoadCard } from './load-card';
 /** Nobody sees this: only the shape of it. */
 export const STAND_IN_GOAL = {
     id: 'stand-in', title: 'Prepare for exams', category: 'mind', status: 'active', importance: 'medium',
-    weekly_target_minutes: 420, days_per_week: 7, minutes_per_day: 60, total_completed_minutes: 0, energy_demand: 'medium',
+    weekly_target_minutes: 420, days_per_week: 7, minutes_per_day: 60, minutes_this_week: 0, energy_demand: 'medium',
 } as unknown as Goal;
 
 const CAPACITY: GoalCapacity = {

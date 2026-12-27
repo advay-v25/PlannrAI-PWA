@@ -22,10 +22,11 @@ import { PRO_ENABLED } from '@/lib/featureFlags';
 import { importanceOf } from '@/lib/goals/importance';
 import { targetOf, targetUpdate, type Target as GoalTarget } from '@/lib/goals/target';
 import { DAYS, daysSpoken, MINUTES, minutesSpoken } from '@/lib/motion/slider';
+import { weekPercent, type GoalThisWeek } from '@/lib/goals/week-percent';
 import type { Goal } from '@/types/database';
 
 interface GoalCardProps {
-    goal: Goal;
+    goal: GoalThisWeek;
     onUpdate: (id: string, updates: Partial<Goal>) => void;
     onDelete: (id: string) => void;
     onOpenStrategy: (goal: Goal) => void;
@@ -121,12 +122,9 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
                                     <span className="font-mono text-[var(--text-secondary)]"><span style={{ color: activeColor }}>{goal.weekly_target_minutes || 0}m</span>/wk</span>
                                 </div>
                                 {/* Weekly Progress Bar */}
-                                {(goal.weekly_target_minutes || 0) > 0 && (() => {
-                                    const achieved = goal.total_completed_minutes || 0;
-                                    const target = goal.weekly_target_minutes || 1;
-                                    const pct = Math.min(100, Math.round((achieved / target) * 100));
-                                    
-                                    return (
+                                {(() => {
+                                    const pct = weekPercent(goal);
+                                    return pct !== null && (
                                         <div className="flex items-center gap-3 max-md:flex-1 max-md:gap-2">
                                             <div className="flex-1 h-2 max-md:h-1.5 bg-[var(--glass-bg)] rounded-full overflow-hidden relative shadow-inner">
                                                 {pct > 0 && (
