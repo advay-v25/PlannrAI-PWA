@@ -221,7 +221,8 @@ export function ConfirmChangesModal({
                                         the same weekly total — only the days and times move.
                                     </li>
                                     <li>
-                                        <strong>Your goals stay exactly as they are.</strong> This changes
+                                        <strong>Your goals stay exactly as they are.</strong>{' '}
+                                        This changes
                                         this week&apos;s calendar only — edit them on the Goals page if you
                                         want a permanent change.
                                     </li>

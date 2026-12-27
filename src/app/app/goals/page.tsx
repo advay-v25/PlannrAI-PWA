@@ -146,7 +146,8 @@ function GoalsProblem({ error, onRetry }: { error: { message: string; rateLimite
                     Couldn&apos;t load your goals
                 </h3>
                 <p className="text-sm text-[var(--text-secondary)] mt-2">
-                    <strong>Your goals are safe</strong> — this is a loading problem, not an empty
+                    <strong>Your goals are safe</strong>{' '}
+                    — this is a loading problem, not an empty
                     account. Don&apos;t re-create them.
                 </p>
                 <p className="text-xs text-[var(--text-muted)] mt-2 font-mono break-words">

@@ -522,7 +522,7 @@ export default function WeeklyReviewPage() {
     // §4: hours the scheduler could not place. Information, NOT something to
     // accept — the remedies are the user's: edit the goal, or free up time.
     const notices: Array<{ goal_id: string; title: string; minutes: number; of_minutes: number }> =
-        (stats as any)?.unplaceable_notices || [];
+        ((stats as any)?.unplaceable_notices || []).filter((n: any) => n.minutes > 0 && n.of_minutes > 0);
     const untouched: Array<{ goal_id: string; title: string; weekly_minutes: number }> =
         (stats as any)?.untouched_goals || [];
 
@@ -1051,7 +1051,8 @@ export default function WeeklyReviewPage() {
                                         {notices.map((n) => (
                                             <li key={n.goal_id} className="max-md:[overflow-wrap:anywhere] text-sm text-[var(--text-secondary)]">
                                                 <strong>{n.title}:</strong> {formatMins(n.minutes)} of your{' '}
-                                                {formatMins(n.of_minutes)} couldn&apos;t be placed next week.
+                                                {formatMins(n.of_minutes)}{' '}
+                                                couldn&apos;t be placed next week.
                                                 Everything that fits is scheduled — to change this, edit the
                                                 goal on the Goals page or free up some time.
                                             </li>
