@@ -163,6 +163,17 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
         if (atBottom.current) toBottom();
     }, [messages, isTyping, isSlow, proactiveSuggestion, isFirstLoad, error, showThemes]);
 
+    // The keyboard, a longer message or turning the phone leaves the thread another height: its end stays in sight
+    useEffect(() => {
+        const el = thread.current;
+        if (!el) return;
+        const sizes = new ResizeObserver(() => {
+            if (atBottom.current) el.scrollTop = el.scrollHeight;
+        });
+        sizes.observe(el);
+        return () => sizes.disconnect();
+    }, []);
+
     const showEarlier = async () => {
         const el = thread.current;
         if (!el) return;
@@ -304,7 +315,7 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
                 </aside>
 
                 <div className="flex-1 min-w-0 min-h-0 flex flex-col relative">
-                    <header className="h-14 shrink-0 pl-4 pr-2 flex items-center gap-1 border-b border-[var(--bubble-line)] bg-[var(--chat-surface)]">
+                    <header className="h-14 max-md:h-10 shrink-0 pl-4 pr-2 max-md:pl-3.5 max-md:pr-1 flex items-center gap-1 border-b border-[var(--bubble-line)] bg-[var(--chat-surface)]">
                         <DonnaAvatar />
                         <h1 className="ml-1.5 flex-1 min-w-0 truncate text-[15px] font-semibold text-[var(--text-primary)]">{coachName}</h1>
                         <button
@@ -336,7 +347,7 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
 
                     {showChats && (
                         <div
-                            className="md:hidden absolute inset-x-0 top-14 bottom-0 z-20 overflow-y-auto pt-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)]"
+                            className="md:hidden absolute inset-x-0 top-10 bottom-0 z-20 overflow-y-auto pt-2 pb-[calc(var(--safe-bottom)+0.5rem)]"
                             style={{ background: 'var(--chat-background)' }}
                             onKeyDown={e => {
                                 if (e.key !== 'Escape') return;
@@ -350,7 +361,7 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
                     )}
 
                     <div ref={thread} onScroll={onScroll} tabIndex={-1} className="outline-none! shadow-none! flex-1 min-h-0 overflow-y-auto overscroll-contain [overflow-anchor:none]">
-                        <div role="log" aria-label={`Chat with ${coachName}`} className={cn('relative mx-auto w-full max-w-[720px] min-h-full px-4 py-4 flex flex-col', isEmpty ? 'justify-center' : 'justify-end')}>
+                        <div role="log" aria-label={`Chat with ${coachName}`} className={cn('relative mx-auto w-full max-w-[720px] min-h-full px-4 py-4 max-md:px-3.5 max-md:pt-3 max-md:pb-2 flex flex-col', isEmpty ? 'justify-center' : 'justify-end')}>
                             {hasMore && (
                                 <button onClick={showEarlier} disabled={isLoadingHistory} className={`chat-note ${LINK} self-center`}>Earlier messages</button>
                             )}
@@ -431,7 +442,7 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
 
                     <p role="status" className="sr-only">{isTyping ? `${coachName} is typing` : ''}</p>
 
-                    <div className="relative shrink-0 mx-auto w-full max-w-[720px] px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] md:pb-3">
+                    <div className="relative shrink-0 mx-auto w-full max-w-[720px] px-4 pt-2 max-md:px-2.5 max-md:pt-1.5 max-md:pb-[max(6px,var(--safe-bottom))] md:pb-3">
                         {hasNewBelow && (
                             <button
                                 onClick={toBottom}
@@ -456,7 +467,7 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
                             </div>
                         ) : (
                             <>
-                                {prompts === 'row' && <div className={cn('coach-fade mb-2 flex flex-wrap gap-2', roomForThemes)}>
+                                {prompts === 'row' && <div className={cn('coach-fade mb-2 flex flex-wrap gap-2 max-md:-mx-2.5 max-md:-mt-1.5 max-md:mb-0.5 max-md:px-2.5 max-md:py-1.5 max-md:flex-nowrap max-md:overflow-x-auto max-md:[scrollbar-width:none]', roomForThemes)}>
                                     {(Object.keys(QUICK_ACTION_LABELS) as QuickAction[]).map(action => (
                                         <button key={action} onClick={() => quick(action)} disabled={isTyping} className={CHIP}>{QUICK_ACTION_LABELS[action]}</button>
                                     ))}

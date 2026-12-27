@@ -1,7 +1,7 @@
 import { ProactiveSuggestion } from '@/types/coach-v4';
 import { CoachMessageBubble, DonnaRow } from './CoachMessageBubble';
 
-export const CHIP = 'chat-surface min-h-9 px-3.5 rounded-full text-[13px] text-[var(--text-primary)] disabled:text-[var(--text-tertiary)]';
+export const CHIP = 'chat-surface shrink-0 min-h-9 px-3.5 rounded-full text-[13px] text-[var(--text-primary)] disabled:text-[var(--text-tertiary)]';
 
 const ACT = 'min-h-9 px-3.5 rounded-full border border-[var(--bubble-line)] text-[13px] font-semibold bg-[var(--color-primary-soft)] text-white';
 
