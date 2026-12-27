@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect, useLayoutEffect, useMemo, type RefObject } from 'react';
 import { format, addDays, startOfWeek, isSameDay, differenceInCalendarDays, differenceInMinutes } from 'date-fns';
-import { DndContext, rectIntersection, useDraggable, useDroppable, DragEndEvent, useSensor, useSensors, MouseSensor, TouchSensor, type ClientRect, type CollisionDetection } from '@dnd-kit/core';
+import { DndContext, rectIntersection, useDraggable, useDroppable, DragEndEvent, type DragStartEvent, useSensor, useSensors, MouseSensor, TouchSensor, type ClientRect, type CollisionDetection } from '@dnd-kit/core';
 import { PriorityMark } from '@/components/goals/priority-blocks';
 import { importanceOf } from '@/lib/goals/importance';
 import { cn } from '@/lib/utils';
@@ -16,6 +16,8 @@ import { usePremiumCalendar } from './premium-calendar-styles';
 import { useIsPhone } from '@/hooks/use-is-phone';
 import { dayUnder, dropTime, endAtNext, FIRST_HOUR, heightOf, LAPTOP, PHONE, quarterUnder, startEdge, type GridSize, type HeldBlock } from '@/lib/calendar/grid-size';
 import { SLOW_SCROLL } from '@/lib/drag-scroll';
+import { getEventCoordinates } from '@dnd-kit/utilities';
+import { HeldBlockCard, placeOf, type Place, type Point } from './held-block';
 import { PhoneBlock } from './phone-block';
 import { PhoneDays } from './phone-days';
 import { blockDisplayRange, isAnchorBlock, resolveDayTravel, type Travel } from '@/lib/calendar/travel';
@@ -86,8 +88,12 @@ const lengthOf = (block: { start_time: string; end_time: string }) =>
     differenceInMinutes(new Date(`2000-01-01T${block.end_time}`), new Date(`2000-01-01T${block.start_time}`));
 
 /** The hour in which a held block will start. The library would take the one it covers most, which for a long block is a later one. */
-const startingHour = (size: GridSize): CollisionDetection => args => {
+const startingHour = (size: GridSize, seen: () => { top: number; bottom: number } | null): CollisionDetection => args => {
     if (rectIntersection(args).length === 0) return [];
+    // The hours go on above and below what is seen of them. Nobody means to put a block there
+    const { top, bottom } = args.collisionRect;
+    const grid = seen();
+    if (grid && (bottom <= grid.top || top >= grid.bottom)) return [];
     const days: ClientRect[] = [];
     for (let rect; (rect = args.droppableRects.get(`cell-${days.length}-${FIRST_HOUR}`));) days.push(rect);
     const day = dayUnder(args.collisionRect, days);
@@ -481,7 +487,29 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
         return out;
     }, [planningPhase, incomingBlocks, blocks, days, wakeTime, windDownTime, dayTravel, cellHeight]);
 
+    const pointer = useRef<Point>({ x: 0, y: 0 });
+    const keepPointer = (e: React.PointerEvent) => { pointer.current = { x: e.clientX, y: e.clientY }; };
+    const [held, setHeld] = useState<Held | null>(null);
+
+    const cardOf = (id: string) => gridRef.current?.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(id)}"]`) ?? null;
+    const handleDragStart = ({ active, activatorEvent }: DragStartEvent) => {
+        const id = String(active.id);
+        const card = cardOf(id);
+        const dayIndex = days.findIndex(day => format(day, 'yyyy-MM-dd') === blocks.find(b => b.id === id)?.date);
+        const layout = dayLayouts.get(dayIndex)?.get(id);
+        if (!card || !layout) return;
+        setHeld({
+            id, layout, from: placeOf(card), grabbedAt: getEventCoordinates(activatorEvent) ?? pointer.current,
+            travel: dayTravel.get(dayIndex)?.get(id) || NO_TRAVEL, look: card.closest<HTMLElement>('.calendar-page'), target: null,
+        });
+    };
+    /** Wherever the block is after this, there it goes: to its new place, or back. */
+    const letGo = () => setHeld(prev => prev && { ...prev, target: () => cardOf(prev.id) });
+    const heldBlock = held && blocks.find(b => b.id === held.id);
+    if (held && !heldBlock) setHeld(null);
+
     const handleDragEnd = (event: DragEndEvent) => {
+        letGo();
         const { active, over } = event;
         if (!over) return;
 
@@ -514,7 +542,13 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
         onBlockMove(active.id as string, targetDate, targetStart, targetEnd);
     };
 
-    const collisionDetection = useMemo(() => startingHour(size), [size]);
+    const collisionDetection = useMemo(() => startingHour(size, () => {
+        const grid = gridRef.current;
+        if (!grid) return null;
+        const names = grid.querySelector('[data-day-names]')?.getBoundingClientRect().bottom;
+        const { top, bottom } = grid.getBoundingClientRect();
+        return { top: names ?? top, bottom };
+    }), [size]);
 
     // MouseSensor (not PointerSensor) alongside TouchSensor: PointerSensor
     // also fires for touch pointer events, which raced against TouchSensor's
@@ -528,14 +562,15 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
     );
 
     return (
-        <DndContext onDragEnd={handleDragEnd} sensors={sensors} collisionDetection={collisionDetection} autoScroll={isPhone ? SLOW_SCROLL : true}>
+        <DndContext onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragCancel={letGo} sensors={sensors} collisionDetection={collisionDetection} autoScroll={isPhone ? SLOW_SCROLL : true}>
             <div className={cn("h-full relative no-scrollbar overscroll-contain [-webkit-overflow-scrolling:touch] [touch-action:pan-x_pan-y]", viewMode === 'day' ? "overflow-y-auto overflow-x-hidden" : "overflow-auto")} ref={gridRef}
+                onPointerDownCapture={keepPointer} onPointerMoveCapture={keepPointer}
                 onScroll={e => { if (isPhone && topHour) topHour.current = e.currentTarget.scrollTop / PHONE.hour; }}>
                 <div className="calendar-galaxy-bg themed:hidden" />
 
                 {isPhone ? <PhoneDays days={days} blocks={blocks} isWeek={viewMode === 'week'} loadPhase={loadPhase} /> : (
                 /* Day Headers. As wide as the days in a theme, or blocks show beside it when it scrolls sideways. */
-                <div className="sticky top-0 z-20 themed:w-max themed:min-w-full flex border-b border-[var(--glass-border)] bg-[var(--color-bg-primary)] shadow-lg">
+                <div data-day-names className="sticky top-0 z-20 themed:w-max themed:min-w-full flex border-b border-[var(--glass-border)] bg-[var(--color-bg-primary)] shadow-lg">
                     <div className="w-14 shrink-0 sticky left-0 z-30 bg-[var(--color-bg-primary)] border-r border-[var(--glass-border)]" />
                     {days.map((day, i) => {
                         const isToday = isSameDay(day, new Date());
@@ -664,6 +699,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                             isDayView={viewMode === 'day'}
                                             size={size}
                                             index={index}
+                                            held={held?.id !== block.id ? null : held?.target ? 'landing' : 'held'}
                                         />
                                     );
                                     // Only wrapped while planning. `display:
@@ -744,6 +780,18 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                     })}
                 </div>
             </div>
+            {held && heldBlock && (
+                <HeldBlockCard
+                    key={held.id}
+                    {...held}
+                    pointer={pointer}
+                    onLanded={() => setHeld(null)}
+                    className={cn(lookOf(heldBlock, partsOf(heldBlock, held.travel, held.layout, size).body, size),
+                        'shadow-[0_20px_40px_rgba(249,115,22,0.4)] ring-2 ring-orange-400/80 themed:shadow-xl themed:ring-[var(--chat-ring)]')}
+                >
+                    <BlockFace block={heldBlock} travel={held.travel} layout={held.layout} isDayView={viewMode === 'day'} size={size} />
+                </HeldBlockCard>
+            )}
         </DndContext>
     );
 }
@@ -767,48 +815,59 @@ function DroppableHour({ dayIndex, hour, size, onClick }: { dayIndex: number; ho
     );
 }
 
-function BlockCard({ block, travel: resolvedTravel, layout, onClick, isDayView, size, index = 0 }: { block: any; travel: Travel; layout: LayoutBlock; onClick: () => void; isDayView?: boolean; size: GridSize; index?: number }) {
-    const colors = getBlockColors(block);
-    const isDone = block.status === 'done';
-    const isMissed = block.status === 'missed' || block.status === 'cancelled';
+/** A block that is held or on its way to its place, and what is needed to draw it. */
+interface Held {
+    id: string;
+    layout: LayoutBlock;
+    travel: Travel;
+    from: Place;
+    grabbedAt: Point;
+    look: HTMLElement | null;
+    target: (() => HTMLElement | null) | null;
+}
 
+interface CardProps {
+    block: any;
+    travel: Travel;
+    layout: LayoutBlock;
+    isDayView: boolean;
+    size: GridSize;
+}
+
+/** How high a block is drawn, and its travel and itself in that. */
+function partsOf(block: any, resolvedTravel: Travel, layout: LayoutBlock, size: GridSize) {
     // Travel bands (day-resolved): the layout already spans the travel-inclusive
     // range. A merged band between two anchors belongs to one of them only, so
     // it is drawn once.
     const travel = blockDisplayRange(block, resolvedTravel);
-    const cardHeight = heightOf(layout, size);
-    const beforePx = (travel.before / 60) * size.hour;
-    const afterPx = (travel.after / 60) * size.hour;
-    const bodyHeight = cardHeight - beforePx - afterPx;
+    const height = heightOf(layout, size);
+    const before = (travel.before / 60) * size.hour;
+    const after = (travel.after / 60) * size.hour;
+    return { travel, height, before, after, body: height - before - after };
+}
 
-    const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+const lookOf = (block: any, bodyHeight: number, size: GridSize) => {
+    const colors = getBlockColors(block);
+    return cn(
+        // Isolated in a theme, as the blur does without one: a short block runs on under the next
+        "rounded-xl overflow-hidden flex flex-col themed:isolate backdrop-blur-xl shadow-lg",
+        colors.bg, colors.border, colors.borderWidth, colors.glow,
+        STATUS_STYLES[block.status] || '',
+        // A long press moves it, so it selects nothing
+        size.isPhone && 'select-none [-webkit-touch-callout:none]',
+        size.isPhone && (bodyHeight < 24 ? 'rounded-[5px]' : 'rounded-lg')
+    );
+};
+
+function BlockCard({ onClick, index = 0, held, ...card }: CardProps & { onClick: () => void; index?: number; held: 'held' | 'landing' | null }) {
+    const { block, layout, isDayView, size } = card;
+    const { height, before, body } = partsOf(block, card.travel, layout, size);
+
+    const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
         id: block.id,
-        data: { length: lengthOf(block), height: cardHeight, before: beforePx } satisfies HeldBlock,
+        data: { length: lengthOf(block), height, before } satisfies HeldBlock,
         disabled: block.is_locked || block.block_type === 'anchor' || block.block_type === 'meal' || block.block_type === 'sleep'
     });
-
-    // Only once the goal itself is here: no guess in the meantime
-    const importance = block.goal_id && block.goal ? importanceOf(block.goal) : null;
-    const view = isDayView ? 'day' : 'week';
-    const { left, top, from } = PRIORITY_PLACE[view];
-    const isLow = bodyHeight < from;
-
-    // dnd-kit's `transform` is a pointer *delta*, not an absolute position —
-    // it must be layered on top of the block's resting top/left/width, never
-    // replace them. Swapping the whole style object here used to make the
-    // block jump to a hardcoded size/position the instant a drag started,
-    // before jerking into following the cursor.
-    const restingStyle: React.CSSProperties = {
-        top: `${layout.top}px`,
-        height: `${cardHeight}px`,
-        ...placeAcross(layout, !!isDayView),
-    };
-
-    const style: React.CSSProperties = transform ? {
-        ...restingStyle,
-        transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
-        zIndex: 50,
-    } : restingStyle;
 
     const animatingBlocks = usePremiumCalendar(state => state.animatingBlocks);
     const animBlock = animatingBlocks.find(b => b.id === block.id);
@@ -825,29 +884,53 @@ function BlockCard({ block, travel: resolvedTravel, layout, onClick, isDayView, 
     return (
         <motion.div
             ref={setNodeRef}
-            initial={isHidden ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
-            animate={isHidden ? { opacity: 0 } : { opacity: 1, scale: 1 }}
-            transition={transform ? { duration: 0 } : { type: 'spring', stiffness: 400, damping: 30, delay: isHidden ? 0 : index * 0.05 }}
-            style={style}
+            data-block-id={block.id}
+            // On its way to this place: it is there at once, and seen when the moving one has arrived
+            initial={held === 'landing' ? false : isHidden ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
+            // Held, this is only the mark of where it came from. The one that moves is `HeldBlockCard`
+            animate={isHidden ? { opacity: 0 } : { opacity: held === 'held' ? 0.35 : 1, scale: 1 }}
+            transition={held ? { duration: 0 } : { type: 'spring', stiffness: 400, damping: 30, delay: isHidden ? 0 : index * 0.05 }}
+            style={{
+                top: `${layout.top}px`,
+                height: `${height}px`,
+                ...placeAcross(layout, isDayView),
+                ...(held === 'landing' && { visibility: 'hidden', transition: 'none' }),
+            }}
             {...listeners}
             {...attributes}
             onClick={() => { if (!isDragging) onClick(); }}
             className={cn(
-                // Isolated in a theme, as the blur does without one: a short block runs on under the next
-                "absolute rounded-xl overflow-hidden cursor-pointer flex flex-col touch-manipulation themed:isolate",
-                // Not opacity: framer-motion fades the block in, and a transition on top fades it in twice
-                "[transition-property:all,opacity] [transition-duration:300ms,0s] ease-in-out hover:scale-[1.03] hover:z-20 group backdrop-blur-xl shadow-lg",
-                isDragging ? "opacity-60 z-50 shadow-[0_20px_40px_rgba(249,115,22,0.4)] ring-2 ring-orange-400/80 scale-[1.05] themed:shadow-xl themed:ring-[var(--chat-ring)]" : colors.edge,
-                colors.bg, colors.border, colors.borderWidth, colors.glow,
-                STATUS_STYLES[block.status] || '',
-                // A long press moves it, so it selects nothing
-                size.isPhone && 'select-none [-webkit-touch-callout:none]',
-                size.isPhone && (bodyHeight < 24 ? 'rounded-[5px]' : 'rounded-lg')
+                lookOf(block, body, size),
+                "absolute cursor-pointer touch-manipulation",
+                // Not opacity: framer-motion fades the block in, and a transition on top fades it in twice.
+                // Not visibility either, or it is gone for a moment when the moving one has arrived
+                "[transition-property:all,opacity,visibility] [transition-duration:300ms,0s,0s] ease-in-out hover:scale-[1.03] hover:z-20 group",
+                !held && getBlockColors(block).edge,
             )}
         >
+            <BlockFace {...card} />
+        </motion.div>
+    );
+}
+
+/** What stands in a block. */
+function BlockFace({ block, travel: resolvedTravel, layout, isDayView, size }: CardProps) {
+    const colors = getBlockColors(block);
+    const isDone = block.status === 'done';
+    const isMissed = block.status === 'missed' || block.status === 'cancelled';
+    const { travel, before: beforePx, after: afterPx, body: bodyHeight } = partsOf(block, resolvedTravel, layout, size);
+
+    // Only once the goal itself is here: no guess in the meantime
+    const importance = block.goal_id && block.goal ? importanceOf(block.goal) : null;
+    const view = isDayView ? 'day' : 'week';
+    const { left, top, from } = PRIORITY_PLACE[view];
+    const isLow = bodyHeight < from;
+
+    return (
+        <>
             {travel.before > 0 && <TravelBand edge="before" mins={travel.before} heightPx={beforePx} isDayView={isDayView} dotClass={colors.dot} />}
             {size.isPhone ? (
-                <PhoneBlock block={block} importance={importance} height={bodyHeight} isDayView={!!isDayView} colors={colors} isDone={isDone} isMissed={isMissed} />
+                <PhoneBlock block={block} importance={importance} height={bodyHeight} isDayView={isDayView} colors={colors} isDone={isDone} isMissed={isMissed} />
             ) : (
             <div className={cn("p-2.5 flex-1 min-h-0 flex flex-col relative z-10", isDayView && "pl-5")}>
                 {importance && (
@@ -896,7 +979,7 @@ function BlockCard({ block, travel: resolvedTravel, layout, onClick, isDayView, 
             </div>
             )}
             {travel.after > 0 && <TravelBand edge="after" mins={travel.after} heightPx={afterPx} isDayView={isDayView} dotClass={colors.dot} />}
-        </motion.div>
+        </>
     );
 }
 

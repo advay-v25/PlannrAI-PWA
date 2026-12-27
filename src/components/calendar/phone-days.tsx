@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 export function PhoneDays({ days, blocks, isWeek, loadPhase }: { days: Date[]; blocks: any[]; isWeek: boolean; loadPhase: LoadPhase }) {
     const isWaiting = loadPhase === 'quiet' || loadPhase === 'shown';
     return (
-        <div className="liquid-glass liquid-glass-line sticky top-0 z-20 h-9 w-max min-w-full flex text-[12px] text-[var(--glass-text)]">
+        <div data-day-names className="liquid-glass liquid-glass-line sticky top-0 z-20 h-9 w-max min-w-full flex text-[12px] text-[var(--glass-text)]">
             <div className="shrink-0 sticky left-0 z-10 bg-[var(--color-bg-primary)] border-r border-[var(--glass-border)]" style={{ width: PHONE.hours }} />
             {days.map(day => {
                 const date = format(day, 'yyyy-MM-dd');
