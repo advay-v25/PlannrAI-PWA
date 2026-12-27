@@ -302,3 +302,28 @@ What was found:
 - The text in the menu has a contrast of at least 4.85 over every page and theme, light and dark; 4.5 is needed.
 - Two old files that nothing used, with a second menu and an old calendar frame, were deleted.
 - From 768px up only the search and Pro are gone. One side effect: a goal's name has more room at 768px.
+
+### The calendar (Prompt 80, 27 Dec 2026)
+
+Hours that can be seen at once, the same in Day and Week:
+
+| Screen | Before | Now |
+| --- | --- | --- |
+| 390x664, an iPhone in Safari | 2.3 | 8.4 |
+| 390x844, from the home screen | 3.8 | 11.2 |
+
+- **Day, Week, Optimize and Plan Week are at the very top**, and one thin line under it has the date, Today, the theme and add. Export is under the month that opens from the date. Both bars take the colours of the theme.
+- **The line with the day is glass**, and says how much is done. Its text has a contrast of at least 4.9 over every theme.
+- **Blocks show what fits**: name and time, only the name, or one small line for 15 minutes. Nothing overlaps or is cut through, down to 5 minutes.
+- **Week opens at today and now.** Changing between Day and Week keeps the time of day. "Today" always goes to now.
+- **A tap on an empty hour takes the quarter you tapped**, so 14:30 and not 14:00. The + is in the middle of the hour, so a tap on it gives half past.
+- **Dragging is slower near the edge** on a phone. It shot to the end of the day before.
+- **Adding and changing a block stays above the keyboard.** This was tried with a made-up keyboard, not a real one.
+
+From 768px up 48 pictures and 36 drags are the same as before.
+
+Found, and left because the laptop's calendar should stay as it is:
+
+- **On a laptop a dragged block of an hour or more can land wrong.** A block of 2.5 hours from 13:00, dragged down by 20 minutes, goes to 14:00. It takes the hour that the block covers most. On a phone this is right now; `dropTime` in `src/lib/calendar/grid-size.ts` can do the same for the laptop.
+
+One change does count for a laptop too: adding a block at 23:00 filled in "24:00" as its end, which is not a time. It is 23:59 now.
