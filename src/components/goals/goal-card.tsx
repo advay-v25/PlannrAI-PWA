@@ -6,7 +6,6 @@ import {
     Play,
     Pause,
     Trash2,
-    Loader2,
     Calendar,
     MoreHorizontal,
     Maximize2,

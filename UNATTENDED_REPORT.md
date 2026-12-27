@@ -4,6 +4,24 @@ Finished. Nothing has been pushed, merged or deployed, and the live database was
 
 ## 1. Needs you
 
+**Before this is on plannrai.in** (none of it is done, everything is only on your Mac):
+
+1. Look through `chore/unattended-sweep`. It holds all work since Prompt 57, more than 100 commits.
+2. **Check the database first.** The branch has one migration that `main` does not: `supabase/migrations/20260924000000_commitment_travel_time.sql` (travel time around commitments). The new code reads those two columns, among others on Goals and in the coach. I may not look in the live database, so I do not know whether it was applied. If it was not, do that before the new version goes online.
+3. Push the branch. If Vercel makes a preview of it, open that on your iPhone first and try the list below. A preview uses your real data if it has the same keys.
+4. Merge into `main`. `docs/PRODUCTION_CHECKLIST.md` says that Vercel then puts it online by itself.
+
+**Try this on your iPhone.** A real iPhone was never used here:
+
+1. Open it in Safari and from the home screen. The logo should be below the clock, and nothing cut off at the bottom.
+2. Open the menu, turn the phone, use "back". The menu should close and the page should work.
+3. Coach, Mindspace, New Goal and Settings: tap a field. It should stay above the keyboard.
+4. Calendar: scroll, go from Day to Week, drag a block, tap an empty hour.
+5. Settings: hold "Hold to clear schedule" halfway and let go. **Never hold the delete-account button to the end on your own account.**
+6. Turn on a slow connection and go through the pages. You should see the outline of each page, and nothing should jump.
+
+**Questions and older points:**
+
 - **Two deletes were not limited to the signed-in user in the code.** Removing a commitment (`api/anchors`) and deleting a block through `calendar-engine.ts`. Only the database's row-level security stood in the way. Both are fixed on `chore/unattended-sweep`. The first migration turns row-level security on for `schedule_blocks`; please check in Supabase that it is still on.
 - **Planning the week again removes blocks you ticked off today.** Earlier days are kept. An existing test says this is intended (it also covers future days, where a tick makes no sense), so I left it. Should today's finished blocks stay?
 - **Most backup AI providers fail.** Seen on 24 Dec at about 14:30: OpenRouter is out of credit, the Cerebras model `llama3.1-70b` does not exist, and Groq's `gpt-oss-120b` refuses the scheduling prompt as too long (8,376 tokens against a limit of 8,000). Gemini was sometimes overloaded. When it is, Donna can only say something went wrong.
@@ -397,3 +415,63 @@ Found, and left:
 2. **Do not hold the account button to the end with your real account.** There is no second question.
 3. Open a goal and slide the minutes quickly from side to side.
 4. On a laptop, click from Home to Review.
+
+## 13. Loading, and the check of 79 to 82
+
+### What was built (Prompt 83, 27 Dec 2026)
+
+- **Every page shows its own outline while it loads.** The outline is made of the real parts with made-up content, so the two cannot drift apart. This also happens right after a tap on a page you have not opened yet.
+- **The page fades in over the outline in a quarter of a second.** Answers within 150ms show no outline. One that is shown stays at least 300ms, so nothing flickers.
+- **It never loads for ever.** When loading fails, or after 15 seconds, there is a message with "Try again". A refresh keeps what is already there.
+- **Buttons that are busy keep their size** and say what they do, such as "Saving…". Nothing turns any more.
+- The special ones stay: Home's start screen, "Analyzing Your Week", the ghosts while a week is planned, the coach's dots.
+
+### Layout shift
+
+Measured on every page, with answers after 100ms and 2 seconds, on a phone and a laptop, light and dark. The limit was 0.02.
+
+| Page | Shift |
+| --- | --- |
+| Home, Calendar, Goals, one goal, Mindspace, Coach, Settings, daily review, history | 0 |
+| Weekly review, on a phone | 0.011 |
+| Weekly review, on a laptop | 0 |
+
+The written summary in the weekly review can be shorter or longer than its outline, since nobody knows how much the AI will write. On both screens it is below what you see at first.
+
+### What was wrong, and is fixed
+
+- **"Try again" did nothing after a request that hung.** It waited for the same stuck request, up to 90 seconds. Now it sends a new one after 10 seconds.
+- **Home made up an empty day when loading failed**, and the weekly review said "No data". Both now say that it failed.
+- **A menu that was open while the phone was turned** left a page that did not react. "Back" with the menu open had a similar problem.
+- The notices on Home have their button beside the text. The one with two buttons does not fit and still uses two lines.
+- On a phone on its side, New Goal, the plan windows and adding a block can be scrolled, and the coach stays above the keyboard.
+- Three small texts ignored their larger size on a phone, and the menu's icon still moved with reduced motion.
+- The review card no longer covers a page with a long text that you have not saved.
+
+A fresh look by a second reader found eight points in 79 to 82. Six are fixed. Two are left:
+
+- **Mindspace with the phone on its side** leaves the keyboard to Safari. Doing it ourselves pushed the field out of sight.
+- **A goal with more than 180 minutes** keeps its minutes when you only change its days (see section 12).
+
+### Turning circles that are left
+
+`animate-spin` is still used on Home's start screen, on purpose. All others, and every `Loader2`, are in parts that no page shows: `next-move`, `ai-insight-card`, `habit-stacks` and its windows, `ai-suggestion-chip`, `deviation-classifier`, `status-panel`, `context-debugger`, `goal-strategy-modal`, `strategy-option-card` and `SimpleGlobe`. Nobody can see them, so they were not changed.
+
+### What was checked
+
+- `npm test`: 1171 passed before Prompt 79, 1224 now. `tsc --noEmit`: clean. Production build: ok, in a copy.
+- In a browser against a made-up backend: pages with slow answers 176 checks, with answers that never come or fail 180 in light, and the same in dark. The menu, turning, scrolling to the end and small screens 66, windows on a phone on its side 30.
+- The checks of Prompts 79 to 82 were run again and pass. Two of the 264 for holding a button still say "failed": the test reads "Clearing…" after the answer has already come. Measured apart, the text is there exactly as long as the request takes.
+- With the processor 4 times slower, the longest picture while the menu opens over the calendar takes 34ms, so the blur stayed as it was.
+- The wipe with the menu open, and with the bubble showing: both stay in place.
+- Also in WebKit, the engine of Safari: 44 checks with slow answers pass, and 60 of 62 of going through the app. The other two are a notice at 320px that needs one more line there; nothing is cut off.
+
+### Older things that were found, and left
+
+- **Forgot, reset and set password: the button can be pressed twice** while it is working. `GlassButton` lets `disabled={false}` win over "loading".
+- Orange and green text on Home's banners, and "Weekly Review Notes", are hard to read in light mode.
+- The review card can lie over "Unsaved changes" in Settings.
+- "Recur Weekly?", "Locked?" and the button that folds the sidebar have no name for a screen reader.
+- The window for the end of the day does not keep clear of the iPhone's home line.
+- On a phone on its side, the space beside the camera is not kept free.
+- The page for one day in the history says "under construction" when there is data.
