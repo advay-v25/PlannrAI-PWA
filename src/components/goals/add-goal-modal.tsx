@@ -8,6 +8,7 @@ import { getCoachName } from '@/lib/coach/coach-name';
 import { GlassButton } from '@/components/ui/glass-button';
 import { LiquidGlassButton } from '@/components/ui/liquid-glass-button';
 import { GlassInput } from '@/components/ui/glass-input'; // Ensure this exists or use html input
+import { PriorityBlocks } from '@/components/goals/priority-blocks';
 import { useToast } from '@/components/ui/toast';
 import {
     Brain, Dumbbell, Briefcase, // Pillars
@@ -178,9 +179,12 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
                                 {(['low', 'medium', 'high'] as GoalImportance[]).map(imp => (
                                     <button
                                         key={imp}
+                                        type="button"
+                                        aria-pressed={importance === imp}
                                         onClick={() => setImportance(imp)}
-                                        className={`flex-1 rounded-xl py-2 text-xs font-semibold capitalize transition-all ${importance === imp ? 'bg-[var(--color-primary)] text-white dark:bg-white dark:text-black shadow-md' : 'bg-[var(--glass-bg)] text-[var(--text-secondary)] hover:bg-[var(--glass-bg-hover)] hover:text-[var(--text-primary)]'}`}
+                                        className={`flex-1 rounded-xl py-2 flex flex-col items-center justify-center gap-2 text-[10px] sm:text-xs font-semibold capitalize transition-all ${importance === imp ? 'bg-[var(--color-primary)] text-white dark:bg-white dark:text-black shadow-md' : 'bg-[var(--glass-bg)] text-[var(--text-secondary)] hover:bg-[var(--glass-bg-hover)] hover:text-[var(--text-primary)]'}`}
                                     >
+                                        <PriorityBlocks importance={imp} color="currentColor" size="choice" />
                                         {imp}
                                     </button>
                                 ))}
