@@ -310,6 +310,8 @@ html {
 /* The bar at the bottom of Home, on a phone, and what lies above it */
 .app-frame {
   --home-bar-height: 58px;
+  /* The strip under the line at the bottom of an iPhone. Behind the keyboard while that is open. */
+  --safe-bottom: env(safe-area-inset-bottom);
   --home-bar-bottom: max(10px, calc(env(safe-area-inset-bottom) - 4px));
   --home-bar-top: calc(var(--home-bar-bottom) + var(--home-bar-height));
 }
@@ -1211,6 +1213,53 @@ textarea::placeholder {
   }
 }
 
+/* ═══════════════════════════════════════
+   SIZES ON A PHONE
+   For the app, onboarding and the login pages (.phone-sizes), all in one place: the classes in
+   the components are the laptop's, and mean something smaller here. The front page has its own.
+   ═══════════════════════════════════════ */
+@media (width < 48rem) {
+  :root:has(.app-frame, .phone-sizes) {
+    /* Titles of cards and sections 16px, large figures 20px, titles of pages 22px */
+    --text-base: 0.875rem;
+    --text-lg: 1rem;
+    --text-xl: 1rem;
+    --text-2xl: 1.25rem;
+    --text-3xl: 1.375rem;
+    --text-4xl: 1.375rem;
+    --text-5xl: 1.375rem;
+    --text-6xl: 1.375rem;
+  }
+  /* Nothing is smaller than this, apart from the names in the bar at the bottom of Home */
+  .text-\[8px\], .text-\[9px\], .text-\[10px\], .text-\[10\.5px\] {
+    font-size: 11px;
+  }
+  input:not([type="checkbox"], [type="radio"], [type="range"]) {
+    font-size: 16px !important;
+  }
+  select, input:is([type="date"], [type="time"]) {
+    min-height: 44px;
+  }
+}
+/* Whatever is tapped has an area of at least 44px around its middle, however small it looks. In a
+   lower layer than the classes, so that a button that is placed by one stays where it is. */
+@layer base {
+  @media (width < 48rem) {
+    :where(.app-frame, .phone-sizes) :where(button, summary, a:not(p a)) {
+      position: relative;
+    }
+    :where(.app-frame, .phone-sizes) :where(button, summary, a:not(p a))::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, 44px);
+      height: max(100%, 44px);
+      transform: translate(-50%, -50%);
+    }
+  }
+}
+
 /* Visible scrollbar thumb helper inside editing areas (light mode) */
 .scrollbar-visible::-webkit-scrollbar {
   width: 6px !important;
@@ -1417,7 +1466,7 @@ textarea::placeholder {
 
 /* The menu on a phone: src/components/navigation/phone-menu.tsx. Closed, the panel is cut down to its button. */
 .phone-menu {
-  --top: calc(env(safe-area-inset-top) + 6px);
+  --top: calc(env(safe-area-inset-top) + var(--page-top, 0px) + 6px);
   --spring: cubic-bezier(0.25, 1.1, 0.35, 1);
 }
 .phone-menu-veil {

@@ -244,15 +244,15 @@ export default function HomePage() {
         <div className="flex items-center justify-between">
             <div>
                 <div className="flex items-center gap-3">
-                    <h1 className="text-4xl font-bold text-[var(--text-primary)] tracking-tight">Today</h1>
+                    <h1 className="text-4xl max-md:leading-7 font-bold text-[var(--text-primary)] tracking-tight">Today</h1>
                     <span className="w-2 h-2 rounded-full bg-orange-500 animate-scifi-blink mt-2" />
                 </div>
-                <p className="text-sm text-[var(--text-tertiary)] font-mono mt-1">
+                <p className="text-sm max-md:text-xs text-[var(--text-tertiary)] font-mono max-md:font-sans mt-1 max-md:mt-0">
                     {format(new Date(), 'EEEE, MMMM do')}
                 </p>
             </div>
-            <div className="flex items-center gap-4">
-                <div className="hidden md:block text-right">
+            <div className="hidden md:flex items-center gap-4">
+                <div className="text-right">
                     <div className="text-xs font-bold text-[var(--text-secondary)]">
                         {Math.round(effectiveData.metrics.completed_min / 60)}<span className="lowercase">h</span> {Math.round(effectiveData.metrics.completed_min % 60)}<span className="lowercase">m</span> <span className="uppercase">DONE</span>
                     </div>
@@ -306,7 +306,7 @@ export default function HomePage() {
 
             {/* Scheduling Mode Banner (from energy check-in) */}
             {currentMode && currentMode.type && (
-                <div className={`mb-6 rounded-2xl border p-4 flex items-center justify-between ${
+                <div className={`mb-6 rounded-2xl border p-4 flex max-md:flex-wrap items-center justify-between max-md:mx-3.5 max-md:mt-2.5 max-md:mb-0 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-3 max-md:gap-y-1.5 ${
                     currentMode.type === 'recovery'
                         ? 'bg-orange-500/15 border-orange-500/30 dark:bg-orange-500/10 dark:border-orange-500/20'
                         : 'bg-emerald-500/15 border-emerald-500/30 dark:bg-emerald-500/10 dark:border-emerald-500/20'
@@ -364,17 +364,17 @@ export default function HomePage() {
             )}
 
             {effectiveData.nextWeekPlanned === false && (
-                <div className="mb-6 bg-orange-500/10 border border-orange-500/20 rounded-2xl p-4 flex items-center justify-between">
+                <div className="mb-6 bg-orange-500/10 border border-orange-500/20 rounded-2xl p-4 flex items-center justify-between max-md:mx-3.5 max-md:mt-2.5 max-md:mb-0 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-3">
                     <div className="flex items-center gap-3">
                         <span className="text-orange-400 text-xl">⚠️</span>
                         <div>
-                            <h4 className="text-orange-400 font-bold text-sm">Next Week Not Planned</h4>
-                            <p className="text-orange-400/70 text-xs">Your calendar is empty for next week.</p>
+                            <h4 className="text-orange-400 max-md:text-orange-800 max-md:dark:text-orange-400 font-bold text-sm">Next Week Not Planned</h4>
+                            <p className="text-orange-400/70 max-md:text-orange-800 max-md:dark:text-orange-300 text-xs max-md:text-[11px] max-md:leading-4">Your calendar is empty for next week.</p>
                         </div>
                     </div>
                     <button
                         onClick={() => router.push('/app/calendar')}
-                        className="px-4 py-2 bg-orange-500/20 text-orange-400 text-xs font-bold rounded-lg hover:bg-orange-500/30 transition-colors"
+                        className="shrink-0 px-4 py-2 bg-orange-500/20 text-orange-400 max-md:text-orange-800 max-md:dark:text-orange-400 text-xs font-bold rounded-lg hover:bg-orange-500/30 transition-colors"
                     >
                         Plan Now
                     </button>
@@ -384,7 +384,7 @@ export default function HomePage() {
 
 
             {proactiveSuggestion && (
-                <div className="mb-6 bg-[var(--color-primary)]/10 border border-[var(--color-primary)]/20 rounded-2xl p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                <div className="mb-6 bg-[var(--color-primary)]/10 border border-[var(--color-primary)]/20 rounded-2xl p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 max-md:mx-3.5 max-md:mt-2.5 max-md:mb-0 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-1.5">
                     <div className="flex items-center gap-3">
                         <span className="text-[var(--color-primary)] text-xl">✨</span>
                         <div>
@@ -425,14 +425,14 @@ export default function HomePage() {
             )}
 
             {manualFeedback && (
-                <div className="mb-6 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                <div className="mb-6 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-4 flex flex-row items-start md:items-center justify-between gap-4 max-md:mx-3.5 max-md:mt-2.5 max-md:mb-0 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-3">
                     <div className="flex items-start gap-3">
-                        <div className="p-2 bg-emerald-500/20 rounded-full mt-1">
+                        <div className="max-md:hidden p-2 bg-emerald-500/20 rounded-full mt-1">
                             <span className="text-emerald-500 text-xl">📝</span>
                         </div>
                         <div>
                             <h4 className="text-emerald-500 font-bold text-sm">Weekly Review Notes</h4>
-                            <p className="text-emerald-500/70 text-xs mt-1 italic max-w-lg">
+                            <p className="text-emerald-500/70 text-xs mt-1 max-md:mt-0 italic max-w-lg max-md:max-h-20 max-md:overflow-y-auto">
                             &ldquo;{manualFeedback}&rdquo;
                             </p>
                         </div>
@@ -543,7 +543,7 @@ export default function HomePage() {
                     />
                 }
                 insights={
-                    <div className="flex flex-col gap-6">
+                    <div className="flex flex-col gap-6 max-md:gap-2.5">
                         <PillarBalance blocks={effectiveData.schedule_blocks} />
                         <ProgressBars daily={effectiveData.metrics} weekly={effectiveData.weekly_metrics} />
                     </div>

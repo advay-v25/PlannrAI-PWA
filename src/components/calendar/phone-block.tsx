@@ -19,7 +19,7 @@ interface PhoneBlockProps {
 export function PhoneBlock({ block, importance, height, isDayView, colors, isDone, isMissed }: PhoneBlockProps) {
     const fit = fitOnPhone(height);
     const isLine = fit.kind === 'line';
-    /** Under 15 minutes, which no plan makes but anyone can. At 5 there is no room for any text. */
+    /** Under 15 minutes, which no plan makes but anyone can. A name that fits in it is too small to read, so it is only there for a screen reader. */
     const isTiny = height < 13;
     const isFull = fit.kind === 'full';
     const lines = isFull ? fit.lines : 1;
@@ -44,7 +44,7 @@ export function PhoneBlock({ block, importance, height, isDayView, colors, isDon
                 <span
                     className={cn(
                         'flex-1 min-w-0 font-bold tracking-tight',
-                        height < 8 ? 'sr-only' : isTiny ? 'text-[7.5px] leading-[7.5px]' : isLine ? 'text-[10.5px] leading-[13px]' : isDayView ? 'text-[13px] leading-[15px]' : 'text-[12px] leading-[15px]',
+                        isTiny ? 'sr-only' : isLine ? 'text-[10.5px] leading-[13px]' : isDayView ? 'text-[13px] leading-[15px]' : 'text-[12px] leading-[15px]',
                         lines === 1 ? 'truncate' : 'overflow-hidden [display:-webkit-box] [-webkit-box-orient:vertical] wrap-anywhere hyphens-auto',
                         colors.text,
                         isMissed && 'line-through',
