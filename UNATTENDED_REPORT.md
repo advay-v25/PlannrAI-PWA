@@ -85,7 +85,7 @@ On `chore/unattended-sweep`:
 - Task 5 left about 20 silent writes alone, all in routes and files nothing uses (see the dead code list): `ai/translate`, `deviation`, `goals/execute`, `goals/generate-strategy`, `habit-stacks/assist`, `habit-stacks/[id]/complete`, `routines/apply-to-calendar`, `week-service.ts`, `session-manager.ts`, `operation-logger.ts`, `optimization-service.ts`, and `applyPatch` in `calendar-engine.ts`.
 - The first plan after onboarding assumes the commitments are on the calendar. If only that step fails, it is logged and the next planned week repairs it.
 - Saying "undo" when the newest change can't be undone still stops there and says why. It does not go on to an older change, because that would be a guess.
-- Dragging a block on the calendar works, but the block stays put until you let go. It was like that before this work.
+- Dragging a block on the calendar works, but the block stays put until you let go. It was like that before this work. Fixed in Prompt 85 (section 15).
 - The "Locked" button on a block does nothing: the change is not saved. Found while doing Prompt 70; it is older. Fixing it would also lock every block that is edited by hand, because the app sends "locked" with each edit.
 - "Next Friday" said on a Thursday means tomorrow, not the week after. Also not new.
 
@@ -234,7 +234,7 @@ These are in the default look too, and were there before:
 - On a phone the bottom bar covers "Delete Block" in the details of a block. With a theme there is room for it.
 - On a phone, scrolling sideways lets blocks show beside the names of the days, and the hours slide off. With a theme both stay in place.
 - The month picker is see-through and lies behind the names of the days. With a theme it does not.
-- A block you drag hardly moves with the mouse. Only the place where it will land lights up. It does land there.
+- A block you drag hardly moves with the mouse. Only the place where it will land lights up. It does land there. Fixed in Prompt 85 (section 15).
 - Moving a block by hand has no Undo. The button is only for plans.
 - The coach page also takes questions out of its address (from a button on another page). A refresh by the router could put them back in the same way as the panel. Read in the code, not tried, and left: it decides whether a question is asked twice.
 
@@ -490,7 +490,35 @@ Prompt 84, 27 Dec 2026. Each one was first made to happen in the old version, th
 
 ### Found, and left
 
-- **Changing "Meals per Day" in Settings may not reach the planner.** Settings saves it in `profile_preferences`, but the planner looks in `profiles` first, where the first setup wrote it. This is in `resolveDaySettings` in `src/lib/calendar/context-builder.ts`. How a week is planned was not to change here.
-- When no meal times are saved, Settings shows 7:00 to 10:00 for breakfast, but the planner takes a time that depends on when you wake up. The same goes for lunch and dinner.
-- A new order of notes within a column is saved, but you only see it after loading the page again.
-- A block on the calendar stays where it is while you drag it, and only the hour lights up (also in section 4).
+All four points that stood here are done since Prompt 85, see section 15: meals per day, the meal times shown in Settings, the order of notes, and the block that did not move while it was dragged.
+
+## 15. Settings and dragging
+
+Prompt 85, 27 Dec 2026. Each one was first made to happen in the old version, then fixed. No migration, and no saved data was changed.
+
+- **Meals, meal times and the morning routine from Settings count.** What is saved in Settings comes first, then the first setup, then the default. The planner, planning a single day, the Goals page, Donna and Settings itself all read them in one place: `src/lib/calendar/day-settings.ts`.
+- **Meal by meal.** If only lunch has a saved time, the others keep the planner's own. Both ways in which times were saved are read.
+- **"None" for the morning routine or winding down means none.** Before, 0 was taken for "not set".
+- **After a change of meals, Home offers to redo the week.** The calendar does not change by itself. Planning again removes the old meals, and none is there twice. A finished meal stays.
+- **A new order of notes shows at once.** If it cannot be saved, the notes go back and a message says so.
+- **A dragged block moves with the mouse or finger**, a little see-through and above everything. Its old place stays marked faintly. Let go, it goes straight to its new place, or back when it was outside or could not be saved. Inside the calendar it lands as in section 14.
+- **Outside now also means above and below the calendar.** The hours that are scrolled away go on there, so a block let go over the top bar went to an early hour.
+
+### Two more that were found, and fixed
+
+- **A bedtime after midnight gave an empty week.** With 01:00 and 30 minutes of winding down, no goal and no meal was planned.
+- **Opening Settings for the first time saved the plain defaults**, over what the first setup had. Now it saves what already counted.
+
+### What was checked
+
+- `npm test`: 1285 passed before, 1338 now. `tsc --noEmit`: clean. Production build: ok, in a copy.
+- One existing test was changed: `goals-this-week.test.ts` got an empty `profile_preferences` table, because the Goals page now reads it. What it checks is the same.
+- In a browser with a made-up backend: 292 checks of dragging (Day and Week at 1440px, touch at 390px, the default look and one theme), and 12 of changing meals, planning again and moving notes. All pass.
+- The checks of section 14 and the older ones of dragging (100) and toggles (22) were run again, and pass.
+
+### Found, and left
+
+- **Sleep, buffer and the weekend** were already read in the right order by the planner, and are unchanged there. Donna read sleep and winding down from the first setup only; she now reads the same as the planner.
+- Home reads sleep from the profile only. Settings keeps both the same, but a bedtime changed by Donna is not seen there.
+- When Donna changes a setting herself, Home does not offer to redo the week.
+- The Goals page also counts commitments that are switched off, the planner does not.
