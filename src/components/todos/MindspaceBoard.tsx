@@ -16,10 +16,12 @@ import { cn } from '@/lib/utils';
 import { format, formatDistanceToNow, startOfWeek, endOfWeek, isWithinInterval, subDays } from 'date-fns';
 import { RichTextEditor } from './RichTextEditor';
 import { WeeklyStatsBar } from './WeeklyStatsBar';
-import { DndContext, DragOverlay, closestCorners, PointerSensor, TouchSensor, useSensor, useSensors, defaultDropAnimationSideEffects, type DragStartEvent, type DragEndEvent } from '@dnd-kit/core';
+import { DndContext, DragOverlay, PointerSensor, TouchSensor, useSensor, useSensors, defaultDropAnimationSideEffects, type DragStartEvent, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, arrayMove, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { useDroppable } from '@dnd-kit/core';
+import { SLOW_SCROLL } from '@/lib/drag-scroll';
+import { inColumnUnder } from '@/lib/note-column';
 
 const DEFAULT_LABELS = {
     teal: 'Notes',
@@ -198,6 +200,7 @@ function Board({ todos, addTodo, updateTodo, deleteTodo, reorderTodos }: Todos) 
     );
 
     const [activeId, setActiveId] = useState<string | null>(null);
+    const isMounted = useMounted();
 
     const handleDragStart = (event: DragStartEvent) => {
         setActiveId(String(event.active.id));
@@ -333,6 +336,7 @@ function Board({ todos, addTodo, updateTodo, deleteTodo, reorderTodos }: Todos) 
     // Mobile column pager (presentation only — drives the existing horizontal scroller)
     const boardScrollRef = useRef<HTMLDivElement>(null);
     const [visibleColumn, setVisibleColumn] = useState(0);
+    const collisionDetection = useMemo(() => inColumnUnder(Object.keys(DEFAULT_LABELS), () => boardScrollRef.current?.getBoundingClientRect()), []);
 
     // One "page" = a column plus the gap between columns, measured from the live DOM
     const getColumnStep = () => {
@@ -571,7 +575,7 @@ function Board({ todos, addTodo, updateTodo, deleteTodo, reorderTodos }: Todos) 
             </div>
 
             {/* KANBAN BOARD AREA */}
-            <div ref={boardScrollRef} className="flex-1 min-w-0 overflow-x-auto overflow-y-hidden snap-x snap-mandatory md:snap-none">
+            <div ref={boardScrollRef} className={cn('flex-1 min-w-0 overflow-x-auto overflow-y-hidden md:snap-none', activeId ? 'snap-none' : 'snap-x snap-mandatory')}>
                 {activeTodos.length === 0 ? (
                     <div className="h-full flex flex-col items-center justify-center opacity-40 pointer-events-none pb-20">
                         <div className="w-20 h-20 rounded-3xl border border-dashed border-[var(--glass-border)] flex items-center justify-center mb-6 bg-[var(--glass-bg)]">
@@ -583,9 +587,11 @@ function Board({ todos, addTodo, updateTodo, deleteTodo, reorderTodos }: Todos) 
                 ) : (
                     <DndContext 
                         sensors={sensors}
-                        collisionDetection={closestCorners}
+                        collisionDetection={collisionDetection}
+                        autoScroll={SLOW_SCROLL}
                         onDragStart={handleDragStart}
                         onDragEnd={handleDragEnd}
+                        onDragCancel={() => setActiveId(null)}
                     >
                         <div className="h-full flex w-max gap-4 max-md:gap-2.5 px-3.5 md:px-8 pt-0.5 md:pt-6 md:pb-8 items-start">
                             {columns.map(col => (
@@ -600,15 +606,19 @@ function Board({ todos, addTodo, updateTodo, deleteTodo, reorderTodos }: Todos) 
                                 />
                             ))}
                         </div>
-                        <DragOverlay>
-                            {activeId ? (
-                                <div className="bg-[var(--glass-bg)] border border-[var(--color-primary)] rounded-2xl p-4 shadow-xl opacity-90">
-                                    <h4 className="font-bold text-[var(--text-primary)] text-sm">
-                                        {activeTodos.find(t => t.id === activeId)?.title || 'Dragging...'}
-                                    </h4>
-                                </div>
-                            ) : null}
-                        </DragOverlay>
+                        {/* Not in the board: its blur would draw a held note away from the pointer */}
+                        {isMounted && createPortal(
+                            <DragOverlay>
+                                {activeId ? (
+                                    <div className="bg-[var(--glass-bg)] border border-[var(--color-primary)] rounded-2xl p-4 shadow-xl opacity-90">
+                                        <h4 className="font-bold text-[var(--text-primary)] text-sm">
+                                            {activeTodos.find(t => t.id === activeId)?.title || 'Dragging...'}
+                                        </h4>
+                                    </div>
+                                ) : null}
+                            </DragOverlay>,
+                            document.body
+                        )}
                     </DndContext>
                 )}
             </div>
