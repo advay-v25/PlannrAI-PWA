@@ -98,15 +98,15 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
             {/* Header / Summary View */}
             <div
                 onClick={toggle}
-                className="p-4 flex items-center justify-between gap-3 cursor-pointer"
+                className="p-4 max-md:px-3.5 max-md:py-2.5 max-md:[--card-block:12px] flex items-center justify-between gap-3 cursor-pointer"
             >
-                <div className="min-w-[7.75rem] flex items-center gap-3">
+                <div className="min-w-[7.75rem] max-md:flex-1 flex items-center gap-3">
                     <PriorityMark importance={importance} color={activeColor} size={isExpanded ? 'cardOpen' : 'card'} />
 
                     {/* Room for a word at least, however little there is beside the buttons */}
-                    <div className="min-w-[6.5rem]">
+                    <div className="min-w-[6.5rem] max-md:flex-1">
                         <div className="flex flex-wrap items-center gap-x-2">
-                            <h3 className={`min-w-0 font-bold text-xl break-words ${isPaused ? 'text-[var(--text-tertiary)] line-through decoration-2' : 'text-[var(--text-primary)]'}`}>
+                            <h3 className={`min-w-0 font-bold text-xl max-md:text-[15px] max-md:leading-5 break-words ${isExpanded ? '' : 'max-md:line-clamp-2'} ${isPaused ? 'text-[var(--text-tertiary)] line-through decoration-2' : 'text-[var(--text-primary)]'}`}>
                                 {goal.title}
                             </h3>
                             {goal.ai_strategy && Object.keys(goal.ai_strategy).length > 0 && (
@@ -117,7 +117,7 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
                         </div>
 
                         {!isExpanded && (
-                            <div className="mt-2 space-y-3">
+                            <div className="mt-2 space-y-3 max-md:mt-1 max-md:space-y-0 max-md:flex max-md:items-center max-md:gap-3">
                                 <div className="flex items-center gap-3 text-xs text-[var(--text-tertiary)]">
                                     <span className="font-mono text-[var(--text-secondary)]"><span style={{ color: activeColor }}>{goal.weekly_target_minutes || 0}m</span>/wk</span>
                                 </div>
@@ -128,8 +128,8 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
                                     const pct = Math.min(100, Math.round((achieved / target) * 100));
                                     
                                     return (
-                                        <div className="flex items-center gap-3">
-                                            <div className="flex-1 h-2 bg-[var(--glass-bg)] rounded-full overflow-hidden relative shadow-inner">
+                                        <div className="flex items-center gap-3 max-md:flex-1 max-md:gap-2">
+                                            <div className="flex-1 h-2 max-md:h-1.5 bg-[var(--glass-bg)] rounded-full overflow-hidden relative shadow-inner">
                                                 {pct > 0 && (
                                                     <motion.div
                                                         initial={{ width: 0 }}
@@ -187,9 +187,9 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
                         exit={{ height: 0, opacity: 0 }}
                         className="border-t border-[var(--glass-border)] bg-[var(--glass-bg-subtle)]"
                     >
-                        <div className="p-5 space-y-6">
+                        <div className="p-5 space-y-6 max-md:p-3.5 max-md:space-y-4">
                             {/* Title & Category Input */}
-                            <div className="grid grid-cols-3 gap-4">
+                            <div className="grid grid-cols-3 gap-4 max-md:gap-2.5">
                                 <div className="space-y-1 col-span-2">
                                     <label className="text-[10px] uppercase font-bold text-[var(--text-tertiary)] tracking-wider">Goal Title</label>
                                     <GlassInput
@@ -218,7 +218,7 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
                             </div>
 
                             {/* Sliders & Toggles */}
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-md:gap-4">
                                 {/* Duration Sliders */}
                                 <div className="space-y-4">
                                     <div className="space-y-2">
@@ -234,7 +234,7 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
                                             onChange={(e) => setLocalDaysPerWeek(Number(e.target.value))}
                                             onMouseUp={handleTargetUpdate}
                                             onTouchEnd={handleTargetUpdate}
-                                            className="w-full h-1.5 bg-[var(--glass-border)] rounded-lg appearance-none cursor-pointer"
+                                            className="w-full h-1.5 max-md:my-2 bg-[var(--glass-border)] rounded-lg appearance-none cursor-pointer"
                                             style={{ accentColor: pillarColor }}
                                         />
                                     </div>
@@ -251,7 +251,7 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
                                             onChange={(e) => setLocalMinsPerDay(Number(e.target.value))}
                                             onMouseUp={handleTargetUpdate}
                                             onTouchEnd={handleTargetUpdate}
-                                            className="w-full h-1.5 bg-[var(--glass-border)] rounded-lg appearance-none cursor-pointer"
+                                            className="w-full h-1.5 max-md:my-2 bg-[var(--glass-border)] rounded-lg appearance-none cursor-pointer"
                                             style={{ accentColor: pillarColor }}
                                         />
                                     </div>
@@ -266,7 +266,7 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
                                                 <button
                                                     key={e}
                                                     onClick={() => onUpdate(goal.id, { energy_demand: e })}
-                                                    className={`flex-1 text-[10px] font-medium py-1.5 rounded-md transition-all ${goal.energy_demand === e
+                                                    className={`flex-1 text-[10px] max-md:text-[13px] font-medium py-1.5 max-md:py-2 rounded-md transition-all ${goal.energy_demand === e
                                                         ? 'shadow-sm'
                                                         : 'text-[var(--text-secondary)] bg-[var(--glass-bg)] hover:text-[var(--text-primary)]'
                                                         }`}
@@ -287,7 +287,7 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
                                                     type="button"
                                                     aria-pressed={importance === p}
                                                     onClick={() => onUpdate(goal.id, { importance: p })}
-                                                    className={`flex-1 flex items-center justify-center gap-1.5 text-[10px] font-medium py-1.5 rounded-md transition-all ${importance === p
+                                                    className={`flex-1 flex items-center justify-center gap-1.5 text-[10px] max-md:text-[13px] font-medium py-1.5 max-md:py-2 rounded-md transition-all ${importance === p
                                                         ? 'shadow-sm'
                                                         : 'text-[var(--text-secondary)] bg-[var(--glass-bg)] hover:text-[var(--text-primary)]'
                                                         }`}
@@ -304,10 +304,10 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
 
                             {/* Buttons */}
                             {hasStrategy && (
-                                <div className="flex gap-3 pt-2">
+                                <div className="flex gap-3 pt-2 max-md:gap-2.5 max-md:pt-0">
                                     <GlassButton
                                         variant="ghost"
-                                        className={`flex-1 justify-center border border-dashed border-[var(--color-primary)]/30 text-[var(--color-primary)] hover:bg-[var(--color-primary)]/5 ${!isPreview && 'opacity-50 cursor-not-allowed hover:bg-transparent'}`}
+                                        className={`flex-1 max-md:min-w-0 max-md:px-2 justify-center border border-dashed border-[var(--color-primary)]/30 text-[var(--color-primary)] hover:bg-[var(--color-primary)]/5 ${!isPreview && 'opacity-50 cursor-not-allowed hover:bg-transparent'}`}
                                         onClick={(e) => {
                                             if (isPreview) {
                                                 onOpenStrategy(goal);
@@ -323,7 +323,7 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
                                     {isPreview && (
                                         <GlassButton
                                             variant="ghost"
-                                            className="flex-[0.3] justify-center border border-dashed border-[var(--text-tertiary)]/30 text-[var(--text-secondary)] hover:bg-[var(--text-secondary)]/5"
+                                            className="flex-[0.3] max-md:flex-none max-md:px-3 justify-center border border-dashed border-[var(--text-tertiary)]/30 text-[var(--text-secondary)] hover:bg-[var(--text-secondary)]/5"
                                             onClick={() => router.push(`/app/goals/${goal.id}`)}
                                         >
                                             <Target className="w-4 h-4 mr-2" />
@@ -334,7 +334,7 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
                             )}
 
                             {/* Footer Actions */}
-                            <div className="flex justify-between items-center pt-4 border-t border-[var(--glass-border)]">
+                            <div className="flex justify-between items-center pt-4 max-md:pt-3 border-t border-[var(--glass-border)]">
                                 <button
                                     onClick={() =>
                                         onUpdate(goal.id, isPaused

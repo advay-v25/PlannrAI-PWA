@@ -89,11 +89,11 @@ export function GoalStrategyWizard({ goal, isOpen, onClose, onStrategyApplied }:
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
-            <GlassCard className="w-full max-w-lg min-h-[500px] flex flex-col" padding="lg">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 max-md:p-3.5 bg-black/80 backdrop-blur-md">
+            <GlassCard className="w-full max-w-lg min-h-[500px] max-md:min-h-0 max-md:max-h-[calc(100dvh_-_28px)] max-md:p-3.5 flex flex-col" padding="lg">
 
                 {/* Header */}
-                <div className="flex justify-between items-center mb-6">
+                <div className="flex justify-between items-center mb-6 max-md:mb-3">
                     <div className="flex items-center gap-2">
                         {step === 'review' && (
                             <button onClick={() => setStep('intro')} className="p-1 hover:bg-[var(--glass-bg)] dark:hover:bg-white/10 rounded-full mr-1">

@@ -27,13 +27,13 @@ export function GoalSection({ label, color, goals, onUpdate, onDelete, onOpenStr
     if (order.join() !== places.join()) setPlaces(order);
 
     return (
-        <section className="space-y-6 pt-4">
+        <section className="space-y-6 pt-4 max-md:space-y-2 max-md:pt-2">
             <div className="flex items-center gap-4 px-1">
-                <h2 className="text-3xl font-bold capitalize text-[var(--text-primary)]">{label}</h2>
+                <h2 className="text-3xl max-md:text-[17px] max-md:leading-6 font-bold capitalize text-[var(--text-primary)]">{label}</h2>
                 <div className="h-px flex-1 bg-[var(--glass-border)]" />
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-md:gap-2.5">
                 {shown.map(goal => (
                     // Slides to its new place, and only when the order changes: not when a card opens
                     <motion.div key={goal.id} className="grid" layout={reduceMotion ? false : 'position'} layoutDependency={order.join()}>

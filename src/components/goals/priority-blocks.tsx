@@ -8,7 +8,8 @@ const FAINT_TEXT = 'color-mix(in srgb, currentColor 35%, transparent)';
 
 /** Width, height and distance of the blocks in px, and the colour of the empty ones. */
 const SIZES = {
-    card: { width: 7, height: 17, gap: 4, empty: FAINT(16) },
+    // A closed goal is a lower card on a phone
+    card: { width: 7, height: 'var(--card-block, 17px)', gap: 4, empty: FAINT(16) },
     // Together as high as the line that was here, so that the header of an open goal stays low
     cardOpen: { width: 7, height: 8, gap: 4, empty: FAINT(16) },
     choice: { width: 4, height: 5, gap: 2, empty: FAINT_TEXT },

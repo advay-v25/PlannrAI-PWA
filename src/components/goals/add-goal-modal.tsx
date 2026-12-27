@@ -134,15 +134,15 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
-                className="w-full max-w-lg glass-card p-6 m-4"
+                className="w-full max-w-lg glass-card p-6 m-4 max-md:m-3.5 max-md:p-3.5 max-md:max-h-[calc(100dvh_-_28px)] max-md:overflow-y-auto max-md:overscroll-contain max-md:[&_label]:block"
                 onClick={e => e.stopPropagation()}
             >
-                <div className="flex justify-between items-center mb-6">
+                <div className="flex justify-between items-center mb-6 max-md:mb-3">
                     <h2 className="text-xl font-bold">Invest Your Time</h2>
                     <button onClick={onClose}><X className="w-5 h-5 opacity-50 hover:opacity-100" /></button>
                 </div>
 
-                <div className="space-y-6">
+                <div className="space-y-6 max-md:space-y-3.5">
                     {/* 1. Title Input */}
                     <div className="space-y-2">
                         <label className="text-xs uppercase text-[var(--text-tertiary)] font-bold">What do you want to do?</label>
@@ -150,14 +150,14 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
                             value={title}
                             onChange={(e) => setTitle(e.target.value)}
                             placeholder="e.g. Learn Python, Morning Run, Write Book..."
-                            className="text-lg font-medium"
+                            className="text-lg font-medium max-md:py-2.5"
                             autoFocus
                         />
                         {loadingSuggestions && <p className="text-xs text-[var(--color-primary)] flex items-center gap-1"><Sparkles className="w-3 h-3 animate-pulse" /> AI analyzing...</p>}
                     </div>
 
                     {/* 2. Pillar & Priority */}
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-2 max-md:grid-cols-1 gap-4 max-md:gap-3.5">
                         <div className="space-y-2">
                             <label className="text-xs uppercase text-[var(--text-tertiary)] font-bold">Pillar</label>
                             <div className="flex gap-1">
@@ -165,7 +165,7 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
                                     <button
                                         key={p.id}
                                         onClick={() => setCategory(p.id as GoalCategory)}
-                                        className={`flex-1 p-3 rounded-xl flex flex-col items-center gap-2 transition-all ${category === p.id ? 'bg-[var(--color-primary)]/10 ring-1 ring-[var(--color-primary)]/20 shadow-md text-[var(--color-primary)] dark:bg-white/10 dark:ring-white/20 dark:text-white' : 'bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]'}`}
+                                        className={`flex-1 p-3 max-md:p-2 rounded-xl flex flex-col max-md:flex-row max-md:justify-center items-center gap-2 transition-all ${category === p.id ? 'bg-[var(--color-primary)]/10 ring-1 ring-[var(--color-primary)]/20 shadow-md text-[var(--color-primary)] dark:bg-white/10 dark:ring-white/20 dark:text-white' : 'bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]'}`}
                                     >
                                         <p.icon className="w-5 h-5" style={category === p.id ? { color: p.color } : undefined} />
                                         <span className="text-[10px] font-semibold tracking-wide uppercase">{p.label}</span>
@@ -175,14 +175,14 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
                         </div>
                         <div className="space-y-2">
                             <label className="text-xs uppercase text-[var(--text-tertiary)] font-bold">Priority</label>
-                            <div className="flex gap-1 h-full">
+                            <div className="flex gap-1 h-full max-md:h-auto">
                                 {(['low', 'medium', 'high'] as GoalImportance[]).map(imp => (
                                     <button
                                         key={imp}
                                         type="button"
                                         aria-pressed={importance === imp}
                                         onClick={() => setImportance(imp)}
-                                        className={`flex-1 rounded-xl py-2 flex flex-col items-center justify-center gap-2 text-[10px] sm:text-xs font-semibold capitalize transition-all ${importance === imp ? 'bg-[var(--color-primary)] text-white dark:bg-white dark:text-black shadow-md' : 'bg-[var(--glass-bg)] text-[var(--text-secondary)] hover:bg-[var(--glass-bg-hover)] hover:text-[var(--text-primary)]'}`}
+                                        className={`flex-1 rounded-xl py-2 max-md:py-2.5 flex flex-col max-md:flex-row items-center justify-center gap-2 text-[10px] sm:text-xs font-semibold capitalize transition-all ${importance === imp ? 'bg-[var(--color-primary)] text-white dark:bg-white dark:text-black shadow-md' : 'bg-[var(--glass-bg)] text-[var(--text-secondary)] hover:bg-[var(--glass-bg-hover)] hover:text-[var(--text-primary)]'}`}
                                     >
                                         <PriorityBlocks importance={imp} color="currentColor" size="choice" />
                                         {imp}
@@ -193,9 +193,9 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
                     </div>
 
                     {/* 3. Time, Frequency & Energy */}
-                    <div className="space-y-4 p-4 bg-[var(--glass-bg)] rounded-xl border border-[var(--glass-border)]">
+                    <div className="space-y-4 p-4 max-md:space-y-3 max-md:p-3 bg-[var(--glass-bg)] rounded-xl border border-[var(--glass-border)]">
                         {/* Time Preference Selector */}
-                        <div className="space-y-2 mb-4 pb-4 border-b border-[var(--glass-border)]">
+                        <div className="space-y-2 mb-4 pb-4 max-md:mb-3 max-md:pb-3 border-b border-[var(--glass-border)]">
                             <label className="text-xs uppercase text-[var(--text-tertiary)] font-bold">When do you do this best?</label>
                             <div className="flex gap-1">
                                 {(['morning', 'afternoon', 'evening', 'any'] as const).map(t => (
@@ -212,8 +212,8 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-6">
-                            <div className="space-y-3">
+                        <div className="grid grid-cols-2 gap-6 max-md:gap-4">
+                            <div className="space-y-3 max-md:space-y-1.5">
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-2">
                                         <Clock className="w-4 h-4 text-[var(--text-primary)]" />
@@ -228,7 +228,7 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
                                     className="w-full accent-[var(--color-primary)] dark:accent-white"
                                 />
                             </div>
-                            <div className="space-y-3">
+                            <div className="space-y-3 max-md:space-y-1.5">
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-2">
                                         <CalendarDays className="w-4 h-4 text-[var(--text-primary)]" />
@@ -265,7 +265,7 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
                     </div>
 
                     <button
-                        className="w-full py-4 text-base font-bold rounded-xl bg-[var(--color-primary)] text-white dark:bg-white dark:text-black hover:bg-[var(--color-primary-hover)] dark:hover:bg-gray-100 transition-all shadow-lg hover:shadow-xl hover:-translate-y-0.5 disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:shadow-lg flex items-center justify-center gap-2"
+                        className="w-full py-4 max-md:py-3 text-base font-bold rounded-xl bg-[var(--color-primary)] text-white dark:bg-white dark:text-black hover:bg-[var(--color-primary-hover)] dark:hover:bg-gray-100 transition-all shadow-lg hover:shadow-xl hover:-translate-y-0.5 disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:shadow-lg flex items-center justify-center gap-2"
                         onClick={handleSubmit}
                         disabled={!title || isSubmitting}
                     >

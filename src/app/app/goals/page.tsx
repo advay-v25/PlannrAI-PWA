@@ -156,14 +156,14 @@ export default function GoalsPage() {
                 </svg>
               </div>
             </div>
-            <div className="max-w-5xl mx-auto p-4 md:p-8 pb-10 space-y-6">
+            <div className="max-w-5xl mx-auto px-3.5 pt-3 md:p-8 pb-10 max-md:pb-6 space-y-6 max-md:space-y-2.5">
             {/* 1. Header & Quick Actions */}
             <header className="flex items-center justify-between">
                 <div>
-                    <h1 className="text-5xl font-bold text-[var(--text-primary)] pb-2">
+                    <h1 className="text-5xl font-bold text-[var(--text-primary)] pb-2 max-md:pb-0 max-md:leading-7">
                         Goals
                     </h1>
-                    <p className="text-sm text-[var(--text-tertiary)]">Design your ideal week.</p>
+                    <p className="text-sm max-md:text-xs text-[var(--text-tertiary)]">Design your ideal week.</p>
                 </div>
                 <div className="flex items-center gap-3">
                     <GlassButton variant="primary" onClick={() => setIsAdding(true)}>
@@ -176,9 +176,9 @@ export default function GoalsPage() {
             <GlassCard padding="sm" className="relative overflow-hidden group">
                 <div className="absolute inset-0 bg-gradient-to-r from-[var(--glass-bg)] to-[var(--glass-bg-subtle)] opacity-50" />
 
-                <div className="relative z-10 flex flex-col gap-3">
+                <div className="relative z-10 flex flex-col gap-3 max-md:gap-1.5">
                     <div className="flex justify-between items-center">
-                        <span className="text-sm uppercase font-bold text-[var(--text-tertiary)] tracking-wider">Daily Load</span>
+                        <span className="text-sm max-md:text-xs uppercase font-bold text-[var(--text-tertiary)] tracking-wider">Daily Load</span>
                         <div className="flex items-center gap-3">
                             <div className="flex items-baseline gap-1">
                                 <span className="text-xl font-mono font-bold text-[var(--text-primary)]">
@@ -194,7 +194,7 @@ export default function GoalsPage() {
                     </div>
 
                     {/* Progress Bar */}
-                    <div className="h-2 w-full bg-[var(--glass-border)] rounded-full overflow-hidden">
+                    <div className="h-2 max-md:h-1.5 w-full bg-[var(--glass-border)] rounded-full overflow-hidden">
                         <motion.div
                             initial={{ width: 0 }}
                             animate={{ width: `${Math.min(loadPercent, 100)}%` }}
@@ -225,7 +225,7 @@ export default function GoalsPage() {
                     )}
 
                     {isOverload && (
-                        <div className={`mt-2 p-3 rounded-lg text-xs flex gap-2 items-start ${isCritical ? 'bg-red-500/10 text-red-200' : 'bg-amber-500/10 text-amber-200'}`}>
+                        <div className={`mt-2 max-md:mt-1 p-3 max-md:p-2.5 rounded-lg text-xs flex gap-2 items-start ${isCritical ? 'bg-red-500/10 text-red-200 max-md:text-red-800 max-md:dark:text-red-200' : 'bg-amber-500/10 text-amber-200 max-md:text-amber-900 max-md:dark:text-amber-200'}`}>
                             <Zap className="w-4 h-4 flex-shrink-0" />
                             <div className="flex flex-col gap-1">
                                 <p>
@@ -247,7 +247,7 @@ export default function GoalsPage() {
             </GlassCard>
 
             {/* 3. Pillars Grid */}
-            <div className="space-y-6">
+            <div className="space-y-6 max-md:space-y-2.5">
                 {PILLARS.map((pillar) => {
                     const pillarGoals = goals.filter(g => g.category === pillar.id && g.status !== 'archived');
                     if (pillarGoals.length === 0) return null;
