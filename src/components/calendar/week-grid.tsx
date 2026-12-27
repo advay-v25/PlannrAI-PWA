@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect, useLayoutEffect, useMemo, type RefObject } from 'react';
 import { format, addDays, startOfWeek, isSameDay, differenceInCalendarDays, differenceInMinutes } from 'date-fns';
-import { DndContext, useDraggable, useDroppable, DragEndEvent, useSensor, useSensors, MouseSensor, TouchSensor } from '@dnd-kit/core';
+import { DndContext, rectIntersection, useDraggable, useDroppable, DragEndEvent, useSensor, useSensors, MouseSensor, TouchSensor, type ClientRect, type CollisionDetection } from '@dnd-kit/core';
 import { PriorityMark } from '@/components/goals/priority-blocks';
 import { importanceOf } from '@/lib/goals/importance';
 import { cn } from '@/lib/utils';
@@ -14,7 +14,8 @@ import { calculateLayout, LayoutBlock } from '@/lib/calendar-layout';
 import { motion } from 'framer-motion';
 import { usePremiumCalendar } from './premium-calendar-styles';
 import { useIsPhone } from '@/hooks/use-is-phone';
-import { dropTime, endAtNext, FIRST_HOUR, heightOf, LAPTOP, PHONE, quarterUnder, type GridSize } from '@/lib/calendar/grid-size';
+import { dayUnder, dropTime, endAtNext, FIRST_HOUR, heightOf, LAPTOP, PHONE, quarterUnder, startEdge, type GridSize, type HeldBlock } from '@/lib/calendar/grid-size';
+import { SLOW_SCROLL } from '@/lib/drag-scroll';
 import { PhoneBlock } from './phone-block';
 import { PhoneDays } from './phone-days';
 import { blockDisplayRange, isAnchorBlock, resolveDayTravel, type Travel } from '@/lib/calendar/travel';
@@ -81,8 +82,22 @@ function placeAcross({ colIndex, totalCols }: Pick<LayoutBlock, 'colIndex' | 'to
     };
 }
 
-/** While a block is held near the edge of the grid. With the normal speed a phone is at the end of the day in a blink. */
-const SLOW_SCROLL = { acceleration: 1.5, threshold: { x: 0.12, y: 0.12 } };
+const lengthOf = (block: { start_time: string; end_time: string }) =>
+    differenceInMinutes(new Date(`2000-01-01T${block.end_time}`), new Date(`2000-01-01T${block.start_time}`));
+
+/** The hour in which a held block will start. The library would take the one it covers most, which for a long block is a later one. */
+const startingHour = (size: GridSize): CollisionDetection => args => {
+    if (rectIntersection(args).length === 0) return [];
+    const days: ClientRect[] = [];
+    for (let rect; (rect = args.droppableRects.get(`cell-${days.length}-${FIRST_HOUR}`));) days.push(rect);
+    const day = dayUnder(args.collisionRect, days);
+    if (day < 0) return [];
+    const held = args.active.data.current as HeldBlock;
+    const start = dropTime(FIRST_HOUR, startEdge(args.collisionRect, held) - days[day].top, size, held.length);
+    const id = `cell-${day}-${Math.floor(start / 60)}`;
+    const droppableContainer = args.droppableContainers.find(c => c.id === id);
+    return droppableContainer ? [{ id, data: { droppableContainer, value: 1 } }] : [];
+};
 
 const NO_TRAVEL: Travel = { before: 0, after: 0 };
 
@@ -478,34 +493,12 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
         const hour = parseInt(parts[2]);
         const targetDate = format(days[dayIndex], 'yyyy-MM-dd');
 
-        // Snap to the nearest 15 min based on where within the hour cell the
-        // block was actually dropped — previously this always reset to :00
-        // regardless of drop position, so small in-hour nudges were silent
-        // no-ops and crossing a cell boundary always jumped a full 60 min.
         const activeRect = active.rect.current.translated;
-        const overRect = over.rect;
-        let snappedMinutes = 0;
-        if (activeRect && overRect) {
-            const offsetPx = activeRect.top - overRect.top;
-            const minutesWithinHour = (offsetPx / cellHeight) * 60;
-            snappedMinutes = Math.min(45, Math.max(0, Math.round(minutesWithinHour / 15) * 15));
-        }
+        if (!activeRect) return;
 
-        const duration = differenceInMinutes(
-            new Date(`2000-01-01T${block.end_time}`),
-            new Date(`2000-01-01T${block.start_time}`)
-        );
-
-        // Plain minute-of-day math instead of round-tripping through Date
-        // objects — the old Date-based approach silently rolled past
-        // midnight into "00:30" for a drop near the end of the day, producing
-        // an end time earlier than the start time on the same date. Clamp
-        // to 23:59 instead since blocks don't span across midnight.
-        // On a phone the drop goes by the upper edge alone: at most :45 of the hour it lies over
-        // most would put a long block a quarter or more too low.
-        const startTotalMinutes = isPhone && activeRect && overRect
-            ? dropTime(hour, activeRect.top - overRect.top, size)
-            : hour * 60 + snappedMinutes;
+        const duration = lengthOf(block);
+        const startTotalMinutes = dropTime(hour, startEdge(activeRect, active.data.current as HeldBlock) - over.rect.top, size, duration);
+        // Minutes of the day and not Date objects: those rolled past midnight, to an end before the start
         const endTotalMinutes = Math.min(23 * 60 + 59, startTotalMinutes + duration);
         const toHHMM = (totalMinutes: number) =>
             `${Math.floor(totalMinutes / 60).toString().padStart(2, '0')}:${(totalMinutes % 60).toString().padStart(2, '0')}`;
@@ -521,6 +514,8 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
         onBlockMove(active.id as string, targetDate, targetStart, targetEnd);
     };
 
+    const collisionDetection = useMemo(() => startingHour(size), [size]);
+
     // MouseSensor (not PointerSensor) alongside TouchSensor: PointerSensor
     // also fires for touch pointer events, which raced against TouchSensor's
     // 250ms long-press delay and could win the "is this a drag or a scroll"
@@ -533,7 +528,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
     );
 
     return (
-        <DndContext onDragEnd={handleDragEnd} sensors={sensors} autoScroll={isPhone ? SLOW_SCROLL : true}>
+        <DndContext onDragEnd={handleDragEnd} sensors={sensors} collisionDetection={collisionDetection} autoScroll={isPhone ? SLOW_SCROLL : true}>
             <div className={cn("h-full relative no-scrollbar overscroll-contain [-webkit-overflow-scrolling:touch] [touch-action:pan-x_pan-y]", viewMode === 'day' ? "overflow-y-auto overflow-x-hidden" : "overflow-auto")} ref={gridRef}
                 onScroll={e => { if (isPhone && topHour) topHour.current = e.currentTarget.scrollTop / PHONE.hour; }}>
                 <div className="calendar-galaxy-bg themed:hidden" />
@@ -773,11 +768,6 @@ function DroppableHour({ dayIndex, hour, size, onClick }: { dayIndex: number; ho
 }
 
 function BlockCard({ block, travel: resolvedTravel, layout, onClick, isDayView, size, index = 0 }: { block: any; travel: Travel; layout: LayoutBlock; onClick: () => void; isDayView?: boolean; size: GridSize; index?: number }) {
-    const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
-        id: block.id,
-        disabled: block.is_locked || block.block_type === 'anchor' || block.block_type === 'meal' || block.block_type === 'sleep'
-    });
-
     const colors = getBlockColors(block);
     const isDone = block.status === 'done';
     const isMissed = block.status === 'missed' || block.status === 'cancelled';
@@ -790,6 +780,12 @@ function BlockCard({ block, travel: resolvedTravel, layout, onClick, isDayView, 
     const beforePx = (travel.before / 60) * size.hour;
     const afterPx = (travel.after / 60) * size.hour;
     const bodyHeight = cardHeight - beforePx - afterPx;
+
+    const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+        id: block.id,
+        data: { length: lengthOf(block), height: cardHeight, before: beforePx } satisfies HeldBlock,
+        disabled: block.is_locked || block.block_type === 'anchor' || block.block_type === 'meal' || block.block_type === 'sleep'
+    });
 
     // Only once the goal itself is here: no guess in the meantime
     const importance = block.goal_id && block.goal ? importanceOf(block.goal) : null;

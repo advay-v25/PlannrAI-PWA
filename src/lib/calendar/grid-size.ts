@@ -57,10 +57,32 @@ export const quarterUnder = (offset: number, size: GridSize) =>
 
 /**
  * When a dropped block starts, in minutes of the day: the quarter nearest to its upper edge.
- * `hour` is the one it lies over most, which for a long block is often a later one, so the
- * edge can be above it.
+ * `offset` is how far that edge is below the start of `hour`, or above it when negative.
+ * One of `length` minutes stays that long, so it cannot start later than where it still fits.
  */
-export function dropTime(hour: number, offset: number, size: GridSize): number {
+export function dropTime(hour: number, offset: number, size: GridSize, length = 0): number {
     const minutes = hour * 60 + Math.round((offset / size.hour) * 4) * 15;
-    return Math.min(23 * 60 + 45, Math.max(FIRST_HOUR * 60, minutes));
+    const latest = Math.floor((23 * 60 + 59 - Math.max(length, 0)) / 15) * 15;
+    return Math.max(FIRST_HOUR * 60, Math.min(latest, minutes));
+}
+
+/** What is known about a block while it is held. */
+export interface HeldBlock {
+    /** In minutes. */
+    length: number;
+    /** How high it is drawn, travel included. Under the mouse it is measured a little larger. */
+    height: number;
+    /** How much of that is travel before it starts. */
+    before: number;
+}
+
+/** Where a held block itself starts on the screen, without its travel and as if it had not grown. */
+export const startEdge = (rect: { top: number; height: number }, block: HeldBlock) =>
+    rect.top + (rect.height - block.height) / 2 + block.before;
+
+/** The day whose column is under the middle of a held block, or the nearest one. */
+export function dayUnder(rect: { left: number; width: number }, days: { left: number; width: number }[]): number {
+    const middle = rect.left + rect.width / 2;
+    const away = days.map(d => Math.max(d.left - middle, middle - d.left - d.width, 0));
+    return away.indexOf(Math.min(...away));
 }

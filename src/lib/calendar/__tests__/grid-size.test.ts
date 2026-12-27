@@ -1,5 +1,5 @@
 import { calculateLayout } from '@/lib/calendar-layout';
-import { dropTime, endAtNext, fitOnPhone, heightOf, LAPTOP, PHONE, quarterUnder } from '../grid-size';
+import { dayUnder, dropTime, endAtNext, fitOnPhone, heightOf, LAPTOP, PHONE, quarterUnder, startEdge } from '../grid-size';
 import { shortDate } from '../short-date';
 
 const block = (id: string, start_time: string, end_time: string) => ({ id, start_time, end_time });
@@ -60,6 +60,39 @@ describe('the time under a finger', () => {
     it('stays in the grid', () => {
         expect(dropTime(6, -30, PHONE)).toBe(6 * 60);
         expect(dropTime(23, 200, PHONE)).toBe(23 * 60 + 45);
+    });
+});
+
+describe.each([['laptop', LAPTOP], ['phone', PHONE]])('a block dropped on a %s', (_name, size) => {
+    const lengths = [30, 60, 90, 150, 240];
+    const quarters = [0, 15, 30, 45];
+    const px = (minutes: number) => (minutes / 60) * size.hour;
+
+    it.each(lengths.flatMap(length => quarters.map(at => [length, at])))('of %d minutes with its top at :%d lands there, whichever hour it covers most', (length, at) => {
+        for (const past of [-7, 0, 7]) {
+            for (const hour of [14, 15, 16]) {
+                expect(dropTime(hour, px((14 - hour) * 60 + at + past), size, length)).toBe(14 * 60 + at);
+            }
+        }
+    });
+
+    it('keeps its length at the end of the day', () => {
+        expect(lengths.map(length => dropTime(23, px(30), size, length))).toEqual([23 * 60 + 15, 22 * 60 + 45, 22 * 60 + 15, 21 * 60 + 15, 19 * 60 + 45]);
+        expect(dropTime(23, 0, size, 59)).toBe(23 * 60);
+        expect(dropTime(6, px(-60), size, 240)).toBe(6 * 60);
+    });
+});
+
+describe('a held block', () => {
+    it('is as high as it is drawn, not as it grows under the mouse', () => {
+        expect(startEdge({ top: 92.8, height: 494.4 }, { length: 240, height: 480, before: 0 })).toBeCloseTo(100);
+    });
+    it('starts after its travel', () => {
+        expect(startEdge({ top: 100, height: 180 }, { length: 60, height: 180, before: 60 })).toBe(160);
+    });
+    it('is on the day under its middle, or the nearest', () => {
+        const days = [0, 100, 200].map(left => ({ left, width: 100 }));
+        expect([-90, 10, 60, 140, 290].map(left => dayUnder({ left, width: 90 }, days))).toEqual([0, 0, 1, 1, 2]);
     });
 });
 
