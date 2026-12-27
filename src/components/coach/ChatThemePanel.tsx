@@ -3,10 +3,11 @@
 import { useEffect, useId, useRef } from 'react';
 import { Loader2 } from 'lucide-react';
 import { CHOICE, CHOSEN, PREVIEW, SECTION_TITLE, ThemePanel } from '@/components/ui/theme-panel';
-import { CHAT_BACKGROUNDS, CHAT_THEMES, chatColours, type ChatBackground, type ChatMode, type ChatTheme, type ChatThemeId, DEFAULT_DIM, MAX_DIM } from '@/lib/chat-themes';
+import { CHAT_BACKGROUNDS, CHAT_THEMES, chatColours, type ChatBackground, type ChatMode, type ChatTheme, type ChatThemeId, DEFAULT_CHAT_THEME, DEFAULT_DIM, MAX_DIM } from '@/lib/chat-themes';
 import type { ChatPicture } from '@/hooks/use-chat-picture';
 import { PICTURE_TYPES } from '@/lib/chat-picture';
 import { cn } from '@/lib/utils';
+import { wipeFrom } from '@/lib/wipe';
 
 interface ChatThemePanelProps {
     theme: ChatTheme;
@@ -19,6 +20,10 @@ interface ChatThemePanelProps {
 
 type Plain = Exclude<ChatBackground, 'picture'>;
 const BACKGROUND_NAMES: Record<Plain, string> = { solid: 'Solid', gradient: 'Gradient', none: 'None' };
+
+/** Dimming is only for a picture. */
+const looksSame = (a: ChatTheme, b: ChatTheme) =>
+    a.color === b.color && a.background === b.background && (a.background !== 'picture' || (a.dim ?? DEFAULT_DIM) === (b.dim ?? DEFAULT_DIM));
 
 /** The background, with one bubble from each side. */
 function Preview({ color, background, mode, chosen }: { color: ChatThemeId; background: Plain; mode: ChatMode; chosen: boolean }) {
@@ -52,6 +57,41 @@ export function ChatThemePanel({ theme, picture, mode, onChoose, onClose }: Chat
         };
     }, []);
 
+    /** "Show your picture" was tapped and the picture is still being loaded for it. */
+    const waiting = useRef<ChatTheme | null>(null);
+    const latestChoose = useRef(onChoose);
+    useEffect(() => { latestChoose.current = onChoose; });
+    useEffect(() => {
+        // The page may be closed before that is done
+        const onLeave = () => {
+            if (waiting.current) latestChoose.current(waiting.current);
+            waiting.current = null;
+        };
+        window.addEventListener('pagehide', onLeave);
+        return () => window.removeEventListener('pagehide', onLeave);
+    }, []);
+
+    /** The new look spreads out from the button, unless it is the one that is on. Null goes back to the default. */
+    const pick = (button: Element, changes: Partial<ChatTheme> | null) => {
+        const next = changes && { ...(waiting.current ?? theme), ...changes };
+        waiting.current = null;
+        if (looksSame(theme, next ?? DEFAULT_CHAT_THEME)) onChoose(next);
+        else wipeFrom(button, () => onChoose(next));
+    };
+    /** Loaded first, or the circle would open onto an empty background. */
+    const showPicture = async (button: Element, url: string) => {
+        if (theme.background === 'picture') return pick(button, {});
+        const mine: ChatTheme = { ...theme, background: 'picture' };
+        waiting.current = mine;
+        const image = new Image();
+        image.src = url;
+        await image.decode().catch(() => {});
+        // Something else may have been chosen since
+        if (waiting.current !== mine) return;
+        waiting.current = null;
+        wipeFrom(button, () => latestChoose.current(mine));
+    };
+
     /** The picture behind the chat now. Null when it should be there and is not. */
     const shown = theme.background === 'picture' ? picture.url : undefined;
 
@@ -62,13 +102,13 @@ export function ChatThemePanel({ theme, picture, mode, onChoose, onClose }: Chat
             plain={theme.background === 'none'}
             page=".chat-look"
             className="max-h-[55%] md:max-h-none md:w-72 border-t md:border-t-0 md:border-l rounded-t-2xl md:rounded-none"
-            onReset={() => onChoose(null)}
+            onReset={button => pick(button, null)}
             onClose={onClose}
             onDrop={files => { if (files[0]) picture.choose(files[0]); }}
         >
             <div role="group" aria-label="Colour" className="grid grid-cols-4 md:grid-cols-2 gap-2">
                 {CHAT_THEMES.map(({ id, name }) => (
-                    <button key={id} onClick={() => onChoose({ ...theme, color: id })} aria-pressed={theme.color === id} className={CHOICE}>
+                    <button key={id} onClick={e => pick(e.currentTarget, { color: id })} aria-pressed={theme.color === id} className={CHOICE}>
                         <Preview color={id} background="gradient" mode={mode} chosen={theme.color === id} />
                         {name}
                     </button>
@@ -79,7 +119,7 @@ export function ChatThemePanel({ theme, picture, mode, onChoose, onClose }: Chat
                 <h3 id="chat-background-title" className={cn('px-1 mb-1', SECTION_TITLE)}>Background</h3>
                 <div className="grid grid-cols-3 gap-2">
                     {CHAT_BACKGROUNDS.map(background => (
-                        <button key={background} onClick={() => onChoose({ ...theme, background })} aria-pressed={theme.background === background} className={CHOICE}>
+                        <button key={background} onClick={e => pick(e.currentTarget, { background })} aria-pressed={theme.background === background} className={CHOICE}>
                             <Preview color={theme.color} background={background} mode={mode} chosen={theme.background === background} />
                             {BACKGROUND_NAMES[background]}
                         </button>
@@ -95,7 +135,7 @@ export function ChatThemePanel({ theme, picture, mode, onChoose, onClose }: Chat
                 <div className="flex items-center gap-3">
                     {(picture.url || picture.preparing) && (
                         <button
-                            onClick={() => onChoose({ ...theme, background: 'picture' })}
+                            onClick={e => { if (picture.url) void showPicture(e.currentTarget, picture.url); }}
                             disabled={!picture.url}
                             aria-label="Show your picture"
                             aria-pressed={!!shown}
@@ -144,7 +184,7 @@ export function ChatThemePanel({ theme, picture, mode, onChoose, onClose }: Chat
                     </div>
                 )}
                 {picture.url && (
-                    <button onClick={picture.remove} className="min-h-11 text-[13px] underline underline-offset-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)]">Remove picture</button>
+                    <button onClick={() => { waiting.current = null; picture.remove(); }} className="min-h-11 text-[13px] underline underline-offset-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)]">Remove picture</button>
                 )}
             </div>
         </ThemePanel>

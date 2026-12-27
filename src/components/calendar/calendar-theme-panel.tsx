@@ -4,6 +4,7 @@ import { CHOICE, CHOSEN, PREVIEW, SECTION_TITLE, ThemePanel } from '@/components
 import { BLOCK_TITLES, CALENDAR_BACKGROUNDS, calendarThemeLike, calendarThemeVars, sameCalendarTheme, type CalendarTheme } from '@/lib/calendar-themes';
 import { CHAT_THEMES, type ChatMode, type ChatTheme } from '@/lib/chat-themes';
 import { cn } from '@/lib/utils';
+import { wipeFrom } from '@/lib/wipe';
 
 interface CalendarThemePanelProps {
     /** Null is the default. */
@@ -44,6 +45,9 @@ function Preview({ theme, mode, chosen }: { theme: CalendarTheme | null; mode: C
 export function CalendarThemePanel({ theme, coach, mode, covered, onChoose, onClose }: CalendarThemePanelProps) {
     const like = calendarThemeLike(coach);
     const background = theme?.background ?? 'gradient';
+    /** The new look spreads out from the button, unless it is the one that is on. */
+    const pick = (button: Element, next: CalendarTheme | null) =>
+        sameCalendarTheme(theme, next) ? onChoose(next) : wipeFrom(button, () => onChoose(next));
 
     return (
         <ThemePanel
@@ -54,16 +58,16 @@ export function CalendarThemePanel({ theme, coach, mode, covered, onChoose, onCl
             covered={covered}
             // On a phone its colour runs on behind the navigation, like the calendar's background
             className="max-h-[55%] border-t rounded-t-2xl themed:max-md:max-h-[calc(55%+3rem)] themed:max-md:pb-28 themed:max-md:scroll-pb-28 lg:max-h-none lg:w-72 lg:border-t-0 lg:border-l lg:rounded-none"
-            onReset={() => onChoose(null)}
+            onReset={button => pick(button, null)}
             onClose={onClose}
         >
             <div role="group" aria-label="Colour" className="grid grid-cols-4 lg:grid-cols-2 gap-2">
-                <button onClick={() => onChoose(null)} aria-pressed={!theme} className={CHOICE}>
+                <button onClick={e => pick(e.currentTarget, null)} aria-pressed={!theme} className={CHOICE}>
                     <Preview theme={null} mode={mode} chosen={!theme} />
                     Default
                 </button>
                 {CHAT_THEMES.map(({ id, name }) => (
-                    <button key={id} onClick={() => onChoose({ color: id, background })} aria-pressed={theme?.color === id} className={CHOICE}>
+                    <button key={id} onClick={e => pick(e.currentTarget, { color: id, background })} aria-pressed={theme?.color === id} className={CHOICE}>
                         <Preview theme={{ color: id, background }} mode={mode} chosen={theme?.color === id} />
                         {name}
                     </button>
@@ -75,7 +79,7 @@ export function CalendarThemePanel({ theme, coach, mode, covered, onChoose, onCl
                     <h3 id="calendar-background-title" className={cn('px-1 mb-1', SECTION_TITLE)}>Background</h3>
                     <div className="grid grid-cols-4 lg:grid-cols-2 gap-2">
                         {CALENDAR_BACKGROUNDS.map(kind => (
-                            <button key={kind} onClick={() => onChoose({ ...theme, background: kind })} aria-pressed={theme.background === kind} className={CHOICE}>
+                            <button key={kind} onClick={e => pick(e.currentTarget, { ...theme, background: kind })} aria-pressed={theme.background === kind} className={CHOICE}>
                                 <Preview theme={{ ...theme, background: kind }} mode={mode} chosen={theme.background === kind} />
                                 {BACKGROUND_NAMES[kind]}
                             </button>
@@ -85,7 +89,7 @@ export function CalendarThemePanel({ theme, coach, mode, covered, onChoose, onCl
             )}
 
             {!sameCalendarTheme(theme, like) && (
-                <button onClick={() => onChoose(like)} className="mx-1 min-h-11 px-4 rounded-full border border-[var(--glass-border-hover)] text-[13px] text-[var(--text-primary)] hover:bg-[var(--glass-bg-hover)]">
+                <button onClick={e => pick(e.currentTarget, like)} className="mx-1 min-h-11 px-4 rounded-full border border-[var(--glass-border-hover)] text-[13px] text-[var(--text-primary)] hover:bg-[var(--glass-bg-hover)]">
                     Match my coach
                 </button>
             )}

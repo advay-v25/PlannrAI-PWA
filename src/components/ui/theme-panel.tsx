@@ -23,7 +23,8 @@ interface ThemePanelProps {
     page: string;
     /** Something open on top closes first. */
     covered?: boolean;
-    onReset: () => void;
+    /** With the button, for the new look to spread out from. */
+    onReset: (button: Element) => void;
     onClose: () => void;
     onDrop?: (files: FileList) => void;
     children: ReactNode;
@@ -60,7 +61,7 @@ export function ThemePanel({ id, title, plain, className, page, covered = false,
         >
             <div className={cn('sticky top-0 z-10 h-14 pl-4 pr-2 flex items-center bg-[var(--chat-surface)]', line, !plain && 'border-b')}>
                 <h2 id={`${id}-title`} className="flex-1 text-[15px] font-semibold text-[var(--text-primary)]">{title}</h2>
-                <button onClick={onReset} className="min-h-11 px-3 rounded-full text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]">Reset</button>
+                <button onClick={e => onReset(e.currentTarget)} className="min-h-11 px-3 rounded-full text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]">Reset</button>
                 <button onClick={onClose} aria-label="Close" className="w-11 h-11 flex items-center justify-center rounded-full text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
                     <X className="w-5 h-5" aria-hidden="true" />
                 </button>
