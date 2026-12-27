@@ -3,6 +3,8 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { format, addDays, startOfWeek, isSameDay, differenceInMinutes } from 'date-fns';
 import { DndContext, useDraggable, useDroppable, DragEndEvent, useSensor, useSensors, MouseSensor, TouchSensor } from '@dnd-kit/core';
+import { PriorityMark } from '@/components/goals/priority-blocks';
+import { importanceOf } from '@/lib/goals/importance';
 import { cn } from '@/lib/utils';
 import { Lock, Check, Plus } from 'lucide-react';
 import { calculateLayout, LayoutBlock } from '@/lib/calendar-layout';
@@ -248,6 +250,12 @@ function getBlockColors(block: any) {
     const pillar = (block.goal?.category || block.goal?.pillar || block.pillar || '').toLowerCase();
     return PILLAR_COLORS[pillar] || PILLAR_COLORS.default;
 }
+
+/** Where the priority is from the top left corner of a block, and from what height its normal size has room. */
+const PRIORITY_PLACE = {
+    week: { left: 4, top: 10, from: 40 },
+    day: { left: 9, top: 10, from: 46 },
+};
 
 /** Not in a theme: there every block looks the same, and only its tick or the line through its title tells. */
 const STATUS_STYLES: Record<string, string> = {
@@ -709,6 +717,12 @@ function BlockCard({ block, travel: resolvedTravel, layout, onClick, isDayView, 
     const afterPx = (travel.after / 60) * CELL_HEIGHT;
     const bodyHeight = cardHeight - beforePx - afterPx;
 
+    // Only once the goal itself is here: no guess in the meantime
+    const importance = block.goal_id && block.goal ? importanceOf(block.goal) : null;
+    const view = isDayView ? 'day' : 'week';
+    const { left, top, from } = PRIORITY_PLACE[view];
+    const isLow = bodyHeight < from;
+
     // dnd-kit's `transform` is a pointer *delta*, not an absolute position —
     // it must be layered on top of the block's resting top/left/width, never
     // replace them. Swapping the whole style object here used to make the
@@ -758,8 +772,18 @@ function BlockCard({ block, travel: resolvedTravel, layout, onClick, isDayView, 
                 STATUS_STYLES[block.status] || ''
             )}
         >
-            {travel.before > 0 && <TravelBand edge="before" mins={travel.before} heightPx={beforePx} dotClass={colors.dot} />}
-            <div className="p-2.5 flex-1 min-h-0 flex flex-col relative z-10">
+            {travel.before > 0 && <TravelBand edge="before" mins={travel.before} heightPx={beforePx} isDayView={isDayView} dotClass={colors.dot} />}
+            <div className={cn("p-2.5 flex-1 min-h-0 flex flex-col relative z-10", isDayView && "pl-5")}>
+                {importance && (
+                    <PriorityMark
+                        importance={importance}
+                        color="currentColor"
+                        size={isLow ? `${view}Low` : view}
+                        // In the padding, so the title does not move, and faded where the title is
+                        className={cn("absolute", isLow && "-translate-y-1/2", colors.text, isMissed && "opacity-70 themed:opacity-100")}
+                        style={{ left, top: isLow ? '50%' : top }}
+                    />
+                )}
                 <div className="flex items-start justify-between gap-1.5">
                     <span className={cn(
                         "text-[12px] font-bold leading-tight tracking-tight flex-1",
@@ -794,7 +818,7 @@ function BlockCard({ block, travel: resolvedTravel, layout, onClick, isDayView, 
                     </div>
                 )}
             </div>
-            {travel.after > 0 && <TravelBand edge="after" mins={travel.after} heightPx={afterPx} dotClass={colors.dot} />}
+            {travel.after > 0 && <TravelBand edge="after" mins={travel.after} heightPx={afterPx} isDayView={isDayView} dotClass={colors.dot} />}
         </motion.div>
     );
 }
@@ -804,7 +828,7 @@ function BlockCard({ block, travel: resolvedTravel, layout, onClick, isDayView, 
  * tint and dimmed text — part of the anchor, but not the anchor itself. Short
  * bands (e.g. 5 min) render as a bare shaded strip so text never overflows.
  */
-function TravelBand({ edge, mins, heightPx, dotClass }: { edge: 'before' | 'after'; mins: number; heightPx: number; dotClass: string }) {
+function TravelBand({ edge, mins, heightPx, isDayView, dotClass }: { edge: 'before' | 'after'; mins: number; heightPx: number; isDayView?: boolean; dotClass: string }) {
     const showLabel = heightPx >= 16;
     return (
         <div
@@ -817,7 +841,7 @@ function TravelBand({ edge, mins, heightPx, dotClass }: { edge: 'before' | 'afte
         >
             <div className={cn('absolute inset-0 opacity-[0.07] dark:opacity-[0.10]', dotClass)} aria-hidden="true" />
             {showLabel ? (
-                <div className="relative h-full flex items-center px-2.5 text-[9px] leading-none font-semibold uppercase tracking-wider text-[var(--cal-travel)] truncate">
+                <div className={cn("relative h-full flex items-center px-2.5 text-[9px] leading-none font-semibold uppercase tracking-wider text-[var(--cal-travel)] truncate", isDayView && "pl-5")}>
                     Travel · {mins}m
                 </div>
             ) : (
