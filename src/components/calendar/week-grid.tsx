@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useRef, useEffect, useMemo } from 'react';
-import { format, addDays, startOfWeek, isSameDay, differenceInMinutes } from 'date-fns';
+import { useState, useRef, useEffect, useLayoutEffect, useMemo, type RefObject } from 'react';
+import { format, addDays, startOfWeek, isSameDay, differenceInCalendarDays, differenceInMinutes } from 'date-fns';
 import { DndContext, useDraggable, useDroppable, DragEndEvent, useSensor, useSensors, MouseSensor, TouchSensor } from '@dnd-kit/core';
 import { PriorityMark } from '@/components/goals/priority-blocks';
 import { importanceOf } from '@/lib/goals/importance';
@@ -10,6 +10,10 @@ import { Lock, Check, Plus } from 'lucide-react';
 import { calculateLayout, LayoutBlock } from '@/lib/calendar-layout';
 import { motion } from 'framer-motion';
 import { usePremiumCalendar } from './premium-calendar-styles';
+import { useIsPhone } from '@/hooks/use-is-phone';
+import { dropTime, endAtNext, FIRST_HOUR, heightOf, LAPTOP, PHONE, quarterUnder, type GridSize } from '@/lib/calendar/grid-size';
+import { PhoneBlock } from './phone-block';
+import { PhoneDays } from './phone-days';
 import { blockDisplayRange, isAnchorBlock, resolveDayTravel, type Travel } from '@/lib/calendar/travel';
 
 interface WeekGridProps {
@@ -17,7 +21,11 @@ interface WeekGridProps {
     blocks: any[];
     onBlockMove: (id: string, newDate: string, newStart: string, newEnd: string) => void;
     onBlockSelect: (block: any) => void;
-    onCellClick?: (date: string, hour: number) => void;
+    onCellClick?: (date: string, hour: number, minute: number) => void;
+    /** On a phone: the hour at the top of the screen. The page keeps it for when the grid comes back after loading. */
+    topHour?: RefObject<number | null>;
+    /** On a phone: goes up when "Today" is tapped. */
+    toNow?: number;
     viewMode?: 'day' | 'week';
     /**
      * §1: the calendar never goes away during planning. Instead of replacing
@@ -49,14 +57,7 @@ function isFixedScaffolding(b: any): boolean {
     return ['anchor', 'meal', 'sleep', 'wind_down', 'routine'].includes(b.block_type);
 }
 
-const HOURS = Array.from({ length: 18 }, (_, i) => i + 6); // 6am - 11pm
-const CELL_HEIGHT = 120;
-
-/**
- * A block grows by 3% under the mouse, so by 1.5% on each side. This keeps that much free above
- * the first hour and below the last one, for a block of up to eight hours.
- */
-const HOVER_ROOM = 16;
+const HOURS = Array.from({ length: 18 }, (_, i) => i + FIRST_HOUR); // 6am - 11pm
 
 /**
  * Where a block is across its day. At the outside of the day it leaves enough room to grow
@@ -71,8 +72,9 @@ function placeAcross({ colIndex, totalCols }: LayoutBlock, isDayView: boolean): 
         width: `calc(${width})`,
     };
 }
-/** Never too low to read or to hit. */
-const heightOf = (layout: LayoutBlock) => Math.max(layout.height, 28);
+
+/** While a block is held near the edge of the grid. With the normal speed a phone is at the end of the day in a blink. */
+const SLOW_SCROLL = { acceleration: 1.5, threshold: { x: 0.12, y: 0.12 } };
 
 const NO_TRAVEL: Travel = { before: 0, after: 0 };
 
@@ -264,7 +266,10 @@ const STATUS_STYLES: Record<string, string> = {
     cancelled: 'opacity-25 saturate-0 line-through themed:opacity-100 themed:filter-none themed:no-underline',
 };
 
-export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick, viewMode = 'week', planningPhase = null, incomingBlocks, wakeTime, windDownTime }: WeekGridProps) {
+export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick, viewMode = 'week', planningPhase = null, incomingBlocks, wakeTime, windDownTime, topHour, toNow = 0 }: WeekGridProps) {
+    const isPhone = useIsPhone();
+    const size = isPhone ? PHONE : LAPTOP;
+    const cellHeight = size.hour;
     const days = useMemo(() => {
         const weekStart = startOfWeek(date, { weekStartsOn: 1 });
         return viewMode === 'week'
@@ -281,18 +286,19 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
         const updateTime = () => {
             const now = new Date();
             const minutes = now.getHours() * 60 + now.getMinutes();
-            setNowTop(((minutes - 6 * 60) / 60) * CELL_HEIGHT);
+            setNowTop(((minutes - FIRST_HOUR * 60) / 60) * cellHeight);
             const idx = days.findIndex(d => isSameDay(d, now));
             setNowDayIndex(idx);
         };
         updateTime();
         const interval = setInterval(updateTime, 60000);
         return () => clearInterval(interval);
-    }, [days]);
+    }, [days, cellHeight]);
 
     // Auto-scroll to current time and today's column on mount
     const scrolledRef = useRef(false);
     useEffect(() => {
+        if (isPhone) return;
         if (gridRef.current && nowTop > 0 && nowDayIndex >= 0 && !scrolledRef.current) {
             let left = 0;
             if (viewMode === 'week' && nowDayIndex > 0) {
@@ -301,7 +307,41 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
             gridRef.current.scrollTo({ top: Math.max(0, nowTop - 200), left, behavior: 'smooth' });
             scrolledRef.current = true;
         }
-    }, [nowTop, nowDayIndex, viewMode]);
+    }, [nowTop, nowDayIndex, viewMode, isPhone]);
+
+    // On a phone the time of day stays where it is, whatever is shown: only opening the calendar and
+    // "Today" go to now. A week starts at today, or at Monday if today is not in it. Nothing else in
+    // here moves it, so not new data and not the next minute.
+    const wentToNow = useRef(toNow);
+    const week = viewMode === 'week' ? format(days[0], 'yyyy-MM-dd') : null;
+    useLayoutEffect(() => {
+        const grid = gridRef.current;
+        if (!grid) return;
+        if (!isPhone) {
+            // Turned on its side: the same time of day in the large grid
+            if (topHour?.current != null) {
+                grid.scrollTop = topHour.current * LAPTOP.hour;
+                topHour.current = null;
+                scrolledRef.current = true;
+            }
+            return;
+        }
+        const now = new Date();
+        if (topHour?.current == null || wentToNow.current !== toNow) {
+            // A third of the way down, so that what is next has the most room
+            const hoursSeen = grid.clientHeight / PHONE.hour;
+            const hour = now.getHours() + now.getMinutes() / 60 - FIRST_HOUR - hoursSeen / 3;
+            grid.scrollTop = hour * PHONE.hour;
+        } else {
+            grid.scrollTop = topHour.current * PHONE.hour;
+        }
+        wentToNow.current = toNow;
+        if (topHour) topHour.current = grid.scrollTop / PHONE.hour;
+
+        const today = week ? differenceInCalendarDays(now, new Date(`${week}T00:00`)) : 0;
+        const dayWidth = (grid.scrollWidth - PHONE.hours) / 7;
+        grid.scrollLeft = today > 0 && today < 7 ? today * dayWidth : 0;
+    }, [isPhone, week, toNow, topHour]);
 
     // Resolved anchor travel per day (index → block id → travel).
     const dayTravel = useMemo(() => {
@@ -320,21 +360,22 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
             const dayStr = format(day, 'yyyy-MM-dd');
             const travelById = dayTravel.get(i) || new Map();
             const dayBlocks = blocks.filter(b => b.date === dayStr).map(b => layoutShape(b, travelById));
-            layouts.set(i, calculateLayout(dayBlocks, CELL_HEIGHT));
+            const layout = calculateLayout(dayBlocks, cellHeight);
+            layouts.set(i, isPhone ? endAtNext(layout) : layout);
         });
         return layouts;
-    }, [blocks, days, dayTravel]);
+    }, [blocks, days, dayTravel, cellHeight, isPhone]);
 
     /** How far the lowest block goes on below the last hour. */
     const overrun = useMemo(() => {
-        const bottoms = [...dayLayouts.values()].flatMap(day => [...day.values()].map(l => l.top + heightOf(l)));
-        return Math.max(0, ...bottoms.map(bottom => bottom - 24 * CELL_HEIGHT));
-    }, [dayLayouts]);
+        const bottoms = [...dayLayouts.values()].flatMap(day => [...day.values()].map(l => l.top + heightOf(l, size)));
+        return Math.max(0, ...bottoms.map(bottom => bottom - 24 * cellHeight));
+    }, [dayLayouts, size, cellHeight]);
     // Below that the line at the bottom of an iPhone
-    const room = { paddingTop: HOVER_ROOM, paddingBottom: `calc(${HOVER_ROOM + overrun}px + var(--screen-edge, 0px))` };
+    const room = { paddingTop: size.room, paddingBottom: `calc(${size.room + overrun}px + var(--screen-edge, 0px))` };
 
     // §3: ghost geometry comes from the SAME calculateLayout, the same
-    // CELL_HEIGHT and the same 06:00 offset as the real blocks. There are two
+    // height of an hour and the same 06:00 offset as the real blocks. There are two
     // ways to draw a rectangle at 14:30 on Wednesday, and a second layout
     // function would drift the first time anyone touched either constant — the
     // symptom being a jump at the exact moment the plan lands.
@@ -402,19 +443,19 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
 
             // Laid out against the fixed blocks too, so a ghost never lands on
             // top of an anchor that is staying put.
-            const layoutMap = calculateLayout([...fixed, ...source], CELL_HEIGHT);
+            const layoutMap = calculateLayout([...fixed, ...source], cellHeight);
             out.set(i, source.map(b => {
                 const l = layoutMap.get(b.id);
                 if (!l) return null;
                 return {
                     key: b.id,
                     block: b,
-                    layout: { ...l, top: l.top - (6 * CELL_HEIGHT) },
+                    layout: { ...l, top: l.top - (FIRST_HOUR * cellHeight) },
                 };
             }).filter(Boolean) as Array<{ key: string; block: any; layout: LayoutBlock }>);
         });
         return out;
-    }, [planningPhase, incomingBlocks, blocks, days, wakeTime, windDownTime, dayTravel]);
+    }, [planningPhase, incomingBlocks, blocks, days, wakeTime, windDownTime, dayTravel, cellHeight]);
 
     const handleDragEnd = (event: DragEndEvent) => {
         const { active, over } = event;
@@ -437,7 +478,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
         let snappedMinutes = 0;
         if (activeRect && overRect) {
             const offsetPx = activeRect.top - overRect.top;
-            const minutesWithinHour = (offsetPx / CELL_HEIGHT) * 60;
+            const minutesWithinHour = (offsetPx / cellHeight) * 60;
             snappedMinutes = Math.min(45, Math.max(0, Math.round(minutesWithinHour / 15) * 15));
         }
 
@@ -451,7 +492,11 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
         // midnight into "00:30" for a drop near the end of the day, producing
         // an end time earlier than the start time on the same date. Clamp
         // to 23:59 instead since blocks don't span across midnight.
-        const startTotalMinutes = hour * 60 + snappedMinutes;
+        // On a phone the drop goes by the upper edge alone: at most :45 of the hour it lies over
+        // most would put a long block a quarter or more too low.
+        const startTotalMinutes = isPhone && activeRect && overRect
+            ? dropTime(hour, activeRect.top - overRect.top, size)
+            : hour * 60 + snappedMinutes;
         const endTotalMinutes = Math.min(23 * 60 + 59, startTotalMinutes + duration);
         const toHHMM = (totalMinutes: number) =>
             `${Math.floor(totalMinutes / 60).toString().padStart(2, '0')}:${(totalMinutes % 60).toString().padStart(2, '0')}`;
@@ -479,11 +524,13 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
     );
 
     return (
-        <DndContext onDragEnd={handleDragEnd} sensors={sensors}>
-            <div className={cn("h-full relative no-scrollbar overscroll-contain [-webkit-overflow-scrolling:touch] [touch-action:pan-x_pan-y]", viewMode === 'day' ? "overflow-y-auto overflow-x-hidden" : "overflow-auto")} ref={gridRef}>
+        <DndContext onDragEnd={handleDragEnd} sensors={sensors} autoScroll={isPhone ? SLOW_SCROLL : true}>
+            <div className={cn("h-full relative no-scrollbar overscroll-contain [-webkit-overflow-scrolling:touch] [touch-action:pan-x_pan-y]", viewMode === 'day' ? "overflow-y-auto overflow-x-hidden" : "overflow-auto")} ref={gridRef}
+                onScroll={e => { if (isPhone && topHour) topHour.current = e.currentTarget.scrollTop / PHONE.hour; }}>
                 <div className="calendar-galaxy-bg themed:hidden" />
 
-                {/* Day Headers. As wide as the days in a theme, or blocks show beside it when a phone scrolls sideways. */}
+                {isPhone ? <PhoneDays days={days} blocks={blocks} isWeek={viewMode === 'week'} /> : (
+                /* Day Headers. As wide as the days in a theme, or blocks show beside it when it scrolls sideways. */
                 <div className="sticky top-0 z-20 themed:w-max themed:min-w-full flex border-b border-[var(--glass-border)] bg-[var(--color-bg-primary)] shadow-lg">
                     <div className="w-14 shrink-0 sticky left-0 z-30 bg-[var(--color-bg-primary)] border-r border-[var(--glass-border)]" />
                     {days.map((day, i) => {
@@ -521,12 +568,13 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                         );
                     })}
                 </div>
+                )}
 
                 {/* Grid Body */}
                 <div
-                    // In a theme nothing in here comes over the day names
-                    className="flex relative themed:isolate themed:w-max themed:min-w-full"
-                    style={{ minHeight: HOURS.length * CELL_HEIGHT }}
+                    // In a theme and on a phone nothing in here comes over the day names
+                    className="flex relative themed:isolate themed:w-max themed:min-w-full max-md:isolate max-md:w-max max-md:min-w-full"
+                    style={{ minHeight: HOURS.length * cellHeight }}
                     aria-busy={planningPhase ? 'true' : undefined}
                 >
                     {planningPhase && (
@@ -536,10 +584,10 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                     )}
 
                     {/* Time Column */}
-                    <div className="w-14 shrink-0 sticky left-0 z-10 themed:z-40 bg-[var(--color-bg-primary)] border-r border-[var(--glass-border)]" style={room}>
+                    <div className="shrink-0 sticky left-0 z-10 themed:z-40 max-md:z-40 bg-[var(--color-bg-primary)] border-r border-[var(--glass-border)]" style={{ ...room, width: size.hours }}>
                         {HOURS.map(h => (
-                            <div key={h} className="border-b border-dashed border-[var(--glass-border)] text-[10px] text-[var(--text-tertiary)] text-right pr-2 pt-1 font-mono"
-                                style={{ height: CELL_HEIGHT }}>
+                            <div key={h} className="border-b border-dashed border-[var(--glass-border)] text-[10px] text-[var(--text-tertiary)] text-right pr-2 max-md:pr-1 pt-1 font-mono"
+                                style={{ height: cellHeight }}>
                                 {h === 0 ? '12a' : h < 12 ? `${h}a` : h === 12 ? '12p' : `${h - 12}p`}
                             </div>
                         ))}
@@ -556,11 +604,11 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                         return (
                             <div key={dayIndex} className={cn(
                                 "flex-1 border-r border-[var(--glass-border)] themed:border-[var(--cal-grid)] last:border-r-0 relative transition-colors",
-                                viewMode === 'day' ? 'min-w-0 max-w-full' : 'min-w-[110px]',
+                                viewMode === 'day' && 'min-w-0 max-w-full',
                                 isToday && "bg-[var(--glass-bg)] themed:bg-transparent",
                                 isToday && viewMode === 'week' && "themed:bg-[var(--cal-today)]",
                                 isPast && "bg-[var(--glass-bg)] opacity-80 themed:bg-transparent themed:opacity-100"
-                            )} style={room}>
+                            )} style={viewMode === 'day' ? room : { ...room, minWidth: size.day }}>
                               <div className="relative">
                                 {/* Hour Droppables */}
                                 {HOURS.map(h => (
@@ -568,7 +616,8 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                         key={h}
                                         dayIndex={dayIndex}
                                         hour={h}
-                                        onClick={() => onCellClick?.(format(day, 'yyyy-MM-dd'), h)}
+                                        size={size}
+                                        onClick={minute => onCellClick?.(format(day, 'yyyy-MM-dd'), h, minute)}
                                     />
                                 ))}
 
@@ -583,7 +632,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                     if (planningPhase && !isFixedScaffolding(block)) return null;
                                     const adjustedLayout = {
                                         ...layout,
-                                        top: layout.top - (6 * CELL_HEIGHT)
+                                        top: layout.top - (FIRST_HOUR * cellHeight)
                                     };
                                     const travel = dayTravel.get(dayIndex)?.get(block.id) || NO_TRAVEL;
                                     const card = (
@@ -596,6 +645,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                             // hand it the day-resolved travel with the block.
                                             onClick={() => onBlockSelect(isAnchorBlock(block) ? { ...block, resolved_travel: travel } : block)}
                                             isDayView={viewMode === 'day'}
+                                            size={size}
                                             index={index}
                                         />
                                     );
@@ -624,7 +674,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                             className="absolute pointer-events-none z-20 plan-ghost"
                                             style={{
                                                 top: layout.top,
-                                                height: heightOf(layout),
+                                                height: heightOf(layout, size),
                                                 ...placeAcross(layout, viewMode === 'day'),
                                                 // §5: sweep Monday → Sunday so it
                                                 // reads as progress, not a stuck screen.
@@ -643,7 +693,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                                 <div className={cn('absolute inset-0 opacity-[0.18]', colors.dot)} />
                                                 <div className={cn('absolute left-0 top-0 bottom-0 w-[3px] opacity-60', colors.dot)} />
                                                 {block.title ? (
-                                                    <div className="relative px-2 py-1 text-[10px] font-semibold text-[var(--text-secondary)] truncate opacity-80 themed:opacity-100">
+                                                    <div className="relative px-2 py-1 max-md:py-0 text-[10px] font-semibold text-[var(--text-secondary)] truncate opacity-80 themed:opacity-100">
                                                         {block.title}
                                                     </div>
                                                 ) : (
@@ -657,14 +707,15 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                 {/* Current Time Line — gradient */}
                                 {dayIndex === nowDayIndex && nowTop > 0 && (
                                     <div
-                                        className="absolute left-[-56px] right-0 z-30 themed:z-auto pointer-events-none flex items-center"
-                                        style={{ top: nowTop - 6 }}
+                                        className="absolute right-0 z-30 themed:z-auto max-md:z-auto pointer-events-none flex items-center"
+                                        // The middle of the line, which is as high as its dot or the time beside it
+                                        style={{ top: isPhone ? nowTop : nowTop - 6, left: -size.hours, height: isPhone ? 0 : undefined }}
                                     >
                                         {/* In a theme it is on a colour of its own, and stays with the hours when the week goes sideways */}
-                                        <div className="w-14 text-[10px] text-orange-600 dark:text-orange-400 font-bold text-right pr-2 shrink-0 drop-shadow-[0_0_8px_rgba(251,146,60,0.8)] themed:sticky themed:left-0 themed:z-50 themed:text-[var(--cal-now)] themed:drop-shadow-none">
-                                            <span className="themed:px-1 themed:py-0.5 themed:rounded themed:bg-[var(--color-bg-primary)]">{format(new Date(), 'HH:mm')}</span>
+                                        <div style={{ width: size.hours }} className="text-[10px] max-md:tracking-tight text-orange-600 dark:text-orange-400 font-bold text-right pr-2 max-md:pr-0.5 max-md:sticky max-md:left-0 max-md:z-50 shrink-0 drop-shadow-[0_0_8px_rgba(251,146,60,0.8)] themed:sticky themed:left-0 themed:z-50 themed:text-[var(--cal-now)] themed:drop-shadow-none">
+                                            <span className="themed:px-1 themed:py-0.5 themed:rounded themed:bg-[var(--color-bg-primary)] max-md:px-0.5 max-md:py-0.5 max-md:rounded max-md:bg-[var(--color-bg-primary)]">{format(new Date(), 'HH:mm')}</span>
                                         </div>
-                                        <div className="flex-1 relative themed:z-30 flex items-center">
+                                        <div className="flex-1 relative themed:z-30 max-md:z-30 flex items-center">
                                             <div className="w-3 h-3 rounded-full bg-orange-500 dark:bg-orange-400 animate-pulse shadow-[0_0_15px_rgba(251,146,60,0.8)] -ml-1.5 shrink-0 themed:bg-[var(--cal-now)] themed:shadow-none themed:animate-none" />
                                             <div className="flex-1 h-[2px] bg-gradient-to-r from-orange-600 dark:from-orange-500 via-[#d90479] to-purple-500 shadow-[0_0_15px_rgba(249,115,22,0.5)] themed:bg-none themed:bg-[var(--cal-now)] themed:shadow-none" />
                                         </div>
@@ -680,17 +731,17 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
     );
 }
 
-function DroppableHour({ dayIndex, hour, onClick }: { dayIndex: number; hour: number; onClick?: () => void }) {
+function DroppableHour({ dayIndex, hour, size, onClick }: { dayIndex: number; hour: number; size: GridSize; onClick: (minute: number) => void }) {
     const { setNodeRef, isOver } = useDroppable({ id: `cell-${dayIndex}-${hour}` });
     return (
         <div
             ref={setNodeRef}
-            onClick={onClick}
+            onClick={e => onClick(size.isPhone ? quarterUnder(e.clientY - e.currentTarget.getBoundingClientRect().top, size) : 0)}
             className={cn(
                 "border-b border-dashed border-[var(--glass-border)] dark:border-white/[0.03] themed:border-[var(--cal-grid)] transition-colors cursor-pointer group",
                 isOver ? "bg-purple-500/20 border-l-2 border-purple-400/60 shadow-[inset_0_0_20px_rgba(168,85,247,0.15)] themed:bg-[var(--cal-chosen)] themed:border-l-[var(--chat-ring)] themed:shadow-none" : "hover:bg-[var(--glass-bg)] themed:hover:bg-[var(--color-bg-primary)]"
             )}
-            style={{ height: CELL_HEIGHT }}
+            style={{ height: size.hour }}
         >
             <div className="opacity-100 md:opacity-0 md:group-hover:opacity-100 flex items-center justify-center h-full transition-opacity">
                 <Plus className="w-3 h-3 text-[var(--text-tertiary)] themed:rounded-full themed:bg-[var(--color-bg-primary)] themed:shadow-[0_0_0_4px_var(--color-bg-primary)]" />
@@ -699,7 +750,7 @@ function DroppableHour({ dayIndex, hour, onClick }: { dayIndex: number; hour: nu
     );
 }
 
-function BlockCard({ block, travel: resolvedTravel, layout, onClick, isDayView, index = 0 }: { block: any; travel: Travel; layout: LayoutBlock; onClick: () => void; isDayView?: boolean; index?: number }) {
+function BlockCard({ block, travel: resolvedTravel, layout, onClick, isDayView, size, index = 0 }: { block: any; travel: Travel; layout: LayoutBlock; onClick: () => void; isDayView?: boolean; size: GridSize; index?: number }) {
     const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
         id: block.id,
         disabled: block.is_locked || block.block_type === 'anchor' || block.block_type === 'meal' || block.block_type === 'sleep'
@@ -713,9 +764,9 @@ function BlockCard({ block, travel: resolvedTravel, layout, onClick, isDayView, 
     // range. A merged band between two anchors belongs to one of them only, so
     // it is drawn once.
     const travel = blockDisplayRange(block, resolvedTravel);
-    const cardHeight = heightOf(layout);
-    const beforePx = (travel.before / 60) * CELL_HEIGHT;
-    const afterPx = (travel.after / 60) * CELL_HEIGHT;
+    const cardHeight = heightOf(layout, size);
+    const beforePx = (travel.before / 60) * size.hour;
+    const afterPx = (travel.after / 60) * size.hour;
     const bodyHeight = cardHeight - beforePx - afterPx;
 
     // Only once the goal itself is here: no guess in the meantime
@@ -770,10 +821,16 @@ function BlockCard({ block, travel: resolvedTravel, layout, onClick, isDayView, 
                 "[transition-property:all,opacity] [transition-duration:300ms,0s] ease-in-out hover:scale-[1.03] hover:z-20 group backdrop-blur-xl shadow-lg",
                 isDragging ? "opacity-60 z-50 shadow-[0_20px_40px_rgba(249,115,22,0.4)] ring-2 ring-orange-400/80 scale-[1.05] themed:shadow-xl themed:ring-[var(--chat-ring)]" : colors.edge,
                 colors.bg, colors.border, colors.borderWidth, colors.glow,
-                STATUS_STYLES[block.status] || ''
+                STATUS_STYLES[block.status] || '',
+                // A long press moves it, so it selects nothing
+                size.isPhone && 'select-none [-webkit-touch-callout:none]',
+                size.isPhone && (bodyHeight < 24 ? 'rounded-[5px]' : 'rounded-lg')
             )}
         >
             {travel.before > 0 && <TravelBand edge="before" mins={travel.before} heightPx={beforePx} isDayView={isDayView} dotClass={colors.dot} />}
+            {size.isPhone ? (
+                <PhoneBlock block={block} importance={importance} height={bodyHeight} isDayView={!!isDayView} colors={colors} isDone={isDone} isMissed={isMissed} />
+            ) : (
             <div className={cn("p-2.5 flex-1 min-h-0 flex flex-col relative z-10", isDayView && "pl-5")}>
                 {importance && (
                     <PriorityMark
@@ -819,6 +876,7 @@ function BlockCard({ block, travel: resolvedTravel, layout, onClick, isDayView, 
                     </div>
                 )}
             </div>
+            )}
             {travel.after > 0 && <TravelBand edge="after" mins={travel.after} heightPx={afterPx} isDayView={isDayView} dotClass={colors.dot} />}
         </motion.div>
     );
@@ -843,7 +901,7 @@ function TravelBand({ edge, mins, heightPx, isDayView, dotClass }: { edge: 'befo
             <div className={cn('absolute inset-0 opacity-[0.07] dark:opacity-[0.10]', dotClass)} aria-hidden="true" />
             {showLabel ? (
                 <div className={cn("relative h-full flex items-center px-2.5 text-[9px] leading-none font-semibold uppercase tracking-wider text-[var(--cal-travel)] truncate", isDayView && "pl-5")}>
-                    Travel · {mins}m
+                    <span className="max-md:truncate">Travel · {mins}m</span>
                 </div>
             ) : (
                 <span className="sr-only">Travel {mins} minutes</span>

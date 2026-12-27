@@ -6,15 +6,70 @@ import { PageBackground } from '@/components/ui/PageBackground';
 import { LoadingTimeout } from '@/components/ui/loading-timeout';
 import { useCalendarTheme } from '@/hooks/use-calendar-theme';
 import { calendarThemeVars } from '@/lib/calendar-themes';
+import { PHONE } from '@/lib/calendar/grid-size';
+import { useIsPhone } from '@/hooks/use-is-phone';
+import { PhoneBarActions } from '@/components/navigation/phone-bar';
+import { useBarLook } from './phone-calendar-bars';
 
-export function CalendarSkeleton() {
+const SHIMMER = 'skeleton-shimmer bg-[var(--glass-bg)]';
+/** Hour and length of what stands in for the blocks of a day. */
+const BLOCKS = [[0.5, 1], [2, 1.5], [4, 0.5], [5, 2], [7.5, 1], [9, 1.5]];
+
+/** The same bars and heights as the calendar on a phone, so that nothing moves when it comes. */
+function PhoneSkeleton({ isWeek, hasTheme }: { isWeek: boolean; hasTheme: boolean }) {
+    const days = Array.from({ length: isWeek ? 7 : 1 }, (_, i) => i);
+    return (
+        <>
+            <div className="shrink-0 h-[38px] px-3 flex items-center gap-3 bg-[var(--color-bg-primary)] border-b border-[var(--glass-border)]">
+                <div className={cn('w-32 h-5 rounded', SHIMMER)} />
+                <div className={cn('w-11 h-5 rounded', SHIMMER)} />
+                <div className={cn('ml-auto w-5 h-5 rounded', SHIMMER)} />
+                <div className={cn('w-8 h-7 rounded-[10px]', SHIMMER)} />
+            </div>
+            <div className="shrink-0 h-9 flex border-b border-[var(--glass-border)] bg-[var(--color-bg-primary)]">
+                <div className="shrink-0 border-r border-[var(--glass-border)]" style={{ width: PHONE.hours }} />
+                {days.map(i => (
+                    <div key={i} className="flex-1 flex items-center justify-center" style={{ minWidth: PHONE.day }}>
+                        <div className={cn('h-4 rounded', isWeek ? 'w-16' : 'w-44', SHIMMER)} />
+                    </div>
+                ))}
+            </div>
+            <div className="flex-1 min-h-0 flex overflow-hidden" style={hasTheme ? { background: 'var(--cal-background)' } : undefined}>
+                <div className="shrink-0 bg-[var(--color-bg-primary)] border-r border-[var(--glass-border)]" style={{ width: PHONE.hours }} />
+                {days.map(i => (
+                    <div key={i} className="flex-1 relative border-r border-[var(--glass-border)] themed:border-[var(--cal-grid)]" style={{ minWidth: PHONE.day }}>
+                        {BLOCKS.map(([hour, length]) => (
+                            <div key={hour} className="absolute inset-x-1" style={{ top: hour * PHONE.hour, height: length * PHONE.hour - 1 }}>
+                                <div className={cn('h-full rounded-lg', SHIMMER)} />
+                            </div>
+                        ))}
+                    </div>
+                ))}
+            </div>
+        </>
+    );
+}
+
+export function CalendarSkeleton({ view = 'day' }: { view?: 'day' | 'week' }) {
     const { theme, mode, ready } = useCalendarTheme();
+    const isPhone = useIsPhone();
+    const barLook = useBarLook(ready ? theme : null, mode);
 
     return (
         <LoadingTimeout>
             {ready && <div className={cn("h-full bg-[var(--color-bg-primary)] overflow-hidden flex flex-col", theme && "calendar-look")} style={calendarThemeVars(theme, mode) as CSSProperties}>
                 {!theme && <PageBackground color="teal" variant="horizon" intensity="subtle" />}
 
+                {isPhone ? (
+                    <>
+                        <PhoneBarActions look={barLook}>
+                            <div className={cn('w-[88px] h-9 rounded-[10px]', SHIMMER)} />
+                            <div className={cn('w-9 h-9 rounded-[10px]', SHIMMER)} />
+                            <div className={cn('w-9 h-9 rounded-[10px]', SHIMMER)} />
+                        </PhoneBarActions>
+                        <PhoneSkeleton isWeek={view === 'week'} hasTheme={!!theme} />
+                    </>
+                ) : (<>
                 {/* Top Header Skeleton */}
                 <div className="shrink-0 px-6 py-3 border-b border-[var(--glass-border)] bg-[var(--color-bg-secondary)] dark:bg-black/80 themed:bg-[var(--color-bg-primary)] backdrop-blur-xl flex items-center justify-between">
                     <div className="flex items-center gap-3">
@@ -55,6 +110,7 @@ export function CalendarSkeleton() {
                         ))}
                     </div>
                 </div>
+                </>)}
             </div>}
         </LoadingTimeout>
     );

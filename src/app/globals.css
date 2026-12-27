@@ -1401,6 +1401,13 @@ textarea::placeholder {
   border-color: rgba(255, 255, 255, 0.2);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 24px 60px rgba(0, 0, 0, 0.55);
 }
+/* A line right across the screen instead of a panel */
+.liquid-glass-line,
+.dark .liquid-glass-line {
+  border-width: 0 0 1px;
+  border-color: var(--glass-line);
+  box-shadow: none;
+}
 /* Also in the calendar with a theme, where all other glass is off */
 .liquid-glass,
 .calendar-look .liquid-glass {

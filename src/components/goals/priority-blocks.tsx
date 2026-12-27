@@ -16,6 +16,8 @@ const SIZES = {
     weekLow: { width: 3, height: 5, gap: 2, empty: FAINT(22) },
     day: { width: 4, height: 8, gap: 2, empty: FAINT(22) },
     dayLow: { width: 4, height: 5, gap: 2, empty: FAINT(22) },
+    // On their side, for a block of 15 minutes on a phone
+    lying: { width: 5, height: 3, gap: 1.5, empty: FAINT(22) },
     line: { width: 4, height: 5, gap: 2, empty: FAINT(22) },
     row: { width: 4, height: 9, gap: 2.5, empty: FAINT(22) },
 };
@@ -34,7 +36,7 @@ interface PriorityBlocksProps {
 export function PriorityBlocks({ importance, color, size }: PriorityBlocksProps) {
     const { width, height, gap, empty } = SIZES[size];
     return (
-        <span aria-hidden className="inline-flex flex-col shrink-0" style={{ gap }}>
+        <span aria-hidden className={cn('inline-flex shrink-0', size === 'lying' ? 'flex-row-reverse' : 'flex-col')} style={{ gap }}>
             {[3, 2, 1].map(level => (
                 <span
                     key={level}

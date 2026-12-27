@@ -10,11 +10,15 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { cn } from '@/lib/utils';
 
+import { MiniCalendar } from '@/components/calendar/mini-calendar';
+import { CalendarOnPhoneBar, PhoneCalendarLine } from '@/components/calendar/phone-calendar-bars';
+import { useAboveKeyboard } from '@/hooks/use-above-keyboard';
+import { useIsPhone } from '@/hooks/use-is-phone';
 import { WeekGrid } from '@/components/calendar/week-grid';
 import { BlockInspector } from '@/components/calendar/block-inspector';
 import { CalendarThemePanel } from '@/components/calendar/calendar-theme-panel';
 import { useToast } from '@/components/ui/toast';
-import { format, startOfWeek, addDays, addWeeks, subWeeks, subDays, isSameDay, getDaysInMonth, startOfMonth, getDay } from 'date-fns';
+import { format, startOfWeek, addDays, addWeeks, subWeeks, subDays } from 'date-fns';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
     ChevronLeft, ChevronRight, Plus, Zap, Layout,
@@ -32,61 +36,6 @@ import { LiquidGlassButton } from '@/components/ui/liquid-glass-button';
 
 // ── Types ────────────────────────────────────────────────────────
 type ViewMode = 'day' | 'week';
-
-// ── Mini Calendar Component ──────────────────────────────────────
-function MiniCalendar({ selectedDate, onSelectDate }: { selectedDate: Date; onSelectDate: (d: Date) => void }) {
-    const [viewMonth, setViewMonth] = useState(new Date(selectedDate));
-    const monthStart = startOfMonth(viewMonth);
-    const firstDayOffset = getDay(monthStart); // 0=Sun
-    const daysInMonth = getDaysInMonth(viewMonth);
-    const today = new Date();
-
-    const cells: (Date | null)[] = [];
-    for (let i = 0; i < firstDayOffset; i++) cells.push(null);
-    for (let d = 1; d <= daysInMonth; d++) cells.push(new Date(viewMonth.getFullYear(), viewMonth.getMonth(), d));
-
-    return (
-        <div className="select-none">
-            <div className="flex items-center justify-between mb-3">
-                <span className="text-sm font-bold text-[var(--text-primary)]">{format(viewMonth, 'MMMM yyyy')}</span>
-                <div className="flex gap-1">
-                    <button onClick={() => setViewMonth(new Date(viewMonth.getFullYear(), viewMonth.getMonth() - 1))}
-                        className="p-1 rounded hover:bg-[var(--glass-bg)] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] transition-colors">
-                        <ChevronLeft className="w-3.5 h-3.5" />
-                    </button>
-                    <button onClick={() => setViewMonth(new Date(viewMonth.getFullYear(), viewMonth.getMonth() + 1))}
-                        className="p-1 rounded hover:bg-[var(--glass-bg)] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] transition-colors">
-                        <ChevronRight className="w-3.5 h-3.5" />
-                    </button>
-                </div>
-            </div>
-            <div className="grid grid-cols-7 gap-0.5 text-center">
-                {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(d => (
-                    <div key={d} className="text-[10px] font-bold text-[var(--text-tertiary)] py-1">{d}</div>
-                ))}
-                {cells.map((date, i) => {
-                    if (!date) return <div key={`empty-${i}`} />;
-                    const isToday = isSameDay(date, today);
-                    const isSelected = isSameDay(date, selectedDate);
-                    return (
-                        <button
-                            key={i}
-                            onClick={() => onSelectDate(date)}
-                            className={cn(
-                                "w-7 h-7 rounded-full text-xs font-medium transition-all flex items-center justify-center mx-auto",
-                                isSelected ? "bg-orange-500 text-black font-bold themed:bg-[var(--cal-chosen)] themed:text-[var(--cal-chosen-text)] themed:ring-1 themed:ring-[var(--bubble-line)]" :
-                                isToday ? "bg-[var(--glass-bg)] text-[var(--text-primary)] font-bold ring-1 ring-orange-500/50 themed:ring-[var(--chat-ring)]" :
-                                "text-[var(--text-secondary)] hover:bg-[var(--glass-bg)] hover:text-[var(--text-primary)]"
-                            )}
-                        >
-                            {date.getDate()}
-                        </button>
-                    );
-                })}
-            </div>
-        </div>
-    );
-}
 
 // ── Daily Goal Progress Ring ─────────────────────────────────────
 function DailyGoalRing({ pct }: { pct: number }) {
@@ -220,9 +169,14 @@ function CalendarPageInner() {
     const { showToast } = useToast();
     const searchParams = useSearchParams();
     const [viewMode, setViewMode] = useState<ViewMode>('day');
+    const isPhone = useIsPhone();
+    const aboveKeyboard = useAboveKeyboard();
+    /** On a phone the grid stays at this hour, also when it goes away for a moment to load. */
+    const topHour = useRef<number | null>(null);
+    const [toNow, setToNow] = useState(0);
     const [selectedBlock, setSelectedBlock] = useState<any>(null);
     const [showAddModal, setShowAddModal] = useState(false);
-    const [addModalDefaults, setAddModalDefaults] = useState<{ date?: string; hour?: number }>({});
+    const [addModalDefaults, setAddModalDefaults] = useState<{ date?: string; hour?: number; minute?: number }>({});
     const [showMiniCalendar, setShowMiniCalendar] = useState(false);
     const [showPlanWeekModal, setShowPlanWeekModal] = useState(false);
     const [showOptimizerModal, setShowOptimizerModal] = useState(false);
@@ -388,8 +342,8 @@ function CalendarPageInner() {
         }
     };
 
-    const handleCellClick = (date: string, hour: number) => {
-        setAddModalDefaults({ date, hour });
+    const handleCellClick = (date: string, hour: number, minute: number) => {
+        setAddModalDefaults({ date, hour, minute });
         setShowAddModal(true);
     };
 
@@ -411,12 +365,28 @@ function CalendarPageInner() {
         }
     };
 
+    const goToToday = () => {
+        setSelectedDate(new Date());
+        setToNow(n => n + 1);
+    };
+    const toggleThemes = () => {
+        setSelectedBlock(null);
+        setShowThemes(!showThemes);
+    };
+    const openAdd = () => {
+        setAddModalDefaults({});
+        setShowAddModal(true);
+    };
+    const exportCalendar = () => {
+        window.open(`/api/calendar/export-ics?date=${format(selectedDate, 'yyyy-MM-dd')}`, '_blank');
+    };
+
     // ── Loading ──────────────────────────────────────────────────
     // The full-page skeleton is for a genuine cold start only. A refresh in
     // place keeps the week header and navigation stable and dims the grid
     // instead — see `isBusy` below.
     if (!ready || (isLoading && blocks.length === 0)) {
-        return <CalendarSkeleton />;
+        return <CalendarSkeleton view={viewMode} />;
     }
 
     // Prompt 53: the grid renders its own in-place skeleton instead of being
@@ -443,6 +413,31 @@ function CalendarPageInner() {
             <div className={cn("calendar-page contents", theme && "calendar-look")} style={calendarThemeVars(theme, mode) as CSSProperties}>
 
             {/* ── Top Header ────────────────────────────────────── */}
+            {isPhone ? (
+                <>
+                    <CalendarOnPhoneBar
+                        theme={theme}
+                        mode={mode}
+                        view={viewMode}
+                        onView={setViewMode}
+                        onOptimize={() => setShowOptimizerModal(true)}
+                        onPlanWeek={() => setShowPlanWeekModal(true)}
+                    />
+                    <PhoneCalendarLine
+                        date={selectedDate}
+                        view={viewMode}
+                        onStep={navigateDate}
+                        onToday={goToToday}
+                        onPick={setSelectedDate}
+                        onExport={exportCalendar}
+                        onUndo={lastUndoToken ? undoLastCalendarAction : null}
+                        themeButton={themeButton}
+                        isThemesOpen={showThemes}
+                        onThemes={toggleThemes}
+                        onAdd={openAdd}
+                    />
+                </>
+            ) : (
             <div className="shrink-0 px-6 py-3 border-b border-[var(--glass-border)] bg-[var(--glass-bg)] themed:bg-[var(--color-bg-primary)] backdrop-blur-xl">
                 <div className="flex flex-wrap items-center justify-between gap-y-2">
                     {/* Left: Nav + Date */}
@@ -452,7 +447,7 @@ function CalendarPageInner() {
                                 className="p-1.5 rounded-lg hover:bg-[var(--glass-bg)] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] transition-colors">
                                 <ChevronLeft className="w-4 h-4" />
                             </button>
-                            <button onClick={() => setSelectedDate(new Date())}
+                            <button onClick={goToToday}
                                 className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--glass-bg)] dark:hover:bg-white/8 transition-colors uppercase tracking-wider">
                                 Today
                             </button>
@@ -477,7 +472,7 @@ function CalendarPageInner() {
                                             animate={{ opacity: 1, y: 0, scale: 1 }}
                                             exit={{ opacity: 0, y: -10, scale: 0.95 }}
                                             transition={{ duration: 0.15, ease: "easeOut" }}
-                                            className="absolute top-full left-0 mt-2 z-50 origin-top-left themed:w-64 themed:max-sm:-left-20 themed:p-3 themed:rounded-2xl themed:border themed:border-[var(--bubble-line)] themed:bg-[var(--color-bg-primary)] themed:shadow-2xl"
+                                            className="absolute top-full left-0 mt-2 z-50 origin-top-left themed:w-64 themed:p-3 themed:rounded-2xl themed:border themed:border-[var(--bubble-line)] themed:bg-[var(--color-bg-primary)] themed:shadow-2xl"
                                         >
                                             <MiniCalendar 
                                                 selectedDate={selectedDate} 
@@ -491,8 +486,7 @@ function CalendarPageInner() {
                     </div>
 
                     {/* Right: Compact Actions */}
-                    {/* On the smallest phones Undo only fits if the rest moves closer together */}
-                    <div className={cn("flex max-sm:flex-wrap items-center gap-1.5", lastUndoToken && "max-sm:gap-1 max-sm:-mr-5")}>
+                    <div className="flex items-center gap-1.5">
                         {/* View Toggle */}
                         <div className="flex bg-[var(--glass-bg)] rounded-lg p-0.5 mr-1">
                             <button onClick={() => setViewMode('day')}
@@ -532,7 +526,7 @@ function CalendarPageInner() {
                             className="h-8 px-2.5 rounded-lg flex items-center gap-1.5 overflow-hidden group"
                         >
                             <Zap className="w-3.5 h-3.5 group-hover:text-amber-300 transition-colors" />
-                            <span className="hidden sm:inline text-xs font-bold">Optimize</span>
+                            <span className="text-xs font-bold">Optimize</span>
                         </LiquidGlassButton>
 
                         {/* AI: Plan Week */}
@@ -544,15 +538,12 @@ function CalendarPageInner() {
                             className="h-8 px-2.5 rounded-lg flex items-center gap-1.5 overflow-hidden group"
                         >
                             <Layout className="w-3.5 h-3.5 group-hover:text-blue-300 transition-colors" />
-                            <span className="hidden sm:inline text-xs font-bold">Plan Week</span>
+                            <span className="text-xs font-bold">Plan Week</span>
                         </LiquidGlassButton>
 
                         {/* Export ICS */}
                         <button
-                            onClick={() => {
-                                const dateStr = format(selectedDate, 'yyyy-MM-dd');
-                                window.open(`/api/calendar/export-ics?date=${dateStr}`, '_blank');
-                            }}
+                            onClick={exportCalendar}
                             title="Export to Apple/Google Calendar"
                             className="p-2 rounded-lg text-[var(--text-tertiary)]
                             hover:bg-[var(--glass-bg)] hover:text-orange-400 themed:hover:text-[var(--text-primary)] transition-all">
@@ -561,24 +552,21 @@ function CalendarPageInner() {
 
                         <button
                             ref={themeButton}
-                            onClick={() => {
-                                setSelectedBlock(null);
-                                setShowThemes(!showThemes);
-                            }}
+                            onClick={toggleThemes}
                             aria-expanded={showThemes}
                             aria-label="Calendar theme"
                             title="Calendar theme"
-                            className="p-2 max-sm:px-1.5 rounded-lg text-[var(--text-tertiary)]
+                            className="p-2 rounded-lg text-[var(--text-tertiary)]
                             hover:bg-[var(--glass-bg)] hover:text-[var(--text-primary)] transition-all">
                             <Palette className="w-4 h-4" aria-hidden="true" />
                         </button>
 
-                        <div className={cn("w-px h-5 bg-[var(--glass-bg)] mx-1", lastUndoToken && "max-sm:hidden")} />
+                        <div className="w-px h-5 bg-[var(--glass-bg)] mx-1" />
 
 
 
                         {/* Add Task — minimal CTA */}
-                        <button onClick={() => { setAddModalDefaults({}); setShowAddModal(true); }}
+                        <button onClick={openAdd}
                             title="Add a new block"
                             className="p-2 rounded-lg bg-orange-500 text-black hover:bg-orange-400 transition-all shadow-lg shadow-orange-500/15 themed:shadow-none themed:ring-1 themed:ring-[var(--bubble-line)]">
                             <Plus className="w-4 h-4" />
@@ -607,6 +595,7 @@ function CalendarPageInner() {
                     </div>
                 )}
             </div>
+            )}
 
             {/* ── Main Content ──────────────────────────────────── */}
             <div className="flex flex-col lg:flex-row flex-1 overflow-hidden">
@@ -623,9 +612,9 @@ function CalendarPageInner() {
                         <motion.div
                             initial={{ opacity: 0, y: 20 }}
                             animate={{ opacity: 1, y: 0 }}
-                            className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none"
+                            className="absolute inset-0 max-md:left-9 max-md:p-3 z-10 flex items-center justify-center pointer-events-none"
                         >
-                            <div className="pointer-events-auto text-center p-8 rounded-2xl bg-[var(--glass-bg)] themed:bg-[var(--color-bg-primary)] border border-[var(--glass-border)]
+                            <div className="pointer-events-auto text-center p-8 max-md:p-5 rounded-2xl bg-[var(--glass-bg)] themed:bg-[var(--color-bg-primary)] border border-[var(--glass-border)]
                                 backdrop-blur-xl max-w-sm shadow-2xl">
                                 <div className="w-14 h-14 rounded-2xl bg-orange-500/10 flex items-center justify-center mx-auto mb-4">
                                     <Calendar className="w-7 h-7 text-orange-400" />
@@ -657,6 +646,8 @@ function CalendarPageInner() {
                         incomingBlocks={incomingBlocks}
                         wakeTime={wakeTime}
                         windDownTime={windDownTime}
+                        topHour={topHour}
+                        toNow={toNow}
                     />
                 </main>
 
@@ -696,6 +687,7 @@ function CalendarPageInner() {
                                 exit={{ y: "100%" }}
                                 transition={{ type: "spring", damping: 25, stiffness: 200 }}
                                 className="fixed inset-x-0 bottom-0 z-50 max-h-[80dvh] overflow-y-auto rounded-t-2xl lg:hidden bg-[var(--color-bg-primary)] border-t border-[var(--glass-border)] max-md:pb-[env(safe-area-inset-bottom)]"
+                                style={aboveKeyboard && { bottom: aboveKeyboard.bottom, paddingBottom: 0, maxHeight: `calc(100% - ${aboveKeyboard.top + aboveKeyboard.bottom}px)` }}
                             >
                                 <BlockInspector
                                     block={selectedBlock}
@@ -803,19 +795,19 @@ function CalendarPageInner() {
 
 // ── Add Block Modal (Orange Theme) ───────────────────────────────
 function AddBlockModal({ defaults, goals, onSubmit, onClose }: {
-    defaults: { date?: string; hour?: number };
+    defaults: { date?: string; hour?: number; minute?: number };
     goals: any[];
     onSubmit: (data: { title: string; date: string; start_time: string; end_time: string; isAnchor: boolean; isLocked: boolean }) => void;
     onClose: () => void;
 }) {
     const [title, setTitle] = useState('');
     const [date, setDate] = useState(defaults.date || format(new Date(), 'yyyy-MM-dd'));
-    const [startTime, setStartTime] = useState(
-        defaults.hour ? `${defaults.hour.toString().padStart(2, '0')}:00` : '09:00'
-    );
-    const [endTime, setEndTime] = useState(
-        defaults.hour ? `${(defaults.hour + 1).toString().padStart(2, '0')}:00` : '10:00'
-    );
+    const { hour = 9, minute = 0 } = defaults;
+    const clock = (h: number, m: number) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    const [startTime, setStartTime] = useState(clock(hour, minute));
+    // A block ends on the day it starts
+    const [endTime, setEndTime] = useState(hour < 23 ? clock(hour + 1, minute) : '23:59');
+    const aboveKeyboard = useAboveKeyboard();
     const [isAnchor, setIsAnchor] = useState(false);
     const [isLocked, setIsLocked] = useState(true);
 
@@ -830,7 +822,8 @@ function AddBlockModal({ defaults, goals, onSubmit, onClose }: {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+            className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 max-md:p-3"
+            style={aboveKeyboard}
             onClick={onClose}
         >
             <motion.form
@@ -839,9 +832,9 @@ function AddBlockModal({ defaults, goals, onSubmit, onClose }: {
                 exit={{ scale: 0.95, opacity: 0 }}
                 onClick={e => e.stopPropagation()}
                 onSubmit={handleSubmit}
-                className="bg-[var(--color-bg-primary)] border border-[var(--glass-border)] rounded-2xl p-6 w-full max-w-md shadow-2xl space-y-4"
+                className="bg-[var(--color-bg-primary)] border border-[var(--glass-border)] rounded-2xl p-6 max-md:p-4 w-full max-w-md max-md:max-h-full max-md:overflow-y-auto shadow-2xl space-y-4"
             >
-                <div className="flex items-center justify-between">
+                <div className="flex max-md:flex-wrap items-center justify-between gap-y-2">
                     <h2 className="text-[var(--text-primary)] font-bold text-lg">Add to Schedule</h2>
                     <div className="flex items-center gap-2">
                         <div className="flex items-center gap-2 bg-[var(--glass-bg)] px-3 py-1.5 rounded-lg">
@@ -874,8 +867,8 @@ function AddBlockModal({ defaults, goals, onSubmit, onClose }: {
                     autoFocus
                 />
 
-                <div className="grid grid-cols-3 gap-3">
-                    <div>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                    <div className="min-w-0 max-md:col-span-2">
                         <label className="text-[10px] uppercase text-[var(--text-tertiary)] font-bold">Date</label>
                         <input type="date" value={date} onChange={e => setDate(e.target.value)}
                             className="w-full bg-[var(--glass-bg)] border border-[var(--glass-border)] rounded-lg px-3 py-2 text-[var(--text-primary)] text-sm" />
