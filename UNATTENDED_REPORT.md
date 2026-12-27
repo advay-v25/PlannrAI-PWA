@@ -340,9 +340,7 @@ Hours that can be seen at once, the same in Day and Week:
 
 From 768px up 48 pictures and 36 drags are the same as before.
 
-Found, and left because the laptop's calendar should stay as it is:
-
-- **On a laptop a dragged block of an hour or more can land wrong.** A block of 2.5 hours from 13:00, dragged down by 20 minutes, goes to 14:00. It takes the hour that the block covers most. On a phone this is right now; `dropTime` in `src/lib/calendar/grid-size.ts` can do the same for the laptop.
+A long block dragged on a laptop could land too late. That was left here, and is fixed in Prompt 84 (section 14).
 
 One change does count for a laptop too: adding a block at 23:00 filled in "24:00" as its end, which is not a time. It is 23:59 now.
 
@@ -373,11 +371,7 @@ Try this on your iPhone, since a real keyboard cannot be tested here:
 3. In Mindspace, tap the field and add a note. Save and Cancel should be above the keyboard.
 4. Change a time in Settings.
 
-Found, and left:
-
-- **A note dragged to the edge in Mindspace shoots to the last column.** That speed comes from the drag library. The calendar had the same, and it was made slower there.
-- **The weekly review can say "0mcouldn't"**, with a space missing, in "Worth knowing".
-- **Settings shows "undefined" in a choice** when a profile has no value for it, such as meals per day.
+Found here, and fixed in Prompt 84 (section 14): a note in Mindspace that shot to the last column, "0mcouldn't" in the weekly review, and "undefined" in Settings.
 
 ## 12. Hold, toggles, pill and sliders
 
@@ -475,3 +469,28 @@ A fresh look by a second reader found eight points in 79 to 82. Six are fixed. T
 - The window for the end of the day does not keep clear of the iPhone's home line.
 - On a phone on its side, the space beside the camera is not kept free.
 - The page for one day in the history says "under construction" when there is data.
+
+## 14. Small bugs
+
+Prompt 84, 27 Dec 2026. Each one was first made to happen in the old version, then fixed.
+
+- **A dragged block lands where its upper edge is**, to the nearest quarter of an hour, on every screen. The hour that lights up is the one it will start in. Before, a block of 2 hours let go at 14:15 went to 15:00.
+- **A block dropped at the end of the day keeps its length.** It was cut off at 23:59 before. Now it starts as late as it still fits, so 2 hours start at 21:45 at the latest.
+- **The bar on a goal shows this week only**, Monday to Sunday in your time zone, counted as the weekly review does. If that cannot be read, the bar is left out. The total is still on the goal's own page.
+- **Settings shows what the planner uses** when nothing was ever saved, and does not save it. A saved value that is not on the list, such as 20 minutes, is shown as it is. The planner's values are the same as in `DEFAULT_PREFERENCES`, unless your profile has its own from the first setup; then that one is shown.
+- **The missing space** in the weekly review was lost in the build, as expected. The same happened in two more places: the message when goals do not load, and the window before changes are applied. A notice about 0 minutes is no longer shown.
+- **Mindspace moves about one column at a time**: 1.4 seconds for one on a phone, where all five went by in half a second before.
+- **A held note had a second problem on a laptop.** It was drawn 256px to the right of the mouse and 128px below it, so it often landed in a wrong column. Now it is under the mouse, and goes to the column it covers most.
+
+### What was checked
+
+- `npm test`: 1224 passed before, 1285 now. `tsc --noEmit`: clean. Production build: ok, in a copy.
+- In a browser with a made-up backend: 112 checks of these five, all pass. The old version failed them in all five places.
+- The older checks of dragging on a phone (100) and of the toggles in Settings (22) were run once more, and pass.
+
+### Found, and left
+
+- **Changing "Meals per Day" in Settings may not reach the planner.** Settings saves it in `profile_preferences`, but the planner looks in `profiles` first, where the first setup wrote it. This is in `resolveDaySettings` in `src/lib/calendar/context-builder.ts`. How a week is planned was not to change here.
+- When no meal times are saved, Settings shows 7:00 to 10:00 for breakfast, but the planner takes a time that depends on when you wake up. The same goes for lunch and dinner.
+- A new order of notes within a column is saved, but you only see it after loading the page again.
+- A block on the calendar stays where it is while you drag it, and only the hour lights up (also in section 4).
