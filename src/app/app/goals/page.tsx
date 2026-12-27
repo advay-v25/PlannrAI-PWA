@@ -16,7 +16,7 @@ import {
 import { GlassButton } from '@/components/ui/glass-button';
 import { GlassCard } from '@/components/ui/glass-card';
 import { useGoalsManager } from '@/hooks/use-goals-manager';
-import { GoalCard } from '@/components/goals/goal-card';
+import { GoalSection } from '@/components/goals/goal-section';
 import { GoalStrategyWizard } from '@/components/goals/goal-strategy-wizard';
 import { AddGoalModal } from '@/components/goals/add-goal-modal';
 import type { Goal } from '@/types/database';
@@ -253,25 +253,15 @@ export default function GoalsPage() {
                     if (pillarGoals.length === 0) return null;
 
                     return (
-                        <section key={pillar.id} className="space-y-6 pt-4">
-                            <div className="flex items-center gap-4 px-1">
-                                <h2 className="text-3xl font-bold capitalize text-[var(--text-primary)]">{pillar.label}</h2>
-                                <div className="h-px flex-1 bg-[var(--glass-border)]" />
-                            </div>
-
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                {pillarGoals.map(goal => (
-                                    <GoalCard
-                                        key={goal.id}
-                                        goal={goal}
-                                        onUpdate={updateGoal}
-                                        onDelete={deleteGoal}
-                                        onOpenStrategy={setSelectedGoalForStrategy}
-                                        pillarColor={pillar.color}
-                                    />
-                                ))}
-                            </div>
-                        </section>
+                        <GoalSection
+                            key={pillar.id}
+                            label={pillar.label}
+                            color={pillar.color}
+                            goals={pillarGoals}
+                            onUpdate={updateGoal}
+                            onDelete={deleteGoal}
+                            onOpenStrategy={setSelectedGoalForStrategy}
+                        />
                     );
                 })}
             </div>
