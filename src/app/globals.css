@@ -1242,13 +1242,13 @@ textarea::placeholder {
   }
 }
 /* Whatever is tapped has an area of at least 44px around its middle, however small it looks. In a
-   lower layer than the classes, so that a button that is placed by one stays where it is. */
+   lower layer than the classes, so that a button that is placed by one stays where it is. One with an area of its own keeps that. */
 @layer base {
   @media (width < 48rem) {
     :where(.app-frame, .phone-sizes) :where(button, summary, a:not(p a)) {
       position: relative;
     }
-    :where(.app-frame, .phone-sizes) :where(button, summary, a:not(p a))::after {
+    :where(.app-frame, .phone-sizes) :where(button, summary, a:not(p a)):not([class*="after:"])::after {
       content: '';
       position: absolute;
       top: 50%;
