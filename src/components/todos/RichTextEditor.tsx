@@ -15,6 +15,8 @@ interface RichTextEditorProps {
     placeholder?: string;
     minHeight?: string;
     maxHeight?: string;
+    /** On a phone it takes the room there is, whatever the heights say. */
+    fillsPhone?: boolean;
 }
 
 export function RichTextEditor({ 
@@ -22,7 +24,8 @@ export function RichTextEditor({
     onChange, 
     placeholder = 'Take a note...', 
     minHeight = '120px',
-    maxHeight = '250px'
+    maxHeight = '250px',
+    fillsPhone = false,
 }: RichTextEditorProps) {
     const editor = useEditor({
         immediatelyRender: false,
@@ -54,48 +57,48 @@ export function RichTextEditor({
     return (
         <div className="flex flex-col w-full h-full border border-[var(--glass-border)] dark:border-white/10 rounded-xl overflow-hidden bg-[var(--glass-bg-active)] dark:bg-black/20">
             {/* Toolbar */}
-            <div className="flex flex-wrap items-center gap-1 p-2 bg-[var(--glass-bg)] dark:bg-white/5 border-b border-[var(--glass-border)] dark:border-white/10">
+            <div className="flex flex-wrap items-center gap-1 p-2 max-md:p-1 max-md:shrink-0 bg-[var(--glass-bg)] dark:bg-white/5 border-b border-[var(--glass-border)] dark:border-white/10">
                 <button
                     type="button"
                     onClick={() => editor.chain().focus().toggleBold().run()}
-                    className={`p-1.5 rounded hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/10 transition-colors ${editor.isActive('bold') ? 'bg-[var(--glass-bg-active)] dark:bg-white/20 text-[var(--text-primary)] dark:text-white' : 'text-[var(--text-muted)] dark:text-white/60'}`}
+                    className={`p-1.5 max-md:p-2.5 rounded hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/10 transition-colors ${editor.isActive('bold') ? 'bg-[var(--glass-bg-active)] dark:bg-white/20 text-[var(--text-primary)] dark:text-white' : 'text-[var(--text-muted)] dark:text-white/60'}`}
                 >
                     <Bold className="w-4 h-4" />
                 </button>
                 <button
                     type="button"
                     onClick={() => editor.chain().focus().toggleItalic().run()}
-                    className={`p-1.5 rounded hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/10 transition-colors ${editor.isActive('italic') ? 'bg-[var(--glass-bg-active)] dark:bg-white/20 text-[var(--text-primary)] dark:text-white' : 'text-[var(--text-muted)] dark:text-white/60'}`}
+                    className={`p-1.5 max-md:p-2.5 rounded hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/10 transition-colors ${editor.isActive('italic') ? 'bg-[var(--glass-bg-active)] dark:bg-white/20 text-[var(--text-primary)] dark:text-white' : 'text-[var(--text-muted)] dark:text-white/60'}`}
                 >
                     <Italic className="w-4 h-4" />
                 </button>
                 <button
                     type="button"
                     onClick={() => editor.chain().focus().toggleUnderline().run()}
-                    className={`p-1.5 rounded hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/10 transition-colors ${editor.isActive('underline') ? 'bg-[var(--glass-bg-active)] dark:bg-white/20 text-[var(--text-primary)] dark:text-white' : 'text-[var(--text-muted)] dark:text-white/60'}`}
+                    className={`p-1.5 max-md:p-2.5 rounded hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/10 transition-colors ${editor.isActive('underline') ? 'bg-[var(--glass-bg-active)] dark:bg-white/20 text-[var(--text-primary)] dark:text-white' : 'text-[var(--text-muted)] dark:text-white/60'}`}
                 >
                     <UnderlineIcon className="w-4 h-4" />
                 </button>
-                <div className="w-px h-4 bg-[var(--glass-border)] dark:bg-white/10 mx-1" />
+                <div className="w-px h-4 bg-[var(--glass-border)] dark:bg-white/10 mx-1 max-md:mx-0" />
                 <button
                     type="button"
                     onClick={() => editor.chain().focus().toggleBulletList().run()}
-                    className={`p-1.5 rounded hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/10 transition-colors ${editor.isActive('bulletList') ? 'bg-[var(--glass-bg-active)] dark:bg-white/20 text-[var(--text-primary)] dark:text-white' : 'text-[var(--text-muted)] dark:text-white/60'}`}
+                    className={`p-1.5 max-md:p-2.5 rounded hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/10 transition-colors ${editor.isActive('bulletList') ? 'bg-[var(--glass-bg-active)] dark:bg-white/20 text-[var(--text-primary)] dark:text-white' : 'text-[var(--text-muted)] dark:text-white/60'}`}
                 >
                     <List className="w-4 h-4" />
                 </button>
-                <div className="w-px h-4 bg-[var(--glass-border)] dark:bg-white/10 mx-1" />
+                <div className="w-px h-4 bg-[var(--glass-border)] dark:bg-white/10 mx-1 max-md:mx-0" />
                 <button
                     type="button"
                     onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}
-                    className="p-1.5 rounded hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/10 transition-colors text-[var(--text-muted)] dark:text-white/60"
+                    className="p-1.5 max-md:p-2.5 rounded hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/10 transition-colors text-[var(--text-muted)] dark:text-white/60"
                     title="Insert Table"
                 >
                     <TableIcon className="w-4 h-4" />
                 </button>
                 {editor.isActive('table') && (
                     <>
-                        <div className="w-px h-4 bg-[var(--glass-border)] dark:bg-white/10 mx-1" />
+                        <div className="w-px h-4 bg-[var(--glass-border)] dark:bg-white/10 mx-1 max-md:mx-0" />
                         <button
                             type="button"
                             onClick={() => editor.chain().focus().deleteTable().run()}
@@ -106,14 +109,14 @@ export function RichTextEditor({
                         <button
                             type="button"
                             onClick={() => editor.chain().focus().addRowAfter().run()}
-                            className="p-1.5 px-2 text-xs font-medium rounded hover:bg-white/10 text-white/60 transition-colors"
+                            className="p-1.5 px-2 text-xs font-medium rounded hover:bg-white/10 max-md:text-[var(--text-secondary)] text-white/60 transition-colors"
                         >
                             + Row
                         </button>
                         <button
                             type="button"
                             onClick={() => editor.chain().focus().addColumnAfter().run()}
-                            className="p-1.5 px-2 text-xs font-medium rounded hover:bg-white/10 text-white/60 transition-colors"
+                            className="p-1.5 px-2 text-xs font-medium rounded hover:bg-white/10 max-md:text-[var(--text-secondary)] text-white/60 transition-colors"
                         >
                             + Col
                         </button>
@@ -122,7 +125,7 @@ export function RichTextEditor({
             </div>
             
             {/* Editor Content */}
-            <div className="p-4 overflow-auto relative scrollbar-visible" style={{ minHeight, maxHeight }}>
+            <div className={`p-4 max-md:px-3 max-md:py-2 overflow-auto relative scrollbar-visible ${fillsPhone ? 'max-md:flex-1 max-md:min-h-0! max-md:max-h-none!' : 'max-md:min-h-20!'}`} style={{ minHeight, maxHeight }}>
                 {content === '' && editor.isEmpty && (
                     <div className="absolute text-[var(--text-muted)] dark:text-white/30 pointer-events-none">
                         {placeholder}

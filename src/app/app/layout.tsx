@@ -1,7 +1,7 @@
 // Removed @ts-nocheck
 'use client';
 
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -17,7 +17,9 @@ import { isDailyReview, isOpenItem, MENU_ITEMS } from '@/components/navigation/m
 import { PhoneBar } from '@/components/navigation/phone-bar';
 import { PhoneMenu } from '@/components/navigation/phone-menu';
 import { ReviewPrompts } from '@/components/daily-review/review-prompts';
+import { useAboveKeyboard } from '@/hooks/use-above-keyboard';
 import { useDailyReview } from '@/hooks/use-daily-review';
+import { useIsPhone } from '@/hooks/use-is-phone';
 import { PRO_ENABLED } from '@/lib/featureFlags';
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
@@ -33,11 +35,19 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
     const isHome = pathname === '/app';
     // These go down to the edge of the screen themselves, under the line at the bottom of an iPhone
-    const fillsScreen = pathname === '/app/coach' || pathname === '/app/calendar';
+    const fillsScreen = pathname === '/app/coach' || pathname === '/app/calendar' || pathname === '/app/tasks';
+
+    // An iPhone lays the keyboard over the page. Where the page is a field with a list, it ends above it instead.
+    const isPhone = useIsPhone();
+    const keyboard = useAboveKeyboard();
+    const aboveKeyboard = isPhone && (pathname === '/app/coach' || pathname === '/app/tasks') ? keyboard : undefined;
 
     return (
         <ErrorBoundary>
-            <div className="app-frame flex h-visible w-full overflow-hidden text-[var(--text-primary)]">
+            <div
+                className={cn('app-frame flex w-full overflow-hidden text-[var(--text-primary)]', aboveKeyboard ? 'fixed inset-x-0' : 'h-visible')}
+                style={aboveKeyboard && { ...aboveKeyboard, '--page-top': `${aboveKeyboard.top}px`, '--safe-bottom': '0px' } as CSSProperties}
+            >
                 <RealtimeSync />
             <PhoneMenu pathname={pathname} isOpen={isMenuOpen} onToggle={setIsMenuOpen} isReviewWaiting={dailyReview.isWaiting} />
             {/* A review that is due is the first thing seen, on every /app route.
@@ -181,7 +191,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                                         href={item.href}
                                         aria-current={isActive ? 'page' : undefined}
                                         className={cn(
-                                            "flex-1 min-w-0 h-[46px] rounded-[20px] flex flex-col items-center justify-center gap-0.5 text-[9px] leading-none font-semibold tracking-tight",
+                                            "flex-1 min-w-0 h-[46px] rounded-[20px] flex flex-col items-center justify-center gap-0.5 text-[0.5625rem] leading-none font-semibold tracking-tight",
                                             isActive ? "text-[var(--glass-accent)] bg-[var(--color-primary)]/15" : "text-[var(--glass-text)]"
                                         )}
                                     >
