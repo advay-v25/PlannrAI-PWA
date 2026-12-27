@@ -1334,3 +1334,24 @@ textarea::placeholder {
     scroll-behavior: auto !important;
   }
 }
+
+/*
+ * A new look spreads out from the button that was tapped: src/lib/wipe.ts. The old one stays still
+ * underneath, and the browser's own fade between the two is off.
+ */
+::view-transition-image-pair(root) {
+  isolation: auto;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+  display: block;
+}
+/* While the look changes, nothing fades from its old colour into its new one. Animations go on. */
+.wiping,
+.wiping *,
+.wiping *::before,
+.wiping *::after {
+  transition: none !important;
+}
