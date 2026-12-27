@@ -24,6 +24,7 @@ import { useCoachName } from '@/hooks/use-coach-name';
 import { cleanCoachName } from '@/lib/coach/coach-name';
 import { useUserStore } from '@/stores';
 import { ProfilePreferences } from '@/lib/types/settings';
+import { HoldButton } from '@/components/ui/hold-button';
 import { Switch } from '@/components/ui/switch';
 import { writeNotificationsEnabled } from '@/components/home/notification-scheduler';
 import { ensurePushSubscription, removePushSubscription } from '@/hooks/use-notifications';
@@ -434,12 +435,7 @@ function AccessibilitySection() {
 // ── Danger Zone ────────────────────────────────────────────────────
 
 function DangerZone() {
-    const [confirm, setConfirm] = useState<'reset' | 'delete' | null>(null);
-    const [isLoading, setIsLoading] = useState(false);
-    const [deleteConfirmText, setDeleteConfirmText] = useState('');
-
     const handleClearSchedule = async () => {
-        setIsLoading(true);
         try {
             await apiClient.post('/api/settings/update', { reset_schedule: true });
             toast.success('Schedule cleared. Regenerate it from the Calendar.');
@@ -448,18 +444,11 @@ function DangerZone() {
             }
         } catch {
             toast.error('Failed to clear schedule');
-        } finally {
-            setIsLoading(false);
-            setConfirm(null);
         }
+        return false;
     };
 
     const handleDeleteAccount = async () => {
-        if (deleteConfirmText.toLowerCase() !== 'delete') {
-            toast.error('Please type "delete" to confirm');
-            return;
-        }
-        setIsLoading(true);
         try {
             const { data } = await createClient().auth.getSession();
             await apiClient.post('/api/auth/delete-account', { confirm: 'delete' });
@@ -471,9 +460,10 @@ function DangerZone() {
             await supabase.auth.signOut();
             useUserStore.getState().setProfile(null);
             leaveFor('/login');
+            return true;
         } catch (err: any) {
             toast.error(err.message || 'Failed to delete account');
-            setIsLoading(false);
+            return false;
         }
     };
 
@@ -483,8 +473,6 @@ function DangerZone() {
                 <h2 className="text-lg font-semibold text-[var(--color-error)]">Danger Zone</h2>
                 <p className="text-sm max-md:text-xs text-[var(--text-tertiary)] mt-0.5 max-md:mt-0">Irreversible actions — proceed carefully.</p>
             </div>
-
-
 
             {/* Clear Schedule */}
             <div className="p-5 max-md:p-3.5 rounded-2xl bg-[var(--color-error)]/[0.03] border border-[var(--color-error)]/15 space-y-3">
@@ -500,33 +488,7 @@ function DangerZone() {
                     </div>
                 </div>
 
-                {confirm !== 'reset' ? (
-                    <button
-                        onClick={() => setConfirm('reset')}
-                        className="w-full py-2.5 rounded-xl text-sm font-semibold text-[var(--color-error)]
-                            border border-[var(--color-error)]/20 hover:bg-[var(--color-error)]/5 transition-all"
-                    >
-                        Clear Schedule
-                    </button>
-                ) : (
-                    <div className="flex gap-2">
-                        <button
-                            onClick={() => setConfirm(null)}
-                            className="flex-1 py-2.5 rounded-xl text-sm font-semibold text-[var(--text-secondary)]
-                                bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] transition-all"
-                        >
-                            Cancel
-                        </button>
-                        <button
-                            onClick={handleClearSchedule}
-                            disabled={isLoading}
-                            className="flex-1 py-2.5 rounded-xl text-sm font-semibold text-white
-                                bg-[var(--color-error)] hover:brightness-110 disabled:opacity-50 transition-all"
-                        >
-                            {isLoading ? 'Clearing...' : 'Yes, Clear'}
-                        </button>
-                    </div>
-                )}
+                <HoldButton label="Hold to clear schedule" busyLabel="Clearing…" holdMs={1800} onHeld={handleClearSchedule} />
             </div>
 
             {/* Delete Account */}
@@ -543,47 +505,7 @@ function DangerZone() {
                     </div>
                 </div>
 
-                {confirm !== 'delete' ? (
-                    <button
-                        onClick={() => setConfirm('delete')}
-                        className="w-full py-2.5 rounded-xl text-sm font-semibold text-[var(--color-error)]
-                            border border-[var(--color-error)]/20 hover:bg-[var(--color-error)]/5 transition-all"
-                    >
-                        Delete My Account
-                    </button>
-                ) : (
-                    <div className="space-y-3">
-                        <p className="text-xs text-[var(--text-secondary)]">
-                            Type <strong className="text-[var(--color-error)]">delete</strong> to confirm permanent deletion:
-                        </p>
-                        <input
-                            type="text"
-                            value={deleteConfirmText}
-                            onChange={(e) => setDeleteConfirmText(e.target.value)}
-                            placeholder="Type 'delete' to confirm"
-                            className="w-full px-3 py-2.5 rounded-xl text-sm bg-[var(--glass-bg)] border border-[var(--color-error)]/30
-                                text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] outline-none
-                                focus:border-[var(--color-error)]/50 transition-all"
-                        />
-                        <div className="flex gap-2">
-                            <button
-                                onClick={() => { setConfirm(null); setDeleteConfirmText(''); }}
-                                className="flex-1 py-2.5 rounded-xl text-sm font-semibold text-[var(--text-secondary)]
-                                    bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] transition-all"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                onClick={handleDeleteAccount}
-                                disabled={isLoading || deleteConfirmText.toLowerCase() !== 'delete'}
-                                className="flex-1 py-2.5 rounded-xl text-sm font-semibold text-white
-                                    bg-[var(--color-error)] hover:brightness-110 disabled:opacity-50 transition-all"
-                            >
-                                {isLoading ? 'Deleting...' : 'Delete Everything'}
-                            </button>
-                        </div>
-                    </div>
-                )}
+                <HoldButton label="Hold to delete account" busyLabel="Deleting…" holdMs={3000} onHeld={handleDeleteAccount} />
             </div>
         </div>
     );
