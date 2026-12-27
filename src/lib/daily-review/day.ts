@@ -2,7 +2,8 @@ import { isComplete, isEligible, isScored, type BlockLike } from '@/lib/chain/ch
 import { dayCompletion, isPending } from '@/lib/chain/completion';
 import { computeMetrics, durationMinutes } from '@/lib/chain/week-stats';
 import { isImmutableTarget } from '@/lib/coach/block-resolver';
-import { canBeRescheduled, importanceOf, mostImportantFirst, type GoalRow, type Importance } from '@/lib/coach/reschedule-missed';
+import { canBeRescheduled, mostImportantFirst, type GoalRow } from '@/lib/coach/reschedule-missed';
+import { importanceOf, type Importance } from '@/lib/goals/importance';
 import { lengthText, weekdayOf } from './text';
 
 /** What has to be read of a block to review its day. */

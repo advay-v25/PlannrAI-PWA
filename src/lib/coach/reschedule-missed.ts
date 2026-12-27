@@ -3,10 +3,10 @@ import { loadCalendarDays, nearestFree, whatIsAt, type CalendarDays } from './fr
 import { chatDay, dayName, hhmm, lengthOf, listNames, minutesOf, moveLine, RESCHEDULE_MISSED } from './wording';
 import { nextDay } from './understand';
 import { toHHMM } from '@/lib/calendar/travel';
+import { importanceRank, type HasImportance } from '@/lib/goals/importance';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-export type Importance = 'high' | 'medium' | 'low';
-export interface GoalRow { id: string; pillar?: string | null; importance?: string | number | null; priority?: string | number | null }
+export interface GoalRow extends HasImportance { id: string; pillar?: string | null }
 
 /** What is read of a block here. */
 export interface MissedBlock {
@@ -19,21 +19,11 @@ export interface MissedBlock {
 const A_DAY = 2;
 const SHORTEST = 30;
 
-export function importanceOf(goal: GoalRow): Importance {
-    // `importance` is what the app writes; `priority` sits at its default
-    const p = goal.importance ?? goal.priority;
-    if (typeof p === 'number') return p >= 7 ? 'high' : p >= 4 ? 'medium' : 'low';
-    return p === 'high' || p === 'low' ? p : 'medium';
-}
-
 /** Missed blocks, most important first: high, medium, low, without a goal, and then the earliest. */
 export function mostImportantFirst<B extends { goal_id?: string | null; date: string; start_time: string }>(
     blocks: B[], goals: GoalRow[]
 ): B[] {
-    const rank = (b: B) => {
-        const goal = goals.find(g => g.id === b.goal_id);
-        return goal ? ['high', 'medium', 'low'].indexOf(importanceOf(goal)) : 3;
-    };
+    const rank = (b: B) => importanceRank(goals.find(g => g.id === b.goal_id));
     const when = (b: B) => `${b.date} ${hhmm(b.start_time)}`;
     return [...blocks].sort((a, b) => rank(a) - rank(b) || when(a).localeCompare(when(b)));
 }
