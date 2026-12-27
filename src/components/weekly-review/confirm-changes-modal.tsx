@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { NameWithPriority, type MissedGoal } from '@/components/goals/priority-blocks';
 import { AlertTriangle, CalendarRange, PauseCircle, SlidersHorizontal, X } from 'lucide-react';
 
 export interface PendingChange {
@@ -64,6 +65,7 @@ function evidenceLine(c: PendingChange): string | null {
 export function ConfirmChangesModal({
     isOpen,
     changes,
+    priorities = {},
     isApplying,
     isPlanning,
     targetWeekLabel,
@@ -72,6 +74,8 @@ export function ConfirmChangesModal({
 }: {
     isOpen: boolean;
     changes: PendingChange[];
+    /** By goal id. */
+    priorities?: Record<string, MissedGoal>;
     isApplying?: boolean;
     /** True once the wait is the week generation rather than the goal writes. */
     isPlanning?: boolean;
@@ -128,7 +132,7 @@ export function ConfirmChangesModal({
         const why = evidenceLine(c);
         return (
             <li key={c.goal_id} className="text-sm">
-                <span className="text-[var(--text-primary)] font-medium">{c.title}</span>
+                <span className="text-[var(--text-primary)] font-medium"><NameWithPriority {...priorities[c.goal_id]}>{c.title}</NameWithPriority></span>
                 <span className="block text-[var(--text-tertiary)]">
                     <span className="line-through">{c.old_value}</span>
                     {' → '}

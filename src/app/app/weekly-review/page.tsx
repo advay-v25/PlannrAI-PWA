@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { Loader2, ArrowRight, ArrowLeft, Brain, Zap, Target, Star, AlertTriangle, MessageCircle, X, CheckCircle2, Circle, ArrowDownRight, ChevronLeft, ChevronRight, RefreshCw, CalendarX, Shuffle } from 'lucide-react';
 import ProductivityProfile, { type ProfileAnalysis } from '@/components/weekly-review/productivity-profile';
 import { DayChain, type ChainResponse } from '@/components/weekly-review/day-chain';
+import { NameWithPriority } from '@/components/goals/priority-blocks';
 import { ConfirmChangesModal } from '@/components/weekly-review/confirm-changes-modal';
 import { DayByDay } from '@/components/daily-review/day-by-day';
 import { ReviewTabs } from '@/components/daily-review/review-tabs';
@@ -113,6 +114,7 @@ interface StatsResponse {
     /** Facts about the week, computed from Postgres. Never AI-dependent. */
     wins?: string[];
     by_day?: WeekStats['by_day'];
+    goal_priorities?: WeekStats['goal_priorities'];
     /** What the scheduler said when asked to place next week. */
     scheduling?: {
         week_start: string;
@@ -487,6 +489,8 @@ export default function WeeklyReviewPage() {
         (stats as any)?.unplaceable_notices || [];
     const untouched: Array<{ goal_id: string; title: string; weekly_minutes: number }> =
         (stats as any)?.untouched_goals || [];
+
+    const priorities = stats?.goal_priorities || {};
 
     const derivedWins = stats?.wins || [];
     const winsToShow = [...derivedWins, ...(ai?.achievements || [])].slice(0, 6);
@@ -1164,7 +1168,7 @@ export default function WeeklyReviewPage() {
                                         ))}
                                         {untouched.map((u) => (
                                             <li key={u.goal_id} className="text-sm text-[var(--text-secondary)]">
-                                                You haven&apos;t touched <strong>{u.title}</strong> in two weeks.
+                                                You haven&apos;t touched <strong><NameWithPriority {...priorities[u.goal_id]}>{u.title}</NameWithPriority></strong> in two weeks.
                                                 You can pause it on the Goals page if you want to.
                                             </li>
                                         ))}
@@ -1280,7 +1284,7 @@ export default function WeeklyReviewPage() {
                                                 </div>
                                                 <div className="flex-1 min-w-0">
                                                     <h4 className="font-bold text-[var(--text-primary)] mb-1 flex items-center gap-2 flex-wrap">
-                                                        {change.title}
+                                                        <span className="min-w-0 break-words"><NameWithPriority {...priorities[change.goal_id]}>{change.title}</NameWithPriority></span>
                                                         <span className={`text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full border ${st.chip}`}>
                                                             {st.label}
                                                         </span>
@@ -1375,6 +1379,7 @@ export default function WeeklyReviewPage() {
             <ConfirmChangesModal
                 isOpen={!!pendingApply}
                 changes={pendingApply?.changes || []}
+                priorities={priorities}
                 isApplying={isExecuting}
                 isPlanning={isPlanning}
                 targetWeekLabel={

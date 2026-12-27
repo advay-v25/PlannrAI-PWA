@@ -7,7 +7,7 @@ export async function loadDayReview(supabase: SupabaseClient, userId: string, da
     const windowStart = shiftDate(date, -LOOKBACK_DAYS);
     const [blocks, goals, earlier] = await Promise.all([
         supabase.from('schedule_blocks').select(DAY_BLOCK_FIELDS).eq('user_id', userId).eq('date', date),
-        supabase.from('goals').select('id, title, pillar, importance, priority').eq('user_id', userId),
+        supabase.from('goals').select('id, title, pillar, category, importance, priority').eq('user_id', userId),
         // For the streak, which only looks at goal blocks. Newest first: a long history is cut off at its far end.
         supabase.from('schedule_blocks').select('date, status, goal_id, pillar').eq('user_id', userId)
             .not('goal_id', 'is', null).gte('date', windowStart).lte('date', date).order('date', { ascending: false }),

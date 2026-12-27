@@ -61,3 +61,12 @@ it('links only to days that can be opened', async () => {
     expect((await statsOn('2026-12-17T12:00:00+05:30')).by_day.map(d => d.can_open)).toEqual([true, true, true, false]);
     expect((await statsOn('2027-01-16T12:00:00+05:30')).by_day.map(d => d.can_open)).toEqual([false, false, false, true, true, true, true]);
 });
+
+it('has the priority of every goal for showing, and leaves it out of the proposals, which are saved', async () => {
+    const { goal_priorities, proposed_goal_changes } = await statsOn('2026-12-24T09:00:00+05:30');
+    expect(goal_priorities).toEqual({
+        gym: { importance: 'high', pillar: 'body' }, old: { importance: 'low', pillar: 'mind' }, gone: { importance: 'low', pillar: 'craft' },
+    });
+    expect(proposed_goal_changes.length).toBeGreaterThan(0);
+    for (const change of proposed_goal_changes) expect(Object.keys(change)).not.toEqual(expect.arrayContaining(['importance']));
+});

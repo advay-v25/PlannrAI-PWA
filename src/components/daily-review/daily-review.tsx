@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { format, parseISO } from 'date-fns';
 import { AlertTriangle, ArrowRight, ChevronLeft, ChevronRight, Star } from 'lucide-react';
 import type { DailyReviewResponse } from '@/app/api/daily-review/route';
+import { PriorityMark, pillarColorOf } from '@/components/goals/priority-blocks';
 import { RescheduleList, type Choice } from '@/components/daily-review/reschedule-list';
 import { ReviewTabs } from '@/components/daily-review/review-tabs';
 import { PageBackground } from '@/components/ui/PageBackground';
@@ -171,7 +172,7 @@ function Review({ review, canReschedule, reload }: { review: DayReview; canResch
                 <Figure label="Time missed" value={lengthText(review.missedMinutes)} />
             </dl>
 
-            <div className="grid md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <section className={`${CARD} border-emerald-500/30`}>
                     <h2 className="flex items-center gap-2 mb-3 font-bold text-emerald-700 dark:text-emerald-500">
                         <Star aria-hidden className="w-5 h-5" /> Wins
@@ -182,7 +183,7 @@ function Review({ review, canReschedule, reload }: { review: DayReview; canResch
                     <h2 className="flex items-center gap-2 mb-3 font-bold text-red-700 dark:text-red-500">
                         <AlertTriangle aria-hidden className="w-5 h-5" /> Losses
                     </h2>
-                    <Lines lines={review.losses.map(l => `${l.title}, ${lengthText(l.minutes)}`)} none="Nothing missed." bullet="text-red-700 dark:text-red-500" />
+                    <Losses losses={review.losses} />
                 </section>
             </div>
 
@@ -235,6 +236,25 @@ function Lines({ lines, none, bullet }: { lines: string[]; none: string; bullet:
     );
 }
 
+/** What was missed, with its goal's priority where the bullet would be. */
+function Losses({ losses }: { losses: DayReview['losses'] }) {
+    if (losses.length === 0) return <p className="text-sm text-[var(--text-secondary)]">Nothing missed.</p>;
+    return (
+        <ul className="space-y-2">
+            {losses.map(({ title, minutes, importance, pillar }, i) => (
+                <li key={i} className="flex items-start gap-2 text-sm text-[var(--text-secondary)]">
+                    <span className="w-1.5 h-5 shrink-0 flex items-center justify-center">
+                        {importance
+                            ? <PriorityMark importance={importance} color={pillarColorOf(pillar)} size="line" />
+                            : <span aria-hidden className="text-red-700 dark:text-red-500">•</span>}
+                    </span>
+                    <span className="min-w-0 break-words">{title}, {lengthText(minutes)}</span>
+                </li>
+            ))}
+        </ul>
+    );
+}
+
 function LoadingDay() {
     return (
         <div role="status" aria-label="Loading your review" className="space-y-6">
@@ -243,7 +263,7 @@ function LoadingDay() {
                 <Skeleton className="w-28" />
             </div>
             <Skeleton variant="card" className="h-24" />
-            <div className="grid md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <Skeleton variant="card" className="h-36" />
                 <Skeleton variant="card" className="h-36" />
             </div>

@@ -1,11 +1,17 @@
+import { Fragment } from 'react';
 import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
+import { NameWithPriority } from '@/components/goals/priority-blocks';
 import type { WeekStats } from '@/lib/chain/week-stats';
 
 type Day = WeekStats['by_day'][number];
 
 const summary = ({ empty, total, done }: Day) =>
     empty ? 'nothing planned' : total === 0 ? 'no goal blocks' : `${done} of ${total} done`;
+
+/** Each name once, unless what is in front of it differs: two goals can have the same name. */
+const missedOn = ({ losses }: Day) =>
+    [...new Map(losses.map(l => [JSON.stringify([l.title, l.importance, l.pillar]), l])).values()];
 
 /** The days a week is made of, each with a way to its own review. */
 export function DayByDay({ days }: { days: Day[] }) {
@@ -15,13 +21,17 @@ export function DayByDay({ days }: { days: Day[] }) {
             <h2 className="text-lg font-bold mb-2">Day by day</h2>
             <ul className="divide-y divide-[var(--glass-border)]">
                 {days.map(day => {
-                    const missed = [...new Set(day.losses.map(l => l.title))];
+                    const missed = missedOn(day);
                     const row = (
                         <>
                             <span className="flex-1 min-w-0">
                                 <span className="block text-sm text-[var(--text-primary)]"><strong>{day.weekday}</strong>, {summary(day)}</span>
                                 {missed.length > 0 && (
-                                    <span className="block text-sm text-[var(--text-secondary)] break-words">Missed: {missed.join(', ')}</span>
+                                    <span className="block text-sm text-[var(--text-secondary)] break-words">
+                                        Missed: {missed.map(({ title, importance, pillar }, i) => (
+                                            <Fragment key={i}>{i > 0 && ', '}<NameWithPriority importance={importance} pillar={pillar}>{title}</NameWithPriority></Fragment>
+                                        ))}
+                                    </span>
                                 )}
                             </span>
                             {day.can_open && <ChevronRight aria-hidden className="w-4 h-4 shrink-0 text-[var(--text-tertiary)]" />}

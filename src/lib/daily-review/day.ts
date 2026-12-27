@@ -13,13 +13,14 @@ export interface DayBlock extends BlockLike {
     id: string; date: string; start_time: string; end_time: string
     context?: string | null; commitment_id?: string | null
 }
-export interface ReviewGoal extends GoalRow { title?: string | null }
+export interface ReviewGoal extends GoalRow { title?: string | null; category?: string | null }
 
-export interface MissedRow {
+/** What shows how important something missed was. Both null for a block without a goal. */
+export interface MissedGoalInfo { importance: Importance | null; pillar: string | null }
+
+export interface MissedRow extends MissedGoalInfo {
     id: string;
     title: string;
-    /** Null for a block without a goal. */
-    importance: Importance | null;
     start: string;
     end: string;
 }
@@ -35,7 +36,7 @@ export interface DayReview {
     doneMinutes: number;
     missedMinutes: number;
     wins: string[];
-    losses: { title: string; minutes: number }[];
+    losses: ({ title: string; minutes: number } & MissedGoalInfo)[];
     /** Missed or never marked, and movable. Most important first. */
     reschedule: MissedRow[];
     /** How many of those are in `total`. */
@@ -43,6 +44,14 @@ export interface DayReview {
 }
 
 const WINS = 5;
+
+/** A goal made in the New Goal window has only a `category` until it is edited. 'future' is an old name of craft. */
+export function goalInfo(goal: Pick<ReviewGoal, 'importance' | 'priority' | 'pillar' | 'category'> | undefined): MissedGoalInfo {
+    if (!goal) return { importance: null, pillar: null };
+    const pillar = goal.pillar || goal.category || null;
+    return { importance: importanceOf(goal), pillar: pillar === 'future' ? 'craft' : pillar };
+}
+
 /**
  * One day in review. The daily review shows it, and the weekly review shows seven, so
  * they cannot differ. Only facts from the calendar. `today` decides what is still to come.
@@ -55,10 +64,10 @@ export function reviewDay(date: string, blocks: DayBlock[], goals: ReviewGoal[],
 
     /** One line per goal, or per name where there is no goal, in the order given. */
     const perGoal = (list: DayBlock[]) => {
-        const lines = new Map<string, { title: string; minutes: number }>();
+        const lines = new Map<string, DayReview['losses'][number]>();
         for (const b of list) {
             const key = b.goal_id || `name:${blockName(b).trim().toLowerCase()}`;
-            const line = lines.get(key) ?? { title: goalOf(b)?.title || blockName(b), minutes: 0 };
+            const line = lines.get(key) ?? { title: goalOf(b)?.title || blockName(b), minutes: 0, ...goalInfo(goalOf(b)) };
             lines.set(key, { ...line, minutes: line.minutes + durationMinutes(b) });
         }
         return [...lines.values()];
@@ -94,12 +103,9 @@ export function reviewDay(date: string, blocks: DayBlock[], goals: ReviewGoal[],
         wins: [...finished.slice(0, WINS - facts.length), ...facts],
         losses: perGoal(missed),
         rescheduleCounted: movable.filter(isEligible).length,
-        reschedule: movable.map(b => {
-            const goal = goalOf(b);
-            return {
-                id: b.id, title: blockName(b), importance: goal ? importanceOf(goal) : null,
-                start: b.start_time.slice(0, 5), end: b.end_time.slice(0, 5),
-            };
-        }),
+        reschedule: movable.map(b => ({
+            id: b.id, title: blockName(b), ...goalInfo(goalOf(b)),
+            start: b.start_time.slice(0, 5), end: b.end_time.slice(0, 5),
+        })),
     };
 }

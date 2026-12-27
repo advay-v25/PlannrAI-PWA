@@ -16,7 +16,7 @@ import { dayCompletion, isPending, scoredBlocks, type DayCompletion } from './co
 import { buildProposals, untouchedGoals, type GoalUsage, type ProposedChange, type TimeOfDay } from './proposals';
 import { dryRunWeek, reviewPlanWeek, type DryRunResult } from '@/lib/scheduling/dry-run';
 import { DEFAULT_TIMEZONE } from '@/lib/timezone';
-import { DAY_BLOCK_FIELDS, reviewDay, type DayBlock, type DayReview } from '@/lib/daily-review/day';
+import { DAY_BLOCK_FIELDS, goalInfo, reviewDay, type DayBlock, type DayReview, type MissedGoalInfo } from '@/lib/daily-review/day';
 import { canBeReviewed, reviewDays } from '@/lib/daily-review/which-day';
 
 /**
@@ -197,6 +197,8 @@ export interface WeekStats {
     unplaceable_notices: Array<{ goal_id: string; title: string; minutes: number; of_minutes: number }>;
     /** §1: goals worth mentioning in the prose. The review never pauses them. */
     untouched_goals: Array<{ goal_id: string; title: string; weekly_minutes: number }>;
+    /** For showing only, by goal id. Apart from the proposals, because those are saved and sent to the planner. */
+    goal_priorities: Record<string, MissedGoalInfo>;
     /** Facts about the week. Rendered whether or not the AI responds. */
     wins: string[];
     /** The week's days so far, each as the daily review shows it. */
@@ -252,6 +254,7 @@ export function emptyWeekStats(weekStart: string, weekEnd: string): WeekStats {
         total_missed_minutes: 0,
         unplaceable_notices: [],
         untouched_goals: [],
+        goal_priorities: {},
         wins: [],
         by_day: [],
     };
@@ -811,6 +814,7 @@ export async function computeWeekStats(
                 of_minutes: metrics.goalStats[goalId]?.weeklyTarget || 0,
             })),
         untouched_goals: untouchedGoals(usage, today),
+        goal_priorities: Object.fromEntries(goals.map((g: any) => [g.id, goalInfo(g)])),
         wins: deriveWins(metrics, dayStats, {
             streak: chainState.current_streak,
             longest: chainState.longest_streak,

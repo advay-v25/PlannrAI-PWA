@@ -53,14 +53,18 @@ describe('figures, wins and losses', () => {
             of('code', { status: 'skipped' }), block(), block({ block_type: 'meal', status: 'done' }),
         ]);
         expect([day.done, day.total, day.doneMinutes, day.missedMinutes]).toEqual([2, 3, 90, 90]);
-        expect(day.losses).toEqual([{ title: 'Coding', minutes: 90 }, { title: 'Call the bank', minutes: 60 }]);
+        expect(day.losses).toEqual([
+            { title: 'Coding', minutes: 90, importance: 'low', pillar: 'craft' }, { title: 'Call the bank', minutes: 60, importance: null, pillar: null },
+        ]);
     });
 
     it('puts two blocks of one goal on one line, and two goals with one title on two', () => {
         const twice = [of('read', { status: 'done' }), of('read', { status: 'done', start_time: '20:00:00', end_time: '20:30:00' })];
         expect(review([...twice, of('gym')]).wins).toEqual(['Reading, 1h 30m']);
         const two = reviewDay(WED, [of('read'), of('read', { goal_id: 'read2' })], [...goals, { id: 'read2', title: 'Reading', importance: 'low' }], THU);
-        expect(two.losses).toEqual([{ title: 'Reading', minutes: 60 }, { title: 'Reading', minutes: 60 }]);
+        expect(two.losses).toEqual([
+            { title: 'Reading', minutes: 60, importance: 'medium', pillar: 'mind' }, { title: 'Reading', minutes: 60, importance: 'low', pillar: null },
+        ]);
     });
 
     it('says more only when it is true', () => {
@@ -84,6 +88,21 @@ describe('figures, wins and losses', () => {
     it('still knows a block whose goal was deleted', () => {
         const day = reviewDay(WED, [of('gym')], [], THU);
         expect([day.total, day.losses[0].title, day.reschedule[0].importance]).toEqual([1, 'Gym', null]);
+    });
+});
+
+describe('the priority and pillar of what was missed', () => {
+    it('is on the losses and on the list to reschedule, and null without a goal', () => {
+        const day = review([of('gym'), of('read', { start_time: '11:00:00', end_time: '12:00:00' }), of('code'), block()]);
+        const expected = [['high', 'body'], ['medium', 'mind'], ['low', 'craft'], [null, null]];
+        expect(day.losses.map(l => [l.importance, l.pillar])).toEqual(expected);
+        expect(day.reschedule.map(r => [r.importance, r.pillar])).toEqual(expected);
+    });
+
+    it('reads a goal from the New Goal window, which has a category but no pillar yet', () => {
+        const fresh: ReviewGoal[] = [{ id: 'new', title: 'Guitar', category: 'craft' }, { id: 'old', title: 'Taxes', category: 'future' }, { id: 'odd', title: 'Odd' }];
+        const day = reviewDay(WED, fresh.map(g => block({ goal_id: g.id, title: g.title })), fresh, THU);
+        expect(day.losses.map(l => [l.title, l.importance, l.pillar])).toEqual([['Guitar', 'medium', 'craft'], ['Taxes', 'medium', 'craft'], ['Odd', 'medium', null]]);
     });
 });
 
