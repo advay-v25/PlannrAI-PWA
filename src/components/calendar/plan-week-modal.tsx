@@ -132,7 +132,7 @@ export function PlanWeekModal({ onClose, onApply, planWeek, context, defaultAllo
         // stays MOUNTED throughout and expands back into the selection step
         // when options arrive; it is never closed and reopened.
         <div
-            className={`fixed inset-0 z-50 flex p-4 ${isGenerating
+            className={`fixed inset-0 z-50 flex p-4 max-md:p-3 ${isGenerating
                 ? 'items-end justify-center pointer-events-none bg-transparent'
                 : 'items-center justify-center bg-black/60 backdrop-blur-xl'}`}
             onClick={isGenerating ? undefined : onClose}
@@ -142,12 +142,12 @@ export function PlanWeekModal({ onClose, onApply, planWeek, context, defaultAllo
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
-                className={isGenerating ? 'w-auto pointer-events-auto' : 'w-full max-w-lg'}
+                className={isGenerating ? 'w-auto pointer-events-auto max-md:mb-[env(safe-area-inset-bottom)]' : 'w-full max-w-lg max-md:max-h-full max-md:overflow-y-auto max-md:rounded-2xl'}
                 onClick={e => e.stopPropagation()}
             >
                 <div className={isGenerating
-                    ? 'glass-panel-elevated px-4 py-2.5 rounded-full shadow-xl'
-                    : 'glass-panel-elevated p-6 space-y-6 rounded-2xl'}>
+                    ? 'glass-panel-elevated max-md:bg-[var(--color-bg-primary)]! px-4 py-2.5 rounded-full shadow-xl'
+                    : 'glass-panel-elevated p-6 max-md:p-4 space-y-6 max-md:space-y-4 rounded-2xl'}>
                     {/* Header */}
                     <div className={`flex items-center justify-between ${isGenerating ? 'hidden' : ''}`}>
                         <div className="flex items-center gap-3">

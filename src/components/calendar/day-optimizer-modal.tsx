@@ -97,15 +97,15 @@ export function DayOptimizerModal({ date, onClose, onApply, optimizeDay }: DayOp
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xl" onClick={onClose}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 max-md:p-3 bg-black/60 backdrop-blur-xl" onClick={onClose}>
             <motion.div
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
-                className="w-full max-w-lg"
+                className="w-full max-w-lg max-md:max-h-full max-md:overflow-y-auto max-md:rounded-2xl"
                 onClick={e => e.stopPropagation()}
             >
-                <div className="glass-panel-elevated p-6 space-y-6 rounded-2xl">
+                <div className="glass-panel-elevated p-6 max-md:p-4 space-y-6 max-md:space-y-4 rounded-2xl">
 
                     {/* Header */}
                     <div className="flex items-center justify-between">
