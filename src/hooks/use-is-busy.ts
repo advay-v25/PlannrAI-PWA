@@ -28,12 +28,16 @@ function isTyping(): boolean {
     return isField && (el.value !== '' || matchMedia('(pointer: coarse)').matches);
 }
 
+/** Something long that was left half written in the coach reaches up to where the card would go. */
+const hasDraft = () => matchMedia('(pointer: coarse)').matches
+    && [...document.querySelectorAll('textarea')].some(field => field.value !== '' && field.offsetHeight > 60);
+
 /** Would a card be in the way now? Only looks while `isAsked`, and says yes until it has looked. */
 export function useIsBusy(isAsked: boolean): boolean {
     const [isBusy, setIsBusy] = useState(true);
     useEffect(() => {
         if (!isAsked) return;
-        const id = setInterval(() => setIsBusy(hasDialog() || isTyping()), OFTEN);
+        const id = setInterval(() => setIsBusy(hasDialog() || isTyping() || hasDraft()), OFTEN);
         return () => {
             clearInterval(id);
             setIsBusy(true);

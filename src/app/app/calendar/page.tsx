@@ -846,7 +846,7 @@ function AddBlockModal({ defaults, goals, onSubmit, onClose }: {
                 exit={{ scale: 0.95, opacity: 0 }}
                 onClick={e => e.stopPropagation()}
                 onSubmit={handleSubmit}
-                className="bg-[var(--color-bg-primary)] border border-[var(--glass-border)] rounded-2xl p-6 max-md:p-4 w-full max-w-md max-md:max-h-full max-md:overflow-y-auto shadow-2xl space-y-4"
+                className="bg-[var(--color-bg-primary)] border border-[var(--glass-border)] rounded-2xl p-6 max-md:p-4 w-full max-w-md max-md:max-h-full max-md:overflow-y-auto short:max-h-full short:overflow-y-auto shadow-2xl space-y-4"
             >
                 <div className="flex max-md:flex-wrap items-center justify-between gap-y-2">
                     <h2 className="text-[var(--text-primary)] font-bold text-lg">Add to Schedule</h2>

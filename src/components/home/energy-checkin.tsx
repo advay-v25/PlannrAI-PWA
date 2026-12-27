@@ -67,7 +67,7 @@ export function EnergyCheckin({ currentEnergy, currentMood, onCheckin }: EnergyC
                     </span>
                     <button
                         onClick={() => setSubmitted(false)}
-                        className="ml-auto text-[10px] max-md:text-xs max-md:font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+                        className="ml-auto md:text-[10px] max-md:text-xs max-md:font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
                     >
                         Update
                     </button>
@@ -81,7 +81,9 @@ export function EnergyCheckin({ currentEnergy, currentMood, onCheckin }: EnergyC
                             animate={{ opacity: 1, height: 'auto' }}
                             exit={{ opacity: 0, height: 0 }}
                             className={cn(
-                                "rounded-2xl border px-4 py-3 flex max-md:flex-wrap items-center gap-3 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-y-1.5",
+                                "rounded-2xl border px-4 py-3 flex items-center gap-3 max-md:px-3.5 max-md:py-2 max-md:rounded-xl",
+                                // Two buttons do not fit beside it
+                                modeBanner.type === 'momentum' && "max-md:flex-wrap max-md:gap-y-1.5",
                                 modeBanner.type === 'recovery'
                                     ? "bg-orange-500/15 border-orange-500/30 dark:bg-orange-500/10 dark:border-orange-500/20"
                                     : modeBanner.type === 'momentum'
@@ -95,7 +97,7 @@ export function EnergyCheckin({ currentEnergy, currentMood, onCheckin }: EnergyC
                                 <Zap className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                             )}
                             <span className={cn(
-                                "text-xs font-medium flex-1 max-md:min-w-[70%]",
+                                "text-xs font-medium flex-1", modeBanner.type === 'momentum' && "max-md:min-w-[70%]",
                                 modeBanner.type === 'recovery' ? "text-orange-700 dark:text-orange-400" : "text-emerald-700 dark:text-emerald-400"
                             )}>
                                 {modeBanner.message}

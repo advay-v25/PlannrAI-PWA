@@ -14,7 +14,7 @@ import { EnergyCheckin } from '@/components/home/energy-checkin';
 import { useScheduleSync } from '@/hooks/use-schedule-sync';
 import { apiClient } from '@/lib/api-client';
 import { format } from 'date-fns';
-import { Settings, Zap, Shield, RefreshCw } from 'lucide-react';
+import { Settings, Zap, Shield, RefreshCw, X } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { PageBackground } from '@/components/ui/PageBackground';
@@ -248,7 +248,7 @@ export default function HomePage() {
 
             {/* Scheduling Mode Banner (from energy check-in) */}
             {currentMode && currentMode.type && (
-                <div className={`mb-6 rounded-2xl border p-4 flex max-md:flex-wrap items-center justify-between max-md:mx-3.5 max-md:mt-2.5 max-md:mb-0 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-3 max-md:gap-y-1.5 ${
+                <div className={`mb-6 rounded-2xl border p-4 flex items-center justify-between max-md:mx-3.5 max-md:mt-2.5 max-md:mb-0 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-3 ${currentMode.type === 'momentum' ? 'max-md:flex-wrap max-md:gap-y-1.5' : ''} ${
                     currentMode.type === 'recovery'
                         ? 'bg-orange-500/15 border-orange-500/30 dark:bg-orange-500/10 dark:border-orange-500/20'
                         : 'bg-emerald-500/15 border-emerald-500/30 dark:bg-emerald-500/10 dark:border-emerald-500/20'
@@ -271,8 +271,12 @@ export default function HomePage() {
                     <div className="flex items-center gap-2">
                         <button
                             onClick={clearMode}
-                            className="text-[10px] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] transition-colors"
-                        >Dismiss</button>
+                            aria-label="Dismiss"
+                            className="max-md:order-last text-[10px] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] transition-colors"
+                        >
+                            <span className="max-md:hidden">Dismiss</span>
+                            <X className="md:hidden w-4 h-4" aria-hidden="true" />
+                        </button>
                         {currentMode.type === 'momentum' && (
                             <button
                                 onClick={() => {
@@ -325,7 +329,7 @@ export default function HomePage() {
 
 
             {proactiveSuggestion && (
-                <div className="mb-6 bg-[var(--color-primary)]/10 border border-[var(--color-primary)]/20 rounded-2xl p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 max-md:mx-3.5 max-md:mt-2.5 max-md:mb-0 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-1.5">
+                <div className="mb-6 bg-[var(--color-primary)]/10 border border-[var(--color-primary)]/20 rounded-2xl p-4 flex items-center justify-between gap-4 max-md:mx-3.5 max-md:mt-2.5 max-md:mb-0 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-3">
                     <div className="flex items-center gap-3">
                         <span className="text-[var(--color-primary)] text-xl">✨</span>
                         <div>
@@ -333,7 +337,7 @@ export default function HomePage() {
                             <p className="text-[var(--color-primary)]/70 text-xs">{proactiveSuggestion.message}</p>
                         </div>
                     </div>
-                    <div className="flex items-center gap-2 w-full md:w-auto">
+                    <div className="shrink-0 flex items-center gap-2">
                         <button
                             onClick={async () => {
                                 setProactiveSuggestion(null);
@@ -341,9 +345,11 @@ export default function HomePage() {
                                     await apiClient.post('/api/coach/dismiss', { suggestion_id: proactiveSuggestion.dismiss_uid }).catch(console.error);
                                 }
                             }}
-                            className="flex-1 md:flex-none px-4 py-2 bg-[var(--glass-bg)] text-[var(--text-secondary)] text-xs font-bold rounded-lg hover:bg-[var(--glass-bg)] transition-colors"
+                            aria-label="Dismiss"
+                            className="max-md:order-last px-4 py-2 max-md:p-1 md:bg-[var(--glass-bg)] text-[var(--text-secondary)] text-xs font-bold rounded-lg hover:bg-[var(--glass-bg)] transition-colors"
                         >
-                            Dismiss
+                            <span className="max-md:hidden">Dismiss</span>
+                            <X className="md:hidden w-4 h-4" aria-hidden="true" />
                         </button>
                         <button
                             onClick={() => {
@@ -357,7 +363,7 @@ export default function HomePage() {
                                     router.push(`/app/coach?mode=strategic&prompt=${encodeURIComponent(proactiveSuggestion.query || proactiveSuggestion.message)}`);
                                 }
                             }}
-                            className="flex-1 md:flex-none px-4 py-2 bg-[var(--color-primary)] text-[var(--text-primary)] text-xs font-bold rounded-lg hover:brightness-110 shadow-lg shadow-[var(--color-primary)]/20 transition-all"
+                            className="px-4 py-2 max-md:px-3 bg-[var(--color-primary)] text-[var(--text-primary)] text-xs font-bold rounded-lg hover:brightness-110 shadow-lg shadow-[var(--color-primary)]/20 transition-all"
                         >
                             {proactiveSuggestion.action_label || 'Resolve'}
                         </button>

@@ -35,15 +35,23 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const chosenPage = useChosenPage(pathname);
+    const isPhone = useIsPhone();
+    // The menu is only there on a phone, and belongs to the page it was opened on. Left open after a
+    // turn on its side or "back", it would keep the page behind it out of reach.
+    const [menuPage, setMenuPage] = useState(pathname);
+    if (menuPage !== pathname || (isMenuOpen && !isPhone)) {
+        setMenuPage(pathname);
+        setIsMenuOpen(false);
+    }
 
     const isHome = pathname === '/app';
     // These go down to the edge of the screen themselves, under the line at the bottom of an iPhone
     const fillsScreen = pathname === '/app/coach' || pathname === '/app/calendar' || pathname === '/app/tasks';
 
     // An iPhone lays the keyboard over the page. Where the page is a field with a list, it ends above it instead.
-    const isPhone = useIsPhone();
+    // The coach does so on a phone on its side too. The notes have no room left there, and Safari moves the page itself.
     const keyboard = useAboveKeyboard();
-    const aboveKeyboard = isPhone && (pathname === '/app/coach' || pathname === '/app/tasks') ? keyboard : undefined;
+    const aboveKeyboard = (pathname === '/app/coach' || (isPhone && pathname === '/app/tasks')) ? keyboard : undefined;
 
     return (
         <ErrorBoundary>

@@ -138,7 +138,7 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
-                className="w-full max-w-lg glass-card p-6 m-4 max-md:m-3.5 max-md:p-3.5 max-md:max-h-[calc(100dvh_-_28px)] max-md:overflow-y-auto max-md:overscroll-contain max-md:[&_label]:block"
+                className="w-full max-w-lg glass-card p-6 m-4 max-md:m-3.5 max-md:p-3.5 max-md:max-h-[calc(100dvh_-_28px)] max-md:overflow-y-auto max-md:overscroll-contain short:max-h-[calc(100dvh_-_28px)] short:overflow-y-auto short:overscroll-contain max-md:[&_label]:block"
                 onClick={e => e.stopPropagation()}
             >
                 <div className="flex justify-between items-center mb-6 max-md:mb-3">

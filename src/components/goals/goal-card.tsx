@@ -269,7 +269,7 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
                                                 <button
                                                     key={e}
                                                     onClick={() => onUpdate(goal.id, { energy_demand: e })}
-                                                    className={`flex-1 text-[10px] max-md:text-[13px] font-medium py-1.5 max-md:py-2 rounded-md transition-all ${goal.energy_demand === e
+                                                    className={`flex-1 md:text-[10px] max-md:text-[13px] font-medium py-1.5 max-md:py-2 rounded-md transition-all ${goal.energy_demand === e
                                                         ? 'shadow-sm'
                                                         : 'text-[var(--text-secondary)] bg-[var(--glass-bg)] hover:text-[var(--text-primary)]'
                                                         }`}
@@ -290,7 +290,7 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
                                                     type="button"
                                                     aria-pressed={importance === p}
                                                     onClick={() => onUpdate(goal.id, { importance: p })}
-                                                    className={`flex-1 flex items-center justify-center gap-1.5 text-[10px] max-md:text-[13px] font-medium py-1.5 max-md:py-2 rounded-md transition-all ${importance === p
+                                                    className={`flex-1 flex items-center justify-center gap-1.5 md:text-[10px] max-md:text-[13px] font-medium py-1.5 max-md:py-2 rounded-md transition-all ${importance === p
                                                         ? 'shadow-sm'
                                                         : 'text-[var(--text-secondary)] bg-[var(--glass-bg)] hover:text-[var(--text-primary)]'
                                                         }`}

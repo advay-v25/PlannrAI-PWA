@@ -166,7 +166,7 @@ export default function SettingsPage() {
                     hasFailed={hasFailed}
                     onRetry={() => {
                         void loadSettings();
-                        if (commitments.hasFailed) void commitments.loadCommitments();
+                        if (!commitments.commitments) void commitments.loadCommitments();
                     }}
                     what="your settings"
                     skeleton={<SettingsSkeleton />}

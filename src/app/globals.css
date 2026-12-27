@@ -2,6 +2,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 /* In the calendar while it has a theme. Without one, nothing with this in front of it applies. */
 @custom-variant themed (.calendar-look &);
+/* A phone on its side: wide enough for the laptop's layout, but too low for its windows */
+@custom-variant short (@media (height < 32rem));
 
 /* As tall as what can be seen. On an iPhone 100vh is the height without the browser's bars, so more than
    that. It is only here for browsers that do not know dvh: in one rule, the later line always wins. */
@@ -1654,4 +1656,5 @@ textarea::placeholder {
     transition: opacity 150ms !important;
   }
   .phone-menu .phone-menu-panel li { transform: none; }
+  .phone-menu .phone-menu-button path { transition: none; }
 }

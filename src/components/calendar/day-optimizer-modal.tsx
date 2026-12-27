@@ -104,7 +104,7 @@ export function DayOptimizerModal({ date, onClose, onApply, optimizeDay }: DayOp
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
-                className="w-full max-w-lg max-md:max-h-full max-md:overflow-y-auto max-md:rounded-2xl"
+                className="w-full max-w-lg max-md:max-h-full max-md:overflow-y-auto short:max-h-full short:overflow-y-auto max-md:rounded-2xl"
                 onClick={e => e.stopPropagation()}
             >
                 <div className="glass-panel-elevated p-6 max-md:p-4 space-y-6 max-md:space-y-4 rounded-2xl">
