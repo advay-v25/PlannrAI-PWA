@@ -360,3 +360,40 @@ Found, and left:
 - **A note dragged to the edge in Mindspace shoots to the last column.** That speed comes from the drag library. The calendar had the same, and it was made slower there.
 - **The weekly review can say "0mcouldn't"**, with a space missing, in "Worth knowing".
 - **Settings shows "undefined" in a choice** when a profile has no value for it, such as meals per day.
+
+## 12. Hold, toggles, pill and sliders
+
+### What was built (Prompt 82, 27 Dec 2026)
+
+- **Clearing the schedule and deleting the account are held down**, for 1.8 and 3 seconds. That is the only confirmation. "Yes, Clear", Cancel and typing "delete" are gone. The server still gets `confirm: 'delete'`.
+- **Toggles stretch** while they slide, and turn back from where they are.
+- **The laptop's menu has one pill** that travels to the next page as soon as you click. Its front edge goes first.
+- **Days and minutes slide smoothly** and land on a whole day or a multiple of 5. The number swings in a bubble above the knob. This is in a goal, in New Goal, in onboarding and in habit stacks. Habit stacks are on no page at the moment.
+- **The arrow keys now save** on a goal's sliders. They changed the number before, but it was never saved.
+
+### What was checked
+
+- **Hold:** 262 checks with mouse, finger and keyboard, against a made-up backend. A tap, letting go at half and at nine tenths, leaving with the finger, a second finger, scrolling, another window and a page that hangs send nothing. A full hold sends exactly one request. On a phone 4 times slower it took 1.81 and 3.01 seconds.
+- **Sliders:** 486 checks. Every value that was shown or saved was a real one, and each slide saved once.
+- **Toggles:** 22 checks. **Pill:** 60 checks; from Home to Review takes 0.55 seconds, also 4 times slower.
+- All four also in WebKit with a mouse.
+
+### Good to know
+
+- A goal with more than 180 minutes a day keeps its minutes if you only change its days. If you move the minutes, they go to 180 at most.
+- The two sliders in a goal need about 40px more height each, so that the bubble does not cover the label.
+- Overwhelm Mode in Settings opens the coach at once, as before, so its toggle is only seen for a moment.
+
+### Other places that ask "are you sure", left as they are
+
+- Deleting a note in Mindspace or a commitment in Settings does not ask at all. That was so before.
+- Deleting a goal, in `src/hooks/use-goals-manager.ts`
+- Deleting a chat with the coach, in `src/components/coach/CoachChat.tsx`
+- The coach's own window before a large change, in `src/components/coach/ConfirmationModal.tsx`
+
+### Try this by hand
+
+1. In Settings, hold "Hold to clear schedule" halfway and let go. It drains, and nothing happens.
+2. **Do not hold the account button to the end with your real account.** There is no second question.
+3. Open a goal and slide the minutes quickly from side to side.
+4. On a laptop, click from Home to Review.
