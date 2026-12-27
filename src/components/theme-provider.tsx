@@ -1,10 +1,12 @@
 'use client';
 
+import { wipeFrom } from '@/lib/wipe';
 import React, { createContext, useCallback, useContext, useEffect, useState, useMemo, useSyncExternalStore } from 'react';
 
 interface ThemeContextType {
   theme: string | undefined;
-  setTheme: (theme: string) => void;
+  /** With the button that was tapped, the new look spreads out from it. */
+  setTheme: (theme: string, button?: Element | null) => void;
   resolvedTheme: 'light' | 'dark';
   themes: string[];
   systemTheme: 'light' | 'dark';
@@ -25,6 +27,7 @@ const onSystemChange = (changed: () => void) => {
   return () => media.removeEventListener('change', changed);
 };
 const systemNow = () => (window.matchMedia(DARK).matches ? 'dark' : 'light');
+const lookOf = (theme: string, system: 'light' | 'dark') => (theme === 'system' ? system : theme === 'light' ? 'light' : 'dark');
 const never = () => () => {};
 /** A browser can block storage. That must not take the whole app down. */
 const savedIn = (key: string) => {
@@ -51,31 +54,35 @@ export function ThemeProvider({
   const [chosen, setChosen] = useState<string | null>(null);
   const theme = chosen ?? (saved || defaultTheme);
 
-  const resolvedTheme: 'light' | 'dark' = useMemo(() => {
-    if (theme === 'system') {
-      return systemTheme;
-    }
-    return theme === 'light' ? 'light' : 'dark';
-  }, [theme, systemTheme]);
+  const resolvedTheme = lookOf(theme, systemTheme);
 
-  useEffect(() => {
+  const showOnPage = useCallback((look: 'light' | 'dark') => {
     const root = document.documentElement;
     if (attribute === 'class') {
       root.classList.remove('light', 'dark');
-      root.classList.add(resolvedTheme);
+      root.classList.add(look);
     } else {
-      root.setAttribute(attribute, resolvedTheme);
+      root.setAttribute(attribute, look);
     }
-  }, [resolvedTheme, attribute]);
+  }, [attribute]);
 
-  const setTheme = useCallback((newTheme: string) => {
-    setChosen(newTheme);
+  // Not a layout effect: the first render is always dark, and would be seen on loading
+  useEffect(() => showOnPage(resolvedTheme), [resolvedTheme, showOnPage]);
+
+  const setTheme = useCallback((newTheme: string, button?: Element | null) => {
     try {
       localStorage.setItem(storageKey, newTheme);
     } catch {
       // ignore
     }
-  }, [storageKey]);
+    const look = lookOf(newTheme, systemTheme);
+    if (look === resolvedTheme) return setChosen(newTheme);
+    wipeFrom(button, () => {
+      // Here and not only in the effect: a wipe takes its picture right after this
+      showOnPage(look);
+      setChosen(newTheme);
+    });
+  }, [storageKey, systemTheme, resolvedTheme, showOnPage]);
 
   const value = useMemo(
     () => ({

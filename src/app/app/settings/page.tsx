@@ -383,21 +383,21 @@ function AccessibilitySection() {
                     </div>
                     <div className="grid grid-cols-3 gap-2 mt-2">
                         <button
-                            onClick={() => setTheme('light')}
+                            onClick={e => setTheme('light', e.currentTarget)}
                             className={`flex flex-col items-center gap-2 py-3 rounded-xl border transition-all ${theme === 'light' ? 'border-[var(--color-primary)] bg-[var(--color-primary)]/5 text-[var(--color-primary)]' : 'border-[var(--glass-border)] text-[var(--text-secondary)] hover:bg-[var(--glass-bg-hover)]'}`}
                         >
                             <Sun className="w-5 h-5" />
                             <span className="text-xs font-semibold">Light</span>
                         </button>
                         <button
-                            onClick={() => setTheme('dark')}
+                            onClick={e => setTheme('dark', e.currentTarget)}
                             className={`flex flex-col items-center gap-2 py-3 rounded-xl border transition-all ${theme === 'dark' ? 'border-[var(--color-primary)] bg-[var(--color-primary)]/5 text-[var(--color-primary)]' : 'border-[var(--glass-border)] text-[var(--text-secondary)] hover:bg-[var(--glass-bg-hover)]'}`}
                         >
                             <Moon className="w-5 h-5" />
                             <span className="text-xs font-semibold">Dark</span>
                         </button>
                         <button
-                            onClick={() => setTheme('system')}
+                            onClick={e => setTheme('system', e.currentTarget)}
                             className={`flex flex-col items-center gap-2 py-3 rounded-xl border transition-all ${theme === 'system' ? 'border-[var(--color-primary)] bg-[var(--color-primary)]/5 text-[var(--color-primary)]' : 'border-[var(--glass-border)] text-[var(--text-secondary)] hover:bg-[var(--glass-bg-hover)]'}`}
                         >
                             <Monitor className="w-5 h-5" />
