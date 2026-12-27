@@ -9,6 +9,8 @@ import { GlassButton } from '@/components/ui/glass-button';
 import { LiquidGlassButton } from '@/components/ui/liquid-glass-button';
 import { GlassInput } from '@/components/ui/glass-input'; // Ensure this exists or use html input
 import { PriorityBlocks } from '@/components/goals/priority-blocks';
+import { ValueSlider } from '@/components/ui/value-slider';
+import { DAYS, daysSpoken, MINUTES, minutesSpoken, nearestStep } from '@/lib/motion/slider';
 import { useToast } from '@/components/ui/toast';
 import {
     Brain, Dumbbell, Briefcase, // Pillars
@@ -36,8 +38,9 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
     // Form State
     const [title, setTitle] = useState(initialValues?.title || '');
     const [category, setCategory] = useState<GoalCategory>(initialValues?.category || 'mind');
-    const [minutes, setMinutes] = useState(initialValues?.minutes_per_day || 30);
-    const [daysPerWeek, setDaysPerWeek] = useState(initialValues?.days_per_week || 7);
+    const [minutes, setMinutes] = useState(nearestStep(initialValues?.minutes_per_day || 30, MINUTES));
+    const [daysPerWeek, setDaysPerWeek] = useState(nearestStep(initialValues?.days_per_week || 7, DAYS));
+    const pillarColor = PILLARS.find(p => p.id === category)?.color;
     const [importance, setImportance] = useState<GoalImportance>(initialValues?.importance || 'medium');
     const [energy, setEnergy] = useState<EnergyDemand>(initialValues?.energy_demand || 'medium');
     const [preferredTime, setPreferredTime] = useState<'morning' | 'afternoon' | 'evening' | 'any'>(initialValues?.preferred_windows?.time_of_day || 'any');
@@ -221,11 +224,14 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
                                     </div>
                                     <span className="font-mono text-sm font-bold">{minutes}m</span>
                                 </div>
-                                <input
-                                    type="range" min={5} max={180} step={5}
+                                <ValueSlider
+                                    range={MINUTES}
                                     value={minutes}
-                                    onChange={(e) => setMinutes(Number(e.target.value))}
-                                    className="w-full accent-[var(--color-primary)] dark:accent-white"
+                                    onChange={setMinutes}
+                                    label="Minutes a day"
+                                    spoken={minutesSpoken}
+                                    shown={n => `${n}m`}
+                                    color={pillarColor}
                                 />
                             </div>
                             <div className="space-y-3 max-md:space-y-1.5">
@@ -236,11 +242,15 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
                                     </div>
                                     <span className="font-mono text-sm font-bold">{daysPerWeek}d</span>
                                 </div>
-                                <input
-                                    type="range" min={1} max={7} step={1}
+                                <ValueSlider
+                                    range={DAYS}
                                     value={daysPerWeek}
-                                    onChange={(e) => setDaysPerWeek(Number(e.target.value))}
-                                    className="w-full accent-[var(--color-primary)] dark:accent-white"
+                                    onChange={setDaysPerWeek}
+                                    label="Days a week"
+                                    spoken={daysSpoken}
+                                    shown={n => `${n}d`}
+                                    color={pillarColor}
+                                    hasMarks
                                 />
                             </div>
                         </div>

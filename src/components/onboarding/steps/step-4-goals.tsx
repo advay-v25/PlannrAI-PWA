@@ -3,7 +3,12 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { useOnboardingStore, OnboardingGoal } from '@/stores';
+import { ValueSlider } from '@/components/ui/value-slider';
+import { DAYS, daysSpoken } from '@/lib/motion/slider';
 import { Plus, Settings2, Trash2, Brain, Dumbbell, Paintbrush } from 'lucide-react';
+
+/** Minutes a session. */
+const SESSION = { min: 15, max: 180, step: 15 };
 
 const GOAL_TEMPLATES = {
     mind: [
@@ -205,11 +210,14 @@ export function Step4Goals() {
                                                             <label className="text-[10px] font-black tracking-widest text-[var(--text-primary)]/40 uppercase">Days / Week</label>
                                                             <span className="text-xs font-mono font-black text-[var(--color-primary)]">{goal.days_per_week || 7}D</span>
                                                         </div>
-                                                        <input
-                                                            type="range" min={1} max={7} step={1}
+                                                        <ValueSlider
+                                                            range={DAYS}
                                                             value={goal.days_per_week || 7}
-                                                            onChange={e => updateGoal(i, { days_per_week: parseInt(e.target.value) })}
-                                                            className="w-full accent-[var(--color-primary)] h-1.5 bg-[var(--glass-bg)] rounded-full appearance-none cursor-pointer"
+                                                            onChange={n => updateGoal(i, { days_per_week: n })}
+                                                            label="Days a week"
+                                                            spoken={daysSpoken}
+                                                            shown={n => `${n}D`}
+                                                            hasMarks
                                                         />
                                                     </div>
                                                     <div className="space-y-4">
@@ -217,11 +225,13 @@ export function Step4Goals() {
                                                             <label className="text-[10px] font-black tracking-widest text-[var(--text-primary)]/40 uppercase">Mins / Session</label>
                                                             <span className="text-xs font-mono font-black text-[var(--color-primary)]">{goal.target_minutes_per_day}M</span>
                                                         </div>
-                                                        <input
-                                                            type="range" min={15} max={180} step={15}
+                                                        <ValueSlider
+                                                            range={SESSION}
                                                             value={goal.target_minutes_per_day}
-                                                            onChange={e => updateGoal(i, { target_minutes_per_day: parseInt(e.target.value) })}
-                                                            className="w-full accent-[var(--color-primary)] h-1.5 bg-[var(--glass-bg)] rounded-full appearance-none cursor-pointer"
+                                                            onChange={n => updateGoal(i, { target_minutes_per_day: n })}
+                                                            label="Minutes a session"
+                                                            spoken={n => `${n} minutes a session`}
+                                                            shown={n => `${n}M`}
                                                         />
                                                     </div>
                                                 </div>

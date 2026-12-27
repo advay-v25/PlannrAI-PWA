@@ -18,8 +18,11 @@ import { GlassCard } from '@/components/ui/glass-card';
 import { GlassButton } from '@/components/ui/glass-button';
 import { GlassInput } from '@/components/ui/glass-input';
 import { PriorityBlocks, PriorityMark } from '@/components/goals/priority-blocks';
+import { ValueSlider } from '@/components/ui/value-slider';
 import { PRO_ENABLED } from '@/lib/featureFlags';
 import { importanceOf } from '@/lib/goals/importance';
+import { targetOf, targetUpdate, type Target as GoalTarget } from '@/lib/goals/target';
+import { DAYS, daysSpoken, MINUTES, minutesSpoken } from '@/lib/motion/slider';
 import type { Goal } from '@/types/database';
 
 interface GoalCardProps {
@@ -47,28 +50,25 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
 
     // Local buffering for inputs to prevent API spam on every keystroke/pixel drag
     const [localTitle, setLocalTitle] = useState(goal.title || '');
-    const [localDaysPerWeek, setLocalDaysPerWeek] = useState(goal.days_per_week || Math.max(1, Math.round((goal.weekly_target_minutes || 0) / 60)));
-    const [localMinsPerDay, setLocalMinsPerDay] = useState(goal.minutes_per_day || Math.max(15, Math.round((goal.weekly_target_minutes || 0) / (goal.days_per_week || 1))));
+    /** What a slider says until it is saved. Nothing that arrives in the meantime moves it. */
+    const [moved, setMoved] = useState<Partial<GoalTarget>>({});
+    const target = { ...targetOf(goal), ...moved };
 
-    // Sync local state if external goal prop changes. The title on its own: a change
-    // of the hours must not take away a title that is still being typed.
     useEffect(() => {
         setLocalTitle(goal.title || '');
     }, [goal.title]);
-    useEffect(() => {
-        setLocalDaysPerWeek(goal.days_per_week || Math.max(1, Math.round((goal.weekly_target_minutes || 0) / 60)));
-        setLocalMinsPerDay(goal.minutes_per_day || Math.max(15, Math.round((goal.weekly_target_minutes || 0) / (goal.days_per_week || 1))));
-    }, [goal.weekly_target_minutes, goal.days_per_week, goal.minutes_per_day]);
 
-    const handleTargetUpdate = () => {
-        const weekly_target_minutes = localDaysPerWeek * localMinsPerDay;
-        if (weekly_target_minutes !== goal.weekly_target_minutes || localDaysPerWeek !== goal.days_per_week || localMinsPerDay !== goal.minutes_per_day) {
-            onUpdate(goal.id, { 
-                weekly_target_minutes, 
-                days_per_week: localDaysPerWeek, 
-                minutes_per_day: localMinsPerDay 
-            });
-        }
+    const settle = (keys: string[]) => setMoved(old => Object.fromEntries(Object.entries(old).filter(([key]) => !keys.includes(key))));
+    const move = (change: Partial<GoalTarget>) => {
+        const isBack = Object.entries(change).every(([key, n]) => targetOf(goal)[key as keyof GoalTarget] === n);
+        if (isBack) settle(Object.keys(change));
+        else setMoved(old => ({ ...old, ...change }));
+    };
+    const saveTarget = (change: Partial<GoalTarget>) => {
+        const update = targetUpdate(goal, change);
+        if (update) onUpdate(goal.id, update);
+        // The other one may still be in someone's hand
+        settle(Object.keys(change));
     };
 
     // A goal can be paused two ways: status='paused' from this card, or
@@ -225,34 +225,37 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
                                         <div className="flex justify-between">
                                             <label className="text-[10px] uppercase font-bold text-[var(--text-tertiary)] tracking-wider">Days / Week</label>
                                             <span className="text-xs font-mono font-bold" style={{ color: pillarColor }}>
-                                                {localDaysPerWeek}d
+                                                {target.days}d
                                             </span>
                                         </div>
-                                        <input
-                                            type="range" min={1} max={7} step={1}
-                                            value={localDaysPerWeek}
-                                            onChange={(e) => setLocalDaysPerWeek(Number(e.target.value))}
-                                            onMouseUp={handleTargetUpdate}
-                                            onTouchEnd={handleTargetUpdate}
-                                            className="w-full h-1.5 max-md:my-2 bg-[var(--glass-border)] rounded-lg appearance-none cursor-pointer"
-                                            style={{ accentColor: pillarColor }}
+                                        <ValueSlider
+                                            range={DAYS}
+                                            value={target.days}
+                                            onChange={days => move({ days })}
+                                            onCommit={days => saveTarget({ days })}
+                                            label="Days a week"
+                                            spoken={daysSpoken}
+                                            shown={n => `${n}d`}
+                                            color={pillarColor}
+                                            hasMarks
                                         />
                                     </div>
                                     <div className="space-y-2">
                                         <div className="flex justify-between">
                                             <label className="text-[10px] uppercase font-bold text-[var(--text-tertiary)] tracking-wider">Daily Mins</label>
                                             <span className="text-xs font-mono font-bold" style={{ color: pillarColor }}>
-                                                {localMinsPerDay}m
+                                                {target.minutes}m
                                             </span>
                                         </div>
-                                        <input
-                                            type="range" min={5} max={180} step={5}
-                                            value={localMinsPerDay}
-                                            onChange={(e) => setLocalMinsPerDay(Number(e.target.value))}
-                                            onMouseUp={handleTargetUpdate}
-                                            onTouchEnd={handleTargetUpdate}
-                                            className="w-full h-1.5 max-md:my-2 bg-[var(--glass-border)] rounded-lg appearance-none cursor-pointer"
-                                            style={{ accentColor: pillarColor }}
+                                        <ValueSlider
+                                            range={MINUTES}
+                                            value={target.minutes}
+                                            onChange={minutes => move({ minutes })}
+                                            onCommit={minutes => saveTarget({ minutes })}
+                                            label="Minutes a day"
+                                            spoken={minutesSpoken}
+                                            shown={n => `${n}m`}
+                                            color={pillarColor}
                                         />
                                     </div>
                                 </div>

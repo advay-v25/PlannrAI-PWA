@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { GlassCard } from '@/components/ui/glass-card';
 import { GlassButton } from '@/components/ui/glass-button';
 import { GlassInput } from '@/components/ui/glass-input';
+import { ValueSlider } from '@/components/ui/value-slider';
 import { useHabitStacksStore, useUserStore } from '@/stores';
 import { habitStacksApi, type HabitStack, apiClient } from '@/lib/api-client';
 import type { ScheduleBlock, Goal, Database } from '@/types/database';
@@ -28,6 +29,8 @@ import {
 import { HabitGrid } from './habit-grid';
 import { createClient } from '@/lib/supabase/client';
 import { format } from 'date-fns';
+
+const DURATION = { min: 1, max: 30, step: 1 };
 
 type HabitInstance = Database['public']['Tables']['habit_instances']['Row'];
 
@@ -278,13 +281,13 @@ export function CreateHabitStack({ goalId, onCreated, onCancel }: CreateHabitSta
                         <label className="text-overline">Duration</label>
                         <span className="text-sm font-medium text-[var(--color-primary)]">{duration} min</span>
                     </div>
-                    <input
-                        type="range"
-                        min={1}
-                        max={30}
+                    <ValueSlider
+                        range={DURATION}
                         value={duration}
-                        onChange={(e) => setDuration(parseInt(e.target.value))}
-                        className="w-full h-2 bg-[var(--glass-bg)] rounded-full appearance-none cursor-pointer accent-[var(--color-primary)]"
+                        onChange={setDuration}
+                        label="Duration"
+                        spoken={n => `${n} ${n === 1 ? 'minute' : 'minutes'}`}
+                        shown={n => `${n}m`}
                     />
                 </div>
 
