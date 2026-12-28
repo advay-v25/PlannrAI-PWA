@@ -1,6 +1,8 @@
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { executeAI } from '@/lib/ai/ai-service';
 import { subDays } from 'date-fns';
+import { getUserToday } from '@/lib/timezone';
+import { shiftDate } from '@/lib/coach/block-resolver';
 
 export const maxDuration = 60;
 
@@ -10,8 +12,8 @@ export const POST = secureApiRoute(
         const { userId, supabase } = context;
 
         // 1. Gather context
-        const today = new Date().toISOString().split('T')[0];
-        const yesterdayStr = new Date(Date.now() - 86400000).toISOString().split('T')[0];
+        const today = await getUserToday(supabase, userId);
+        const yesterdayStr = shiftDate(today, -1);
 
         const [profileRes, blocksRes, goalsRes, yesterdayLogRes, overdueRes] = await Promise.all([
             supabase.from('profiles').select('full_name, energy_level').eq('id', userId).single(),

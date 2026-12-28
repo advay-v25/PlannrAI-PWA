@@ -1,5 +1,6 @@
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { PatchService } from '@/lib/services/patch-service';
+import { getUserToday } from '@/lib/timezone';
 
 export const POST = secureApiRoute(
     async (context, body) => {
@@ -16,7 +17,7 @@ export const POST = secureApiRoute(
             return apiError('Invalid move data', 400);
         }
 
-        const targetDate = new_date || new Date().toISOString().split('T')[0];
+        const targetDate = new_date || await getUserToday(supabase, userId);
 
         // Route the move through the deterministic engine
         const patchResult = await PatchService.applyPatch(

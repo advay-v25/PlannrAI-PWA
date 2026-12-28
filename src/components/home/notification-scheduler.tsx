@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useNotifications } from '@/hooks/use-notifications';
+import { format } from 'date-fns';
 
 /**
  * Local mirror of `profile_preferences.notifications_enabled`.
@@ -79,7 +80,7 @@ export function NotificationScheduler({ blocks, date }: NotificationSchedulerPro
         // stands down while the subscription lookup is still in flight.
         if (pushStatus !== 'inactive') return;
 
-        const todayStr = new Date().toISOString().split('T')[0];
+        const todayStr = format(new Date(), 'yyyy-MM-dd');
         if (date !== todayStr) return;
 
         const interval = setInterval(() => {

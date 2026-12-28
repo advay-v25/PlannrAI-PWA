@@ -7,6 +7,8 @@ import { JSONReliability } from '@/lib/ai/json-reliability';
 import { addMinutes, format, parse, set, isBefore, isAfter, getDay } from 'date-fns';
 import { z } from 'zod';
 import { SchedulingProtocol, type MoodLevel } from '@/lib/scheduling/protocol';
+import { isStillWanted } from '@/lib/calendar/rescheduled';
+import { timeToMin } from '@/lib/services/week-writer';
 
 const OptimizeDayOutputSchema = z.object({
     optimizedBlocks: z.array(z.object({
@@ -128,6 +130,21 @@ export const POST = secureApiRoute(
             });
         });
 
+        // What the user rescheduled to this day stays where it is, and the rest goes around it
+        const { data: existingBlocks, error: readError } = await supabase
+            .from('schedule_blocks')
+            .select('id, title, start_time, end_time, is_fixed, commitment_id, status, meta')
+            .eq('user_id', context.userId)
+            .eq('date', date)
+            .neq('status', 'done');
+        if (readError) return apiError('Could not read your calendar. Try again.', 500, API_ERROR_CODES.INTERNAL_ERROR);
+        const kept = (existingBlocks || []).filter(isStillWanted);
+        for (const b of kept) {
+            skeleton.push({
+                id: b.id, title: b.title, start_time: b.start_time.slice(0, 5), end_time: b.end_time.slice(0, 5), type: 'anchor', is_fixed: true,
+            });
+        }
+
         // C. MEALS (Level 2)
         const meals = intel.profile?.meal_preferences as any || { breakfast: "08:00", lunch: "13:00", dinner: "19:00" };
         const addMeal = (name: string, time: string, duration: number) => {
@@ -244,22 +261,12 @@ OUTPUT FORMAT (JSON):
             // ----------------------------------------
             const { PatchService } = await import('@/lib/services/patch-service');
 
-            // Find existing planned blocks to delete
-            const { data: existingBlocks } = await supabase
-                .from('schedule_blocks')
-                .select('id, is_fixed, commitment_id, status')
-                .eq('user_id', context.userId)
-                .eq('date', date)
-                .neq('status', 'done');
-
             const patchOps: any[] = [];
 
             // 1. Delete all non-fixed planned blocks
-            if (existingBlocks) {
-                for (const b of existingBlocks) {
-                    if (!b.is_fixed && !b.commitment_id && b.status === 'planned') {
-                        patchOps.push({ op: 'delete_event', event_id: b.id });
-                    }
+            for (const b of existingBlocks || []) {
+                if (!b.is_fixed && !b.commitment_id && b.status === 'planned' && !kept.includes(b)) {
+                    patchOps.push({ op: 'delete_event', event_id: b.id });
                 }
             }
 
@@ -353,7 +360,8 @@ OUTPUT FORMAT (JSON):
                 return [...otherBlocks, ...orderedGoals].sort((a, b) => timeToMinutes(a.start_time) - timeToMinutes(b.start_time));
             };
 
-            const finalParsedBlocks = reorderBodyGoals(parsedBlocks);
+            const finalParsedBlocks = reorderBodyGoals(parsedBlocks).filter(b => !kept.some(k =>
+                timeToMin(b.start_time) < timeToMin(k.end_time) && timeToMin(b.end_time) > timeToMin(k.start_time)));
 
             for (const b of finalParsedBlocks) {
                 patchOps.push({

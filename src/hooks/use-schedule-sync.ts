@@ -12,6 +12,7 @@ import { useEffect, useCallback, useState, useRef } from 'react';
 import { toast } from 'sonner';
 import { apiClient } from '@/lib/api-client';
 import { dispatchAppEvent, useAppEvent } from '@/lib/events';
+import { format } from 'date-fns';
 
 type ScheduleStrategy = 'momentum' | 'balanced' | 'recovery';
 
@@ -34,7 +35,7 @@ export function useScheduleSync(options?: ScheduleSyncOptions) {
     const handleReoptimize = useCallback(async () => {
         setIsReoptimizing(true);
         try {
-            const today = new Date().toISOString().split('T')[0];
+            const today = format(new Date(), 'yyyy-MM-dd');
             await apiClient.post('/api/ai/optimize-day', {
                 date: today,
                 blocks: [],

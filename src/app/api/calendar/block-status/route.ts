@@ -1,5 +1,6 @@
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { z } from 'zod';
+import { orLog } from '@/lib/or-log';
 
 /**
  * POST /api/calendar/block-status
@@ -120,10 +121,10 @@ export const POST = secureApiRoute(
                 const multiplier = status === 'done' ? 1 : -1;
                 const change = duration * multiplier;
 
-                const { data: goal } = await supabase.from('goals').select('total_completed_minutes').eq('id', block.goal_id).single();
+                const { data: goal } = await supabase.from('goals').select('total_completed_minutes').eq('id', block.goal_id).eq('user_id', userId).single();
                 if (goal) {
                     const newTotal = Math.max(0, (goal.total_completed_minutes || 0) + change);
-                    await supabase.from('goals').update({ total_completed_minutes: newTotal }).eq('id', block.goal_id);
+                    await orLog(supabase.from('goals').update({ total_completed_minutes: newTotal }).eq('id', block.goal_id).eq('user_id', userId), 'the minutes done for a goal');
                 }
             } catch (err) {
                 console.error("[block-status] Failed to update goal metrics:", err);

@@ -1,5 +1,6 @@
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { z } from 'zod';
+import { getUserToday } from '@/lib/timezone';
 
 export const maxDuration = 60;
 
@@ -23,7 +24,7 @@ export const POST = secureApiRoute(
         const { proposed_block, conflicting_blocks } = validation.data;
 
         // Format dates for prompt context
-        const dateStr = proposed_block.date || new Date().toISOString().split('T')[0];
+        const dateStr = proposed_block.date || await getUserToday(supabase, userId);
 
         try {
             // 2. Fetch Deep Context

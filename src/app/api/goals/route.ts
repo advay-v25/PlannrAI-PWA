@@ -1,3 +1,4 @@
+import { getUserToday } from '@/lib/timezone';
 import { NextRequest } from 'next/server';
 import { secureApiRoute, apiSuccess, apiError, validateRequiredFields } from '@/lib/security/api-protection';
 import { validateGoalTitle, validateInput } from '@/lib/security/input-validator';
@@ -5,6 +6,8 @@ import { createClient } from '@/lib/supabase/server';
 import { z } from 'zod';
 import { GoalWritableSchema } from '@/lib/goals/schema';
 import { zSanitizedString, validateWithZod } from '@/lib/security/zod-validator';
+import { resolveDaySettings } from '@/lib/calendar/day-settings';
+import { minutesThisWeek } from '@/lib/goals/this-week';
 import { computeWeekCapacity, computeDayCapacities, busiestDay } from '@/lib/scheduling/capacity';
 
 export const dynamic = 'force-dynamic';
@@ -17,7 +20,7 @@ export const GET = secureApiRoute(
         const parentId = searchParams.get('parent_id');
 
         // Parallel Fetch: Goals, Commitments (Anchors), User Preferences (if stored)
-        const [goalsRes, anchorsRes, profileRes] = await Promise.all([
+        const [goalsRes, anchorsRes, profileRes, prefsRes, thisWeek] = await Promise.all([
             // 1. Goals
             (async () => {
                 let query = supabase
@@ -33,16 +36,19 @@ export const GET = secureApiRoute(
                 return query.order('sort_order', { ascending: true }).order('created_at', { ascending: false });
             })(),
             // 2. Anchors (Commitments)
-            supabase.from('commitments').select('days_of_week, start_time, end_time').eq('user_id', context.userId),
-            // 3. Profile for capacity math
-            supabase.from('profiles').select('sleep_start, sleep_end, wind_down_mins, morning_routine_mins, meals_per_day').eq('id', context.userId).maybeSingle()
+            supabase.from('commitments').select('days_of_week, start_time, end_time, travel_time_before, travel_time_after').eq('user_id', context.userId),
+            // 3. What the planner builds a day from: Settings, then the profile
+            supabase.from('profiles').select('*').eq('id', context.userId).maybeSingle(),
+            supabase.from('profile_preferences').select('*').eq('user_id', context.userId).maybeSingle(),
+            // 4. What was done this week
+            minutesThisWeek(supabase, context.userId)
         ]);
 
         if (goalsRes.error) return apiError('Failed to fetch goals', 500);
 
         const goals = goalsRes.data || [];
         const anchors = anchorsRes.data || [];
-        const profile = profileRes.data || {};
+        const profile = resolveDaySettings(profileRes.data, prefsRes.data);
 
         // --- Capacity Logic ---
         // We use the precise generator logic that accounts for sleep, meals, 
@@ -61,7 +67,7 @@ export const GET = secureApiRoute(
         const percentage = available_min_per_day > 0 ? Math.round((committed_min_per_day / available_min_per_day) * 100) : 0;
 
         return apiSuccess({
-            goals,
+            goals: thisWeek ? goals.map(goal => ({ ...goal, minutes_this_week: thisWeek.get(goal.id) ?? 0 })) : goals,
             capacity: {
                 total_minutes: available_min_per_day + committed_min_per_day,
                 used_minutes: committed_min_per_day,
@@ -230,8 +236,6 @@ export const PUT = secureApiRoute(
         if (data.pillar !== undefined) updates.pillar = data.pillar;
         if (data.description !== undefined) updates.description = data.description;
         if (data.priority !== undefined) updates.priority = data.priority;
-        if (data.color !== undefined) updates.color = data.color;
-        if (data.emoji !== undefined) updates.emoji = data.emoji;
         
         if (data.is_paused !== undefined) updates.is_paused = data.is_paused;
         if (data.status !== undefined) updates.status = data.status;
@@ -272,14 +276,19 @@ export const PUT = secureApiRoute(
         // otherwise — archived goals had the same gap as paused ones).
         let blocksRemoved = 0;
         if (updates.status === 'paused' || updates.status === 'archived' || updates.is_paused === true) {
-            const today = new Date().toISOString().split('T')[0];
-            const { data: deleted } = await supabase
+            const today = await getUserToday(supabase, context.userId);
+            const { data: deleted, error: clearError } = await supabase
                 .from('schedule_blocks')
                 .delete()
                 .eq('user_id', context.userId)
                 .eq('goal_id', data.id)
                 .gte('date', today)
+                .neq('status', 'done')
                 .select('id');
+            if (clearError) {
+                console.error(`[Goals] Could not clear blocks of goal ${data.id}: ${clearError.message}`);
+                return apiError('The goal was saved, but its blocks could not be taken off your calendar.', 500);
+            }
             blocksRemoved = deleted?.length || 0;
             console.log(`[Goals PUT] Removed ${blocksRemoved} future blocks for paused goal ${data.id}`);
         }
@@ -314,26 +323,32 @@ export const DELETE = secureApiRoute(
         const supabase = await createClient();
 
         // 1. Find all subgoals to prevent orphaned calendar blocks for subgoals
-        const { data: subgoals } = await supabase
+        const { data: subgoals, error: subgoalError } = await supabase
             .from('goals')
             .select('id')
             .eq('parent_id', id)
             .eq('user_id', context.userId);
 
+        if (subgoalError) return apiError('Failed to delete goal', 500);
+
         const subgoalIds = subgoals?.map(g => g.id) || [];
         const allGoalIds = [id, ...subgoalIds];
 
-        // 2. Delete all future schedule blocks associated with these goals
-        const today = new Date().toISOString().split('T')[0];
+        // 2. Delete unfinished blocks from today onward. Finished ones stay as history
+        // (the foreign key clears their goal_id).
+        const today = await getUserToday(supabase, context.userId);
         const { error: blockDeleteError } = await supabase
             .from('schedule_blocks')
             .delete()
             .eq('user_id', context.userId)
             .in('goal_id', allGoalIds)
-            .gte('date', today);
+            .gte('date', today)
+            .neq('status', 'done');
 
         if (blockDeleteError) {
             console.error(`[Goals DELETE] Failed to delete future blocks for goal ${id}:`, blockDeleteError.message);
+            // Without the goal, nothing would ever clear those blocks
+            return apiError('Failed to delete goal', 500);
         }
 
         // 3. Delete the goal itself (cascades to subgoals in DB)

@@ -56,8 +56,8 @@ const fetcher = async () => {
     recentDecisions.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
     // Process Insights & Strategy locally
-    let insights: { text: string; color: string }[] = [];
-    let strategy = {
+    const insights: { text: string; color: string }[] = [];
+    const strategy = {
         neglectedGoal: 'None',
         protectedGoal: 'None',
         bottleneck: 'None',

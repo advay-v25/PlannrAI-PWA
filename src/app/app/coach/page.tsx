@@ -1,68 +1,80 @@
 'use client';
 
-import { Suspense } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { CoachDashboard } from '@/components/coach/CoachDashboard';
-import { useEffect, useRef } from 'react';
-import { useSearchParams } from 'next/navigation';
-import { useRouter } from 'next/navigation';
-import { useCoach } from '@/hooks/use-coach';
-import { PageBackground } from '@/components/ui/PageBackground';
+import { CoachSkeleton } from '@/components/coach/CoachSkeleton';
+import { useCoach, type QuickAction } from '@/hooks/use-coach';
 import { dispatchAppEvent } from '@/lib/events';
+
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** Donna may still be answering something else. What was asked elsewhere waits for that instead of getting lost. */
+const whenFree = () => new Promise<void>(resolve => {
+    if (!useCoach.getState().isLoading) return resolve();
+    const stop = useCoach.subscribe(state => {
+        if (state.isLoading) return;
+        stop();
+        resolve();
+    });
+});
+
+const QUICK_ACTIONS: readonly string[] = ['do_more_today', 'fix_today_schedule', 'reduce_today_load'];
 
 function CoachPageInner() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const context = searchParams.get('context');
     const prompt = searchParams.get('prompt');
-    const { messages, sendMessage } = useCoach();
-    const initialized = useRef(false);
+    const blocks = searchParams.get('blocks');
+    const running = useRef('');
+    const [isAsking, setIsAsking] = useState(!!(prompt || context));
 
-    const quickActionContexts = ['do_more_today', 'fix_today_schedule', 'reduce_today_load'] as const;
-    const initialQuickAction = quickActionContexts.find(c => c === context);
-
+    // A link from another page asks something: once per visit, whatever the chat already holds.
+    // Taking it out of the address first means a refresh does not ask again.
     useEffect(() => {
-        if (!initialized.current && messages.length === 0) {
-            let handled = false;
-            if (prompt) {
-                sendMessage(prompt);
-                handled = true;
-            } else if (context === 'calendar') {
-                sendMessage("I'm looking at my calendar and need some help.");
-                handled = true;
-            } else if (initialQuickAction) {
-                // Handled declaratively via CoachDashboard's initialQuickAction prop below.
-                handled = true;
-            }
-
-            if (handled) {
-                initialized.current = true;
-                const url = new URL(window.location.href);
-                url.searchParams.delete('context');
-                url.searchParams.delete('prompt');
-                window.history.replaceState({}, '', url.toString());
-            }
+        const request = `${prompt ?? ''}|${context ?? ''}|${blocks ?? ''}`;
+        if (!prompt && !context) {
+            running.current = '';
+            return;
         }
-    }, [context, prompt, messages.length, sendMessage, initialQuickAction]);
+        if (running.current === request) return;
+        running.current = request;
+
+        const url = new URL(window.location.href);
+        ['context', 'prompt', 'mode', 'blocks'].forEach(key => url.searchParams.delete(key));
+        window.history.replaceState(window.history.state, '', url.toString());
+
+        void (async () => {
+            const { openToday, sendMessage, runQuickAction, rescheduleMissed } = useCoach.getState();
+            await openToday();
+            await whenFree();
+            const picked = (blocks || '').split(',').filter(id => UUID.test(id)).slice(0, 20);
+            if (prompt) void sendMessage(prompt);
+            else if (context === 'calendar') void sendMessage("I'm looking at my calendar and need some help.");
+            else if (context && QUICK_ACTIONS.includes(context)) void runQuickAction(context as QuickAction);
+            else if (context === 'reschedule_missed' && picked.length > 0) void rescheduleMissed(picked);
+            // It is in the chat by now
+            setIsAsking(false);
+        })();
+    }, [context, prompt, blocks]);
 
     return (
-        <div className="w-full h-full relative overflow-hidden flex flex-col">
-            <PageBackground color="orange" variant="rising" intensity="medium" />
-            <div className="relative z-10 w-full h-full flex flex-col">
-                <CoachDashboard
-                    onCalendarUpdate={() => {
-                        router.refresh();
-                        dispatchAppEvent({ type: 'calendar-refresh' });
-                    }}
-                    initialQuickAction={initialQuickAction}
-                />
-            </div>
+        <div className="w-full h-full overflow-hidden bg-[var(--color-bg-primary)]">
+            <CoachDashboard
+                isAsking={isAsking}
+                onCalendarUpdate={() => {
+                    router.refresh();
+                    dispatchAppEvent({ type: 'calendar-refresh' });
+                }}
+            />
         </div>
     );
 }
 
 export default function CoachPage() {
     return (
-        <Suspense fallback={<div className="flex items-center justify-center h-full text-[var(--text-primary)]/40">Loading coach...</div>}>
+        <Suspense fallback={<CoachSkeleton />}>
             <CoachPageInner />
         </Suspense>
     );

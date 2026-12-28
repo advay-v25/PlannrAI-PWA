@@ -1,0 +1,524 @@
+# Unattended run, 24 Dec 2026
+
+Finished. Nothing has been pushed, merged or deployed, and the live database was not changed. The code was tested with mocks, and the changed screens in a real browser against a made-up backend (Prompt 61). Not tested since Prompt 57: real AI replies. Never tested: your account or the real database.
+
+## 1. Needs you
+
+**Before this is on plannrai.in** (none of it is done, everything is only on your Mac):
+
+1. Look through `chore/unattended-sweep`. It holds all work since Prompt 57, more than 100 commits.
+2. **Check the database first.** The branch has one migration that `main` does not: `supabase/migrations/20260924000000_commitment_travel_time.sql` (travel time around commitments). The new code reads those two columns, among others on Goals and in the coach. I may not look in the live database, so I do not know whether it was applied. If it was not, do that before the new version goes online.
+3. Push the branch. If Vercel makes a preview of it, open that on your iPhone first and try the list below. A preview uses your real data if it has the same keys.
+4. Merge into `main`. `docs/PRODUCTION_CHECKLIST.md` says that Vercel then puts it online by itself.
+
+**Try this on your iPhone.** A real iPhone was never used here:
+
+1. Open it in Safari and from the home screen. The logo should be below the clock, and nothing cut off at the bottom.
+2. Open the menu, turn the phone, use "back". The menu should close and the page should work.
+3. Coach, Mindspace, New Goal and Settings: tap a field. It should stay above the keyboard.
+4. Calendar: scroll, go from Day to Week, drag a block, tap an empty hour.
+5. Settings: hold "Hold to clear schedule" halfway and let go. **Never hold the delete-account button to the end on your own account.**
+6. Turn on a slow connection and go through the pages. You should see the outline of each page, and nothing should jump.
+
+**Questions and older points:**
+
+- **Two deletes were not limited to the signed-in user in the code.** Removing a commitment (`api/anchors`) and deleting a block through `calendar-engine.ts`. Only the database's row-level security stood in the way. Both are fixed on `chore/unattended-sweep`. The first migration turns row-level security on for `schedule_blocks`; please check in Supabase that it is still on.
+- **Planning the week again removes blocks you ticked off today.** Earlier days are kept. An existing test says this is intended (it also covers future days, where a tick makes no sense), so I left it. Should today's finished blocks stay?
+- **Most backup AI providers fail.** Seen on 24 Dec at about 14:30: OpenRouter is out of credit, the Cerebras model `llama3.1-70b` does not exist, and Groq's `gpt-oss-120b` refuses the scheduling prompt as too long (8,376 tokens against a limit of 8,000). Gemini was sometimes overloaded. When it is, Donna can only say something went wrong.
+- **Two things need a migration (none written).**
+  - `habit_stacks` has no `name` or `steps` column, so Donna can never create a habit stack. Add the columns, or take that ability away from her.
+  - The table `context_snapshots` was never created: its migration is saved as `.txt`. Only code nothing calls uses it.
+- **`test-delete-auth.js` in the repo root deletes a real account when run.** Consider removing it.
+- **"Ask before changing" in Settings does nothing.** Donna acts without asking when a request is clear (Prompt 57), and never reads that setting. Decide: make her follow it, or remove it.
+- **At most one body block a day can cost you a rescheduled one (Prompt 72).** When you plan a week, a rescheduled Gym only gets a day without another body block. If the goal is every day, no such day is left, so it is taken off and you are told "There was no room left for Gym." "Redo my day" does the same when today's new plan has its own Gym, because it can only use today. Undo brings it back. Should such a block be allowed as a second one that day, or move to another day?
+
+## 2. Check by hand
+
+Signed in, on your own account. None of this has been tested against it.
+
+1. Coach: "I have a meeting at 2:30pm today, reschedule what I had for then". Tap a time, reload (the thread should look the same), then Undo.
+2. "Redo my week", then Undo.
+3. Open a chat from before today.
+4. Type a request, use a chip, follow "Do more today" from Home. Then open the coach in a second browser: one chat, in order.
+5. Leave the tab open overnight. The next day should start empty, with yesterday read-only.
+6. On a phone: the input stays above the keyboard.
+7. Rename the coach in Settings to "Max", try "Max, move reading to 5pm" (it should answer straight away), ask "what's your name?", then reset.
+8. "remove the last 30 minutes of gym", and two requests in one message. Both now go to the AI, so they take a second or two.
+9. Onboarding with a new test account, including at least one commitment and goal.
+10. Chat theme: pick one on your laptop, then open the coach on your phone. It should be there too.
+11. Apply a plan on the calendar, then use Undo there. It never worked before, so nobody has seen it work.
+
+## 3. Done
+
+- Prompt 57: `9afbbc7`, `e220bf8`, `402b36e`
+- Prompt 59, custom coach name: `2f46bb5`
+- Prompt 60, Donna reads the whole message before acting: `3a2412a`
+- Prompt 58 task 1, a second look at 56, 57 and 60: 20 problems fixed, with 43 new tests (`bf1488b`). The worst: "maybe later" could carry out what she had asked about, "cancel gym on Monday" could delete last Monday's, and a made-up block id could delete a finished block of the same name.
+
+On `chore/unattended-sweep`:
+
+- Task 2, columns the database does not have: `04917b8`. The Undo after applying a plan never worked because of this; now it does. A test compares every query with the migrations.
+- Task 3, "today" by the UTC date: `330284f`
+- Task 4, routes that delete or replace: `5cd2755`. Removing a commitment also wiped its past days. A failed write could leave a day empty. 37 new tests.
+- Task 5, writes that failed silently: `3e77ec5`. Onboarding was the important one: it could say "done" with no goals or commitments saved. It now fails, and trying again adds nothing twice. Bookkeeping failures (streak, audit log, memory) are logged.
+- Task 6, lint: `d470fa5`. 43 of 49 fixed. The six left are in components nothing uses.
+- Task 7, dead code: see `DEAD_CODE.md`. 44 routes and 84 files look unused. Nothing was deleted.
+- Prompt 61, chat: `e165f75`. "Thanks" gets an answer at once, and "my next block" means the next one. 34 new tests.
+- Prompt 61, screens: `695a227`. Theme, Plan Week, Optimize Day, dropdowns, calendar, goal page, to-do board, notification switch and coach were checked at 1280px and 390px. The lint changes broke nothing. Two older faults turned up and are fixed: on a phone the calendar's last buttons, including "add a block", were off the screen, and every block faded in twice when the calendar opened.
+- Prompt 62, "fix(coach): answer to the name the user chose": "Max, move reading to 5pm" and "thanks Max" no longer wait for the AI. "Add call with Max" keeps the name. 70 new tests. If something on the calendar or to-do list starts with that name, messages with the name go to the AI as before.
+- Prompt 64, chat themes (two commits). Seven bubble colours, each with a solid background, a gradient or none, in dark and light. The palette button at the top of the coach opens the picker; Settings has a link to it. The choice is saved with your profile, and a copy in the browser avoids a flash of the default. If saving fails it says so once, keeps your choice and tries again on the next visit. 66 new tests, and 224 checks in a browser against a made-up backend at 1280px and 390px, dark and light. One change outside the chat was needed: on the coach page the phone's navigation bar is now solid, because its icons disappeared on bright gradients.
+- Prompt 65, your own picture as the background. JPG, PNG or WebP up to 15 MB, by button or by dropping it on the panel, with a dim slider. It is made smaller, turned upright and stripped of location and camera details, and it stays in that browser: nothing is uploaded. Someone else signing in there does not see it. 43 new tests, and 94 checks in a browser. Tested in Chromium only, so try it once in Safari.
+- Prompt 66, large quick prompts in a new chat. They shrink into the small row once the chat starts, and come back if the message is stopped. They sit side by side when the chat is wide enough and are stacked otherwise, for example on a tablet with both sidebars open. 13 new tests, and 354 checks in a browser at 1280, 768, 390 and 360px.
+- Prompt 67, a round of fixes on the three above: `169b197`, `db298ee`. See section 6.
+- Prompt 68, an open tab notices that someone else signed in: `7636496`. 11 new tests, and 33 checks with two tabs in a browser.
+- Prompt 69, the chat history follows the chat theme: `de1aa72`. 3 new tests, and 632 checks in a browser at 1440, 1024, 768 and 390px.
+- Prompt 70, rescheduling missed blocks: `a4ce4c5` (a block moved ahead loses its mark, however it is moved, and Undo puts the mark back) and `b3f3e50` (Donna's plan for a list of missed blocks, without AI). 61 new tests, and 24 checks in a browser at 1280px and 390px.
+- Prompt 71, the daily review: `184e4f7`, `aac3d76`, `35ec4a4`, `f539664`, `eb8f5e1`, `334c3f0`. The Day page inside Review, the card in the morning, and "Day by day" in the weekly review. No AI. 78 new tests, and 208 checks in a browser at 1280, 768 and 390px, dark and light.
+- Prompt 72, planning keeps what was rescheduled: `f53618b`, `f6effcd`, `5824db6`, `0e4396e`. The weekly review, "redo my week", "redo my day" and the calendar's plans write the new plan first and then find the rescheduled blocks a place around it. If there is none, you are told. Copying last week counts such a block once, on its own day. 40 new tests, and 14 checks in a browser at 1280px and 390px.
+- Prompt 73, faults in the daily review: see section 7. `df08594`, `3da43cf`, `820e3ff`, `437a07f`, `b88b968`, `4154c2e`.
+- Prompt 74, moving a block no longer needs the columns with the actual times: `3923185`. It is not certain that your database has them. Without them every drag, edit and Undo would have failed since Prompt 70. 14 new tests.
+
+## 4. Not done
+
+- Task 3 left `goal-scheduler.ts` on the server's clock, because changing it would move where the planner puts blocks. The daily AI limits still reset at midnight UTC.
+- Task 6 warnings left, because the files are unused: `goal-interpret.tsx`, `habit-stacks.tsx`, `habit-stack-tile.tsx` (2), `undo-toast.tsx`, `real-time-indicator.tsx`.
+- Task 5 left about 20 silent writes alone, all in routes and files nothing uses (see the dead code list): `ai/translate`, `deviation`, `goals/execute`, `goals/generate-strategy`, `habit-stacks/assist`, `habit-stacks/[id]/complete`, `routines/apply-to-calendar`, `week-service.ts`, `session-manager.ts`, `operation-logger.ts`, `optimization-service.ts`, and `applyPatch` in `calendar-engine.ts`.
+- The first plan after onboarding assumes the commitments are on the calendar. If only that step fails, it is logged and the next planned week repairs it.
+- Saying "undo" when the newest change can't be undone still stops there and says why. It does not go on to an older change, because that would be a guess.
+- Dragging a block on the calendar works, but the block stays put until you let go. It was like that before this work. Fixed in Prompt 85 (section 15).
+- The "Locked" button on a block does nothing: the change is not saved. Found while doing Prompt 70; it is older. Fixing it would also lock every block that is edited by hand, because the app sends "locked" with each edit.
+- "Next Friday" said on a Thursday means tomorrow, not the week after. Also not new.
+
+## 5. Final results
+
+On `chore/unattended-sweep`, 25 Dec 2026, after Prompts 73 and 74. `npm test`:
+
+```
+Test Suites: 58 passed, 58 total
+Tests:       1027 passed, 1027 total
+Snapshots:   1 passed, 1 total
+```
+
+`npx tsc --noEmit`: no output, exit code 0. `npm run build`: exit code 0.
+
+## 6. Chat look
+
+A second look at the chat themes, your own picture and the quick prompts (Prompts 64 to 66). A reviewer who had not seen the work compared it with the three prompts. Nearly everything was there. It listed 16 faults, none of them serious.
+
+**Fixed: 15 of the 16**
+
+- Saving a theme and a coach name in the same second could lose one of them. Now both are kept.
+- A tab left open after someone else signed in could save its theme or picture to the wrong account.
+- Coming back to the window made the nudge blink and the quick prompts jump.
+- Asking something while a past chat was still opening threw you out of that chat. Now you stay in today's chat.
+- The quick prompts could flash up in a chat that already had messages.
+- An old choice that was never saved could replace a newer one from another device.
+- Pictures: other tabs now follow. If a new picture can't be stored, the old one no longer comes back. A failed removal says so. "On another device" is no longer shown when the browser blocks storage. Deleting your account also removes the picture if your profile had not loaded.
+- On a phone, the open theme panel hid errors and "Back to today".
+- Escape in an open option also closed the theme panel.
+- A picture dropped just beside the panel made the browser leave the page.
+- The keyboard focus got lost after choosing a quick prompt.
+
+Fixed later, in Prompt 68 (`7636496`): a tab left open under the previous account kept showing that person's data, and what was done there landed in the new person's account. When someone else signs in, the tab now loads the app again as that person. When you sign out in one tab, the others go to the login page. Being offline throws nobody out.
+
+Changed later, in Prompt 69 (`de1aa72`): the list of past chats and the theme panel now follow the chat theme, with one background behind all of it. The open chat has the colour of your own bubbles. With the background "None" only the open chat looks different. Two chats both called "Today" are told apart by the time, as in "Today 09:12".
+
+Also fixed, from its list of suspicions: a live update of your profile with parts missing could reset the theme, the chat could stay blank for a while when offline, and photos with stray bytes between their sections were refused.
+
+The 16th was not a fault: the spinner already stands still when the device asks for less motion.
+
+**Left, and why**
+
+- If someone stops halfway through onboarding, their answers stay in that browser, and the next person to start onboarding there would see them. Found by reading the code while doing Prompt 68; it is older.
+- The old theme can come back for a moment if another change to your profile arrives late.
+- In browsers that can't write WebP, a PNG or WebP picture is kept as PNG, so it can take a few MB. JPG would lose see-through parts.
+- A JPG that is cut off at the end is refused as damaged, even if some browsers would still show it.
+- `PUT /api/profile` can still lose one of two changes made at once, but nothing in the app calls it. Onboarding has the same pattern, but runs before the coach can be used.
+- With the text at 200% on a very small phone (360 by 640) everything can be reached, but little room is left for the messages.
+
+**Checked in Chromium, against a made-up backend**
+
+- 748 checks on themes, pictures, quick prompts and these fixes, none failed.
+- Home, Goals, Mindspace and Review look the same as before Prompt 64, in dark and light, at 1280px and 390px. Calendar differs by at most 16 pixels in dark mode. Settings has the new "Chat theme" row.
+- Selected text was readable on every page checked.
+- 200 messages scroll smoothly on a phone-sized window with the processor slowed 4 times, with a gradient and with a picture (no frame over 34 ms).
+- No approved colour was changed.
+
+Written but not tried out, because they are hard to provoke: a full or failing storage while replacing or removing a picture, removing the picture when an account is deleted, a picture added in a tab under the previous account, errors showing while the theme panel is open on a phone, a profile update with parts missing, the wait for an expired session offline, and photos with stray bytes.
+
+Safari, a real phone, your account and the real database were not tested.
+
+**Try on your own phone**
+
+1. Choose a few themes in dark and light, then a photo you took upright. It should be the right way up.
+2. With the photo as background, tap the message box. The picture should not jump when the keyboard opens.
+3. Choose a theme on the phone, then open the coach on your laptop. The theme should be there; the picture stays on the phone.
+4. Rename the coach right after choosing a theme, then reload. Both should be kept.
+5. Start a new chat, tap a quick prompt, stop it. The large prompts should come back.
+6. Set the phone's text size to the largest and open a new chat.
+
+## 7. Daily review
+
+### What was built (Prompts 70 to 72)
+
+- Review now opens on **Day**: yesterday's figures, wins, losses, and the blocks that did not happen, each with Yes or No. **Week** is the weekly review, with a new "Day by day" card.
+- In the morning a card asks you to open yesterday's review. "Not now" keeps it away until you open the app again. Opening the review ends it on every device.
+- "Reschedule with Donna" gives a plan for the next seven days. "Do it" moves the blocks, and Undo puts them back exactly.
+- Planning a week or a day keeps what you rescheduled, and tells you if something no longer fits.
+- No AI is used in any of this.
+
+### What was found and fixed (Prompt 73)
+
+A reviewer that had not seen the code checked every point of the three prompts. I then went through the prompt's list in Chromium.
+
+- **Undo could wipe finished work.** You rescheduled Gym, did it, and then tapped Undo: it went back to "missed". Undo now leaves it and says so.
+- **"Re-optimize" on Home deleted rescheduled blocks** without a word. It now plans around them.
+- **A plan from before midnight could be carried out after it**, into the past. Only with a bedtime after midnight. It is now refused.
+- **Undo of a planned week lost a "missed" mark** in two rare cases.
+- **If your hours could not be read, default ones were used**, and a block could be called "no room" and removed. Now it stops with an error and nothing changes.
+- **The app did not load at all when the browser blocks storage.** My own fault, from the lint work in Prompt 58 (`d470fa5`).
+- The morning card could say "the other one" about a different block. It could also show the previous day for a moment after a night in the background.
+- The message after planning in the weekly review missed its first date: "(–Jan 3)".
+
+### What was left, and why
+
+- One body block a day: see section 1. It is a rule from Prompts 70 and 72.
+- Missed blocks of a paused or archived goal are still offered. You choose per block, so nothing moves by itself. The prompts do not say.
+- The card does not appear by itself at 06:00 while the app is open. It comes the next time you open it, or after 30 minutes away, as Prompt 71 says.
+- "I'm behind" does not mark what it moves as rescheduled, so planning the week again clears those as before.
+- If "I did this" is saved but the figures cannot be loaded again, the old ones stay until you come back to the page.
+- The weekly card is not checked again in an app that stays open from Sunday to Monday. It was like that before.
+- A session can be missing from next week's copy if you deleted the rescheduled block, or put another goal at its old time.
+- On a day that has sleep or meals on the calendar, Home's "Re-optimize" is probably refused altogether, because it tries to delete those. Read in the code, not tried. It is older than this work.
+- For the streak the app reads up to 400 days of blocks in one go. The database returns 1,000 rows at most by default, so a long history may be cut off. Suspected, not checked.
+
+### Try this by hand
+
+1. In the morning, open the app: the card should be there. Tap "Not now", go to another page, then reload.
+2. Open the review, choose Yes for two blocks, tap "Reschedule with Donna", then "Do it". Look at the calendar, then Undo.
+3. Do it again without Undo, and plan the week: in the weekly review on a Monday, with "Redo my week", and with Plan Week. Your two blocks should still be there.
+4. Mark a rescheduled block as done and tap Undo in the chat. It should refuse.
+5. On your phone: the Review button at the top, and the card above the bottom bar.
+
+Tested with a made-up backend in Chromium only: not in Safari, on a real phone or with your account.
+
+To see all this: Ctrl+C in the terminal where PlannrAI runs, then `npm run build && npm start -- -p 3456`.
+
+## 8. Calendar themes
+
+### What was built (Prompt 75, 25 Dec 2026)
+
+- The palette button in the calendar's bar opens a panel with the default look and the coach's seven colours, each as a gradient or a solid colour. Settings links to it.
+- In a theme every block has the same background and border. Only the colour of the title says what kind of block it is. The background stays in place while the blocks scroll over it.
+- The choice is saved on your account, next to the coach's theme and name. The three do not overwrite each other.
+- The default is the first choice. Apart from the new button it looks as before.
+- On a phone, a theme also keeps the hours in place, and the blocks under the names of their days, when you scroll sideways.
+
+After Prompt 76: `npm test`: 1126 passed, 61 suites. `tsc --noEmit`: clean. The production build succeeds, made in a copy of the repo so that the running app was not disturbed. In the browser: 1,368 checks of all 14 looks, light and dark, Day and Week, at 1440, 1024, 768 and 390px, and 348 of everything else in the calendar. None failed. The lowest contrast of text is 5.21; 4.5 is needed. With 65 blocks in a week, scrolling and dragging in a theme are as smooth as in the default or smoother, also with the processor slowed 4 times.
+
+### What was found and fixed (Prompt 76)
+
+- **The last theme could get lost.** You chose one, then another while the first was still being sent, and closed the page. On the next visit the first one was back. This also happened with the coach's theme.
+- A theme chosen offline waited for your next visit to be saved. Now it is saved when the connection is back, also for the coach.
+- With "reduce motion" on, the ghosts of a plan were see-through in a theme.
+- In Day view, today had a slightly different shade from the other days. The tint is now only for today's column in Week.
+- The text of a block shorter than 15 minutes showed through the block after it, in a theme.
+- After opening the panel from Settings, the address could turn back into `?panel=theme`, so that a refresh opened it again. Also for the coach.
+
+No approved colour was changed.
+
+### Found in today's calendar, and left
+
+These are in the default look too, and were there before:
+
+- On a phone the bottom bar covers "Delete Block" in the details of a block. With a theme there is room for it.
+- On a phone, scrolling sideways lets blocks show beside the names of the days, and the hours slide off. With a theme both stay in place.
+- The month picker is see-through and lies behind the names of the days. With a theme it does not.
+- A block you drag hardly moves with the mouse. Only the place where it will land lights up. It does land there. Fixed in Prompt 85 (section 15).
+- Moving a block by hand has no Undo. The button is only for plans.
+- The coach page also takes questions out of its address (from a button on another page). A refresh by the router could put them back in the same way as the panel. Read in the code, not tried, and left: it decides whether a question is asked twice.
+
+Left in the themes: if it takes more than 1.5 seconds to find out who is signed in, for instance offline, the default can show for a moment. On a very small phone (360 by 640) little of the calendar is left above the open panel.
+
+### Try this by hand
+
+1. Choose Ocean in the calendar, scroll in Day and Week, and switch between light and dark.
+2. Drag a block, open its details, and use Plan Week.
+3. Change the coach's theme, then reload the calendar: each should keep its own.
+4. On your phone: open the panel, and scroll a week sideways.
+5. Choose a theme, a second later another one, and close the tab at once. The last one should be there when you come back.
+
+Tested with a made-up backend in Chromium only: not in Safari, on a real phone or with your account.
+
+## 9. Goal priority
+
+### What was built (Prompt 77, 27 Dec 2026)
+
+- A goal's priority is shown as three small blocks: one filled is low, two is medium, three is high. They are on the goal's card, in the New Goal window, in front of the name in the calendar, and beside what was missed in the daily and weekly review.
+- On the Goals page the most important goals come first. While a card is open nothing moves; the goal slides to its new place when you close it.
+- In the calendar, a block you point at is no longer cut off at the edges when it grows.
+
+`npm test`: 1126 passed before, 1151 after. `tsc --noEmit` is clean and the production build succeeds (in a copy of the repo).
+
+### What was found
+
+- A paused goal's line had a colour that did not exist. Fixed.
+- One very long word made the review cards wider than a phone. Fixed.
+- The daily review did not load everything it needed for the colours. A goal made in the New Goal window is saved with only a category, not a pillar, so the reviews now read both. How goals are saved is unchanged.
+- Left: the glow of the progress bar never shows, and on a tablet with the sidebar open the "View" button on a goal is cut off. Both are older.
+- If two goals have the same name but another priority or pillar, a review shows both.
+
+### Try this by hand
+
+1. Open a goal, change its priority and close it. It should slide to its new place.
+2. Make a goal in the New Goal window and choose a priority on your phone.
+3. In the calendar, point at blocks at the left, right, top and bottom edge, in Day and Week.
+4. Open the daily and the weekly review after missing something.
+
+## 10. The wipe
+
+### What was built (Prompt 78, 27 Dec 2026)
+
+- When you change the look, the new one spreads over the old one in a circle from the button you tapped, in 0.6 seconds. This works for Light, Dark and System in Settings, and for every choice of theme for the coach and the calendar.
+- No wipe when nothing changes, for the Dim slider, for a picture you just picked or removed, when the app opens, or when your computer changes to dark by itself.
+- In an older browser, or with "reduce motion" on, the look changes at once, as before.
+- If the browser is not ready for the wipe after half a second, the look also changes at once.
+
+`npm test`: 1151 passed before, 1171 after. `tsc --noEmit` is clean and the production build succeeds.
+
+### What was found
+
+- **Quick taps could lose the last choice.** Chrome can wait 4 seconds before a wipe that starts in the same moment as the last one ends. Fixed. Five quick taps now end on the fifth, in Chromium, Firefox and WebKit, and what is saved is what you see.
+- One thing differs from the prompt: the light or dark class is set by the wipe itself, not in a layout effect. That would have shown dark for a moment on loading.
+- A block's details and the theme panel cannot be open together: opening one closes the other. So a wipe with a block open could not be tested.
+- While the circle grows, the page does not know where your mouse is. A button under it loses its hover colour for that moment.
+- In 270 wipes in Chromium, frozen halfway and compared point by point, everything was either the old or the new look. A few points on rounded corners differ by a shade in the very first picture.
+- With 65 blocks and the processor slowed 4 times, the page stands still for about 72 ms before the circle starts, 86 ms at most. After that it runs at about 60 frames a second.
+- **Firefox is not settled.** The circle is there, but in videos of the test version some frames were blank. The same happens with your approved example, and on a simple page without a circle, so it is probably the test version. The real Firefox is not on this computer.
+- WebKit, the engine of Safari, shows the circle correctly. Text is drawn slightly differently while it grows.
+
+### Try this by hand
+
+1. In Settings, switch between Light and Dark.
+2. In the calendar and at the coach, tap several colours quickly. The last one should stay.
+3. Do both on your phone, and in Safari.
+4. If you use Firefox, look for flickering during the circle.
+
+Tested with a made-up backend: not in the real Safari or Firefox, on a real phone or with your account.
+
+## 11. On a phone
+
+### The frame and the menu (Prompt 79, 27 Dec 2026)
+
+- **The app fits the screen.** On an iPhone it was made as tall as the screen without Safari's bars, so more than you can see. Now it is exactly as tall as what you see, the logo stays below the clock, and only the content scrolls.
+- **The bottom bar is only on Home**, with names under the icons and Review in it. On every other page the button at the top left opens a menu of frosted glass that grows out of the button. Both reviews are in it. A dot shows when yesterday's review is waiting.
+- **No search any more:** not in the top bar, not with Cmd+K, and not in Mindspace. The Vault button is still there.
+- **"Upgrade to Pro" is hidden, not deleted.** `PRO_ENABLED` in `src/lib/featureFlags.ts` brings it all back. Both ways were tried. While it is off, the "Strategy" buttons on a goal are hidden too, because they could not be used.
+
+What was found:
+
+- The text in the menu has a contrast of at least 4.85 over every page and theme, light and dark; 4.5 is needed.
+- Two old files that nothing used, with a second menu and an old calendar frame, were deleted.
+- From 768px up only the search and Pro are gone. One side effect: a goal's name has more room at 768px.
+
+### The calendar (Prompt 80, 27 Dec 2026)
+
+Hours that can be seen at once, the same in Day and Week:
+
+| Screen | Before | Now |
+| --- | --- | --- |
+| 390x664, an iPhone in Safari | 2.3 | 8.4 |
+| 390x844, from the home screen | 3.8 | 11.2 |
+
+- **Day, Week, Optimize and Plan Week are at the very top**, and one thin line under it has the date, Today, the theme and add. Export is under the month that opens from the date. Both bars take the colours of the theme.
+- **The line with the day is glass**, and says how much is done. Its text has a contrast of at least 4.9 over every theme.
+- **Blocks show what fits**: name and time, only the name, or one small line for 15 minutes. Nothing overlaps or is cut through, down to 5 minutes.
+- **Week opens at today and now.** Changing between Day and Week keeps the time of day. "Today" always goes to now.
+- **A tap on an empty hour takes the quarter you tapped**, so 14:30 and not 14:00. The + is in the middle of the hour, so a tap on it gives half past.
+- **Dragging is slower near the edge** on a phone. It shot to the end of the day before.
+- **Adding and changing a block stays above the keyboard.** This was tried with a made-up keyboard, not a real one.
+
+From 768px up 48 pictures and 36 drags are the same as before.
+
+A long block dragged on a laptop could land too late. That was left here, and is fixed in Prompt 84 (section 14).
+
+One change does count for a laptop too: adding a block at 23:00 filled in "24:00" as its end, which is not a time. It is 23:59 now.
+
+### The other pages (Prompt 81, 27 Dec 2026)
+
+Length of a page at 390x664, with the same made-up data:
+
+| Page | Before | Now |
+| --- | --- | --- |
+| Home | 3198 | 1463 |
+| Settings | 5050 | 3864 |
+| Goals | 844 | 664 |
+| A goal, both reviews | 672 to 752 | fit without scrolling |
+
+- **One set of sizes** for text, edges and cards on every page. Nothing is under 11px except the names in the bar, fields are 16px so that an iPhone does not zoom in, and whatever is tapped has at least 44px.
+- **Home** shows the start of the day without scrolling. The small cards are one row that goes sideways.
+- **Mindspace:** the notes have 72% of the screen. The field is one line until it is tapped. A note opens over the whole screen.
+- **The coach** ends above the keyboard: field, last message and the bar at the top all stay in sight. So does Mindspace.
+- **Goals, the reviews, Settings, login and onboarding** have lower cards and rows, and their main buttons stay in reach. On the front page the five icons no longer leave the screen.
+- A block of 10 minutes or less in the calendar no longer has a name in it. It was 7.5px high, which nobody can read. A tap still opens it.
+
+Checked with made-up data (much, little, none, very long names), light and dark, at 360x640, 390x664 and 430x932, and once in WebKit. From 768px up the pages look as before, except for the search and Upgrade to Pro that Prompt 79 removed.
+
+Try this on your iPhone, since a real keyboard cannot be tested here:
+
+1. Open the coach and tap the field. It should sit right on the keyboard, with the last message above it.
+2. Write five lines, then turn the phone sideways and back.
+3. In Mindspace, tap the field and add a note. Save and Cancel should be above the keyboard.
+4. Change a time in Settings.
+
+Found here, and fixed in Prompt 84 (section 14): a note in Mindspace that shot to the last column, "0mcouldn't" in the weekly review, and "undefined" in Settings.
+
+## 12. Hold, toggles, pill and sliders
+
+### What was built (Prompt 82, 27 Dec 2026)
+
+- **Clearing the schedule and deleting the account are held down**, for 1.8 and 3 seconds. That is the only confirmation. "Yes, Clear", Cancel and typing "delete" are gone. The server still gets `confirm: 'delete'`.
+- **Toggles stretch** while they slide, and turn back from where they are.
+- **The laptop's menu has one pill** that travels to the next page as soon as you click. Its front edge goes first.
+- **Days and minutes slide smoothly** and land on a whole day or a multiple of 5. The number swings in a bubble above the knob. This is in a goal, in New Goal, in onboarding and in habit stacks. Habit stacks are on no page at the moment.
+- **The arrow keys now save** on a goal's sliders. They changed the number before, but it was never saved.
+
+### What was checked
+
+- **Hold:** 262 checks with mouse, finger and keyboard, against a made-up backend. A tap, letting go at half and at nine tenths, leaving with the finger, a second finger, scrolling, another window and a page that hangs send nothing. A full hold sends exactly one request. On a phone 4 times slower it took 1.81 and 3.01 seconds.
+- **Sliders:** 486 checks. Every value that was shown or saved was a real one, and each slide saved once.
+- **Toggles:** 22 checks. **Pill:** 60 checks; from Home to Review takes 0.55 seconds, also 4 times slower.
+- All four also in WebKit with a mouse.
+
+### Good to know
+
+- A goal with more than 180 minutes a day keeps its minutes if you only change its days. If you move the minutes, they go to 180 at most.
+- The two sliders in a goal need about 40px more height each, so that the bubble does not cover the label.
+- Overwhelm Mode in Settings opens the coach at once, as before, so its toggle is only seen for a moment.
+
+### Other places that ask "are you sure", left as they are
+
+- Deleting a note in Mindspace or a commitment in Settings does not ask at all. That was so before.
+- Deleting a goal, in `src/hooks/use-goals-manager.ts`
+- Deleting a chat with the coach, in `src/components/coach/CoachChat.tsx`
+- The coach's own window before a large change, in `src/components/coach/ConfirmationModal.tsx`
+
+### Try this by hand
+
+1. In Settings, hold "Hold to clear schedule" halfway and let go. It drains, and nothing happens.
+2. **Do not hold the account button to the end with your real account.** There is no second question.
+3. Open a goal and slide the minutes quickly from side to side.
+4. On a laptop, click from Home to Review.
+
+## 13. Loading, and the check of 79 to 82
+
+### What was built (Prompt 83, 27 Dec 2026)
+
+- **Every page shows its own outline while it loads.** The outline is made of the real parts with made-up content, so the two cannot drift apart. This also happens right after a tap on a page you have not opened yet.
+- **The page fades in over the outline in a quarter of a second.** Answers within 150ms show no outline. One that is shown stays at least 300ms, so nothing flickers.
+- **It never loads for ever.** When loading fails, or after 15 seconds, there is a message with "Try again". A refresh keeps what is already there.
+- **Buttons that are busy keep their size** and say what they do, such as "Saving…". Nothing turns any more.
+- The special ones stay: Home's start screen, "Analyzing Your Week", the ghosts while a week is planned, the coach's dots.
+
+### Layout shift
+
+Measured on every page, with answers after 100ms and 2 seconds, on a phone and a laptop, light and dark. The limit was 0.02.
+
+| Page | Shift |
+| --- | --- |
+| Home, Calendar, Goals, one goal, Mindspace, Coach, Settings, daily review, history | 0 |
+| Weekly review, on a phone | 0.011 |
+| Weekly review, on a laptop | 0 |
+
+The written summary in the weekly review can be shorter or longer than its outline, since nobody knows how much the AI will write. On both screens it is below what you see at first.
+
+### What was wrong, and is fixed
+
+- **"Try again" did nothing after a request that hung.** It waited for the same stuck request, up to 90 seconds. Now it sends a new one after 10 seconds.
+- **Home made up an empty day when loading failed**, and the weekly review said "No data". Both now say that it failed.
+- **A menu that was open while the phone was turned** left a page that did not react. "Back" with the menu open had a similar problem.
+- The notices on Home have their button beside the text. The one with two buttons does not fit and still uses two lines.
+- On a phone on its side, New Goal, the plan windows and adding a block can be scrolled, and the coach stays above the keyboard.
+- Three small texts ignored their larger size on a phone, and the menu's icon still moved with reduced motion.
+- The review card no longer covers a page with a long text that you have not saved.
+
+A fresh look by a second reader found eight points in 79 to 82. Six are fixed. Two are left:
+
+- **Mindspace with the phone on its side** leaves the keyboard to Safari. Doing it ourselves pushed the field out of sight.
+- **A goal with more than 180 minutes** keeps its minutes when you only change its days (see section 12).
+
+### Turning circles that are left
+
+`animate-spin` is still used on Home's start screen, on purpose. All others, and every `Loader2`, are in parts that no page shows: `next-move`, `ai-insight-card`, `habit-stacks` and its windows, `ai-suggestion-chip`, `deviation-classifier`, `status-panel`, `context-debugger`, `goal-strategy-modal`, `strategy-option-card` and `SimpleGlobe`. Nobody can see them, so they were not changed.
+
+### What was checked
+
+- `npm test`: 1171 passed before Prompt 79, 1224 now. `tsc --noEmit`: clean. Production build: ok, in a copy.
+- In a browser against a made-up backend: pages with slow answers 176 checks, with answers that never come or fail 180 in light, and the same in dark. The menu, turning, scrolling to the end and small screens 66, windows on a phone on its side 30.
+- The checks of Prompts 79 to 82 were run again and pass. Two of the 264 for holding a button still say "failed": the test reads "Clearing…" after the answer has already come. Measured apart, the text is there exactly as long as the request takes.
+- With the processor 4 times slower, the longest picture while the menu opens over the calendar takes 34ms, so the blur stayed as it was.
+- The wipe with the menu open, and with the bubble showing: both stay in place.
+- Also in WebKit, the engine of Safari: 44 checks with slow answers pass, and 60 of 62 of going through the app. The other two are a notice at 320px that needs one more line there; nothing is cut off.
+
+### Older things that were found, and left
+
+- **Forgot, reset and set password: the button can be pressed twice** while it is working. `GlassButton` lets `disabled={false}` win over "loading".
+- Orange and green text on Home's banners, and "Weekly Review Notes", are hard to read in light mode.
+- The review card can lie over "Unsaved changes" in Settings.
+- "Recur Weekly?", "Locked?" and the button that folds the sidebar have no name for a screen reader.
+- The window for the end of the day does not keep clear of the iPhone's home line.
+- On a phone on its side, the space beside the camera is not kept free.
+- The page for one day in the history says "under construction" when there is data.
+
+## 14. Small bugs
+
+Prompt 84, 27 Dec 2026. Each one was first made to happen in the old version, then fixed.
+
+- **A dragged block lands where its upper edge is**, to the nearest quarter of an hour, on every screen. The hour that lights up is the one it will start in. Before, a block of 2 hours let go at 14:15 went to 15:00.
+- **A block dropped at the end of the day keeps its length.** It was cut off at 23:59 before. Now it starts as late as it still fits, so 2 hours start at 21:45 at the latest.
+- **The bar on a goal shows this week only**, Monday to Sunday in your time zone, counted as the weekly review does. If that cannot be read, the bar is left out. The total is still on the goal's own page.
+- **Settings shows what the planner uses** when nothing was ever saved, and does not save it. A saved value that is not on the list, such as 20 minutes, is shown as it is. The planner's values are the same as in `DEFAULT_PREFERENCES`, unless your profile has its own from the first setup; then that one is shown.
+- **The missing space** in the weekly review was lost in the build, as expected. The same happened in two more places: the message when goals do not load, and the window before changes are applied. A notice about 0 minutes is no longer shown.
+- **Mindspace moves about one column at a time**: 1.4 seconds for one on a phone, where all five went by in half a second before.
+- **A held note had a second problem on a laptop.** It was drawn 256px to the right of the mouse and 128px below it, so it often landed in a wrong column. Now it is under the mouse, and goes to the column it covers most.
+
+### What was checked
+
+- `npm test`: 1224 passed before, 1285 now. `tsc --noEmit`: clean. Production build: ok, in a copy.
+- In a browser with a made-up backend: 112 checks of these five, all pass. The old version failed them in all five places.
+- The older checks of dragging on a phone (100) and of the toggles in Settings (22) were run once more, and pass.
+
+### Found, and left
+
+All four points that stood here are done since Prompt 85, see section 15: meals per day, the meal times shown in Settings, the order of notes, and the block that did not move while it was dragged.
+
+## 15. Settings and dragging
+
+Prompt 85, 27 Dec 2026. Each one was first made to happen in the old version, then fixed. No migration, and no saved data was changed.
+
+- **Meals, meal times and the morning routine from Settings count.** What is saved in Settings comes first, then the first setup, then the default. The planner, planning a single day, the Goals page, Donna and Settings itself all read them in one place: `src/lib/calendar/day-settings.ts`.
+- **Meal by meal.** If only lunch has a saved time, the others keep the planner's own. Both ways in which times were saved are read.
+- **"None" for the morning routine or winding down means none.** Before, 0 was taken for "not set".
+- **After a change of meals, Home offers to redo the week.** The calendar does not change by itself. Planning again removes the old meals, and none is there twice. A finished meal stays.
+- **A new order of notes shows at once.** If it cannot be saved, the notes go back and a message says so.
+- **A dragged block moves with the mouse or finger**, a little see-through and above everything. Its old place stays marked faintly. Let go, it goes straight to its new place, or back when it was outside or could not be saved. Inside the calendar it lands as in section 14.
+- **Outside now also means above and below the calendar.** The hours that are scrolled away go on there, so a block let go over the top bar went to an early hour.
+
+### Two more that were found, and fixed
+
+- **A bedtime after midnight gave an empty week.** With 01:00 and 30 minutes of winding down, no goal and no meal was planned.
+- **Opening Settings for the first time saved the plain defaults**, over what the first setup had. Now it saves what already counted.
+
+### What was checked
+
+- `npm test`: 1285 passed before, 1338 now. `tsc --noEmit`: clean. Production build: ok, in a copy.
+- One existing test was changed: `goals-this-week.test.ts` got an empty `profile_preferences` table, because the Goals page now reads it. What it checks is the same.
+- In a browser with a made-up backend: 292 checks of dragging (Day and Week at 1440px, touch at 390px, the default look and one theme), and 12 of changing meals, planning again and moving notes. All pass.
+- The checks of section 14 and the older ones of dragging (100) and toggles (22) were run again, and pass.
+
+### Found, and left
+
+- **Sleep, buffer and the weekend** were already read in the right order by the planner, and are unchanged there. Donna read sleep and winding down from the first setup only; she now reads the same as the planner.
+- Home reads sleep from the profile only. Settings keeps both the same, but a bedtime changed by Donna is not seen there.
+- When Donna changes a setting herself, Home does not offer to redo the week.
+- The Goals page also counts commitments that are switched off, the planner does not.

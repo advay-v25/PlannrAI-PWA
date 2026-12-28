@@ -11,6 +11,22 @@ import {
 import { SchedulingProtocol, type MoodLevel } from '@/lib/scheduling/protocol';
 import { format } from 'date-fns';
 import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
+import { plannedMeals, type Meal } from '@/lib/calendar/day-settings';
+import { fitMorningRoutine, mergeIntervals, resolvedAnchorRanges, toHHMM, type DayEdges } from '@/lib/calendar/travel';
+
+/**
+ * One day's commitments with their travel-inclusive ranges (no buffer),
+ * aligned with the input. Travel is resolved across the whole day: clamped to
+ * wake/sleep, never overlapping another commitment, merged where it meets.
+ */
+function commitmentRangesWithTravel(dayCommitments: any[], edges: DayEdges) {
+    return resolvedAnchorRanges(dayCommitments, edges);
+}
+
+const timeToMinutes = (t: string) => {
+    const [h, m] = t.split(':').map(Number);
+    return (h || 0) * 60 + (m || 0);
+};
 
 export const maxDuration = 60;
 export const dynamic = 'force-dynamic';
@@ -29,22 +45,34 @@ export const POST = secureApiRoute(
 
             const wakeTime = ctx.user.sleep_end || '07:00';
             const sleepTime = ctx.user.sleep_start || '23:00';
-            const windDownMins = ctx.user.wind_down_mins || 30;
-            const morningRoutineBufferMins = (ctx.user as any).morning_routine_mins || 0;
-            // effectiveWakeTime is when scheduling can actually begin (after morning routine)
-            const effectiveWakeTime = morningRoutineBufferMins > 0
-                ? (() => {
-                    const [h, m] = wakeTime.split(':').map(Number);
-                    const total = (h * 60 + m + morningRoutineBufferMins) % 1440;
-                    return `${Math.floor(total / 60).toString().padStart(2, '0')}:${(total % 60).toString().padStart(2, '0')}`;
-                  })()
-                : wakeTime;
+            const windDownMins = ctx.user.wind_down_mins;
             const chronotype = ctx.user.chronotype || 'bear';
 
             // Calculate wind-down time
             const sleepMins = parseInt(sleepTime.split(':')[0]) * 60 + parseInt(sleepTime.split(':')[1] || '0');
             const windDownStart = ((sleepMins - windDownMins) + 1440) % 1440;
             const windDownTime = `${Math.floor(windDownStart / 60).toString().padStart(2, '0')}:${(windDownStart % 60).toString().padStart(2, '0')}`;
+
+            // The Morning Routine is anchored to wake time and never moves. If a
+            // commitment's travel-inclusive range (no separation buffer) starts
+            // before the routine would end, the routine is compressed to end
+            // exactly there — or skipped when that leaves < MIN_ROUTINE_MINS.
+            // `morningRoutineBufferMins` is the routine's EFFECTIVE length for
+            // everything below (0 when skipped).
+            const [wakeH, wakeM] = wakeTime.split(':').map(Number);
+            const wakeMinsOfDay = (wakeH || 0) * 60 + (wakeM || 0);
+            const routineDow = new Date(targetDate + 'T12:00:00').getDay();
+            const routineCommitments = ctx.commitments
+                .filter((c: any) => !c.days_of_week || c.days_of_week.includes(routineDow));
+            const routineFit = fitMorningRoutine(
+                wakeMinsOfDay,
+                ctx.user.morning_routine_mins,
+                commitmentRangesWithTravel(routineCommitments, { wakeTime, sleepStart: sleepTime }),
+                windDownStart > wakeMinsOfDay ? windDownStart : 1440
+            );
+            const morningRoutineBufferMins = routineFit ? routineFit.end - routineFit.start : 0;
+            // effectiveWakeTime is when scheduling can actually begin (after morning routine)
+            const effectiveWakeTime = routineFit ? toHHMM(routineFit.end) : wakeTime;
 
             // Check for existing blocks today
             const { data: existingBlocks } = await supabase
@@ -106,13 +134,24 @@ export const POST = secureApiRoute(
                 }).join('\n')
                 : '  (No goals — generate general productivity blocks like "Deep Work", "Exercise", "Learning")';
 
+            const promptCommitments = ctx.commitments.filter(c => {
+                const dow = new Date(targetDate + 'T12:00:00').getDay();
+                return (c.days_of_week || []).includes(dow as any);
+            });
+            // Describe the RESOLVED travel windows (after clamping/merging
+            // across the day), not the raw configured minutes.
+            const promptRanges = commitmentRangesWithTravel(promptCommitments, { wakeTime, sleepStart: sleepTime });
             const commitmentsText = ctx.commitments.length > 0
-                ? ctx.commitments.filter(c => {
-                    const dow = new Date(targetDate + 'T12:00:00').getDay();
-                    return (c.days_of_week || []).includes(dow as any);
-                }).map(c =>
-                    `  - "${c.title}": ${c.start_time}–${c.end_time} (FIXED — DO NOT MOVE OR OVERLAP)`
-                ).join('\n')
+                ? promptCommitments.map((c, i) => {
+                    const r = promptRanges[i];
+                    const parts: string[] = [];
+                    if (r.before > 0) parts.push(`travel ${toHHMM(r.start)}–${c.start_time.slice(0, 5)} before`);
+                    if (r.after > 0) parts.push(`travel ${c.end_time.slice(0, 5)}–${toHHMM(r.end)} after`);
+                    const travelNote = parts.length
+                        ? ` + ${parts.join(', ')} (travel time is equally untouchable — schedule nothing inside it)`
+                        : '';
+                    return `  - "${c.title}": ${c.start_time}–${c.end_time}${travelNote} (FIXED — DO NOT MOVE OR OVERLAP)`;
+                }).join('\n')
                 : '  (No fixed commitments today)';
 
             const habitStacksText = ctx.habitStacks.length > 0
@@ -129,8 +168,12 @@ export const POST = secureApiRoute(
             const todayEnergy = ctx.dailyEnergyState?.energy_level ?? Math.round(ctx.user.energy_level / 2); // profile is 1-10, check-in is 1-5
             const todayMood: MoodLevel = (ctx.dailyEnergyState?.emotional_state as MoodLevel) ?? 'neutral';
             const userStress = ctx.user.stress_level || 3;
-            const mealsPerDay = ctx.user.meals_per_day || 3;
-            const mealWindows = ctx.user.meal_windows || {};
+            const meals = plannedMeals(ctx.user, {
+                dayStart: timeToMinutes(effectiveWakeTime),
+                // Winding down after midnight does not end this day
+                windDown: windDownStart > wakeMinsOfDay ? windDownStart : 1439,
+            });
+            const mealsText = meals.map(m => `${m.title} ${m.start}–${m.end}`).join(', ') || 'none';
 
             let scheduleMode: any;
             let scheduleIntensity: string;
@@ -163,7 +206,7 @@ YOU ARE NOT A GENERIC CALENDAR APP. You are designing a day for a high-performan
 1. FOLLOW THE ENERGY ARC: Schedule blocks according to the user's energy phases (provided below). Never put high-energy work in low-energy phases.
 2. ULTRADIAN RHYTHM: Deep work in 60-90min bursts, followed by 15-20min Active Recovery (walk, stretch, breathe — NOT another task).
 3. COGNITIVE SWITCHING: 10-15min transition buffer between different types of work. Same-pillar tasks need 5min, different pillars need 15min.
-4. STRATEGIC MEALS: Meals are energy anchors. YOU MUST SCHEDULE EXACTLY ${mealsPerDay} meals. YOU MUST SCHEDULE THEM STRICTLY WITHIN THE PROVIDED MEAL WINDOWS. NEVER INVENT RANDOM MEAL TIMES OUTSIDE THESE WINDOWS.
+4. STRATEGIC MEALS: Meals are energy anchors. Today's meals are exactly these: ${mealsText}. Schedule no others, and put nothing on top of them.
 5. MAX 3-4 DEEP WORK CYCLES: No human sustains more than 3-4 hours of genuine deep focus per day. Quality over quantity.
 6. MORNING ROUTINE: The first 60-90 min after waking is for activation (routine, breakfast, light review). Do NOT schedule heavy cognitive work here.
 7. WIND-DOWN: The last 60-90 min before sleep is for deceleration. No work, no screens for deep focus. Light review, journaling, routine only.
@@ -180,7 +223,7 @@ YOU ARE NOT A GENERIC CALENDAR APP. You are designing a day for a high-performan
 BLOCK TYPES (use exactly):
 - "goal" → Any block tied to a user goal (set pillar to mind/body/craft/soul)
 - "routine" → Morning/Evening routines
-- "meal" → Breakfast, Lunch, Dinner, Snack
+- "meal" → only the meals listed under BIO-CONTEXT
 - "buffer" → Transition, active recovery, breaks
 - "flex" → Admin, errands, misc
 
@@ -190,10 +233,7 @@ BIO-CONTEXT:
 - Chronotype: ${chronotype.toUpperCase()}
 - Today's energy: ${todayEnergy}/5 (mood: ${todayMood})
 - Stress level: ${userStress}/10
-- Meals per day: ${mealsPerDay}
-${(mealWindows as any)?.breakfast ? `- Breakfast window: ${(mealWindows as any).breakfast.start}–${(mealWindows as any).breakfast.end}` : ''}
-${(mealWindows as any)?.lunch ? `- Lunch window: ${(mealWindows as any).lunch.start}–${(mealWindows as any).lunch.end}` : ''}
-${(mealWindows as any)?.dinner ? `- Dinner window: ${(mealWindows as any).dinner.start}–${(mealWindows as any).dinner.end}` : ''}
+- Meals today: ${mealsText}
 
 Return valid JSON only.`;
 
@@ -211,7 +251,7 @@ ${progressFragment}
 ━━━ FIXED COMMITMENTS (DO NOT OVERLAP — leave 20min buffer around each) ━━━
 ${commitmentsText}
 
-━━━ HABIT STACKS (integrate into morning routine) ━━━
+━━━ HABIT STACKS${morningRoutineBufferMins > 0 ? ' (integrate into morning routine)' : ''} ━━━
 ${habitStacksText}
 
 ━━━ EXISTING BLOCKS ━━━
@@ -248,12 +288,12 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
 1. Use 24-hour HH:MM format for all times
 2. Cover the FULL day from ${effectiveWakeTime} to ${windDownTime}
 3. For goal blocks, use the EXACT goal ID and title from the list above
-4. Morning Routine checklist should include habit stacks
+4. ${morningRoutineBufferMins > 0 ? 'Morning Routine checklist should include habit stacks' : 'The user has no morning routine today: do not add one'}
 5. Follow the ENERGY ARC phases — deep work in Peak, light work in Trough
 6. After every deep work block (60-90min), schedule a 15min "Active Recovery" buffer
 7. Schedule goals based on WEEKLY PROGRESS — goals that are behind get priority and more time
 8. Include at least 1 "Free Time" or unstructured block — high performers need whitespace
-9. Meals MUST be placed exactly within the provided Meal Windows. No exceptions.
+9. Meals are exactly these, at these times: ${mealsText}. No exceptions.
 10. If there's a large commitment (e.g., Work 9-5), fill morning and evening windows intelligently, not just 1 block
 11. Generate 10-20 blocks for a FULL, COMPLETE day — not just 3-4 blocks
 12. EVERY goal block MUST have a 2-4 item checklist. The checklist MUST be derived directly from the 'AI Strategy' provided for that goal. DO NOT INVENT RANDOM TASKS if an AI Strategy is provided.`;
@@ -303,27 +343,21 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
             const goalMap = new Map(ctx.goals.map(g => [g.id, g]));
             const goalsByTitle = new Map(ctx.goals.map(g => [g.title.toLowerCase(), g]));
 
-            // Helper: time string to minutes
-            const timeToMinutes = (t: string) => {
-                const [h, m] = t.split(':').map(Number);
-                return (h || 0) * 60 + (m || 0);
-            };
-            const minutesToTimeStr = (m: number) => {
-                const h = Math.floor(m / 60) % 24;
-                const mm = m % 60;
-                return `${h.toString().padStart(2, '0')}:${mm.toString().padStart(2, '0')}`;
-            };
-
-            // Build commitment exclusion zones (commitment time ± 30 min buffer)
+            // Build commitment exclusion zones (commitment time + travel ± 30 min buffer)
             // DB stores days_of_week with JS encoding: Sun=0, Mon=1...Sat=6
             const dayOfWeek = new Date(targetDate + 'T12:00:00').getDay();
-            const commitmentZones = ctx.commitments
-                .filter((c: any) => !c.days_of_week || c.days_of_week.includes(dayOfWeek))
-                .map((c: any) => ({
-                    start: timeToMinutes(c.start_time) - 30,
-                    end: timeToMinutes(c.end_time) + 30,
-                    title: c.title,
-                }));
+            const zoneCommitments = ctx.commitments
+                .filter((c: any) => !c.days_of_week || c.days_of_week.includes(dayOfWeek));
+            const zoneRanges = commitmentRangesWithTravel(zoneCommitments, { wakeTime, sleepStart: sleepTime });
+            // Union of the buffered zones, so no two zones cover the same minutes.
+            const commitmentZones: Array<{ start: number; end: number; title: string }> = mergeIntervals(
+                zoneCommitments.map((c: any, i: number) => ({
+                    start: zoneRanges[i].start - 30,
+                    end: zoneRanges[i].end + 30,
+                    title: c.title as string,
+                })),
+                (a, b) => ({ ...a, title: `${a.title} + ${b.title}` })
+            );
             
             if (morningRoutineBufferMins > 0) {
                 // Exact window (no buffer): breakfast is allowed to start immediately
@@ -359,17 +393,38 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
                 // Sort blocks chronologically
                 dayBlocks.sort((a, b) => timeToMinutes(a.start_time) - timeToMinutes(b.start_time));
 
-                // Get commitments for this date for buffer checking
+                // Get commitments for this date for buffer checking (resolved travel, unioned)
                 const dayCommitments = commitments.filter((c: any) => (c.days_of_week || []).includes(dayOfWeek));
+                const dayCommitmentRanges = mergeIntervals(
+                    commitmentRangesWithTravel(dayCommitments, { wakeTime, sleepStart: sleepTime })
+                        .map(r => ({ start: r.start, end: r.end }))
+                );
 
-                const processedDay: any[] = [];
+                // Meals stay at their times, and the rest goes around them
+                const isPinned = (b: any) => b.block_type === 'meal';
+                const taken = [
+                    ...dayCommitmentRanges.map(r => ({ start: r.start - 30, end: r.end + 30 })), // travel + 30-min buffer
+                    ...dayBlocks.filter(isPinned).map(b => ({ start: timeToMinutes(b.start_time), end: timeToMinutes(b.end_time) })),
+                ].sort((a, b) => a.start - b.start);
+
+                const processedDay: any[] = dayBlocks.filter(isPinned);
                 let lastEndTime = 0;
                 let bodyGoalCount = 0;
 
                 for (let i = 0; i < dayBlocks.length; i++) {
+                    if (isPinned(dayBlocks[i])) continue;
                     const b = { ...dayBlocks[i] };
                     let bStart = timeToMinutes(b.start_time);
                     const duration = timeToMinutes(b.end_time) - bStart;
+
+                    // The Morning Routine is pinned to wake and already sized to
+                    // end where travel/anchor begins (flush, no buffer) — it is
+                    // never shifted, but still claims its time from later blocks.
+                    if (b.title === 'Morning Routine' && b.block_type === 'routine') {
+                        processedDay.push(b);
+                        lastEndTime = Math.max(lastEndTime, bStart + duration);
+                        continue;
+                    }
                     const isBodyGoal = b.pillar === 'body' || b.block_type === 'body' || (b.title && (b.title.toLowerCase().includes('workout') || b.title.toLowerCase().includes('gym') || b.title.toLowerCase().includes('exercise') || b.title.toLowerCase().includes('football')));
 
                     // Max two body goals per day rule
@@ -383,14 +438,12 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
                         bStart = lastEndTime;
                     }
 
-                    // 2. Prevent Overlap with Commitments (Anchor 30-min buffer)
-                    for (const cmt of dayCommitments) {
-                        const cStart = timeToMinutes(cmt.start_time);
-                        const cEnd = timeToMinutes(cmt.end_time);
-                        if (bStart < cEnd + 30 && bStart + duration > cStart - 30) {
-                            bStart = cEnd + 30;
-                        }
+                    // 2. Prevent overlap with commitments and meals
+                    for (const range of taken) {
+                        if (bStart < range.end && bStart + duration > range.start) bStart = range.end;
                     }
+                    // Pushed past midnight, it is not on this day any more
+                    if (bStart + duration > 1439) continue;
 
                     // Apply shifted times
                     b.start_time = minToTime(bStart);
@@ -432,7 +485,8 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
                     return [...otherBlocks, ...orderedGoals].sort((a, b) => timeToMinutes(a.start_time) - timeToMinutes(b.start_time));
                 };
 
-                return reorderBodyGoals(processedDay);
+                return reorderBodyGoals(processedDay)
+                    .sort((a, b) => timeToMinutes(a.start_time) - timeToMinutes(b.start_time));
             };
 
             const cleanBlocks = blocks
@@ -464,111 +518,67 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
                     };
                 });
 
-            // --- Post-processing: Morning Routine priority + breakfast placement ---
-            // Rules:
+            // --- Post-processing: Morning Routine priority + the meals from Settings ---
             // 1. The Morning Routine (when configured) is always the first block,
             //    pinned exactly to wake → wake + routine minutes. Blocks clashing
             //    with it are dropped — the routine always wins.
-            // 2. Breakfast goes at the user's onboarding-preferred time (breakfast
-            //    window start). If that time falls during the morning routine (or
-            //    before wake), breakfast moves to immediately after the routine.
-            // 3. If neither slot is free of commitments, breakfast is skipped.
-            // 4. The final breakfast slot becomes a protected zone so no other
-            //    generated block can clash with it.
+            // 2. The meals are the ones chosen in Settings, at their times, whatever came
+            //    back from the AI. Breakfast waits for the routine.
+            // 3. A meal whose time is taken by a commitment goes later in its window
+            //    (breakfast: right after the routine), or is left out for the day.
             const enforceMorningOrder = (list: any[]) => {
                 const wakeMin = timeToMinutes(wakeTime);
                 const effWakeMin = timeToMinutes(effectiveWakeTime); // === wakeMin when no routine
                 const hasRoutine = morningRoutineBufferMins > 0;
+                const isMeal = (b: any) => b.block_type === 'meal' || /^(breakfast|lunch|dinner)$/i.test(b.title);
 
                 let routineBlock: any = null;
-                let breakfastBlock: any = null;
                 const rest: any[] = [];
 
                 for (const b of list) {
-                    if (!b) continue;
-                    
-                    if (hasRoutine && b.title === 'Morning Routine' && b.block_type === 'routine') {
-                        if (!routineBlock) routineBlock = { ...b, start_time: wakeTime, end_time: effectiveWakeTime };
-                        continue; // dedupe AI-emitted duplicates
+                    if (b.title === 'Morning Routine') {
+                        // One at most, and none when none was chosen or there is no room for it
+                        if (hasRoutine && !routineBlock) routineBlock = { ...b, block_type: 'routine', start_time: wakeTime, end_time: effectiveWakeTime };
+                        continue;
                     }
-                    const isBreakfast = b.block_type === 'meal' && /breakfast/i.test(b.title || '');
-                    if (isBreakfast) {
-                        if (!breakfastBlock) breakfastBlock = b;
-                        continue; // one breakfast max
-                    }
-                    
-                    const bStart = timeToMinutes(b.start_time);
-                    const bEnd = timeToMinutes(b.end_time);
-                    
-                    // If has routine and this block overlaps with routine window
-                    if (hasRoutine && (bEnd > wakeMin && bStart < effWakeMin)) {
-                        // Check if it's a real overlap (not just adjacent)
-                        const hasRealOverlap = !(bEnd <= wakeMin || bStart >= effWakeMin);
-                        
-                        if (hasRealOverlap) {
-                            const bType = (b.block_type || '').toLowerCase();
-                            const isFixed = ['anchor', 'commitment', 'routine', 'meal', 'sleep'].includes(bType);
-                            
-                            if (!isFixed) {
-                                // Skip this flexible block to accommodate Morning Routine
-                                continue;
-                            } else {
-                                // Preserve fixed blocks even if they overlap
-                                console.error(`[Schedule] ⚠️ CONFLICT: Block "${b.title}" overlaps with Morning Routine. Preserving both.`);
-                            }
-                        }
+                    if (isMeal(b)) continue;
+
+                    if (hasRoutine && timeToMinutes(b.end_time) > wakeMin && timeToMinutes(b.start_time) < effWakeMin) {
+                        if (!['anchor', 'routine', 'sleep'].includes(b.block_type)) continue;
+                        console.error(`[Schedule] ⚠️ CONFLICT: Block "${b.title}" overlaps with Morning Routine. Preserving both.`);
                     }
                     rest.push(b);
                 }
 
-                const out: any[] = [];
-                if (routineBlock) out.push(routineBlock);
+                const placed = meals.flatMap(({ meal, title, start, end }) => {
+                    const from = timeToMinutes(start);
+                    const minutes = timeToMinutes(end) - from;
+                    const isFree = (at: number) => !commitmentZones.some(z =>
+                        z.title !== 'Morning Routine' && at < z.end && at + minutes > z.start);
+                    const windowEnd = timeToMinutes(ctx.user.meal_windows[meal].end);
+                    const later = Array.from({ length: Math.max(0, Math.floor((windowEnd - minutes - from) / 15)) }, (_, i) => from + (i + 1) * 15);
+                    const at = [from, ...(meal === 'breakfast' ? [effWakeMin] : later)].find(isFree);
+                    if (at === undefined) return [];
+                    const theirs = list.find(b => isMeal(b) && b.title.toLowerCase().includes(meal));
+                    return [{
+                        date: targetDate, title, block_type: 'meal', goal_id: null, pillar: null, status: 'planned',
+                        start_time: toHHMM(at), end_time: toHHMM(at + minutes),
+                        checklist: theirs?.checklist.length ? theirs.checklist : MEAL_CHECKLISTS[meal],
+                    }];
+                });
 
-                if (breakfastBlock) {
-                    const dur = Math.max(15,
-                        timeToMinutes(breakfastBlock.end_time) - timeToMinutes(breakfastBlock.start_time));
-                    const preferredStr = (mealWindows as any)?.breakfast?.start;
-                    const preferred = preferredStr ? timeToMinutes(preferredStr) : null;
-
-                    const slotIsFree = (startMin: number) => !commitmentZones.some(z =>
-                        z.title !== 'Morning Routine' && startMin < z.end && startMin + dur > z.start
-                    );
-
-                    // Preferred onboarding time first; routine window pushes it to
-                    // right after the routine; commitments force the fallback or skip.
-                    const candidates: number[] = [];
-                    if (preferred !== null && preferred >= effWakeMin) candidates.push(preferred);
-                    candidates.push(effWakeMin);
-
-                    const chosen = candidates.find(slotIsFree);
-                    if (chosen !== undefined) {
-                        out.push({
-                            ...breakfastBlock,
-                            start_time: minutesToTimeStr(chosen),
-                            end_time: minutesToTimeStr(chosen + dur),
-                        });
-                        // Protect the breakfast slot from every other generated block
-                        commitmentZones.push({ start: chosen, end: chosen + dur, title: 'Breakfast' });
-                    }
-                    // no free slot → breakfast skipped for the day
-                }
-
-                out.push(...rest);
-                return out;
+                return [...(routineBlock ? [routineBlock] : []), ...placed, ...rest];
             };
             const morningOrderedBlocks = enforceMorningOrder(cleanBlocks);
 
             // --- Post-processing: Filter out commitment-overlapping blocks ---
             const filteredBlocks = morningOrderedBlocks.filter((b: any) => {
                 if (b.title === 'Morning Routine') return true;
-                const isBreakfast = b.block_type === 'meal' && /breakfast/i.test(b.title || '');
                 const bStart = timeToMinutes(b.start_time);
                 const bEnd = timeToMinutes(b.end_time);
                 for (const zone of commitmentZones) {
                     // Morning Routine is treated as a commitment zone for other reasons, but don't drop blocks that overlap it
                     if (zone.title === 'Morning Routine') continue;
-                    // The breakfast block owns the 'Breakfast' zone — don't drop it against itself
-                    if (isBreakfast && zone.title === 'Breakfast') continue;
                     if (bStart < zone.end && bEnd > zone.start) {
                         console.log(`[GenerateToday] Removing block "${b.title}" (${b.start_time}-${b.end_time}) — overlaps commitment zone "${zone.title}"`);
                         return false;
@@ -624,6 +634,12 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
     { requireAuth: true, rateLimit: 'aiPlanDay' }
 );
 
+const MEAL_CHECKLISTS: Record<Meal, Array<{ text: string }>> = {
+    breakfast: [{ text: 'Prepare and eat a protein-rich breakfast' }, { text: 'Plan first deep work block mentally' }],
+    lunch: [{ text: 'Step away from desk completely' }, { text: 'Eat mindfully, no screens' }],
+    dinner: [{ text: 'Prepare and eat dinner' }, { text: 'Connect with family/friends if possible' }],
+};
+
 // ── Flow-State-Aware Fallback Generator ──────────────────────────
 
 function generateFlowStateFallback(
@@ -636,10 +652,6 @@ function generateFlowStateFallback(
     morningRoutineMins: number = 0,
     originalWakeTime: string = wakeTime
 ) {
-    const timeToMinutes = (t: string) => {
-        const [h, m] = t.split(':').map(Number);
-        return (h || 0) * 60 + (m || 0);
-    };
     const minutesToTime = (mins: number) => {
         const h = Math.floor(mins / 60) % 24;
         const m = mins % 60;
@@ -648,22 +660,27 @@ function generateFlowStateFallback(
 
     const blocks: any[] = [];
     const wakeMins = timeToMinutes(wakeTime);
-    const windDownMins = timeToMinutes(windDownTime);
+    // Winding down after midnight does not end this day
+    const windDownMins = timeToMinutes(windDownTime) > wakeMins ? timeToMinutes(windDownTime) : 1439;
 
     // Build commitment exclusion zones for this date
     // DB stores days_of_week with JS encoding: Sun=0, Mon=1...Sat=6
     const dayOfWeek = new Date(date + 'T12:00:00').getDay();
     const dayCommitments = (ctx.commitments || [])
-        .filter((c: any) => !c.days_of_week || c.days_of_week.includes(dayOfWeek))
-        .sort((a: any, b: any) => timeToMinutes(a.start_time) - timeToMinutes(b.start_time));
+        .filter((c: any) => !c.days_of_week || c.days_of_week.includes(dayOfWeek));
+    // Resolved travel-inclusive ranges, unioned and in time order.
+    const dayCommitmentRanges = mergeIntervals(
+        commitmentRangesWithTravel(dayCommitments, { wakeTime, sleepStart: ctx.user.sleep_start || '23:00' })
+            .map(r => ({ start: r.start, end: r.end }))
+    );
 
-    // Build available time windows (wake to wind-down, excluding commitments with 20min buffer)
+    // Build available time windows (wake to wind-down, excluding commitments + travel with 20min buffer)
     const windows: Array<{ start: number; end: number }> = [];
     let cursor = wakeMins;
 
-    for (const cmt of dayCommitments) {
-        const cmtStart = timeToMinutes(cmt.start_time) - 20;
-        const cmtEnd = timeToMinutes(cmt.end_time) + 20;
+    for (const range of dayCommitmentRanges) {
+        const cmtStart = range.start - 20;
+        const cmtEnd = range.end + 20;
         if (cursor < cmtStart) {
             windows.push({ start: cursor, end: cmtStart });
         }
@@ -716,43 +733,7 @@ function generateFlowStateFallback(
         return true;
     };
 
-    // ── Meal Window Placement ─────────────────────
-    // Instead of placing meals sequentially, place them at their user-defined window times
-    const mealWindows = ctx.user?.meal_windows || {
-        breakfast: { start: '07:00', end: '10:00' },
-        lunch: { start: '12:00', end: '15:00' },
-        dinner: { start: '20:00', end: '21:30' },
-    };
-
-    const placeMealBlock = (title: string, mealKey: string, durationMin: number) => {
-        const window = (mealWindows as any)?.[mealKey];
-        if (!window?.start) return;
-
-        const windowStart = timeToMinutes(window.start);
-        const windowEnd = timeToMinutes(window.end || window.start);
-        // Place meal at the start of its window
-        const mealStart = Math.max(windowStart, wakeMins);
-        const mealEnd = mealStart + durationMin;
-
-        // Only place if within waking hours and window. Breakfast is exempt from
-        // the window-end check: the morning routine may push it past its window,
-        // and routine-then-breakfast ordering takes priority over the window.
-        if (mealEnd <= windDownMins + 60 && (mealKey === 'breakfast' || mealStart < windowEnd)) {
-            blocks.push({
-                date,
-                start_time: minutesToTime(mealStart),
-                end_time: minutesToTime(mealEnd),
-                title,
-                block_type: 'meal',
-                status: 'planned',
-                checklist: title === 'Breakfast'
-                    ? [{ text: 'Prepare and eat a protein-rich breakfast' }, { text: 'Plan first deep work block mentally' }]
-                    : title === 'Lunch'
-                    ? [{ text: 'Step away from desk completely' }, { text: 'Eat mindfully, no screens' }]
-                    : [{ text: 'Prepare and eat dinner' }, { text: 'Connect with family/friends if possible' }],
-            });
-        }
-    };
+    // The meals are added afterwards, the same way as to a day from the AI
 
     // ── RAMP-UP PHASE ──────────────────────────
 
@@ -780,12 +761,7 @@ function generateFlowStateFallback(
             status: 'planned',
             checklist: morningChecklist,
         });
-    } else {
-        placeBlock('Morning Routine', 'routine', 30, { checklist: morningChecklist });
     }
-
-    // Breakfast — placed within user-defined breakfast window
-    placeMealBlock('Breakfast', 'breakfast', 30);
 
     // ── PEAK PHASE — Deep Work ─────────────────
 
@@ -847,9 +823,6 @@ function generateFlowStateFallback(
 
     // ── TROUGH PHASE — Lunch + Light Work ──────
 
-    // Lunch — placed within user-defined lunch window
-    placeMealBlock('Lunch', 'lunch', 45);
-
     // Light admin / flex block
     placeBlock('Admin & Planning', 'flex', 30, {
         checklist: [
@@ -906,9 +879,6 @@ function generateFlowStateFallback(
         checklist: [{ text: 'Unstructured time — relax, hobby, or social' }],
     });
 
-    // Dinner — placed within user-defined dinner window
-    placeMealBlock('Dinner', 'dinner', 45);
-
     // Evening Review / Light goal if remaining
     if (highEnergyGoals.length > 2) {
         const goal = highEnergyGoals[2];
@@ -930,7 +900,7 @@ function generateFlowStateFallback(
         { text: 'Prepare tomorrow\'s top 3 priorities' },
         { text: 'Light reading or journaling' },
     ];
-    blocks.push({
+    if (ctx.user.wind_down_mins > 0) blocks.push({
         date,
         start_time: windDownTime,
         end_time: minutesToTime(timeToMinutes(windDownTime) + 30),

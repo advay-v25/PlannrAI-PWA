@@ -18,7 +18,7 @@ export function HomeLayout({
     insights
 }: HomeLayoutProps) {
     return (
-        <div className="mx-auto max-w-4xl px-4 md:px-8 py-6 md:py-10 space-y-12 pb-32">
+        <div className="mx-auto max-w-4xl px-3.5 md:px-8 py-2.5 md:py-10 space-y-2.5 md:space-y-12 pb-20 md:pb-32">
             {/* Header */}
             <header>
                 {header}
@@ -44,7 +44,7 @@ export function HomeLayout({
             )}
 
             {/* Section 2: Timeline */}
-            <section className="w-full">
+            <section className="w-full max-md:pt-1">
                 {timeline}
             </section>
 

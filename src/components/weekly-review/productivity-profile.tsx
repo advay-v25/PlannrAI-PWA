@@ -74,7 +74,7 @@ export default function ProductivityProfile({
 
     if (!profile || profile.data_points < 5) {
         return (
-            <div className="space-y-4">
+            <div className="space-y-4 max-md:space-y-2.5">
                 <div>
                     <h2 className="text-xl font-bold text-[var(--text-primary)] tracking-tight">
                         Productivity Profile
@@ -83,7 +83,7 @@ export default function ProductivityProfile({
                         From {profile?.data_points ?? 0} blocks this week
                     </p>
                 </div>
-                <div className="text-center py-12 border border-[var(--glass-border)] rounded-2xl bg-[var(--glass-bg)]">
+                <div className="text-center py-12 max-md:py-6 border border-[var(--glass-border)] rounded-2xl bg-[var(--glass-bg)]">
                     <Target className="w-10 h-10 text-[var(--text-muted)] mx-auto mb-3" />
                     <p className="text-sm text-[var(--text-tertiary)]">Not enough data yet</p>
                     <p className="text-xs text-[var(--text-muted)] mt-1">
@@ -97,12 +97,12 @@ export default function ProductivityProfile({
     const hasWindows = !!profile.peak_window && !!profile.low_window;
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-6 max-md:space-y-2.5">
             <div>
                 <h2 className="text-xl font-bold text-[var(--text-primary)] tracking-tight">
                     Productivity Profile
                 </h2>
-                <p className="text-sm text-[var(--text-tertiary)] mt-1">
+                <p className="text-sm text-[var(--text-tertiary)] mt-1 max-md:mt-0 max-md:text-xs">
                     From {profile.data_points} blocks this week
                 </p>
             </div>
@@ -113,9 +113,9 @@ export default function ProductivityProfile({
                 animate={{ opacity: 1, y: 0 }}
                 className={`rounded-2xl border border-white/10 bg-gradient-to-br ${
                     ARCHETYPE_GRADIENTS[profile.archetype] || 'from-violet-500/20 to-cyan-500/20'
-                } p-6`}
+                } p-6 max-md:p-3.5`}
             >
-                <div className="flex items-center gap-3 mb-3">
+                <div className="flex items-center gap-3 mb-3 max-md:mb-1.5">
                     <ArchetypeIcon archetype={profile.archetype} />
                     <h3 className="text-lg font-bold text-[var(--text-primary)]">{profile.archetype}</h3>
                 </div>
@@ -124,25 +124,25 @@ export default function ProductivityProfile({
 
             {/* Time windows — genuine, non-overlapping rolling 2-hour ranges */}
             {hasWindows ? (
-                <div className="grid grid-cols-2 gap-3">
-                    <div className="p-4 rounded-xl bg-[var(--glass-bg)] border border-[var(--glass-border)]">
+                <div className="grid grid-cols-2 gap-3 max-md:gap-2.5">
+                    <div className="p-4 max-md:p-3.5 rounded-xl bg-[var(--glass-bg)] border border-[var(--glass-border)]">
                         <div className="flex items-center gap-1.5 mb-2 text-emerald-400">
                             <TrendingUp className="w-3.5 h-3.5" />
                             <span className="text-[10px] font-bold uppercase tracking-wider">Peak Window</span>
                         </div>
-                        <div className="text-lg font-bold text-[var(--text-primary)]">
+                        <div className="text-lg max-[359.9px]:text-sm font-bold text-[var(--text-primary)]">
                             {profile.peak_window!.start} – {profile.peak_window!.end}
                         </div>
                         <div className="text-xs text-[var(--text-tertiary)] mt-0.5">
                             {profile.peak_window!.completion_rate}% completion rate
                         </div>
                     </div>
-                    <div className="p-4 rounded-xl bg-[var(--glass-bg)] border border-[var(--glass-border)]">
+                    <div className="p-4 max-md:p-3.5 rounded-xl bg-[var(--glass-bg)] border border-[var(--glass-border)]">
                         <div className="flex items-center gap-1.5 mb-2 text-orange-400">
                             <Clock className="w-3.5 h-3.5" />
                             <span className="text-[10px] font-bold uppercase tracking-wider">Low Window</span>
                         </div>
-                        <div className="text-lg font-bold text-[var(--text-primary)]">
+                        <div className="text-lg max-[359.9px]:text-sm font-bold text-[var(--text-primary)]">
                             {profile.low_window!.start} – {profile.low_window!.end}
                         </div>
                         <div className="text-xs text-[var(--text-tertiary)] mt-0.5">
@@ -151,7 +151,7 @@ export default function ProductivityProfile({
                     </div>
                 </div>
             ) : (
-                <div className="p-4 rounded-xl bg-[var(--glass-bg)] border border-[var(--glass-border)] text-center">
+                <div className="p-4 max-md:p-3.5 rounded-xl bg-[var(--glass-bg)] border border-[var(--glass-border)] text-center">
                     <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] mb-1">
                         Time Windows
                     </div>
@@ -160,12 +160,12 @@ export default function ProductivityProfile({
             )}
 
             {/* Overall completion — the headline the panel builds toward */}
-            <div className="p-5 rounded-xl bg-[var(--glass-bg)] border border-[var(--glass-border)] text-center">
+            <div className="p-5 max-md:p-2.5 rounded-xl bg-[var(--glass-bg)] border border-[var(--glass-border)] text-center">
                 <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--text-muted)]">
                     Week Completion
                 </div>
                 <div
-                    className={`text-5xl font-black tracking-tighter mt-1 ${rateColor(
+                    className={`text-5xl font-black tracking-tighter mt-1 max-md:mt-0 max-md:leading-8 ${rateColor(
                         profile.overall_completion_rate
                     )}`}
                 >
@@ -174,7 +174,7 @@ export default function ProductivityProfile({
             </div>
 
             {/* Day patterns — all seven days, Monday first, calendar order */}
-            <div className="p-4 rounded-xl bg-[var(--glass-bg)] border border-[var(--glass-border)] space-y-3">
+            <div className="p-4 max-md:p-3.5 rounded-xl bg-[var(--glass-bg)] border border-[var(--glass-border)] space-y-3">
                 <h4 className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider">
                     Day Patterns
                 </h4>
@@ -189,7 +189,7 @@ export default function ProductivityProfile({
                                 {d.day}
                             </span>
                             <div className="flex items-center gap-2">
-                                <div className="w-32 h-2 rounded-full bg-[var(--glass-border)] overflow-hidden">
+                                <div className="w-32 max-md:w-[42vw] h-2 rounded-full bg-[var(--glass-border)] overflow-hidden">
                                     {/* A day still to come has no bar at all — it has
                                         not had its chance yet. */}
                                     {d.rate !== null && !d.is_future && (
@@ -221,7 +221,7 @@ export default function ProductivityProfile({
             </div>
 
             {/* Pillar performance — Mind, Body, Craft. No general bucket. */}
-            <div className="p-4 rounded-xl bg-[var(--glass-bg)] border border-[var(--glass-border)] space-y-3">
+            <div className="p-4 max-md:p-3.5 rounded-xl bg-[var(--glass-bg)] border border-[var(--glass-border)] space-y-3">
                 <h4 className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider">
                     Pillar Performance
                 </h4>

@@ -1,6 +1,7 @@
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { buildCalendarContext } from '@/lib/calendar/context-builder';
 import { optimizeDayAI } from '@/lib/calendar/ai/optimize-day';
+import { getUserToday } from '@/lib/timezone';
 
 export const maxDuration = 60;
 export const dynamic = 'force-dynamic';
@@ -10,7 +11,7 @@ export const POST = secureApiRoute(
         try {
             const { userId, supabase } = context;
             const { focus, date } = (body || {}) as { focus?: string; date?: string };
-            const targetDate = date || new Date().toISOString().split('T')[0];
+            const targetDate = date || await getUserToday(supabase, userId);
 
             // 1. Build context
             const calendarCtx = await buildCalendarContext(userId, supabase);

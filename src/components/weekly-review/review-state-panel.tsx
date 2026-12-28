@@ -99,9 +99,9 @@ export function ReviewStatePanel({
     return (
         <div
             data-testid="review-state-panel"
-            className={`p-6 rounded-3xl bg-[var(--glass-bg)] border ${tone} backdrop-blur-xl`}
+            className={`p-6 max-md:p-3.5 rounded-3xl max-md:rounded-2xl bg-[var(--glass-bg)] border ${tone} backdrop-blur-xl`}
         >
-            <div className="flex items-center gap-3 mb-3">
+            <div className="flex items-center gap-3 mb-3 max-md:mb-1.5">
                 <div className="w-10 h-10 rounded-full bg-[var(--glass-bg)] border border-[var(--glass-border)] flex items-center justify-center">
                     {icon}
                 </div>

@@ -3,6 +3,9 @@ import { ScheduleBlock } from '@/types/database';
 import { ConflictService } from '@/lib/scheduling/conflict-service';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { addMinutes, parseISO, format, startOfDay } from 'date-fns';
+import { getUserTimezone, getUserToday, nowInTimezone } from '@/lib/timezone';
+import { markAfterMove } from '@/lib/calendar/moved-block';
+import { orLog } from '@/lib/or-log';
 
 export class CalendarEngine {
 
@@ -72,6 +75,7 @@ export class CalendarEngine {
             .from('schedule_blocks')
             .select('*')
             .eq('id', blockId)
+            .eq('user_id', userId)
             .single();
 
         if (!original) throw new Error("Block not found");
@@ -111,10 +115,13 @@ export class CalendarEngine {
         }
 
         // 3. Persist
+        const { data: profile } = await supabase.from('profiles').select('timezone').eq('id', userId).maybeSingle();
+        const mark = updates.status !== undefined ? {} : markAfterMove(original, { ...original, ...updates }, nowInTimezone(getUserTimezone(profile?.timezone)));
         const { data, error } = await supabase
             .from('schedule_blocks')
-            .update(updates)
+            .update({ ...mark, ...updates })
             .eq('id', blockId)
+            .eq('user_id', userId)
             .select()
             .single();
 
@@ -130,12 +137,12 @@ export class CalendarEngine {
                 if (duration < 0) duration += 24 * 60; // Handle cross-midnight if applicable
                 
                 // Fetch goal to update
-                const { data: goal } = await supabase.from('goals').select('total_completed_minutes').eq('id', data.goal_id).single();
+                const { data: goal } = await supabase.from('goals').select('total_completed_minutes').eq('id', data.goal_id).eq('user_id', userId).single();
                 
                 if (goal) {
-                    await supabase.from('goals').update({
+                    await orLog(supabase.from('goals').update({
                         total_completed_minutes: (goal.total_completed_minutes || 0) + duration
-                    }).eq('id', data.goal_id);
+                    }).eq('id', data.goal_id).eq('user_id', userId), 'the minutes done for a goal');
                 }
             } catch (err) {
                 console.error("Failed to update goal metrics:", err);
@@ -163,17 +170,20 @@ export class CalendarEngine {
     }
 
     static async deleteBlock(userId: string, blockId: string, supabase: SupabaseClient) {
-        const { data: original } = await supabase
+        const { data: original, error: readError } = await supabase
             .from('schedule_blocks')
             .select('*')
             .eq('id', blockId)
-            .single();
+            .eq('user_id', userId)
+            .maybeSingle();
+        if (readError) throw new Error(readError.message);
 
         if (original?.commitment_id) {
             throw new Error("Cannot delete a locked Anchor. Edit the Commitment.");
         }
 
-        await supabase.from('schedule_blocks').delete().eq('id', blockId);
+        const { error } = await supabase.from('schedule_blocks').delete().eq('id', blockId).eq('user_id', userId);
+        if (error) throw new Error(error.message);
     }
 
     // --- Internal Schema Helpers ---
@@ -437,7 +447,8 @@ export class CalendarEngine {
                 await supabase
                     .from('schedule_blocks')
                     .delete()
-                    .eq('id', blockId);
+                    .eq('id', blockId)
+                    .eq('user_id', userId);
 
                 if (original) {
                     inverseChanges.unshift({
@@ -459,7 +470,7 @@ export class CalendarEngine {
     // --- Proactive Inbox (Staging Area) ---
 
     static async addInboxItem(userId: string, title: string, estimatedMinutes: number = 30, supabase: SupabaseClient) {
-        const today = new Date().toISOString().split('T')[0];
+        const today = await getUserToday(supabase, userId);
         const { data, error } = await supabase
             .from('schedule_blocks')
             .insert({
@@ -490,15 +501,16 @@ export class CalendarEngine {
     }
 
     static async autoPlace(userId: string, blockId: string, durationMinutes: number, targetDate: string, supabase: SupabaseClient) {
-        const { data: original } = await supabase.from('schedule_blocks').select('*').eq('id', blockId).single();
+        const { data: original } = await supabase.from('schedule_blocks').select('*').eq('id', blockId).eq('user_id', userId).single();
         if (!original) throw new Error("Inbox item not found");
 
         const currentSchedule = await this.fetchDaySchedule(userId, targetDate, supabase);
         // Exclude inbox items from whitespace calculation
         const actualSchedule = currentSchedule.filter(b => b.status !== 'inbox');
 
-        const now = new Date();
-        const startSearch = targetDate === now.toISOString().split('T')[0] ? new Date() : startOfDay(parseISO(targetDate));
+        const { data: profile } = await supabase.from('profiles').select('timezone').eq('id', userId).single();
+        const now = nowInTimezone(getUserTimezone(profile?.timezone));
+        const startSearch = targetDate === now.date ? parseISO(`${now.date}T${now.time}`) : startOfDay(parseISO(targetDate));
 
         const proposal = { start: startSearch, end: addMinutes(startSearch, durationMinutes) };
         const gap = ConflictService.findNextGap(proposal, actualSchedule);

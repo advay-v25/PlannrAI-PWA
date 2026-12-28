@@ -106,6 +106,7 @@ export const POST = secureApiRoute(
                 tradeoff: v.philosophy,
                 analysis: {
                     unscheduled: v.stats.unscheduled_minutes,
+                    unscheduled_reasons: v.stats.unscheduled_reasons,
                     total_hours: v.stats.total_hours,
                     days_with_work: v.stats.days_with_work,
                 },

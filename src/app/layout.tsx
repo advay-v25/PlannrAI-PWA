@@ -70,7 +70,7 @@ export default function RootLayout({
               richColors
               closeButton
               visibleToasts={3}
-              className="!top-4"
+              className="!top-[calc(env(safe-area-inset-top)+1rem)]"
               toastOptions={{
                 classNames: {
                   toast: "!bg-[var(--glass-bg)] !border-[var(--glass-border)] !text-[var(--text-primary)] !shadow-lg backdrop-blur-xl",

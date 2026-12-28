@@ -1,9 +1,10 @@
 'use client';
 
+import { BusyLabel } from '@/components/ui/busy-label';
 import { useState } from 'react';
 import {
     X, Check, SkipForward, Clock, Trash2, Edit3, Save, ListTodo,
-    Circle, CheckCircle2, Sparkles, Loader2, Pencil, Tag,
+    Circle, CheckCircle2, Sparkles, Pencil, Tag,
     Lock, Unlock
 } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -11,6 +12,8 @@ import { cn } from '@/lib/utils';
 import { useHabitStacksStore } from '@/stores';
 import { LiquidGlassButton } from '@/components/ui/liquid-glass-button';
 import { apiClient } from '@/lib/api-client';
+import { blockDisplayRange } from '@/lib/calendar/travel';
+import { format } from 'date-fns';
 
 interface BlockInspectorProps {
     block: any;
@@ -27,11 +30,11 @@ interface BlockInspectorProps {
 // (the previous version of this object) is exactly the "full colored ring"
 // look the grid redesign deliberately moved away from.
 const PILLAR_COLORS: Record<string, { accent: string; bg: string; border: string; edge: string }> = {
-    mind: { accent: 'text-[#7C6FC0] dark:text-[#A99CE0]', bg: 'bg-[#FFFFFF] dark:bg-[#1B1B20]', border: 'border border-[#E7E4DC] dark:border-[#2A2A31]', edge: '' },
-    body: { accent: 'text-[#5F9377] dark:text-[#8FBFA3]', bg: 'bg-[#FFFFFF] dark:bg-[#1B1B20]', border: 'border border-[#E7E4DC] dark:border-[#2A2A31]', edge: '' },
-    craft: { accent: 'text-[#B9954C] dark:text-[#D6BB80]', bg: 'bg-[#FFFFFF] dark:bg-[#1B1B20]', border: 'border border-[#E7E4DC] dark:border-[#2A2A31]', edge: '' },
-    meal: { accent: 'text-[#B97F6E] dark:text-[#D6A797]', bg: 'bg-[#FFFFFF] dark:bg-[#1B1B20]', border: 'border border-[#E7E4DC] dark:border-[#2A2A31]', edge: '' },
-    soul: { accent: 'text-zinc-900 dark:text-rose-400', bg: 'bg-[#FFFFFF] dark:bg-[#1B1B20]', border: 'border border-[#E7E4DC] dark:border-[#2A2A31]', edge: '' },
+    mind: { accent: 'text-[var(--cal-mind)]', bg: 'bg-[var(--cal-block)]', border: 'border border-[var(--cal-line)]', edge: '' },
+    body: { accent: 'text-[var(--cal-body)]', bg: 'bg-[var(--cal-block)]', border: 'border border-[var(--cal-line)]', edge: '' },
+    craft: { accent: 'text-[var(--cal-craft)]', bg: 'bg-[var(--cal-block)]', border: 'border border-[var(--cal-line)]', edge: '' },
+    meal: { accent: 'text-[var(--cal-meal)]', bg: 'bg-[var(--cal-block)]', border: 'border border-[var(--cal-line)]', edge: '' },
+    soul: { accent: 'text-zinc-900 dark:text-rose-400', bg: 'bg-[var(--cal-block)]', border: 'border border-[var(--cal-line)]', edge: '' },
 };
 
 const BLOCK_TYPE_META: Record<string, { label: string; icon: string; color: string }> = {
@@ -153,11 +156,11 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
                     {/* Block type tag */}
                     <div className="flex items-center gap-2 mb-2">
                         <span className="text-sm">{blockMeta.icon}</span>
-                        <span className={cn("text-[10px] font-bold uppercase tracking-widest", blockMeta.color)}>
+                        <span className={cn("text-[10px] font-bold uppercase tracking-widest", blockMeta.color, "themed:text-[var(--text-secondary)]")}>
                             {blockMeta.label}
                         </span>
-                        {isDone && <span className="text-[10px] bg-emerald-500/20 text-emerald-400 px-1.5 py-0.5 rounded font-bold">DONE</span>}
-                        {isMissed && <span className="text-[10px] bg-red-500/20 text-red-400 px-1.5 py-0.5 rounded font-bold">MISSED</span>}
+                        {isDone && <span className="text-[10px] bg-emerald-500/20 text-emerald-400 themed:text-[var(--text-primary)] px-1.5 py-0.5 rounded font-bold">DONE</span>}
+                        {isMissed && <span className="text-[10px] bg-red-500/20 text-red-400 themed:text-[var(--text-primary)] px-1.5 py-0.5 rounded font-bold">MISSED</span>}
                     </div>
 
                     {/* Title — editable */}
@@ -224,7 +227,7 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
                             </div>
                             {!isReadOnly && (
                                 <button onClick={isEditingTime ? saveTimeEdit : startEditingTime}
-                                    className="flex items-center gap-1 text-[10px] font-bold text-violet-400 hover:text-violet-300 transition-colors">
+                                    className="flex items-center gap-1 text-[10px] font-bold text-violet-400 hover:text-violet-300 themed:text-[var(--text-secondary)] themed:hover:text-[var(--text-primary)] transition-colors">
                                     {isEditingTime ? <><Save className="w-3 h-3" /> Save</> : <><Edit3 className="w-3 h-3" /> Edit</>}
                                 </button>
                             )}
@@ -252,12 +255,24 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
                                 </span>
                             </div>
                         )}
+                        {isAnchor && (() => {
+                            // Day-resolved travel from the grid; configured travel if absent.
+                            const travel = blockDisplayRange(block, block.resolved_travel);
+                            if (!travel.before && !travel.after) return null;
+                            return (
+                                <div className="mt-2 text-xs text-[var(--text-tertiary)] font-mono">
+                                    Travel{travel.before > 0 ? ` ${travel.before}m there (from ${travel.start_time})` : ''}
+                                    {travel.before > 0 && travel.after > 0 ? ' ·' : ''}
+                                    {travel.after > 0 ? ` ${travel.after}m back (until ${travel.end_time})` : ''}
+                                </div>
+                            );
+                        })()}
                     </div>
 
                     {/* AI Expert Strategy (if available) */}
                     {block.goal?.ai_strategy && (
                         <div className="rounded-xl glass-panel overflow-hidden border border-purple-500/20 bg-gradient-to-br from-purple-500/10 to-transparent">
-                            <div className="px-4 py-3 flex items-center gap-2 text-purple-200 border-b border-purple-500/10">
+                            <div className="px-4 py-3 flex items-center gap-2 text-purple-200 themed:text-[var(--text-secondary)] border-b border-purple-500/10">
                                 <Sparkles className="w-3.5 h-3.5" />
                                 <span className="text-[10px] font-bold uppercase tracking-widest">
                                     AI Expert Strategy
@@ -271,7 +286,7 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
                                     <div className="space-y-1.5 pt-1">
                                         {block.goal.ai_strategy.routine.steps.map((step: string, idx: number) => (
                                             <div key={idx} className="flex gap-2 text-xs">
-                                                <span className="text-purple-400 font-mono font-bold">{idx + 1}.</span>
+                                                <span className="text-purple-400 themed:text-[var(--text-secondary)] font-mono font-bold">{idx + 1}.</span>
                                                 <span className="text-[var(--text-secondary)]">{step}</span>
                                             </div>
                                         ))}
@@ -329,7 +344,7 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
                                 ))}
 
                                 {relatedStacks.map(stack => {
-                                    const isCompleted = stack.last_completed === new Date().toISOString().split('T')[0];
+                                    const isCompleted = stack.last_completed === format(new Date(), 'yyyy-MM-dd');
                                     return (
                                         <button
                                             key={stack.id}
@@ -347,7 +362,7 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
                                             )}
                                             <div className={cn("flex flex-col", isCompleted && "opacity-40 line-through")}>
                                                 <span className="text-sm text-[var(--text-primary)]">{stack.action_habit}</span>
-                                                <span className="text-[10px] text-violet-400/60">{stack.action_duration_mins}m • Habit Stack</span>
+                                                <span className="text-[10px] text-violet-400/60 themed:text-[var(--text-tertiary)]">{stack.action_duration_mins}m • Habit Stack</span>
                                             </div>
                                         </button>
                                     );
@@ -364,11 +379,7 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
                             className="w-full"
                             variant="primary"
                         >
-                            {isGenerating ? (
-                                <><Loader2 className="w-4 h-4 animate-spin" /> Generating...</>
-                            ) : (
-                                <><Sparkles className="w-4 h-4" /> Generate Action Steps</>
-                            )}
+                            <BusyLabel isBusy={isGenerating} busy="Generating…"><Sparkles className="w-4 h-4" /> Generate Action Steps</BusyLabel>
                         </LiquidGlassButton>
                     )}
                 </div>

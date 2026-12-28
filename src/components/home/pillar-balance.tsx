@@ -44,27 +44,27 @@ export function PillarBalance({ blocks }: PillarBalanceProps) {
     const totalMins = pillarData.reduce((s, p) => s + p.minutes, 0);
 
     return (
-        <GlassCard className="p-4">
-            <h3 className="text-xs font-bold text-[var(--text-tertiary)] uppercase tracking-wider mb-4">
+        <GlassCard className="p-4 max-md:p-3.5">
+            <h3 className="text-xs font-bold text-[var(--text-tertiary)] uppercase tracking-wider mb-4 max-md:mb-2">
                 Pillar Balance — Today
             </h3>
-            <div className="space-y-3">
+            <div className="space-y-3 max-md:space-y-1.5">
                 {pillarData.map((p) => {
                     const Icon = p.icon;
                     const hrs = Math.floor(p.minutes / 60);
                     const mins = p.minutes % 60;
                     return (
-                        <div key={p.key} className="space-y-1">
-                            <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-2">
+                        <div key={p.key} className="space-y-1 max-md:space-y-0 max-md:flex max-md:items-center max-md:gap-2">
+                            <div className="flex items-center justify-between max-md:contents">
+                                <div className="flex items-center gap-2 max-md:w-16 max-md:shrink-0">
                                     <Icon className="w-3.5 h-3.5" style={{ color: p.color }} />
                                     <span className="text-xs font-medium text-[var(--text-secondary)]">{p.label}</span>
                                 </div>
-                                <span className="text-[10px] font-mono font-bold text-[var(--text-secondary)]">
+                                <span className="max-md:order-last max-md:w-[70px] max-md:shrink-0 max-md:text-right text-[10px] font-mono font-bold text-[var(--text-secondary)]">
                                     <span style={{ color: p.color }}>{p.minutes}</span> / {p.target}m
                                 </span>
                             </div>
-                            <div className="h-5 bg-black/40 rounded-lg overflow-hidden relative border border-white/5">
+                            <div className="h-5 max-md:h-4 max-md:flex-1 bg-black/40 rounded-lg overflow-hidden relative border border-white/5">
                                 <div
                                     className="absolute top-0 left-0 h-full transition-all duration-700 ease-out flex items-center justify-end"
                                     style={{

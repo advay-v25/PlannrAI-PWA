@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { GlassCard } from '@/components/ui/glass-card';
 import { GlassButton } from '@/components/ui/glass-button';
 import { GlassInput } from '@/components/ui/glass-input';
+import { ValueSlider } from '@/components/ui/value-slider';
 import { useHabitStacksStore, useUserStore } from '@/stores';
 import { habitStacksApi, type HabitStack, apiClient } from '@/lib/api-client';
 import type { ScheduleBlock, Goal, Database } from '@/types/database';
@@ -27,6 +28,9 @@ import {
 } from 'lucide-react';
 import { HabitGrid } from './habit-grid';
 import { createClient } from '@/lib/supabase/client';
+import { format } from 'date-fns';
+
+const DURATION = { min: 1, max: 30, step: 1 };
 
 type HabitInstance = Database['public']['Tables']['habit_instances']['Row'];
 
@@ -57,7 +61,7 @@ export function HabitStackCard({ stack, instances = [], onComplete, onDelete }: 
     const [showCelebration, setShowCelebration] = useState(false);
     const { completeStack, updateStack } = useHabitStacksStore();
 
-    const isCompletedToday = stack.last_completed === new Date().toISOString().split('T')[0];
+    const isCompletedToday = stack.last_completed === format(new Date(), 'yyyy-MM-dd');
     const currentStreak = stack.current_streak ?? 0;
     const longestStreak = stack.longest_streak ?? 0;
     const duration = stack.action_duration_mins ?? 5;
@@ -277,13 +281,13 @@ export function CreateHabitStack({ goalId, onCreated, onCancel }: CreateHabitSta
                         <label className="text-overline">Duration</label>
                         <span className="text-sm font-medium text-[var(--color-primary)]">{duration} min</span>
                     </div>
-                    <input
-                        type="range"
-                        min={1}
-                        max={30}
+                    <ValueSlider
+                        range={DURATION}
                         value={duration}
-                        onChange={(e) => setDuration(parseInt(e.target.value))}
-                        className="w-full h-2 bg-[var(--glass-bg)] rounded-full appearance-none cursor-pointer accent-[var(--color-primary)]"
+                        onChange={setDuration}
+                        label="Duration"
+                        spoken={n => `${n} ${n === 1 ? 'minute' : 'minutes'}`}
+                        shown={n => `${n}m`}
                     />
                 </div>
 
@@ -688,7 +692,7 @@ export function HabitStacksList({ todayBlocks = [], goals = [], onBlocksUpdated 
                         .from('habit_instances')
                         .select('*')
                         .eq('user_id', user.id)
-                        .gte('date', past.toISOString().split('T')[0]);
+                        .gte('date', format(past, 'yyyy-MM-dd'));
 
                     if (history) setAllInstances(history);
                 }
@@ -705,10 +709,10 @@ export function HabitStacksList({ todayBlocks = [], goals = [], onBlocksUpdated 
 
     // Today's stacks (not yet completed today)
     const todaysStacks = stacks.filter(s =>
-        s.is_active && s.last_completed !== new Date().toISOString().split('T')[0]
+        s.is_active && s.last_completed !== format(new Date(), 'yyyy-MM-dd')
     );
     const completedToday = stacks.filter(s =>
-        s.is_active && s.last_completed === new Date().toISOString().split('T')[0]
+        s.is_active && s.last_completed === format(new Date(), 'yyyy-MM-dd')
     );
 
     return (

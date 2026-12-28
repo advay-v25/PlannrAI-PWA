@@ -1,5 +1,7 @@
 'use client';
 
+import { BootScreen } from '@/components/home/boot-screen';
+import { BusyLabel } from '@/components/ui/busy-label';
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { HomeLayout } from '@/components/home/home-layout';
@@ -12,11 +14,10 @@ import { EnergyCheckin } from '@/components/home/energy-checkin';
 import { useScheduleSync } from '@/hooks/use-schedule-sync';
 import { apiClient } from '@/lib/api-client';
 import { format } from 'date-fns';
-import { Settings, Zap, Shield, RefreshCw } from 'lucide-react';
+import { Settings, Zap, Shield, RefreshCw, X } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { PageBackground } from '@/components/ui/PageBackground';
-import { motion } from 'framer-motion';
 import { useUserStore } from '@/stores';
 import { NotificationScheduler } from '@/components/home/notification-scheduler';
 import { DaySweep } from '@/components/home/day-sweep';
@@ -30,7 +31,6 @@ export default function HomePage() {
     const [briefing, setBriefing] = useState<string | undefined>(undefined);
     const [briefingTone, setBriefingTone] = useState<string | undefined>(undefined);
     const [priorities, setPriorities] = useState<string[]>([]);
-    const [briefingLoading, setBriefingLoading] = useState(false);
     const [generating, setGenerating] = useState(false);
 
     const briefingAttempted = useRef(false);
@@ -77,10 +77,10 @@ export default function HomePage() {
 
     useEffect(() => {
         fetchHomeData();
-        const storedFeedback = localStorage.getItem('manual_review_feedback');
-        if (storedFeedback) {
-            setManualFeedback(storedFeedback);
-        }
+        try {
+            const storedFeedback = localStorage.getItem('manual_review_feedback');
+            if (storedFeedback) setManualFeedback(storedFeedback);
+        } catch { /* storage is blocked */ }
 
         const handleFocus = () => {
             fetchHomeData();
@@ -114,11 +114,10 @@ export default function HomePage() {
     };
 
     const handleGenerateBriefing = async () => {
-        setBriefingLoading(true);
         briefingAttempted.current = true;
         try {
             const result = await apiClient.post<any>('/api/narrative/briefing', {
-                date: new Date().toISOString().split('T')[0]
+                date: format(new Date(), 'yyyy-MM-dd')
             });
             
             setBriefing(result?.briefing || 'Systems online.');
@@ -127,8 +126,6 @@ export default function HomePage() {
         } catch (e: any) {
             console.warn('[Briefing] Skipped or rate-limited:', e.message || e);
             setBriefing('Systems ready.');
-        } finally {
-            setBriefingLoading(false);
         }
     };
 
@@ -156,67 +153,12 @@ export default function HomePage() {
 
 
     const handleDismissManualFeedback = () => {
-        localStorage.removeItem('manual_review_feedback');
+        try { localStorage.removeItem('manual_review_feedback'); } catch { /* storage is blocked */ }
         setManualFeedback(null);
     };
 
-    if (loading) {
-        return (
-            <div className="h-screen h-dvh bg-[var(--color-bg-primary)] text-[var(--text-primary)] flex flex-col items-center justify-center p-6 relative overflow-hidden font-mono">
-                {/* Immersive background glow */}
-                <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(168,85,247,0.08)_0%,transparent_60%)]" />
-                
-                {/* Boot Sequence Container */}
-                <div className="relative z-10 w-full max-w-md flex flex-col items-center">
-                    {/* Sci-fi Orb Core */}
-                    <div className="relative w-32 h-32 mb-10 flex items-center justify-center">
-                        <div className="absolute inset-0 bg-orange-500 rounded-full blur-[50px] opacity-20 animate-pulse" />
-                        <div className="absolute inset-2 border-[1px] border-orange-500/30 rounded-full opacity-60 animate-ping" style={{ animationDuration: '3s' }} />
-                        <div className="absolute inset-6 border-[2px] border-l-orange-500 border-r-purple-500 border-t-transparent border-b-transparent rounded-full animate-spin" style={{ animationDuration: '2s' }} />
-                        <div className="absolute inset-10 border-[1px] border-purple-500/50 border-t-transparent rounded-full animate-spin" style={{ animationDuration: '1.5s', animationDirection: 'reverse' }} />
-                        <div className="w-4 h-4 bg-[var(--text-primary)] rounded-full shadow-[0_0_20px_rgba(255,255,255,0.5)] dark:shadow-[0_0_20px_rgba(255,255,255,1)] animate-pulse" />
-                    </div>
-                    
-                    {/* Boot Logs */}
-                    <div className="w-full bg-[var(--glass-bg)] backdrop-blur-md border border-[var(--glass-border)] p-5 rounded-lg shadow-2xl relative">
-                        <div className="absolute top-0 left-0 w-full h-[1px] bg-gradient-to-r from-transparent via-orange-500/50 to-transparent" />
-                        
-                        <div className="flex items-center justify-between mb-4 pb-2 border-b border-[var(--glass-border)]">
-                            <h2 className="text-sm font-bold tracking-[0.2em] text-[var(--text-secondary)]">
-                                PLANNRAI <span className="text-orange-500">OS</span>
-                            </h2>
-                            <span className="text-[10px] text-orange-500/70 animate-pulse">V2.5.0</span>
-                        </div>
-                        
-                        <div className="space-y-2 text-[11px] text-[var(--text-secondary)] tracking-wider h-[80px]">
-                            <div className="flex items-center gap-2">
-                                <span className="text-purple-400">SYS</span>
-                                <span className="animate-fade-in text-[var(--text-secondary)]">Establishing neural link...</span>
-                            </div>
-                            <div className="flex items-center gap-2" style={{ animationDelay: '0.4s' }}>
-                                <span className="text-orange-400">SYNC</span>
-                                <span className="animate-fade-in opacity-0" style={{ animationDelay: '0.4s', animationFillMode: 'forwards' }}>Loading timeline anchors...</span>
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <span className="text-emerald-400 opacity-0 animate-fade-in" style={{ animationDelay: '0.8s', animationFillMode: 'forwards' }}>OPT</span>
-                                <span className="animate-fade-in opacity-0" style={{ animationDelay: '0.8s', animationFillMode: 'forwards' }}>Optimizing schedule matrix...</span>
-                            </div>
-                        </div>
-
-                        {/* Progress Bar */}
-                        <div className="mt-4 h-[2px] w-full bg-[var(--glass-bg)] rounded-full overflow-hidden">
-                            <motion.div 
-                                className="h-full bg-gradient-to-r from-purple-500 to-orange-500"
-                                initial={{ width: 0 }}
-                                animate={{ width: "100%" }}
-                                transition={{ duration: 1.5, ease: "easeInOut" }}
-                            />
-                        </div>
-                    </div>
-                </div>
-            </div>
-        );
-    }
+    // The first load failed when there is nothing at all: an empty day would not be true
+    if (loading || !data) return <BootScreen hasFailed={!loading} onRetry={() => { setLoading(true); void fetchHomeData(); }} />;
 
     // Safe defaults if APIs fail
     const effectiveData = data || {
@@ -244,15 +186,15 @@ export default function HomePage() {
         <div className="flex items-center justify-between">
             <div>
                 <div className="flex items-center gap-3">
-                    <h1 className="text-4xl font-bold text-[var(--text-primary)] tracking-tight">Today</h1>
+                    <h1 className="text-4xl max-md:leading-7 font-bold text-[var(--text-primary)] tracking-tight">Today</h1>
                     <span className="w-2 h-2 rounded-full bg-orange-500 animate-scifi-blink mt-2" />
                 </div>
-                <p className="text-sm text-[var(--text-tertiary)] font-mono mt-1">
+                <p className="text-sm max-md:text-xs text-[var(--text-tertiary)] font-mono max-md:font-sans mt-1 max-md:mt-0">
                     {format(new Date(), 'EEEE, MMMM do')}
                 </p>
             </div>
-            <div className="flex items-center gap-4">
-                <div className="hidden md:block text-right">
+            <div className="hidden md:flex items-center gap-4">
+                <div className="text-right">
                     <div className="text-xs font-bold text-[var(--text-secondary)]">
                         {Math.round(effectiveData.metrics.completed_min / 60)}<span className="lowercase">h</span> {Math.round(effectiveData.metrics.completed_min % 60)}<span className="lowercase">m</span> <span className="uppercase">DONE</span>
                     </div>
@@ -269,7 +211,7 @@ export default function HomePage() {
         </div>
     );
 
-    const today = new Date().toISOString().split('T')[0];
+    const today = format(new Date(), 'yyyy-MM-dd');
 
     return (
         <>
@@ -306,7 +248,7 @@ export default function HomePage() {
 
             {/* Scheduling Mode Banner (from energy check-in) */}
             {currentMode && currentMode.type && (
-                <div className={`mb-6 rounded-2xl border p-4 flex items-center justify-between ${
+                <div className={`mb-6 rounded-2xl border p-4 flex items-center justify-between max-md:mx-3.5 max-md:mt-2.5 max-md:mb-0 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-3 ${currentMode.type === 'momentum' ? 'max-md:flex-wrap max-md:gap-y-1.5' : ''} ${
                     currentMode.type === 'recovery'
                         ? 'bg-orange-500/15 border-orange-500/30 dark:bg-orange-500/10 dark:border-orange-500/20'
                         : 'bg-emerald-500/15 border-emerald-500/30 dark:bg-emerald-500/10 dark:border-emerald-500/20'
@@ -329,8 +271,12 @@ export default function HomePage() {
                     <div className="flex items-center gap-2">
                         <button
                             onClick={clearMode}
-                            className="text-[10px] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] transition-colors"
-                        >Dismiss</button>
+                            aria-label="Dismiss"
+                            className="max-md:order-last text-[10px] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] transition-colors"
+                        >
+                            <span className="max-md:hidden">Dismiss</span>
+                            <X className="md:hidden w-4 h-4" aria-hidden="true" />
+                        </button>
                         {currentMode.type === 'momentum' && (
                             <button
                                 onClick={() => {
@@ -356,25 +302,24 @@ export default function HomePage() {
                                     : 'bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30'
                             }`}
                         >
-                            <RefreshCw className={`h-3 w-3 ${isReoptimizing ? 'animate-spin' : ''}`} />
-                            {isReoptimizing ? 'Optimizing...' : currentMode.actionLabel}
+                            <BusyLabel isBusy={isReoptimizing} busy="Optimizing…"><RefreshCw className="h-3 w-3" /> {currentMode.actionLabel}</BusyLabel>
                         </button>
                     </div>
                 </div>
             )}
 
             {effectiveData.nextWeekPlanned === false && (
-                <div className="mb-6 bg-orange-500/10 border border-orange-500/20 rounded-2xl p-4 flex items-center justify-between">
+                <div className="mb-6 bg-orange-500/10 border border-orange-500/20 rounded-2xl p-4 flex items-center justify-between max-md:mx-3.5 max-md:mt-2.5 max-md:mb-0 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-3">
                     <div className="flex items-center gap-3">
                         <span className="text-orange-400 text-xl">⚠️</span>
                         <div>
-                            <h4 className="text-orange-400 font-bold text-sm">Next Week Not Planned</h4>
-                            <p className="text-orange-400/70 text-xs">Your calendar is empty for next week.</p>
+                            <h4 className="text-orange-400 max-md:text-orange-800 max-md:dark:text-orange-400 font-bold text-sm">Next Week Not Planned</h4>
+                            <p className="text-orange-400/70 max-md:text-orange-800 max-md:dark:text-orange-300 text-xs max-md:text-[11px] max-md:leading-4">Your calendar is empty for next week.</p>
                         </div>
                     </div>
                     <button
                         onClick={() => router.push('/app/calendar')}
-                        className="px-4 py-2 bg-orange-500/20 text-orange-400 text-xs font-bold rounded-lg hover:bg-orange-500/30 transition-colors"
+                        className="shrink-0 px-4 py-2 bg-orange-500/20 text-orange-400 max-md:text-orange-800 max-md:dark:text-orange-400 text-xs font-bold rounded-lg hover:bg-orange-500/30 transition-colors"
                     >
                         Plan Now
                     </button>
@@ -384,7 +329,7 @@ export default function HomePage() {
 
 
             {proactiveSuggestion && (
-                <div className="mb-6 bg-[var(--color-primary)]/10 border border-[var(--color-primary)]/20 rounded-2xl p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                <div className="mb-6 bg-[var(--color-primary)]/10 border border-[var(--color-primary)]/20 rounded-2xl p-4 flex items-center justify-between gap-4 max-md:mx-3.5 max-md:mt-2.5 max-md:mb-0 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-3">
                     <div className="flex items-center gap-3">
                         <span className="text-[var(--color-primary)] text-xl">✨</span>
                         <div>
@@ -392,7 +337,7 @@ export default function HomePage() {
                             <p className="text-[var(--color-primary)]/70 text-xs">{proactiveSuggestion.message}</p>
                         </div>
                     </div>
-                    <div className="flex items-center gap-2 w-full md:w-auto">
+                    <div className="shrink-0 flex items-center gap-2">
                         <button
                             onClick={async () => {
                                 setProactiveSuggestion(null);
@@ -400,9 +345,11 @@ export default function HomePage() {
                                     await apiClient.post('/api/coach/dismiss', { suggestion_id: proactiveSuggestion.dismiss_uid }).catch(console.error);
                                 }
                             }}
-                            className="flex-1 md:flex-none px-4 py-2 bg-[var(--glass-bg)] text-[var(--text-secondary)] text-xs font-bold rounded-lg hover:bg-[var(--glass-bg)] transition-colors"
+                            aria-label="Dismiss"
+                            className="max-md:order-last px-4 py-2 max-md:p-1 md:bg-[var(--glass-bg)] text-[var(--text-secondary)] text-xs font-bold rounded-lg hover:bg-[var(--glass-bg)] transition-colors"
                         >
-                            Dismiss
+                            <span className="max-md:hidden">Dismiss</span>
+                            <X className="md:hidden w-4 h-4" aria-hidden="true" />
                         </button>
                         <button
                             onClick={() => {
@@ -416,7 +363,7 @@ export default function HomePage() {
                                     router.push(`/app/coach?mode=strategic&prompt=${encodeURIComponent(proactiveSuggestion.query || proactiveSuggestion.message)}`);
                                 }
                             }}
-                            className="flex-1 md:flex-none px-4 py-2 bg-[var(--color-primary)] text-[var(--text-primary)] text-xs font-bold rounded-lg hover:brightness-110 shadow-lg shadow-[var(--color-primary)]/20 transition-all"
+                            className="px-4 py-2 max-md:px-3 bg-[var(--color-primary)] text-[var(--text-primary)] text-xs font-bold rounded-lg hover:brightness-110 shadow-lg shadow-[var(--color-primary)]/20 transition-all"
                         >
                             {proactiveSuggestion.action_label || 'Resolve'}
                         </button>
@@ -425,14 +372,14 @@ export default function HomePage() {
             )}
 
             {manualFeedback && (
-                <div className="mb-6 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                <div className="mb-6 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-4 flex flex-row items-start md:items-center justify-between gap-4 max-md:mx-3.5 max-md:mt-2.5 max-md:mb-0 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-3">
                     <div className="flex items-start gap-3">
-                        <div className="p-2 bg-emerald-500/20 rounded-full mt-1">
+                        <div className="max-md:hidden p-2 bg-emerald-500/20 rounded-full mt-1">
                             <span className="text-emerald-500 text-xl">📝</span>
                         </div>
                         <div>
                             <h4 className="text-emerald-500 font-bold text-sm">Weekly Review Notes</h4>
-                            <p className="text-emerald-500/70 text-xs mt-1 italic max-w-lg">
+                            <p className="text-emerald-500/70 text-xs mt-1 max-md:mt-0 italic max-w-lg max-md:max-h-20 max-md:overflow-y-auto">
                             &ldquo;{manualFeedback}&rdquo;
                             </p>
                         </div>
@@ -459,7 +406,6 @@ export default function HomePage() {
                         nextBlock={effectiveState.next_block}
                         timeRemaining={effectiveState.metrics?.time_remaining_in_block ?? null}
                         timeUntilNext={effectiveState.metrics?.time_until_next_block ?? null}
-                        isLoading={loading || briefingLoading}
                         onAction={async (action, payload) => {
                             if (action === 'generate_schedule') {
                                 handleGenerateSchedule();
@@ -543,7 +489,7 @@ export default function HomePage() {
                     />
                 }
                 insights={
-                    <div className="flex flex-col gap-6">
+                    <div className="flex flex-col gap-6 max-md:gap-2.5">
                         <PillarBalance blocks={effectiveData.schedule_blocks} />
                         <ProgressBars daily={effectiveData.metrics} weekly={effectiveData.weekly_metrics} />
                     </div>

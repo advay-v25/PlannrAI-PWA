@@ -120,17 +120,17 @@ export default function LoginPage() {
     };
 
     return (
-        <div suppressHydrationWarning className="min-h-screen min-h-dvh flex items-center justify-center p-4 bg-[var(--color-bg-primary)] dark:bg-gradient-to-b dark:from-[#1a0a00] dark:via-neutral-950 dark:to-neutral-950 overflow-hidden relative">
+        <div suppressHydrationWarning className="phone-sizes min-h-visible flex items-center justify-center p-4 bg-[var(--color-bg-primary)] dark:bg-gradient-to-b dark:from-[#1a0a00] dark:via-neutral-950 dark:to-neutral-950 overflow-hidden relative">
             <div className="w-full max-w-md relative z-10">
                 <GlassCard variant="glow" padding="lg" className="shadow-2xl">
                     <div className="relative z-10">
                         {/* Logo & Title */}
-                        <div className="text-center mb-8">
+                        <div className="text-center mb-8 max-md:mb-4">
                             <motion.div
                                 initial={{ scale: 0 }}
                                 animate={{ scale: 1 }}
                                 transition={{ delay: 0.2, type: 'spring', stiffness: 200 }}
-                                className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-orange-500/20 mb-4 border border-orange-500/30"
+                                className="inline-flex items-center justify-center w-16 max-md:w-12 h-16 max-md:h-12 rounded-2xl bg-orange-500/20 mb-4 border border-orange-500/30"
                             >
                                 <Sparkles className="w-8 h-8 text-orange-500" />
                             </motion.div>
@@ -144,7 +144,7 @@ export default function LoginPage() {
                         </div>
 
                         {/* Email/Password Form */}
-                        <form onSubmit={handleEmailAuth} className="space-y-4 mb-6">
+                        <form onSubmit={handleEmailAuth} className="space-y-4 mb-6 max-md:mb-3.5">
                             <GlassInput
                                 type="email"
                                 placeholder="your@email.com"
@@ -192,6 +192,7 @@ export default function LoginPage() {
                                 variant="primary"
                                 size="lg"
                                 loading={isLoading}
+                                busyLabel={mode === 'login' ? 'Signing in…' : 'Creating account…'}
                                 className="w-full h-12 text-sm font-bold tracking-wide group"
                             >
                                 {mode === 'login' ? 'Sign In' : 'Create Account'}
@@ -215,7 +216,7 @@ export default function LoginPage() {
                         </form>
 
                         {/* Divider */}
-                        <div className="flex items-center gap-4 mb-6">
+                        <div className="flex items-center gap-4 mb-6 max-md:mb-3.5">
                             <div className="flex-1 h-px bg-[var(--glass-border)]" />
                             <span className="text-[10px] uppercase tracking-widest text-[var(--text-muted)] font-bold">or continue with</span>
                             <div className="flex-1 h-px bg-[var(--glass-border)]" />
@@ -251,7 +252,7 @@ export default function LoginPage() {
                         </GlassButton>
 
                         {/* Footer */}
-                        <div className="flex items-center justify-center gap-2 mt-8 text-[10px] text-[var(--text-muted)] uppercase tracking-[0.2em] font-bold">
+                        <div className="flex items-center justify-center gap-2 mt-8 max-md:mt-3.5 text-[10px] text-[var(--text-muted)] uppercase tracking-[0.2em] font-bold">
                             <Lock className="w-3 h-3" />
                             End-to-end encrypted
                         </div>

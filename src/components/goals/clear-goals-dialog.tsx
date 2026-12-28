@@ -1,5 +1,6 @@
 'use client';
 
+import { getUserToday } from '@/lib/timezone';
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { createClient } from '@/lib/supabase/client';
@@ -36,12 +37,13 @@ export function ClearGoalsDialog({ onClose }: { onClose: () => void }) {
                 // remove blocks already generated for them, so do that
                 // cleanup here too (mirrors PUT /api/goals's per-goal logic).
                 if (activeGoalIds.length > 0) {
-                    const today = new Date().toISOString().split('T')[0];
+                    const today = await getUserToday(supabase, user.id);
                     await supabase.from('schedule_blocks')
                         .delete()
                         .eq('user_id', user.id)
                         .in('goal_id', activeGoalIds)
-                        .gte('date', today);
+                        .gte('date', today)
+                        .neq('status', 'done');
                 }
 
                 setGoals(goals.map(g => g.status === 'active' ? { ...g, status: newStatus } : g));
@@ -151,6 +153,7 @@ export function ClearGoalsDialog({ onClose }: { onClose: () => void }) {
                         onClick={handleClear}
                         disabled={loading || (mode === 'delete' && confirmText !== 'DELETE')}
                         loading={loading}
+                        busyLabel={mode === 'delete' ? 'Deleting…' : 'Clearing…'}
                     >
                         {mode === 'delete' ? 'Delete' : 'Confirm'}
                     </GlassButton>

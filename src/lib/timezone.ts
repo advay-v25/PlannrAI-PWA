@@ -12,6 +12,17 @@ export function getUserTimezone(profileTimezone?: string | null): string {
 }
 
 /**
+ * Today's date for a user, in the timezone on their profile. Anything that
+ * deletes "from today onward" must use this: the UTC date is still yesterday in
+ * India until 05:30.
+ */
+export async function getUserToday(supabase: any, userId: string): Promise<string> {
+    const { data, error } = await supabase.from('profiles').select('timezone').eq('id', userId).single();
+    if (error) console.error(`[Timezone] Could not read timezone, using ${DEFAULT_TIMEZONE}: ${error.message}`);
+    return nowInTimezone(getUserTimezone(data?.timezone)).date;
+}
+
+/**
  * Returns "now" as wall-clock date/time components in the given IANA timezone,
  * using native Intl (no date-fns-tz dependency needed).
  *

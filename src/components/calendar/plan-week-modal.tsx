@@ -1,11 +1,12 @@
 'use client';
 
+import { BusyLabel } from '@/components/ui/busy-label';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { LiquidGlassButton } from '@/components/ui/liquid-glass-button';
 import type { Patch } from '@/lib/ai/schemas';
 import {
-    Calendar, Sparkles, X, Check, Loader2, ArrowRight, Zap, Battery, Activity, AlertTriangle
+    Calendar, Sparkles, X, Check, ArrowRight, Zap, Battery, Activity, AlertTriangle
 } from 'lucide-react';
 
 export interface CalendarOption {
@@ -15,6 +16,8 @@ export interface CalendarOption {
     tradeoff: string;
     analysis?: {
         unscheduled: Record<string, number>;
+        /** Why each short goal fell short (same keys as `unscheduled`). */
+        unscheduled_reasons?: Record<string, string[]>;
         total_hours: number;
         days_with_work: number;
     };
@@ -34,24 +37,43 @@ interface PlanWeekModalProps {
     defaultAllowWeekend?: boolean;
 }
 
+const LOADING_TEXTS = [
+    "Analyzing weekly constraints...",
+    "Evaluating habit stacks...",
+    "Drafting optimal schedules...",
+    "Refining options..."
+];
+
+const ModeCard = ({ mode, icon: Icon, title, desc, selectedMode, onSelect }: any) => (
+    <button
+        onClick={() => onSelect(mode)}
+        className={`w-full p-4 rounded-xl text-left transition-all duration-300 hover:scale-[1.02] ${selectedMode === mode
+            ? 'glass-panel bg-[var(--color-primary)]/10 border-[var(--color-primary)] shadow-lg shadow-[var(--color-primary)]/20'
+            : 'glass-panel hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/[0.08] hover:border-[var(--color-primary)]/20 dark:hover:border-white/[0.15]'
+            }`}
+    >
+        <div className="flex items-center gap-3 mb-2">
+            <div className={`p-2 rounded-lg ${selectedMode === mode ? 'bg-[var(--color-primary)] text-white' : 'bg-[var(--glass-bg)] dark:bg-white/10 text-[var(--text-tertiary)]'}`}>
+                <Icon className="w-5 h-5" />
+            </div>
+            <span className="font-bold capitalize">{title}</span>
+        </div>
+        <p className="text-sm text-[var(--text-secondary)]">{desc}</p>
+    </button>
+);
+
 export function PlanWeekModal({ onClose, onApply, planWeek, context, defaultAllowWeekend = true, isApplying = false }: PlanWeekModalProps) {
     const [step, setStep] = useState<'mode' | 'generating' | 'selection'>('mode');
     const [selectedMode, setSelectedMode] = useState<'balanced' | 'momentum' | 'recovery'>('balanced');
     const [options, setOptions] = useState<CalendarOption[]>([]);
     const [selectedOption, setSelectedOption] = useState<CalendarOption | null>(null);
 
-    const loadingTexts = [
-        "Analyzing weekly constraints...",
-        "Evaluating habit stacks...",
-        "Drafting optimal schedules...",
-        "Refining options..."
-    ];
     const [loadingStage, setLoadingStage] = useState(0);
 
     useEffect(() => {
         if (step !== 'generating') return;
         const interval = setInterval(() => {
-            setLoadingStage(prev => (prev + 1) % loadingTexts.length);
+            setLoadingStage(prev => (prev + 1) % LOADING_TEXTS.length);
         }, 4000);
         return () => clearInterval(interval);
     }, [step]);
@@ -104,24 +126,6 @@ export function PlanWeekModal({ onClose, onApply, planWeek, context, defaultAllo
         await onApply(selectedOption);
     };
 
-    const ModeCard = ({ mode, icon: Icon, title, desc }: any) => (
-        <button
-            onClick={() => setSelectedMode(mode)}
-            className={`w-full p-4 rounded-xl text-left transition-all duration-300 hover:scale-[1.02] ${selectedMode === mode
-                ? 'glass-panel bg-[var(--color-primary)]/10 border-[var(--color-primary)] shadow-lg shadow-[var(--color-primary)]/20'
-                : 'glass-panel hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/[0.08] hover:border-[var(--color-primary)]/20 dark:hover:border-white/[0.15]'
-                }`}
-        >
-            <div className="flex items-center gap-3 mb-2">
-                <div className={`p-2 rounded-lg ${selectedMode === mode ? 'bg-[var(--color-primary)] text-white' : 'bg-[var(--glass-bg)] dark:bg-white/10 text-[var(--text-tertiary)]'}`}>
-                    <Icon className="w-5 h-5" />
-                </div>
-                <span className="font-bold capitalize">{title}</span>
-            </div>
-            <p className="text-sm text-[var(--text-secondary)]">{desc}</p>
-        </button>
-    );
-
     return (
         // §4a: while generating, the modal stops being a wall — no backdrop, no
         // blur, and it sinks to the bottom of the screen as a compact status
@@ -129,7 +133,7 @@ export function PlanWeekModal({ onClose, onApply, planWeek, context, defaultAllo
         // stays MOUNTED throughout and expands back into the selection step
         // when options arrive; it is never closed and reopened.
         <div
-            className={`fixed inset-0 z-50 flex p-4 ${isGenerating
+            className={`fixed inset-0 z-50 flex p-4 max-md:p-3 ${isGenerating
                 ? 'items-end justify-center pointer-events-none bg-transparent'
                 : 'items-center justify-center bg-black/60 backdrop-blur-xl'}`}
             onClick={isGenerating ? undefined : onClose}
@@ -139,12 +143,12 @@ export function PlanWeekModal({ onClose, onApply, planWeek, context, defaultAllo
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
-                className={isGenerating ? 'w-auto pointer-events-auto' : 'w-full max-w-lg'}
+                className={isGenerating ? 'w-auto pointer-events-auto max-md:mb-[env(safe-area-inset-bottom)]' : 'w-full max-w-lg max-md:max-h-full max-md:overflow-y-auto short:max-h-full short:overflow-y-auto max-md:rounded-2xl'}
                 onClick={e => e.stopPropagation()}
             >
                 <div className={isGenerating
-                    ? 'glass-panel-elevated px-4 py-2.5 rounded-full shadow-xl'
-                    : 'glass-panel-elevated p-6 space-y-6 rounded-2xl'}>
+                    ? 'glass-panel-elevated max-md:bg-[var(--color-bg-primary)]! px-4 py-2.5 rounded-full shadow-xl'
+                    : 'glass-panel-elevated p-6 max-md:p-4 space-y-6 max-md:space-y-4 rounded-2xl'}>
                     {/* Header */}
                     <div className={`flex items-center justify-between ${isGenerating ? 'hidden' : ''}`}>
                         <div className="flex items-center gap-3">
@@ -224,18 +228,24 @@ export function PlanWeekModal({ onClose, onApply, planWeek, context, defaultAllo
                                 <div className="space-y-3">
                                     <ModeCard
                                         mode="balanced"
+                                        selectedMode={selectedMode}
+                                        onSelect={setSelectedMode}
                                         icon={Activity}
                                         title="Balanced Flow"
                                         desc="Sustainable mix of deep work and rest. Recommended."
                                     />
                                     <ModeCard
                                         mode="momentum"
+                                        selectedMode={selectedMode}
+                                        onSelect={setSelectedMode}
                                         icon={Zap}
                                         title="Momentum"
                                         desc="Maximize output. Minimal buffers. Use sparingly."
                                     />
                                     <ModeCard
                                         mode="recovery"
+                                        selectedMode={selectedMode}
+                                        onSelect={setSelectedMode}
                                         icon={Battery}
                                         title="Recovery Mode"
                                         desc="Prioritize rest, lighten load, focus on essentials."
@@ -276,15 +286,14 @@ export function PlanWeekModal({ onClose, onApply, planWeek, context, defaultAllo
                                 exit={{ opacity: 0 }}
                                 className="flex items-center gap-2.5 whitespace-nowrap"
                             >
-                                <Loader2 className="w-4 h-4 animate-spin text-[var(--color-primary)] shrink-0" />
                                 <motion.span
                                     key={loadingStage}
                                     initial={{ opacity: 0, y: 5 }}
                                     animate={{ opacity: 1, y: 0 }}
                                     exit={{ opacity: 0, y: -5 }}
-                                    className="text-sm font-medium animate-crossfade-in"
+                                    className="busy-text text-sm font-medium"
                                 >
-                                    {loadingTexts[loadingStage]}
+                                    {LOADING_TEXTS[loadingStage]}
                                 </motion.span>
                             </motion.div>
                         )}
@@ -331,9 +340,16 @@ export function PlanWeekModal({ onClose, onApply, planWeek, context, defaultAllo
                                                     </p>
                                                     <div className="space-y-0.5">
                                                         {Object.entries(opt.analysis.unscheduled).map(([goal, mins]) => (
-                                                            <p key={goal} className="text-[10px] text-amber-800/80 dark:text-amber-200/70">
-                                                                • {goal}: {mins}m unfilled
-                                                            </p>
+                                                            <div key={goal}>
+                                                                <p className="text-[10px] text-amber-800/80 dark:text-amber-200/70">
+                                                                    • {goal}: {mins}m unfilled
+                                                                </p>
+                                                                {opt.analysis?.unscheduled_reasons?.[goal]?.length ? (
+                                                                    <p className="text-[9px] leading-snug pl-2.5 text-amber-800/55 dark:text-amber-200/45">
+                                                                        {opt.analysis.unscheduled_reasons[goal].join(' · ')}
+                                                                    </p>
+                                                                ) : null}
+                                                            </div>
                                                         ))}
                                                     </div>
                                                 </div>
@@ -346,11 +362,7 @@ export function PlanWeekModal({ onClose, onApply, planWeek, context, defaultAllo
                                         Back
                                     </LiquidGlassButton>
                                     <LiquidGlassButton variant="primary" size="md" className="flex-[2]" onClick={handleApply} disabled={!selectedOption || isApplying}>
-                                        {isApplying ? (
-                                            <span className="flex items-center gap-2">
-                                                <Loader2 className="w-4 h-4 animate-spin" /> Applying…
-                                            </span>
-                                        ) : 'Apply Plan'}
+                                        <BusyLabel isBusy={isApplying} busy="Applying…">Apply Plan</BusyLabel>
                                     </LiquidGlassButton>
                                 </div>
                             </motion.div>

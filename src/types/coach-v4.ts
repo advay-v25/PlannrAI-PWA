@@ -41,6 +41,12 @@ export interface ProposedOption {
     ledger: MutationLedger;
     recommended?: boolean;
     description?: string;
+    /** The block this removes. An option with either of these needs a second tap. */
+    replaces?: string;
+    /** "43 min instead of 120" */
+    shortened?: string;
+    /** Several changes at once, listed in the message. Shown as one button. */
+    plan?: boolean;
     tradeoff?: any;
     scenario_analysis?: string;
     preview?: any;

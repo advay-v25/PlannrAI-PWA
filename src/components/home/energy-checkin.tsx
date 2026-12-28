@@ -45,7 +45,7 @@ export function EnergyCheckin({ currentEnergy, currentMood, onCheckin }: EnergyC
                 animate={{ opacity: 1, y: 0 }}
                 className="space-y-2"
             >
-                <div className="flex items-center gap-3 rounded-2xl border border-[var(--glass-border)] bg-[var(--glass-bg)] px-4 py-3">
+                <div className="flex items-center gap-3 rounded-2xl border border-[var(--glass-border)] bg-[var(--glass-bg)] px-4 py-3 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-2.5">
                     <div className="flex gap-0.5">
                         {[1, 2, 3, 4, 5].map(level => (
                             <div
@@ -59,7 +59,7 @@ export function EnergyCheckin({ currentEnergy, currentMood, onCheckin }: EnergyC
                             />
                         ))}
                     </div>
-                    <MoodIcon className={cn("h-4 w-4", moodObj.color)} />
+                    <MoodIcon className={cn("h-4 w-4 max-md:shrink-0", moodObj.color)} />
                     <span className="text-xs text-[var(--text-secondary)]">
                         {energy < 3 
                             ? "Energy Forecasting: Low right now. Peak focus expected at 2 PM." 
@@ -67,7 +67,7 @@ export function EnergyCheckin({ currentEnergy, currentMood, onCheckin }: EnergyC
                     </span>
                     <button
                         onClick={() => setSubmitted(false)}
-                        className="ml-auto text-[10px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+                        className="ml-auto md:text-[10px] max-md:text-xs max-md:font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
                     >
                         Update
                     </button>
@@ -81,7 +81,9 @@ export function EnergyCheckin({ currentEnergy, currentMood, onCheckin }: EnergyC
                             animate={{ opacity: 1, height: 'auto' }}
                             exit={{ opacity: 0, height: 0 }}
                             className={cn(
-                                "rounded-2xl border px-4 py-3 flex items-center gap-3",
+                                "rounded-2xl border px-4 py-3 flex items-center gap-3 max-md:px-3.5 max-md:py-2 max-md:rounded-xl",
+                                // Two buttons do not fit beside it
+                                modeBanner.type === 'momentum' && "max-md:flex-wrap max-md:gap-y-1.5",
                                 modeBanner.type === 'recovery'
                                     ? "bg-orange-500/15 border-orange-500/30 dark:bg-orange-500/10 dark:border-orange-500/20"
                                     : modeBanner.type === 'momentum'
@@ -95,7 +97,7 @@ export function EnergyCheckin({ currentEnergy, currentMood, onCheckin }: EnergyC
                                 <Zap className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                             )}
                             <span className={cn(
-                                "text-xs font-medium flex-1",
+                                "text-xs font-medium flex-1", modeBanner.type === 'momentum' && "max-md:min-w-[70%]",
                                 modeBanner.type === 'recovery' ? "text-orange-700 dark:text-orange-400" : "text-emerald-700 dark:text-emerald-400"
                             )}>
                                 {modeBanner.message}
@@ -226,10 +228,10 @@ export function EnergyCheckin({ currentEnergy, currentMood, onCheckin }: EnergyC
         <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="rounded-[2rem] border border-[var(--glass-border)] bg-[var(--glass-bg)] p-6 backdrop-blur-xl"
+            className="rounded-[2rem] border border-[var(--glass-border)] bg-[var(--glass-bg)] p-6 backdrop-blur-xl max-md:rounded-xl max-md:p-3.5 max-md:pt-2.5"
         >
-            <div className="flex items-center gap-2 mb-4">
-                <div className="p-1.5 rounded-lg bg-[var(--color-primary-muted)]">
+            <div className="flex items-center gap-2 mb-4 max-md:mb-2">
+                <div className="p-1.5 max-md:p-0 max-md:bg-transparent rounded-lg bg-[var(--color-primary-muted)]">
                     <Zap className="w-4 h-4 text-[var(--color-primary)]" />
                 </div>
                 <h3 className="text-xs font-bold uppercase tracking-widest text-[var(--text-secondary)]">
@@ -237,26 +239,26 @@ export function EnergyCheckin({ currentEnergy, currentMood, onCheckin }: EnergyC
                 </h3>
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-3 gap-3 max-md:gap-2">
                 <button
                     onClick={() => handleSubmit(2, 'low')}
-                    className="flex flex-col items-center justify-center gap-2 p-4 rounded-xl border border-orange-500/20 bg-orange-500/10 hover:bg-orange-500/20 text-orange-400 transition-all group"
+                    className="flex flex-col max-md:flex-row items-center justify-center gap-2 p-4 max-md:h-11 max-md:p-0 rounded-xl border border-orange-500/20 bg-orange-500/10 hover:bg-orange-500/20 text-orange-400 transition-all group"
                 >
-                    <Frown className="w-6 h-6 group-hover:scale-110 transition-transform" />
+                    <Frown className="w-6 h-6 max-md:w-4 max-md:h-4 group-hover:scale-110 transition-transform" />
                     <span className="text-xs font-bold uppercase tracking-wider">Low</span>
                 </button>
                 <button
                     onClick={() => handleSubmit(3, 'good')}
-                    className="flex flex-col items-center justify-center gap-2 p-4 rounded-xl border border-blue-500/20 bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 transition-all group"
+                    className="flex flex-col max-md:flex-row items-center justify-center gap-2 p-4 max-md:h-11 max-md:p-0 rounded-xl border border-blue-500/20 bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 transition-all group"
                 >
-                    <Smile className="w-6 h-6 group-hover:scale-110 transition-transform" />
+                    <Smile className="w-6 h-6 max-md:w-4 max-md:h-4 group-hover:scale-110 transition-transform" />
                     <span className="text-xs font-bold uppercase tracking-wider">Optimal</span>
                 </button>
                 <button
                     onClick={() => handleSubmit(5, 'great')}
-                    className="flex flex-col items-center justify-center gap-2 p-4 rounded-xl border border-emerald-500/20 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 transition-all group"
+                    className="flex flex-col max-md:flex-row items-center justify-center gap-2 p-4 max-md:h-11 max-md:p-0 rounded-xl border border-emerald-500/20 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 transition-all group"
                 >
-                    <Zap className="w-6 h-6 group-hover:scale-110 transition-transform" />
+                    <Zap className="w-6 h-6 max-md:w-4 max-md:h-4 group-hover:scale-110 transition-transform" />
                     <span className="text-xs font-bold uppercase tracking-wider">High</span>
                 </button>
             </div>

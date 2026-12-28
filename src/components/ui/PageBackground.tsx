@@ -1,7 +1,7 @@
 'use client';
 
+import { useMounted } from '@/hooks/use-mounted';
 import { useTheme } from '@/components/theme-provider';
-import { useEffect, useState } from 'react';
 
 type PageBgColor    = 'orange' | 'purple' | 'teal' | 'pink';
 type PageBgVariant  = 'blob' | 'aurora' | 'horizon' | 'rising';
@@ -341,11 +341,7 @@ export function PageBackground({
   intensity = 'medium',
 }: Props) {
   const { theme, resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useMounted();
 
   // In light mode, reduce intensity by ~40% so glows don't look muddy/pastel-washed
   const baseMultiplier = MULT[intensity];

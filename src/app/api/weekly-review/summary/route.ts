@@ -50,8 +50,8 @@ export const GET = secureApiRoute(
             supabase.from('daily_logs')
                 .select('*')
                 .eq('user_id', context.userId)
-                .gte('date', format(startDate, 'yyyy-MM-dd'))
-                .lte('date', format(endDate, 'yyyy-MM-dd'))
+                .gte('log_date', format(startDate, 'yyyy-MM-dd'))
+                .lte('log_date', format(endDate, 'yyyy-MM-dd'))
         ]);
 
         if (blocksRes.error) return apiError('Failed to fetch schedule blocks', 500);

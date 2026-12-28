@@ -6,6 +6,8 @@ import { apiClient } from '@/lib/api-client';
 import type { ScheduleBlock, Goal, Commitment, HabitStack } from '@/types/database';
 import { useToast } from '@/components/ui/toast';
 import { useAppEvent } from '@/lib/events';
+import { markAfterMove } from '@/lib/calendar/moved-block';
+import { noRoomNote } from '@/lib/calendar/rescheduled';
 
 export type ViewMode = 'grid' | 'agenda';
 
@@ -23,6 +25,13 @@ export interface ConflictError {
     conflict: boolean;
     options: any[];
     pendingAction: { type: 'create' | 'move'; payload: any };
+}
+
+/** The block as the server will save it: moved ahead, it loses the mark it had at its old time. */
+function withChanges<B extends ScheduleBlock>(block: B, changes: Partial<ScheduleBlock>): B {
+    const now = new Date();
+    const mark = changes.status !== undefined ? {} : markAfterMove(block, { ...block, ...changes }, { date: format(now, 'yyyy-MM-dd'), time: format(now, 'HH:mm') });
+    return { ...block, ...mark, ...changes };
 }
 
 export function useCalendar(initialDate: Date = new Date()) {
@@ -60,6 +69,10 @@ export function useCalendar(initialDate: Date = new Date()) {
 
 
 
+    /** The first day of the week in `blocks`. */
+    const [loadedWeek, setLoadedWeek] = useState<string | null>(null);
+    const week = format(startOfWeek(selectedDate, { weekStartsOn: 1 }), 'yyyy-MM-dd');
+
     const loadData = useCallback(async () => {
         setState(prev => ({ ...prev, isLoading: true }));
         try {
@@ -77,6 +90,7 @@ export function useCalendar(initialDate: Date = new Date()) {
                 isLoading: false,
                 error: null
             });
+            setLoadedWeek(startStr);
         } catch (e: any) {
             console.error("Failed to load calendar", e);
             setState(prev => ({ ...prev, isLoading: false, error: e }));
@@ -171,7 +185,7 @@ export function useCalendar(initialDate: Date = new Date()) {
 
         setState(prev => ({
             ...prev,
-            blocks: prev.blocks.map(b => b.id === id ? { ...b, start_time: newStart, end_time: newEnd, date: targetDate } : b)
+            blocks: prev.blocks.map(b => b.id === id ? withChanges(b, { start_time: newStart, end_time: newEnd, date: targetDate }) : b)
         }));
 
         try {
@@ -205,21 +219,28 @@ export function useCalendar(initialDate: Date = new Date()) {
         }
     };
 
-    const updateBlock = async (id: string, updates: any) => {
+    /** False when the change was refused, for example because something is already at the new time. */
+    const updateBlock = async (id: string, updates: any): Promise<boolean> => {
         // Optimistic Update
         const originalBlocks = [...state.blocks];
         setState(prev => ({
             ...prev,
-            blocks: prev.blocks.map(b => b.id === id ? { ...b, ...updates } : b)
+            blocks: prev.blocks.map(b => b.id === id ? withChanges(b, updates) : b)
         }));
 
         try {
-            await apiClient.schedule.updateBlock(id, updates);
+            const res = await apiClient.schedule.updateBlock(id, updates) as { success?: boolean; errors?: string[] };
+            if (res?.success === false) {
+                const reason = res.errors?.[0] || '';
+                throw new Error(/^Overlap/.test(reason) ? 'Something is already at that time' : reason || 'Failed to update block');
+            }
             showToast("Block updated", "success");
+            return true;
         } catch (e: any) {
             // Revert
             setState(prev => ({ ...prev, blocks: originalBlocks }));
             showToast(e.message || "Failed to update block", "error");
+            return false;
         }
     };
 
@@ -425,7 +446,11 @@ export function useCalendar(initialDate: Date = new Date()) {
             if (result.version_id) setLastUndoToken(result.version_id);
             await loadData();
             const total = (result.added || 0);
-            showToast(`✅ Plan applied! ${total} blocks created.`, 'success');
+            const failed = result.failed?.length || 0;
+            const noRoom = noRoomNote(result.skipped);
+            const also = noRoom ? ` ${noRoom}` : '';
+            if (failed > 0) showToast(`Plan applied, but ${failed} block${failed === 1 ? '' : 's'} could not be saved.${also}`, 'error', noRoom ? 8000 : undefined);
+            else showToast(`✅ Plan applied! ${total} blocks created.${also}`, 'success', noRoom ? 8000 : undefined);
         } catch (e: any) {
             showToast(e?.message || "Failed to apply option", "error");
             throw e;
@@ -440,7 +465,7 @@ export function useCalendar(initialDate: Date = new Date()) {
     const undoLastCalendarAction = async () => {
         if (!lastUndoToken) return;
         try {
-            await apiClient.post('/api/patch/undo', { undo_token: lastUndoToken });
+            await apiClient.post('/api/calendar/undo', { version_id: lastUndoToken });
             setLastUndoToken(null);
             await loadData();
             showToast('Undone!', 'success');
@@ -492,6 +517,9 @@ export function useCalendar(initialDate: Date = new Date()) {
     const blocksForSelectedDate = state.blocks.filter(b => b.date === selectedDateStr);
 
     return {
+        /** The week that is shown has not arrived yet. */
+        isWaiting: loadedWeek !== week,
+        week,
         ...state,
         blocksForSelectedDate,
         selectedDate,

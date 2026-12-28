@@ -1,6 +1,12 @@
+import { orLog } from '@/lib/or-log';
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
+import { getUserToday } from '@/lib/timezone';
+import { parseISO } from 'date-fns';
+import { normalizeTravelMins } from '@/lib/calendar/travel';
+
+const TWO_MEALS = ['breakfast_lunch', 'lunch_dinner', 'breakfast_dinner'];
 
 const onboardingSchema = z.object({
     full_name: z.string().min(1, 'Name is required'),
@@ -14,7 +20,12 @@ const onboardingSchema = z.object({
     default_buffer_duration: z.number().optional().default(10),
     two_meals_selection: z.string().nullable().optional(),
     custom_meal_times: z.record(z.string(), z.string()).optional(),
-    commitments: z.array(z.any()).optional().default([]),
+    // Only the travel fields are validated here; the rest of each commitment
+    // is passed through as before.
+    commitments: z.array(z.object({
+        travel_time_before: z.number().int().min(0).max(60).optional().default(0),
+        travel_time_after: z.number().int().min(0).max(60).optional().default(0),
+    }).passthrough()).optional().default([]),
     goals: z.array(z.any()).optional().default([]),
     failure_modes: z.array(z.string()).optional().default([]),
     selected_variant_id: z.string().nullable().optional(),
@@ -65,6 +76,11 @@ export const POST = secureApiRoute(
         }
         console.log(`[API] Completing Onboarding for ${effectiveUserId}`);
 
+        // bio_data is saved whole: keep what is already there, such as the coach's name
+        const { data: existing, error: existingError } = await supabase
+            .from('profiles').select('bio_data').eq('id', effectiveUserId).maybeSingle();
+        if (existingError) throw new Error(`Profile read failed: ${existingError.message}`);
+
         // 1. Update Profile (Identity + Rhythm + Failure Modes)
         const { error: profileError } = await supabase
             .from('profiles')
@@ -79,13 +95,13 @@ export const POST = secureApiRoute(
                 meals_per_day,
                 // failure_modes and other rhythm metadata stored in bio_data
                 bio_data: {
+                    ...((existing?.bio_data as any) || {}),
                     failure_modes: failure_modes || [],
                     meal_timing: meal_timing || 'normal',
                     default_buffer_duration: default_buffer_duration || 10,
                     initialized_at: new Date().toISOString()
                 },
                 body_preferences: { chronotype: chronotype || 'bear' },
-                onboarding_complete: true,
                 updated_at: new Date().toISOString()
             });
 
@@ -135,8 +151,24 @@ export const POST = secureApiRoute(
             });
 
         if (prefError) {
-            console.error('Profile preferences update failed:', prefError);
+            throw new Error(`Preferences could not be saved: ${prefError.message}`);
         }
+        // On its own: without it the planner takes breakfast and dinner, and that is no reason to stop here
+        if (isTwoMeals && TWO_MEALS.includes(two_meals_selection)) {
+            await orLog(supabase.from('profile_preferences').update({ two_meals_selection })
+                .eq('user_id', effectiveUserId), 'which two meals were chosen');
+        }
+
+        // Onboarding is only complete once all of it is saved. If a later step fails, what
+        // the earlier ones added is taken out again, so that trying again adds nothing twice.
+        const added: Array<{ table: 'commitments' | 'goals'; ids: string[] }> = [];
+        const fail = async (what: string, message: string) => {
+            for (const { table, ids } of added) {
+                await orLog(supabase.from(table).delete().eq('user_id', effectiveUserId).in('id', ids), `the removal of ${table} after a failed onboarding`);
+            }
+            throw new Error(`${what} could not be saved: ${message}`);
+        };
+        let savedCommitments: any[] = [];
 
         // 2. Insert Commitments (Anchors)
         if (commitments && commitments.length > 0) {
@@ -148,33 +180,20 @@ export const POST = secureApiRoute(
                     start_time: c.start_time,
                     end_time: c.end_time,
                     days_of_week: c.days_of_week,
+                    travel_time_before: normalizeTravelMins(c.travel_time_before),
+                    travel_time_after: normalizeTravelMins(c.travel_time_after),
                     is_active: true
                 })))
                 .select();
 
-            if (commitmentsError) {
-                console.error('Commitments insert failed:', commitmentsError);
-            } else if (insertedComms) {
-                try {
-                    const { AnchorService } = await import('@/lib/calendar/anchor-service');
-                    // Materialize for the next 21 days so the initial week generation sees them
-                    const startDate = new Date();
-                    const endDate = new Date(startDate);
-                    endDate.setDate(endDate.getDate() + 21);
-                    
-                    for (const comm of insertedComms) {
-                        await AnchorService.materialize(effectiveUserId, comm, startDate, endDate, supabase as any);
-                    }
-                    console.log(`Materialized ${insertedComms.length} commitments for user ${effectiveUserId}`);
-                } catch (matError) {
-                    console.error('Failed to materialize commitments:', matError);
-                }
-            }
+            if (commitmentsError) await fail('Commitments', commitmentsError.message);
+            savedCommitments = insertedComms || [];
+            added.push({ table: 'commitments', ids: savedCommitments.map(c => c.id) });
         }
 
         // 3. Insert Goals
         if (goals && goals.length > 0) {
-            const { error: goalsError } = await supabase
+            const { error: goalsError, data: insertedGoals } = await supabase
                 .from('goals')
                 .insert(goals.map((g: any) => ({
                     user_id: effectiveUserId,
@@ -190,10 +209,28 @@ export const POST = secureApiRoute(
                         ? { time_of_day: g.preferred_time_of_day }
                         : null,
                     status: 'active'
-                })));
+                })))
+                .select('id');
 
-            if (goalsError) {
-                console.error('Goals insert failed:', goalsError);
+            if (goalsError) await fail('Goals', goalsError.message);
+            added.push({ table: 'goals', ids: (insertedGoals || []).map((g: any) => g.id) });
+        }
+
+        const { error: completeError } = await supabase
+            .from('profiles').update({ onboarding_complete: true }).eq('id', effectiveUserId);
+        if (completeError) await fail('Your setup', completeError.message);
+
+        // 4. Put the commitments on the calendar for the next 21 days, so the first week sees them.
+        // Planning a week does this again, so a failure here repairs itself.
+        const { AnchorService } = await import('@/lib/calendar/anchor-service');
+        const startDate = parseISO(await getUserToday(supabase, effectiveUserId));
+        const endDate = new Date(startDate);
+        endDate.setDate(endDate.getDate() + 21);
+        for (const commitment of savedCommitments) {
+            try {
+                await AnchorService.materialize(effectiveUserId, commitment, startDate, endDate, supabase as any);
+            } catch (e) {
+                console.error(`Failed to materialize commitment ${commitment.id}:`, e);
             }
         }
 

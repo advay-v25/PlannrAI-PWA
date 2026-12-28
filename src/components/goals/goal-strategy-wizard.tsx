@@ -1,3 +1,4 @@
+import { BusyLabel } from '@/components/ui/busy-label';
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -14,6 +15,8 @@ import {
     Check,
     Clock
 } from 'lucide-react';
+import { Handoff, LoadProblem } from '@/components/ui/handoff';
+import { Blank } from '@/components/ui/skeleton';
 import { GlassCard } from '@/components/ui/glass-card';
 import { GlassButton } from '@/components/ui/glass-button';
 import { apiClient } from '@/lib/api-client';
@@ -89,11 +92,11 @@ export function GoalStrategyWizard({ goal, isOpen, onClose, onStrategyApplied }:
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
-            <GlassCard className="w-full max-w-lg min-h-[500px] flex flex-col" padding="lg">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 max-md:p-3.5 bg-black/80 backdrop-blur-md">
+            <GlassCard className="w-full max-w-lg min-h-[500px] max-md:min-h-0 max-md:max-h-[calc(100dvh_-_28px)] short:min-h-0 short:max-h-[calc(100dvh_-_28px)] max-md:p-3.5 flex flex-col" padding="lg">
 
                 {/* Header */}
-                <div className="flex justify-between items-center mb-6">
+                <div className="flex justify-between items-center mb-6 max-md:mb-3">
                     <div className="flex items-center gap-2">
                         {step === 'review' && (
                             <button onClick={() => setStep('intro')} className="p-1 hover:bg-[var(--glass-bg)] dark:hover:bg-white/10 rounded-full mr-1">
@@ -153,18 +156,21 @@ export function GoalStrategyWizard({ goal, isOpen, onClose, onStrategyApplied }:
                                 initial={{ opacity: 0 }}
                                 animate={{ opacity: 1 }}
                                 exit={{ opacity: 0 }}
-                                className="flex-1 flex flex-col justify-center items-center text-center space-y-6"
+                                className="flex-1 min-h-0 overflow-hidden flex flex-col items-center text-center space-y-6"
                             >
-                                <div className="relative">
-                                    <div className="w-20 h-20 border-4 border-[var(--color-primary)]/30 border-t-[var(--color-primary)] rounded-full animate-spin" />
-                                    <div className="absolute inset-0 flex items-center justify-center">
-                                        <Sparkles className="w-8 h-8 text-[var(--color-primary)] animate-pulse" />
-                                    </div>
-                                </div>
                                 <div className="space-y-2">
-                                    <h3 className="text-lg font-medium">Consulting Expert Models...</h3>
+                                    <h3 className="busy-text text-lg font-medium">Consulting Expert Models...</h3>
                                     <p className="text-xs text-[var(--text-tertiary)]">Analyzing complexity, energy demand, and best practices.</p>
                                 </div>
+                                <Handoff
+                                    isLoading
+                                    what="the strategy"
+                                    className="w-full text-left"
+                                    skeleton={<Blank><Strategy strategy={STAND_IN} isGenerating={false} onAgain={nothing} onDone={nothing} /></Blank>}
+                                    problem={<LoadProblem text="The strategy takes longer than usual. It is still being made." />}
+                                >
+                                    {() => null}
+                                </Handoff>
                             </motion.div>
                         )}
 
@@ -177,88 +183,7 @@ export function GoalStrategyWizard({ goal, isOpen, onClose, onStrategyApplied }:
                                 exit={{ opacity: 0, scale: 1.05 }}
                                 className="flex-1 space-y-5 overflow-y-auto pr-2 custom-scrollbar"
                             >
-                                <div className="text-center space-y-2">
-                                    <div className="inline-flex p-3 rounded-full bg-emerald-500/10 text-emerald-400 mb-2">
-                                        <Check className="w-6 h-6" />
-                                    </div>
-                                    <h3 className="text-xl font-bold">Strategy Active</h3>
-                                </div>
-
-                                {/* One-liner */}
-                                <div className="p-4 rounded-xl bg-[var(--color-primary)]/10 border border-[var(--color-primary)]/20 text-center shadow-lg shadow-[var(--color-primary)]/5">
-                                    <h4 className="text-[var(--color-primary)] font-bold text-lg">&quot;{strategy.strategy_one_liner}&quot;</h4>
-                                </div>
-
-                                {/* Donna Note */}
-                                {strategy.donna_note && (
-                                    <div className="flex gap-2 text-xs text-blue-300 bg-blue-500/10 p-3 rounded-lg border border-blue-500/20">
-                                        <Brain className="w-4 h-4 shrink-0 mt-0.5" />
-                                        <span>{strategy.donna_note}</span>
-                                    </div>
-                                )}
-
-                                {/* Routine */}
-                                <div className="space-y-3">
-                                    <h5 className="text-xs font-bold uppercase text-[var(--text-tertiary)] flex items-center gap-2">
-                                        <Calendar className="w-4 h-4" /> {strategy.routine.frequency} Protocol
-                                        <span className="ml-auto text-[var(--color-primary)] flex items-center gap-1">
-                                            <Clock className="w-3 h-3" /> {strategy.routine.duration_mins}m
-                                        </span>
-                                    </h5>
-                                    <div className="space-y-2 text-sm bg-[var(--glass-bg)] dark:bg-white/5 p-4 rounded-xl border border-[var(--glass-border)] dark:border-white/5">
-                                        {strategy.routine.steps.map((s: string, i: number) => (
-                                            <div key={i} className="flex gap-3">
-                                                <span className="font-mono text-[var(--color-primary)] font-bold">{i + 1}.</span>
-                                                <span className="text-[var(--text-primary)] dark:text-white/90">{s}</span>
-                                            </div>
-                                        ))}
-                                    </div>
-                                    {strategy.routine.notes && (
-                                        <div className="flex gap-2 text-xs text-amber-300 bg-amber-500/10 p-3 rounded-lg border border-amber-500/20">
-                                            <AlertCircle className="w-4 h-4 shrink-0" />
-                                            {strategy.routine.notes}
-                                        </div>
-                                    )}
-                                </div>
-
-                                {/* Milestones */}
-                                <div className="space-y-3">
-                                    <h5 className="text-xs font-bold uppercase text-[var(--text-tertiary)] flex items-center gap-2">
-                                        <ArrowRight className="w-4 h-4" /> Milestones
-                                    </h5>
-                                    <div className="space-y-2 text-sm">
-                                        {strategy.milestones.map((m: string, i: number) => (
-                                            <div key={i} className="flex items-center gap-3 bg-[var(--glass-bg)] dark:bg-white/5 p-3 rounded-lg border border-[var(--glass-border)] dark:border-white/5">
-                                                <div className="w-6 h-6 rounded-full bg-[var(--color-primary)]/20 text-[var(--color-primary)] flex items-center justify-center text-xs font-bold">{i + 1}</div>
-                                                <span className="text-[var(--text-primary)] dark:text-white/80">{m}</span>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-
-                                {/* Checklist */}
-                                <div className="space-y-3">
-                                    <h5 className="text-xs font-bold uppercase text-[var(--text-tertiary)] flex items-center gap-2">
-                                        <List className="w-4 h-4" /> Pre-Flight Checklist
-                                    </h5>
-                                    <ul className="space-y-1 bg-[var(--glass-bg)] dark:bg-white/5 p-4 rounded-xl border border-[var(--glass-border)] dark:border-white/5">
-                                        {strategy.checklist.map((item: { text: string }, i: number) => (
-                                            <li key={i} className="flex items-start gap-3 text-sm">
-                                                <div className="w-4 h-4 mt-0.5 rounded border border-[var(--glass-border)] dark:border-white/20 shrink-0" />
-                                                <span className="text-[var(--text-primary)] dark:text-white/80">{item.text}</span>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                </div>
-
-                                <div className="flex gap-2 pt-2">
-                                    <GlassButton variant="ghost" onClick={handleGenerate} disabled={isGenerating} className="flex-shrink-0">
-                                        <RefreshCw className={`w-4 h-4 mr-1 ${isGenerating ? 'animate-spin' : ''}`} /> Regenerate
-                                    </GlassButton>
-                                    <GlassButton variant="primary" className="flex-1 h-12 text-base" onClick={onClose}>
-                                        Done <Check className="w-4 h-4 ml-2" />
-                                    </GlassButton>
-                                </div>
+                                <Strategy strategy={strategy} isGenerating={isGenerating} onAgain={handleGenerate} onDone={onClose} />
                             </motion.div>
                         )}
 
@@ -268,3 +193,101 @@ export function GoalStrategyWizard({ goal, isOpen, onClose, onStrategyApplied }:
         </div>
     );
 }
+
+function Strategy({ strategy, isGenerating, onAgain, onDone }: { strategy: GoalStrategy; isGenerating: boolean; onAgain: () => void; onDone: () => void }) {
+    return (
+        <div className="space-y-5">
+            <div className="text-center space-y-2">
+                <div className="inline-flex p-3 rounded-full bg-emerald-500/10 text-emerald-400 mb-2">
+                    <Check className="w-6 h-6" />
+                </div>
+                <h3 className="text-xl font-bold">Strategy Active</h3>
+            </div>
+
+            {/* One-liner */}
+            <div className="p-4 rounded-xl bg-[var(--color-primary)]/10 border border-[var(--color-primary)]/20 text-center shadow-lg shadow-[var(--color-primary)]/5">
+                <h4 className="text-[var(--color-primary)] font-bold text-lg">&quot;{strategy.strategy_one_liner}&quot;</h4>
+            </div>
+
+            {/* Donna Note */}
+            {strategy.donna_note && (
+                <div className="flex gap-2 text-xs text-blue-300 bg-blue-500/10 p-3 rounded-lg border border-blue-500/20">
+                    <Brain className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{strategy.donna_note}</span>
+                </div>
+            )}
+
+            {/* Routine */}
+            <div className="space-y-3">
+                <h5 className="text-xs font-bold uppercase text-[var(--text-tertiary)] flex items-center gap-2">
+                    <Calendar className="w-4 h-4" /> {strategy.routine.frequency} Protocol
+                    <span className="ml-auto text-[var(--color-primary)] flex items-center gap-1">
+                        <Clock className="w-3 h-3" /> {strategy.routine.duration_mins}m
+                    </span>
+                </h5>
+                <div className="space-y-2 text-sm bg-[var(--glass-bg)] dark:bg-white/5 p-4 rounded-xl border border-[var(--glass-border)] dark:border-white/5">
+                    {strategy.routine.steps.map((s: string, i: number) => (
+                        <div key={i} className="flex gap-3">
+                            <span className="font-mono text-[var(--color-primary)] font-bold">{i + 1}.</span>
+                            <span className="text-[var(--text-primary)] dark:text-white/90">{s}</span>
+                        </div>
+                    ))}
+                </div>
+                {strategy.routine.notes && (
+                    <div className="flex gap-2 text-xs text-amber-300 bg-amber-500/10 p-3 rounded-lg border border-amber-500/20">
+                        <AlertCircle className="w-4 h-4 shrink-0" />
+                        {strategy.routine.notes}
+                    </div>
+                )}
+            </div>
+
+            {/* Milestones */}
+            <div className="space-y-3">
+                <h5 className="text-xs font-bold uppercase text-[var(--text-tertiary)] flex items-center gap-2">
+                    <ArrowRight className="w-4 h-4" /> Milestones
+                </h5>
+                <div className="space-y-2 text-sm">
+                    {strategy.milestones.map((m: string, i: number) => (
+                        <div key={i} className="flex items-center gap-3 bg-[var(--glass-bg)] dark:bg-white/5 p-3 rounded-lg border border-[var(--glass-border)] dark:border-white/5">
+                            <div className="w-6 h-6 rounded-full bg-[var(--color-primary)]/20 text-[var(--color-primary)] flex items-center justify-center text-xs font-bold">{i + 1}</div>
+                            <span className="text-[var(--text-primary)] dark:text-white/80">{m}</span>
+                        </div>
+                    ))}
+                </div>
+            </div>
+
+            {/* Checklist */}
+            <div className="space-y-3">
+                <h5 className="text-xs font-bold uppercase text-[var(--text-tertiary)] flex items-center gap-2">
+                    <List className="w-4 h-4" /> Pre-Flight Checklist
+                </h5>
+                <ul className="space-y-1 bg-[var(--glass-bg)] dark:bg-white/5 p-4 rounded-xl border border-[var(--glass-border)] dark:border-white/5">
+                    {strategy.checklist.map((item: { text: string }, i: number) => (
+                        <li key={i} className="flex items-start gap-3 text-sm">
+                            <div className="w-4 h-4 mt-0.5 rounded border border-[var(--glass-border)] dark:border-white/20 shrink-0" />
+                            <span className="text-[var(--text-primary)] dark:text-white/80">{item.text}</span>
+                        </li>
+                    ))}
+                </ul>
+            </div>
+
+            <div className="flex gap-2 pt-2">
+                <GlassButton variant="ghost" onClick={onAgain} disabled={isGenerating} className="flex-shrink-0">
+                    <BusyLabel isBusy={isGenerating} busy="Working…"><RefreshCw className="w-4 h-4 mr-1" /> Regenerate</BusyLabel>
+                </GlassButton>
+                <GlassButton variant="primary" className="flex-1 h-12 text-base" onClick={onDone}>
+                    Done <Check className="w-4 h-4 ml-2" />
+                </GlassButton>
+            </div>
+        </div>
+    );
+}
+
+const nothing = () => {};
+/** Nobody sees this: only its shape. */
+const STAND_IN: GoalStrategy = {
+    strategy_one_liner: 'A little every day, and more before the test',
+    routine: { frequency: 'Daily', duration_mins: 45, steps: ['Look at the last notes', 'Practise one chapter', 'Write down what was hard'] },
+    milestones: ['First chapter done', 'Half of it done'],
+    checklist: [{ text: 'Books on the desk' }, { text: 'Phone away' }],
+};

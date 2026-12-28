@@ -1,5 +1,20 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
+/* In the calendar while it has a theme. Without one, nothing with this in front of it applies. */
+@custom-variant themed (.calendar-look &);
+/* A phone on its side: wide enough for the laptop's layout, but too low for its windows */
+@custom-variant short (@media (height < 32rem));
+
+/* As tall as what can be seen. On an iPhone 100vh is the height without the browser's bars, so more than
+   that. It is only here for browsers that do not know dvh: in one rule, the later line always wins. */
+@utility h-visible {
+  height: 100vh;
+  height: 100dvh;
+}
+@utility min-h-visible {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
 
 :root {
   /* ========================================
@@ -12,6 +27,23 @@
   --color-primary: hsl(16, 95%, 54%);       /* slightly muted, less bright */
   --color-primary-hover: hsl(16, 95%, 60%);
   --color-primary-soft: hsl(16, 95%, 40%);
+  --bubble-them-plain: #ebe7e2;
+  --bubble-them: var(--bubble-them-plain); /* Donna's side of the chat, unless a theme sets its own */
+
+  /* The calendar's own look. A theme sets these again, in src/lib/calendar-themes.ts */
+  --cal-plain: var(--color-bg-secondary);
+  --cal-plain-block: #ffffff;
+  --cal-plain-line: #e7e4dc;
+  --cal-block: var(--cal-plain-block);
+  --cal-line: var(--cal-plain-line);
+  --cal-mind: #7c6fc0;
+  --cal-body: #5f9377;
+  --cal-craft: #b9954c;
+  --cal-fixed: #6e7889;
+  --cal-meal: #b97f6e;
+  --cal-break: #8f8c84;
+  --cal-time: #8f8c84;
+  --cal-travel: #8f8c84;
   --color-primary-muted: hsla(16, 95%, 54%, 0.1);
   --color-primary-glow: hsla(16, 95%, 54%, 0.35);
 
@@ -188,6 +220,18 @@
 }
 
 .dark {
+  --bubble-them-plain: #1c1c22;
+  --bubble-them: var(--bubble-them-plain);
+  --cal-plain-block: #1b1b20;
+  --cal-plain-line: #2a2a31;
+  --cal-mind: #a99ce0;
+  --cal-body: #8fbfa3;
+  --cal-craft: #d6bb80;
+  --cal-fixed: #9aa4b5;
+  --cal-meal: #d6a797;
+  --cal-break: #8b8b96;
+  --cal-time: #8b8b96;
+  --cal-travel: #6f6f7a;
   --color-bg-primary: #050508;
   --color-bg-secondary: #0A0A0E;
   --color-bg-tertiary: #121218;
@@ -265,6 +309,21 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+/* The bar at the bottom of Home, on a phone, and what lies above it */
+.app-frame {
+  --home-bar-height: 58px;
+  /* The strip under the line at the bottom of an iPhone. Behind the keyboard while that is open. */
+  --safe-bottom: env(safe-area-inset-bottom);
+  --home-bar-bottom: max(10px, calc(env(safe-area-inset-bottom) - 4px));
+  --home-bar-top: calc(var(--home-bar-bottom) + var(--home-bar-height));
+}
+
+/* In the app only its content scrolls, never the page itself */
+html:has(.app-frame) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 body {
   margin: 0;
   background: var(--color-bg-primary);
@@ -277,6 +336,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   min-height: 100vh;
+  min-height: 100dvh;
   overflow-x: hidden;
 }
 
@@ -296,6 +356,57 @@ body::before {
   .dark body::before {
     background-image: radial-gradient(circle, rgba(255, 255, 255, 0.07) 1px, transparent 1px);
   }
+}
+
+/* The coach chat: a message appearing, and the typing dots */
+@keyframes coach-fade { from { opacity: 0; } }
+@keyframes coach-dot { 0%, 60%, 100% { opacity: 0.35; } 30% { opacity: 1; } }
+.coach-fade { animation: coach-fade 150ms ease-out; }
+.coach-dot { animation: coach-dot 1.2s infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .coach-fade, .coach-dot { animation: none; }
+}
+
+/* Its colours are the variables that src/lib/chat-themes.ts sets on the whole coach page.
+   Everything in it is opaque, because the background can be any colour at any point. */
+.chat-surface {
+  background: var(--chat-surface);
+  border: 1px solid var(--bubble-line);
+}
+button.chat-surface:hover:enabled,
+li.chat-surface:hover {
+  background: color-mix(in srgb, var(--chat-surface), var(--text-primary) 10%);
+}
+.chat-note {
+  width: fit-content;
+  padding: 2px 8px;
+  border: 1px solid var(--chat-note-line);
+  border-radius: 10px;
+  background: var(--chat-note);
+  color: var(--chat-note-text);
+  font-size: var(--text-xs);
+}
+/* Two rings, one light and one dark, so that one of them shows on any background */
+.chat-look :focus-visible,
+.calendar-look :focus-visible {
+  outline: 2px solid var(--chat-ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--chat-surface);
+}
+.chat-look .chat-focus-inside:focus-visible {
+  outline-offset: -2px;
+  box-shadow: none;
+}
+
+/* The calendar in a theme: no glass, because the background can be any colour at any point */
+.calendar-look * {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.calendar-look .plan-scaffold-dim > * {
+  opacity: 1;
+  filter: none;
 }
 
 @keyframes float {
@@ -660,9 +771,18 @@ textarea::placeholder {
   outline-offset: 2px;
 }
 
+/* The fill colour too: gradient headings are drawn with a transparent one */
 ::selection {
-  background: var(--color-primary-muted);
+  background: var(--color-primary-soft);
   color: white;
+  -webkit-text-fill-color: white;
+}
+
+.chat-bubble-me ::selection,
+.chat-bubble-me::selection {
+  background: var(--bubble-me-text);
+  color: var(--bubble-me);
+  -webkit-text-fill-color: var(--bubble-me);
 }
 
 /* ═══════════════════════════════════════
@@ -942,6 +1062,82 @@ textarea::placeholder {
   100% { transform: translateX(100%); }
 }
 
+/* ── Loading ─────────────────────────────────────────────────
+   One light goes over a whole skeleton. As a mask it is only on what is drawn, so it fits every theme. */
+.handoff-skeleton {
+  --skeleton: color-mix(in srgb, var(--text-primary) 13%, var(--color-bg-primary));
+  -webkit-mask: linear-gradient(105deg, #000 42%, rgb(0 0 0 / 0.5) 50%, #000 58%) 0 0 / 300% 100%;
+  mask: linear-gradient(105deg, #000 42%, rgb(0 0 0 / 0.5) 50%, #000 58%) 0 0 / 300% 100%;
+  animation: skeleton-light 1.8s linear infinite;
+}
+/* At first only what the page has in any case, like its title */
+.handoff-skeleton.is-quiet {
+  visibility: hidden;
+  animation: none;
+}
+.handoff-skeleton.is-quiet .skeleton-keep { visibility: visible; }
+@keyframes skeleton-light {
+  from { -webkit-mask-position: 100% 0; mask-position: 100% 0; }
+  to { -webkit-mask-position: 0 0; mask-position: 0 0; }
+}
+.handoff-in { animation: handoff-in 250ms ease-out both; }
+.handoff-out {
+  pointer-events: none;
+  animation: handoff-out 250ms ease-in both;
+}
+@keyframes handoff-in { from { opacity: 0; } }
+@keyframes handoff-out { to { opacity: 0; } }
+
+.skeleton-bar { background: var(--skeleton, color-mix(in srgb, var(--text-primary) 13%, var(--color-bg-primary))); }
+
+/* The real thing with bars for its text. The bar is a thick line through the words, so it is exactly
+   as long as they are, on every line. */
+.skeleton-blank, .skeleton-blank :not(.skeleton-keep, .skeleton-keep *) {
+  -webkit-text-fill-color: transparent !important;
+  text-shadow: none !important;
+  animation: none !important;
+  transition: none !important;
+}
+.skeleton-blank :is(h1, h2, h3, h4, p, dt, dd, span, label, strong, b, li, time, a, button):not(.sr-only, .skeleton-keep, .skeleton-keep *, :has(> :is(div, p, span, svg):only-child)),
+.skeleton-blank div:not(:has(*)),
+.skeleton-blank:not(:has(*)) {
+  text-decoration: line-through 0.72em var(--skeleton) !important;
+}
+.skeleton-blank :is(svg, img, video, canvas) { opacity: 0 !important; }
+.skeleton-blank :is(input, textarea)::placeholder { color: transparent !important; }
+.skeleton-blank :is(input, select, textarea)::-webkit-calendar-picker-indicator { opacity: 0; }
+.skeleton-blank :is(.bg-\[var\(--color-primary\)\], [role="switch"], [aria-checked]) {
+  background: var(--skeleton) !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* A button at work keeps its size, and a soft light goes over it. */
+:is(button, a):has(> .busy-label[data-busy]) {
+  position: relative;
+  overflow: hidden;
+}
+.busy-label[data-busy]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, color-mix(in srgb, currentColor 28%, transparent) 50%, transparent 65%);
+  animation: scifi-sweep 1.4s linear infinite;
+}
+/* The same for a line of text that says what is going on. */
+.busy-text {
+  -webkit-mask: linear-gradient(105deg, #000 42%, rgb(0 0 0 / 0.45) 50%, #000 58%) 0 0 / 300% 100%;
+  mask: linear-gradient(105deg, #000 42%, rgb(0 0 0 / 0.45) 50%, #000 58%) 0 0 / 300% 100%;
+  animation: skeleton-light 1.8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .busy-text,
+  .handoff-skeleton { animation: none; -webkit-mask: none; mask: none; }
+  .handoff-in, .handoff-out { animation-duration: 1ms; }
+  .busy-label[data-busy]::before { animation: none; content: none; }
+}
+
 .skeleton-shimmer {
   position: relative;
   overflow: hidden;
@@ -1095,6 +1291,53 @@ textarea::placeholder {
   }
 }
 
+/* ═══════════════════════════════════════
+   SIZES ON A PHONE
+   For the app, onboarding and the login pages (.phone-sizes), all in one place: the classes in
+   the components are the laptop's, and mean something smaller here. The front page has its own.
+   ═══════════════════════════════════════ */
+@media (width < 48rem) {
+  :root:has(.app-frame, .phone-sizes) {
+    /* Titles of cards and sections 16px, large figures 20px, titles of pages 22px */
+    --text-base: 0.875rem;
+    --text-lg: 1rem;
+    --text-xl: 1rem;
+    --text-2xl: 1.25rem;
+    --text-3xl: 1.375rem;
+    --text-4xl: 1.375rem;
+    --text-5xl: 1.375rem;
+    --text-6xl: 1.375rem;
+  }
+  /* Nothing is smaller than this, apart from the names in the bar at the bottom of Home */
+  .text-\[8px\], .text-\[9px\], .text-\[10px\], .text-\[10\.5px\] {
+    font-size: 11px;
+  }
+  input:not([type="checkbox"], [type="radio"], [type="range"]) {
+    font-size: 16px !important;
+  }
+  select, input:is([type="date"], [type="time"]) {
+    min-height: 44px;
+  }
+}
+/* Whatever is tapped has an area of at least 44px around its middle, however small it looks. In a
+   lower layer than the classes, so that a button that is placed by one stays where it is. One with an area of its own keeps that. */
+@layer base {
+  @media (width < 48rem) {
+    :where(.app-frame, .phone-sizes) :where(button, summary, a:not(p a)) {
+      position: relative;
+    }
+    :where(.app-frame, .phone-sizes) :where(button, summary, a:not(p a)):not([class*="after:"])::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, 44px);
+      height: max(100%, 44px);
+      transform: translate(-50%, -50%);
+    }
+  }
+}
+
 /* Visible scrollbar thumb helper inside editing areas (light mode) */
 .scrollbar-visible::-webkit-scrollbar {
   width: 6px !important;
@@ -1242,4 +1485,176 @@ textarea::placeholder {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/*
+ * A new look spreads out from the button that was tapped: src/lib/wipe.ts. The old one stays still
+ * underneath, and the browser's own fade between the two is off.
+ */
+::view-transition-image-pair(root) {
+  isolation: auto;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+  display: block;
+}
+/* While the look changes, nothing fades from its old colour into its new one. Animations go on. */
+.wiping,
+.wiping *,
+.wiping *::before,
+.wiping *::after {
+  transition: none !important;
+}
+
+/*
+ * Frosted glass that the page shines through, for what lies over it on a phone. Its text is in
+ * --glass-text and --glass-accent, which are readable on it over any page and any theme.
+ */
+.liquid-glass {
+  --glass-text: #27272a;
+  --glass-accent: hsl(16, 95%, 27%);
+  --glass-line: rgba(0, 0, 0, 0.12);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.1) 40%), rgba(250, 250, 252, 0.66);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow: inset 0 1px 0 #fff, 0 24px 60px rgba(0, 0, 0, 0.22);
+}
+.dark .liquid-glass {
+  --glass-text: #f4f4f5;
+  --glass-accent: hsl(18, 100%, 79%);
+  --glass-line: rgba(255, 255, 255, 0.14);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03) 40%), rgba(24, 24, 31, 0.66);
+  border-color: rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+/* A line right across the screen instead of a panel */
+.liquid-glass-line,
+.dark .liquid-glass-line {
+  border-width: 0 0 1px;
+  border-color: var(--glass-line);
+  box-shadow: none;
+}
+/* Also in the calendar with a theme, where all other glass is off */
+.liquid-glass,
+.calendar-look .liquid-glass {
+  -webkit-backdrop-filter: blur(26px) saturate(190%) !important;
+  backdrop-filter: blur(26px) saturate(190%) !important;
+}
+
+/* The menu on a phone: src/components/navigation/phone-menu.tsx. Closed, the panel is cut down to its button. */
+.phone-menu {
+  --top: calc(env(safe-area-inset-top) + var(--page-top, 0px) + 6px);
+  --spring: cubic-bezier(0.25, 1.1, 0.35, 1);
+}
+.phone-menu-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: rgba(0, 0, 0, 0.28);
+  opacity: 0;
+  pointer-events: none;
+  touch-action: none;
+  transition: opacity 300ms;
+}
+.phone-menu-panel {
+  position: fixed;
+  top: var(--top);
+  left: 10px;
+  z-index: 71;
+  width: 226px;
+  pointer-events: none;
+}
+/* The shadow of the glass, which would be cut off with it */
+.phone-menu-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 24px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.phone-menu-panel ul {
+  position: relative;
+  max-height: calc(100dvh - var(--top) - env(safe-area-inset-bottom) - 10px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 48px 8px 8px;
+  border-radius: 24px;
+  clip-path: inset(0 calc(100% - 38px) calc(100% - 38px) 0 round 13px);
+  opacity: 0;
+  transition: clip-path 280ms cubic-bezier(0.4, 0, 0.2, 1), opacity 100ms 200ms;
+}
+.phone-menu-panel li {
+  opacity: 0;
+  transform: translateX(-14px);
+  transition: opacity 120ms, transform 200ms;
+}
+.phone-menu-button {
+  position: fixed;
+  top: var(--top);
+  left: 10px;
+  z-index: 30;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--glass-border);
+  border-radius: 13px;
+  background: var(--glass-bg);
+  color: var(--text-primary);
+  /* It stays over the panel until that is back in it */
+  transition: border-color 200ms, background-color 200ms, opacity 200ms, visibility 200ms, z-index 0s 300ms;
+}
+.phone-menu-button path {
+  transform-box: view-box;
+  transform-origin: center;
+  transition: transform 350ms var(--spring), opacity 150ms;
+}
+.phone-menu-dot { transition: opacity 150ms; }
+.phone-menu.is-away .phone-menu-button {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.phone-menu.is-open .phone-menu-veil {
+  opacity: 1;
+  pointer-events: auto;
+}
+.phone-menu.is-open .phone-menu-panel { pointer-events: auto; }
+.phone-menu.is-open .phone-menu-panel::before {
+  opacity: 1;
+  transition: opacity 250ms 200ms;
+}
+.phone-menu.is-open .phone-menu-panel ul {
+  clip-path: inset(0 round 24px);
+  opacity: 1;
+  transition: clip-path 450ms var(--spring), opacity 80ms;
+}
+.phone-menu.is-open .phone-menu-panel li {
+  opacity: 1;
+  transform: none;
+  transition: opacity 250ms calc(var(--i) * 24ms + 90ms), transform 350ms cubic-bezier(0.2, 1.2, 0.4, 1) calc(var(--i) * 24ms + 90ms);
+}
+.phone-menu.is-open .phone-menu-button {
+  z-index: 72;
+  border-color: transparent;
+  background-color: transparent;
+  transition: border-color 200ms, background-color 200ms, z-index 0s;
+}
+.phone-menu.is-open .phone-menu-button path:nth-child(1) { transform: translateY(6px) rotate(45deg); }
+.phone-menu.is-open .phone-menu-button path:nth-child(2) { opacity: 0; transform: scaleX(0.3); }
+.phone-menu.is-open .phone-menu-button path:nth-child(3) { transform: translateY(-6px) rotate(-45deg); }
+.phone-menu.is-open .phone-menu-dot { opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .phone-menu .phone-menu-panel ul,
+  .phone-menu .phone-menu-panel::before,
+  .phone-menu .phone-menu-veil {
+    clip-path: none;
+    transition: opacity 150ms !important;
+  }
+  .phone-menu .phone-menu-panel li { transform: none; }
+  .phone-menu .phone-menu-button path { transition: none; }
 }

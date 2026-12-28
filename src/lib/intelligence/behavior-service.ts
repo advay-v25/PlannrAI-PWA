@@ -1,5 +1,7 @@
 import { createClient } from '@/lib/supabase/server';
 import { SupabaseClient } from '@supabase/supabase-js';
+import { getUserToday } from '@/lib/timezone';
+import { orLog } from '@/lib/or-log';
 
 export type BehaviorAction = 'complete' | 'miss' | 'reschedule' | 'overrun' | 'accept_suggestion' | 'reject_suggestion' | 'delete';
 
@@ -49,7 +51,7 @@ export class BehaviorService {
     }
 
     private static async triggerRecoveryResonance(userId: string, client: SupabaseClient) {
-        const date = new Date().toISOString().split('T')[0];
+        const date = await getUserToday(client, userId);
 
         // Boost cognitive load for the day
         const { data: stats } = await client
@@ -60,22 +62,22 @@ export class BehaviorService {
             .single();
 
         if (stats) {
-            await client
+            await orLog(client
                 .from('daily_stats')
                 .update({
                     cognitive_load_score: Math.min(10, (stats.cognitive_load_score || 0) + 4),
                     dominant_mode: 'recovery'
                 })
-                .eq('id', stats.id);
+                .eq('id', stats.id), 'the load for today');
         } else {
-            await client
+            await orLog(client
                 .from('daily_stats')
                 .insert({
                     user_id: userId,
                     date: date,
                     cognitive_load_score: 8,
                     dominant_mode: 'recovery'
-                });
+                }), 'the load for today');
         }
     }
 }

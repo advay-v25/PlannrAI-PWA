@@ -1,6 +1,7 @@
 
 import { SupabaseClient } from '@supabase/supabase-js';
-import { startOfDay, addDays, subDays, format } from 'date-fns';
+import { addDays, parseISO, subDays, format } from 'date-fns';
+import { getUserToday } from '@/lib/timezone';
 
 export interface FeatureContextOptions {
     includeChatHistory?: boolean;
@@ -47,7 +48,7 @@ export async function buildFeatureContext(
         weekDays = 3,
     } = options;
 
-    const today = startOfDay(new Date());
+    const today = parseISO(await getUserToday(supabase, userId));
     const endDate = addDays(today, weekDays);
     const startStr = format(today, 'yyyy-MM-dd');
     const endStr = format(endDate, 'yyyy-MM-dd');
@@ -110,7 +111,7 @@ export async function buildFeatureContext(
     let habitStacksPromise = Promise.resolve({ data: [] });
     if (includeHabitStacks) {
         habitStacksPromise = supabase.from('habit_stacks')
-            .select('name, trigger_habit, action_habit, preferred_window, action_duration_mins')
+            .select('trigger_habit, action_habit, preferred_window, action_duration_mins')
             .eq('user_id', userId)
             .eq('enabled', true) as any;
     }

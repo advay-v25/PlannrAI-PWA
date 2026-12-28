@@ -198,7 +198,7 @@ export class PatchService {
             .insert({
                 user_id: userId,
                 week_start: range.start,
-                source: 'manual_patch',
+                source: 'manual',
                 reason: patch.reason,
                 snapshot_before: beforeBlocks,
                 snapshot_after: afterBlocks,
@@ -259,56 +259,58 @@ export class PatchService {
         }
 
         // 2. Restore Snapshot Before
-        const snapshot = version.snapshot_before as ScheduleBlock[];
-        if (!snapshot) {
+        if (!version.snapshot_before) {
             throw new Error('No snapshot_before found in version');
         }
+        const snapshot = (version.snapshot_before as ScheduleBlock[]).filter(b => b.date >= range.start && b.date <= range.end);
 
         // 3. Apply Snapshot (Accurate Restore)
         const snapshotIds = new Set(snapshot.map(b => b.id));
 
         // 3.1 Fetch current blocks in range
-        const { data: currentBlocks } = await supabase
+        const { data: currentBlocks, error: readError } = await supabase
             .from('schedule_blocks')
-            .select('id')
+            .select('*')
             .eq('user_id', userId)
             .gte('date', range.start)
             .lte('date', range.end);
+        if (readError) throw new Error(`Undo could not read the calendar: ${readError.message}`);
 
-        // 3.2 Delete blocks not in snapshot
-        if (currentBlocks && currentBlocks.length > 0) {
-            const idsToDelete = currentBlocks
-                .filter(b => !snapshotIds.has(b.id))
-                .map(b => b.id);
+        // What was ticked off or missed since then really happened, so it keeps its mark
+        const marks = new Map((currentBlocks || []).filter(b => b.status && b.status !== 'planned').map(b => [b.id, b.status]));
 
-            if (idsToDelete.length > 0) {
-                await supabase.from('schedule_blocks')
-                    .delete()
-                    .in('id', idsToDelete);
-            }
-        }
-
-        // 3.3 Upsert snapshot blocks
+        // 3.2 Put the old blocks back first, so a failure here leaves the calendar as it was
         if (snapshot.length > 0) {
             const { error: upsertError } = await supabase.from('schedule_blocks')
-                .upsert(snapshot.map(b => ({
-                    ...b,
-                    updated_at: new Date().toISOString()
-                })));
+                .upsert(snapshot.map(b => ({ ...b, user_id: userId, status: marks.get(b.id) ?? b.status })));
 
             if (upsertError) throw new Error(`Undo restore failed: ${upsertError.message}`);
         }
 
+        // 3.3 Delete what was added since, but never something the user has done
+        const idsToDelete = (currentBlocks || [])
+            .filter(b => !snapshotIds.has(b.id) && b.status !== 'done')
+            .map(b => b.id);
+        if (idsToDelete.length > 0) {
+            const { error: deleteError } = await supabase.from('schedule_blocks')
+                .delete()
+                .eq('user_id', userId)
+                .in('id', idsToDelete);
+            if (deleteError) throw new Error(`Undo could not remove the newer blocks: ${deleteError.message}`);
+        }
+
         // 4. Create Undo Entry
-        await supabase.from('schedule_versions').insert({
+        // An empty snapshot_before here would make undoing the undo clear the whole range
+        const { error: logError } = await supabase.from('schedule_versions').insert({
             user_id: userId,
             week_start: range.start,
             source: 'undo',
             reason: `Undo version ${version.id}`,
-            snapshot_before: [],
+            snapshot_before: currentBlocks || [],
             snapshot_after: snapshot,
             request_id: requestId
         });
+        if (logError) console.error('[PatchService] Could not record the undo:', logError.message);
 
         return {
             ok: true,

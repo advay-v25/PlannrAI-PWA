@@ -4,6 +4,7 @@ import { Layers, Flame, CheckCircle2, ChevronRight, Construction } from 'lucide-
 import { HabitStackModal } from './habit-stack-modal';
 import { createClient } from '@/lib/supabase/client';
 import { useToast } from '@/components/ui/toast';
+import { format } from 'date-fns';
 
 export function HabitStackTile({ isPreview }: { isPreview: boolean }) {
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -35,7 +36,7 @@ export function HabitStackTile({ isPreview }: { isPreview: boolean }) {
         if (!isPreview || notified || stacks.length === 0) return;
         
         const now = new Date();
-        const todayStr = now.toISOString().split('T')[0];
+        const todayStr = format(now, 'yyyy-MM-dd');
         const isMorning = now.getHours() < 12;
         
         if (isMorning) {
@@ -108,13 +109,13 @@ export function HabitStackTile({ isPreview }: { isPreview: boolean }) {
                             {hasMorning && (
                                 <div className="flex items-center justify-between text-sm">
                                     <span className="text-[var(--text-secondary)]">Morning</span>
-                                    <CheckCircle2 className={`w-4 h-4 ${stacks.find(s => s.preferred_window === 'morning')?.last_completed?.startsWith(new Date().toISOString().split('T')[0]) ? 'text-green-500' : 'text-[var(--glass-border)]'}`} />
+                                    <CheckCircle2 className={`w-4 h-4 ${stacks.find(s => s.preferred_window === 'morning')?.last_completed?.startsWith(format(new Date(), 'yyyy-MM-dd')) ? 'text-green-500' : 'text-[var(--glass-border)]'}`} />
                                 </div>
                             )}
                             {hasEvening && (
                                 <div className="flex items-center justify-between text-sm">
                                     <span className="text-[var(--text-secondary)]">Wind Down</span>
-                                    <CheckCircle2 className={`w-4 h-4 ${stacks.find(s => s.preferred_window === 'evening')?.last_completed?.startsWith(new Date().toISOString().split('T')[0]) ? 'text-green-500' : 'text-[var(--glass-border)]'}`} />
+                                    <CheckCircle2 className={`w-4 h-4 ${stacks.find(s => s.preferred_window === 'evening')?.last_completed?.startsWith(format(new Date(), 'yyyy-MM-dd')) ? 'text-green-500' : 'text-[var(--glass-border)]'}`} />
                                 </div>
                             )}
                         </div>

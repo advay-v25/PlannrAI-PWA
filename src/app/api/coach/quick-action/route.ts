@@ -1,6 +1,17 @@
 import { NextResponse } from 'next/server';
 import { secureApiRoute, SecureApiContext } from '@/lib/security/api-protection';
-import { DEFAULT_TIMEZONE } from '@/lib/timezone';
+import { z } from 'zod';
+import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
+import { getCoachDay, getOrCreateDayConversation } from '@/lib/coach/day-conversation';
+import { saveCoachMessage, touchConversation } from '@/lib/coach/messages';
+import { pendingOf, saveMetadata } from '@/lib/coach/pending';
+import { withOfferState } from '@/lib/coach/offers';
+import { rescheduleMissed } from '@/lib/coach/reschedule-missed';
+import { listNames, moveLine as describeMove, QUICK_ACTION_LABELS, shortenedNote } from '@/lib/coach/wording';
+import { resolveDaySettings } from '@/lib/calendar/context-builder';
+import { getCommitmentTravel, mergeIntervals, occupiedRanges } from '@/lib/calendar/travel';
+
+const BlockIds = z.array(z.string().uuid()).min(1).max(20);
 
 export const maxDuration = 30; // Well within Vercel's limit — pure TS, no AI
 
@@ -36,18 +47,22 @@ interface Block {
     block_type: string;
     status: string;
     goal_id?: string | null;
+    commitment_id?: string | null;
+    meta?: Record<string, any> | null;
 }
 
 interface Goal {
     id: string;
     title: string;
     pillar: string;
-    priority: number | string;
+    importance?: string | null;
+    priority?: number | string | null;
 }
 
 /**
  * Find a free slot on `date` that fits `durationMins` (minimum 30).
- * Respects wake, morning_routine, sleep, wind_down, and all occupied blocks.
+ * Respects wake, morning_routine, sleep, wind_down, and all occupied blocks
+ * (anchors include their travel time, resolved across the day).
  */
 function findFreeSlot(
     allBlocks: Block[],
@@ -71,13 +86,14 @@ function findFreeSlot(
 
     let cursor = scheduleStart;
     if (notBeforeTime) {
-        cursor = Math.max(cursor, timeToMinutes(notBeforeTime));
+        // Next quarter hour: a suggested start should not be the current minute
+        cursor = Math.max(cursor, Math.ceil(timeToMinutes(notBeforeTime) / 15) * 15);
     }
 
-    const dayBlocks = allBlocks
-        .filter(b => b.date === date && b.status !== 'missed')
-        .map(b => ({ start: timeToMinutes(b.start_time), end: timeToMinutes(b.end_time) }))
-        .sort((a, b) => a.start - b.start);
+    const dayBlocks = mergeIntervals(occupiedRanges(
+        allBlocks.filter(b => b.date === date && b.status !== 'missed'),
+        { wakeTime, sleepStart: sleepTime }
+    ));
 
     for (const block of dayBlocks) {
         if (block.end <= cursor) continue;
@@ -111,7 +127,8 @@ function findFreeSlot(
 }
 
 function isHighPriority(goal: Goal): boolean {
-    const p = goal.priority;
+    // `importance` is what the app writes; `priority` sits at its default
+    const p = goal.importance ?? goal.priority;
     if (typeof p === 'number') return p >= 7;
     if (typeof p === 'string') return p === 'high';
     return false;
@@ -128,103 +145,97 @@ function hasBodyBlockOnDay(allBlocks: Block[], goals: Goal[], date: string): boo
 export const POST = secureApiRoute(
     async (context: SecureApiContext, body: any) => {
         const { user, supabase } = context;
-        const { action, clientDate, clientTime, clientTimezone } = body as {
+        const { action, block_ids, clientDate, clientTime, clientTimezone } = body as {
             action: string;
+            block_ids?: unknown;     // only for reschedule_missed
             clientDate?: string;     // "YYYY-MM-DD" in user's local timezone — sent by browser
             clientTime?: string;     // "HH:MM" 24h in user's local timezone — sent by browser
             clientTimezone?: string; // IANA timezone string e.g. "Asia/Kolkata"
         };
 
-        if (!action || !['reduce_today_load', 'fix_today_schedule', 'do_more_today'].includes(action)) {
+        if (!action || !['reduce_today_load', 'fix_today_schedule', 'do_more_today', 'reschedule_missed'].includes(action)) {
             return NextResponse.json({ success: false, error: 'Invalid action' }, { status: 400 });
         }
 
-        const QUICK_ACTION_LABELS: Record<string, string> = {
-            reduce_today_load: "Reduce Today's Load",
-            fix_today_schedule: "Fix Today's Schedule",
-            do_more_today: "Do More Today",
-        };
-        const quickLabel = QUICK_ACTION_LABELS[action];
+        const missed = action === 'reschedule_missed' ? BlockIds.safeParse(block_ids) : null;
+        if (missed && !missed.success) {
+            return NextResponse.json({ success: false, error: 'Invalid block_ids' }, { status: 400 });
+        }
 
-        // Persist the quick action as a coach conversation so it shows up in the
-        // Coach Hub sidebar and reloads read-only — exactly like manual prompts.
-        const persistQuickChat = async (summary: string, ops: any[], impact: string, customOptions?: any[]): Promise<{ conversationId: string | null; optionId: string }> => {
-            const optionId = 'opt_quick_1';
-            try {
-                const nowIso = new Date().toISOString();
-                const { data: conv, error: convError } = await supabase
-                    .from('coach_conversations')
-                    .insert({
-                        user_id: user.id,
-                        status: 'active',
-                        started_at: nowIso,
-                        last_message_at: nowIso,
-                        primary_topic: quickLabel,
-                        total_messages: 2,
-                    })
-                    .select('id')
-                    .single();
+        let quickLabel = QUICK_ACTION_LABELS[action as keyof typeof QUICK_ACTION_LABELS];
 
-                if (convError || !conv) {
-                    console.warn('[QuickAction] Failed to create conversation:', convError);
-                    return { conversationId: null, optionId };
-                }
+        const coachDay = await getCoachDay(supabase, user.id, clientTimezone);
 
-                await supabase.from('coach_messages').insert({
-                    conversation_id: conv.id,
-                    user_id: user.id,
-                    role: 'user',
-                    content: quickLabel,
-                    created_at: nowIso,
+        // Saved in the day's chat like anything typed there. The browser shows exactly these rows.
+        const persistQuickChat = async (summary: string, ops: any[], impact: string, customOptions?: any[]) => {
+            const conversation = await getOrCreateDayConversation(supabase, user.id, coachDay.day);
+            const userMessage = await saveCoachMessage(supabase, {
+                conversation_id: conversation.id, user_id: user.id, role: 'user', content: quickLabel,
+            });
+
+            const offered = customOptions?.length ? customOptions : (ops.length === 0 ? null : [{
+                id: 'opt_quick_1',
+                title: 'Do it',
+                impact,
+                plan: true,
+                recommended: true,
+                ledger: { ops, reason: quickLabel },
+            }]);
+            const options = offered && await withOfferState(supabase, user.id, offered);
+            const reply = await saveCoachMessage(supabase, {
+                conversation_id: conversation.id, user_id: user.id, role: 'assistant', content: summary,
+                mode: options ? 'propose' : 'acknowledge', options,
+            });
+            // So "yes" and "the second one" work here too
+            if (options || pendingOf(conversation)) {
+                await saveMetadata(supabase, user.id, conversation, {
+                    pending: options && reply ? { request: null, asked: ['open'], message_id: reply.id } : null,
                 });
-
-                let finalOptions = customOptions || null;
-                if (!finalOptions && ops.length > 0) {
-                    finalOptions = [{
-                        id: optionId,
-                        title: quickLabel,
-                        description: summary,
-                        impact,
-                        recommended: true,
-                        ledger: {
-                            ops,
-                            operations: ops,
-                            undoable: true,
-                            scope: 'week',
-                            reason: quickLabel,
-                            requires_confirmation: false,
-                        },
-                    }];
-                }
-
-                await supabase.from('coach_messages').insert({
-                    conversation_id: conv.id,
-                    user_id: user.id,
-                    role: 'assistant',
-                    content: summary,
-                    mode: finalOptions ? 'propose' : 'normal',
-                    options: finalOptions,
-                    created_at: new Date(Date.now() + 1000).toISOString(),
-                });
-
-                return { conversationId: conv.id, optionId };
-            } catch (e) {
-                console.error('[QuickAction] Failed to persist conversation:', e);
-                return { conversationId: null, optionId };
             }
+            await touchConversation(supabase, user.id, conversation.id);
+            return { conversation_id: conversation.id, day: coachDay.day, messages: [userMessage, reply].filter(Boolean) };
         };
+
+        // ── BRANCH: reschedule_missed ─────────────────────────────────────────
+        if (missed) {
+            const { date } = nowInTimezone(coachDay.timezone);
+            const plan = await rescheduleMissed(supabase, user.id, [...new Set(missed.data)], { date, time: coachDay.time });
+            quickLabel = plan.said;
+            const options = plan.ops.length === 0 ? undefined : [{
+                id: 'opt_quick_1', title: 'Do it', plan: true, recommended: true,
+                impact: `${plan.ops.length} block${plan.ops.length === 1 ? '' : 's'} rescheduled`,
+                // Asking again in words would lose which blocks they were
+                again: 'Open your daily review again and pick them there.',
+                ledger: { ops: plan.ops, reason: plan.said },
+            }];
+            const saved = await persistQuickChat(plan.reply, plan.ops, '', options);
+            return NextResponse.json({ success: true, summary: plan.reply, ops: plan.ops, ...saved });
+        }
 
         // ── Profile: timezone + sleep/routine settings ────────────────────────
-        const { data: profile } = await supabase
-            .from('profiles')
-            .select('timezone, sleep_start, sleep_end, wind_down_mins, morning_routine_mins, first_name')
-            .eq('id', user.id)
-            .single();
+        const [profileRes, prefsRes] = await Promise.all([
+            supabase
+                .from('profiles')
+                .select('timezone, sleep_start, sleep_end, wind_down_mins, morning_routine_mins')
+                .eq('id', user.id)
+                .single(),
+            supabase
+                .from('profile_preferences')
+                .select('wake_time, sleep_start, wind_down_min, morning_routine_min')
+                .eq('user_id', user.id)
+                .maybeSingle(),
+        ]);
+        if (profileRes.error) console.error('[QuickAction] Profile query failed:', profileRes.error.message);
+        if (prefsRes.error) console.error('[QuickAction] Preferences query failed:', prefsRes.error.message);
+        const profile = profileRes.data;
 
-        const wakeTime = profile?.sleep_end || '07:00';
-        const sleepTime = profile?.sleep_start || '23:00';
-        const windDownMins = profile?.wind_down_mins || 30;
-        const morningRoutineMins = profile?.morning_routine_mins || 0;
+        // Same precedence as the planner: settings edits land in profile_preferences
+        const {
+            sleep_end: wakeTime,
+            sleep_start: sleepTime,
+            wind_down_mins: windDownMins,
+            morning_routine_mins: morningRoutineMins,
+        } = resolveDaySettings(profile || {}, prefsRes.data || {});
 
         const now = new Date();
 
@@ -249,22 +260,50 @@ export const POST = secureApiRoute(
         const weekStart = remainingDates[0];
         const weekEnd = remainingDates[remainingDates.length - 1];
 
-        const [goalsRes, weekBlocksRes] = await Promise.all([
+        const [goalsRes, weekBlocksRes, commitmentsRes] = await Promise.all([
             supabase.from('goals')
-                .select('id, title, pillar, priority')
+                .select('id, title, pillar, importance, priority')
                 .eq('user_id', user.id)
                 .eq('status', 'active'),
             supabase.from('schedule_blocks')
-                .select('id, date, start_time, end_time, title, context, block_type, status, goal_id')
+                .select('id, date, start_time, end_time, title, context, block_type, status, goal_id, commitment_id, meta')
                 .eq('user_id', user.id)
                 .gte('date', weekStart)
                 .lte('date', weekEnd)
                 .order('date').order('start_time'),
+            supabase.from('commitments')
+                .select('id, title, start_time, end_time, days_of_week, travel_time_before, travel_time_after')
+                .eq('user_id', user.id)
+                .eq('is_active', true),
         ]);
 
         const goals: Goal[] = goalsRes.data || [];
-        const allBlocks: Block[] = weekBlocksRes.data || [];
+        // Commitments are projected as anchors for every day in range, carrying
+        // their travel time, so no slot finder below can place a block inside
+        // someone's commute — even where no materialized anchor block exists.
+        const commitmentAnchors: Block[] = [];
+        for (const date of remainingDates) {
+            const dow = new Date(date + 'T12:00:00').getDay();
+            for (const c of commitmentsRes.data || []) {
+                if (!(c.days_of_week || []).includes(dow)) continue;
+                const { before, after } = getCommitmentTravel(c);
+                commitmentAnchors.push({
+                    id: `virt-cmt-${c.id}-${date}`,
+                    date,
+                    start_time: c.start_time,
+                    end_time: c.end_time,
+                    title: c.title,
+                    block_type: 'anchor',
+                    status: 'planned',
+                    commitment_id: c.id,
+                    meta: { travel_before: before, travel_after: after },
+                });
+            }
+        }
+        const allBlocks: Block[] = [...(weekBlocksRes.data || []), ...commitmentAnchors];
         const todayBlocks = allBlocks.filter(b => b.date === today);
+
+        const moveLine = (block: Block, date: string, start: string, end: string) => describeMove(block, date, start, end, today);
 
         // ── BRANCH: reduce_today_load ─────────────────────────────────────────
         if (action === 'reduce_today_load') {
@@ -341,32 +380,29 @@ export const POST = secureApiRoute(
                 }
             }
 
-            const keptNames = highPriorityKept.map(b => `"${b.title || b.context}"`).join(', ');
-            const movedLines = movedResults.map(r =>
-                `• "${r.block.title || r.block.context}" → ${r.dayName} at ${fmt24(r.toStart)}–${fmt24(r.toEnd)}`
-            ).join('\n');
-            const droppedLines = droppedResults.map(b =>
-                `• "${b.title || b.context}" — no space found this week, removed from schedule`
-            ).join('\n');
+            const keptNames = highPriorityKept.map(b => b.title || b.context || 'a block');
+            const movedLines = movedResults.map(r => moveLine(r.block, r.toDate, r.toStart, r.toEnd));
 
-            let summary = '';
+            let summary: string;
             if (candidates.length === 0) {
-                summary = `Your schedule only has high-priority blocks today — there's nothing low-priority to move. Your day stays as-is.`;
+                summary = keptNames.length > 0
+                    ? "Only the important things are on today, so I'd leave it as it is."
+                    : "There's nothing left today that I can move.";
             } else {
-                if (keptNames) summary += `Keeping today: ${keptNames}.\n\n`;
-                if (movedLines) summary += `Moving to later this week:\n${movedLines}`;
-                if (droppedLines) summary += (movedLines ? '\n\n' : '') + `Removed (no space this week):\n${droppedLines}`;
+                summary = [
+                    movedLines.length > 0 && `${keptNames.length ? `I'd keep ${listNames(keptNames)} and move the rest:` : 'I can move these:'}\n${movedLines.join('\n')}`,
+                    droppedResults.length > 0 && `There's no room this week for ${listNames(droppedResults.map(b => b.title || b.context || 'a block'))}, so that would come off your calendar.`,
+                ].filter(Boolean).join('\n');
             }
 
             const impact = `${movedResults.length} block${movedResults.length !== 1 ? 's' : ''} rescheduled${droppedResults.length ? `, ${droppedResults.length} dropped` : ''}`;
-            const { conversationId, optionId } = await persistQuickChat(summary.trim(), ops, impact);
+            const saved = await persistQuickChat(summary, ops, impact);
 
             return NextResponse.json({
                 success: true,
-                summary: summary.trim(),
+                summary: summary,
                 ops,
-                conversation_id: conversationId,
-                option_id: optionId,
+                ...saved,
                 meta: { kept: highPriorityKept.length, moved: movedResults.length, dropped: droppedResults.length },
             });
         }
@@ -382,14 +418,13 @@ export const POST = secureApiRoute(
             );
 
             if (overdue.length === 0) {
-                const noOpSummary = `No overdue blocks found before ${fmt24(currentTime)}. Your remaining schedule looks good.`;
-                const { conversationId, optionId } = await persistQuickChat(noOpSummary, [], 'No changes needed');
+                const noOpSummary = "You're not behind. Nothing's been missed today.";
+                const saved = await persistQuickChat(noOpSummary, [], 'No changes needed');
                 return NextResponse.json({
                     success: true,
                     summary: noOpSummary,
                     ops: [],
-                    conversation_id: conversationId,
-                    option_id: optionId,
+                    ...saved,
                     meta: { moved: 0, dropped: 0 },
                 });
             }
@@ -450,26 +485,24 @@ export const POST = secureApiRoute(
                 if (!placed) droppedResults.push(block);
             }
 
-            const movedLines = movedResults.map(r =>
-                `• "${r.block.title || r.block.context}" → ${r.sameDay ? 'later today' : r.dayName} at ${fmt24(r.toStart)}–${fmt24(r.toEnd)}`
-            ).join('\n');
-            const droppedLines = droppedResults.map(b =>
-                `• "${b.title || b.context}" — no space found this week, left as-is`
-            ).join('\n');
-
-            let summary = `Found ${overdue.length} overdue block${overdue.length > 1 ? 's' : ''} before ${fmt24(currentTime)}.\n\n`;
-            if (movedLines) summary += `Rescheduling:\n${movedLines}`;
-            if (droppedLines) summary += (movedLines ? '\n\n' : '') + `Could not reschedule:\n${droppedLines}`;
+            const count = `${overdue.length} ${overdue.length === 1 ? 'thing' : 'things'}`;
+            const when = overdue.every(b => b.start_time < '12:00') ? 'this morning' : 'today';
+            const them = overdue.length === 1 ? 'it' : 'them';
+            const left = droppedResults.map(b => b.title || b.context || 'a block');
+            const movedLines = movedResults.map(r => moveLine(r.block, r.toDate, r.toStart, r.toEnd));
+            const summary = movedLines.length > 0
+                ? `You missed ${count} ${when}. I can move ${them}:\n${movedLines.join('\n')}`
+                    + (left.length ? `\nThere's no room this week for ${listNames(left)}, so that stays where it is.` : '')
+                : `You missed ${count} ${when}, but there's no room to move ${them} this week.`;
 
             const impact = `${movedResults.length} block${movedResults.length !== 1 ? 's' : ''} rescheduled${droppedResults.length ? `, ${droppedResults.length} dropped` : ''}`;
-            const { conversationId, optionId } = await persistQuickChat(summary.trim(), ops, impact);
+            const saved = await persistQuickChat(summary, ops, impact);
 
             return NextResponse.json({
                 success: true,
-                summary: summary.trim(),
+                summary: summary,
                 ops,
-                conversation_id: conversationId,
-                option_id: optionId,
+                ...saved,
                 meta: { moved: movedResults.length, dropped: droppedResults.length },
             });
         }
@@ -496,71 +529,38 @@ export const POST = secureApiRoute(
             // Actually, we don't need to manually sum free time, we can just use tentative placement for Option 1, 2, and 3.
 
             const options: any[] = [];
-            
-            // We want exactly 3 options: move 1 block, move 2 blocks, move 3 blocks.
-            for (let numToMove = 1; numToMove <= 3; numToMove++) {
-                const blocksToMove = candidates.slice(0, numToMove);
-                const ops: any[] = [];
-                let tentativeDayBlocks = [...allBlocks];
-                let allPlaced = true;
-                
-                for (const b of blocksToMove) {
-                    const blockDuration = timeToMinutes(b.end_time) - timeToMinutes(b.start_time);
-                    const effectiveDuration = Math.max(blockDuration, 30);
-                    const slot = findFreeSlot(tentativeDayBlocks, todayStr, effectiveDuration, wakeTime, sleepTime, windDownMins, morningRoutineMins, currentT);
-                    
-                    if (slot) {
-                        ops.push({
-                            type: 'move_block',
-                            block_id: b.id,
-                            new_date: todayStr,
-                            new_start: slot.start,
-                            new_end: slot.end
-                        });
-                        // Add tentative block for subsequent placements
-                        tentativeDayBlocks.push({
-                            ...b,
-                            date: todayStr,
-                            start_time: slot.start,
-                            end_time: slot.end
-                        });
-                    } else {
-                        allPlaced = false;
-                        break;
-                    }
-                }
-                
-                if (blocksToMove.length === 0) {
-                    // No candidates at all
-                    allPlaced = false;
-                }
 
-                // If all placed successfully and we found the exact number requested
-                const success = allPlaced && ops.length === numToMove;
-                
-                // Construct the description
-                let title = `Move ${numToMove} block${numToMove > 1 ? 's' : ''}`;
-                let description = success ? `Move ${ops.map(op => {
-                    const block = candidates.find(b => b.id === op.block_id);
-                    return `"${block?.title}"`;
-                }).join(', ')} to today.` : `Not enough free time to move ${numToMove} block${numToMove > 1 ? 's' : ''}.`;
-                
+            // One, two or three things, as far as they fit
+            for (let numToMove = 1; numToMove <= Math.min(3, candidates.length); numToMove++) {
+                const chosen = candidates.slice(0, numToMove);
+                const placed: Block[] = [];
+                for (const b of chosen) {
+                    const minutes = Math.max(timeToMinutes(b.end_time) - timeToMinutes(b.start_time), 30);
+                    const slot = findFreeSlot([...allBlocks, ...placed], todayStr, minutes, wakeTime, sleepTime, windDownMins, morningRoutineMins, currentT);
+                    if (!slot) break;
+                    placed.push({ ...b, date: todayStr, start_time: slot.start, end_time: slot.end });
+                }
+                if (placed.length < numToMove) break;
+
+                const title = listNames(chosen.map(b => b.title || b.context || 'a block'));
                 options.push({
                     id: `do_more_today_${numToMove}`,
-                    title: title,
-                    description: description,
-                    impact: success ? `Moved ${numToMove} future block${numToMove > 1 ? 's' : ''} to today's schedule.` : `Requires more free time.`,
-                    disabled: !success,
-                    ledger: success ? { ops, meta: {} } : undefined
+                    title,
+                    description: placed.map((p, i) => `${fmt24(p.start_time)}${shortenedNote(chosen[i], p.start_time, p.end_time)}`).join(', '),
+                    impact: `${title} today`,
+                    ledger: {
+                        ops: placed.map(p => ({
+                            type: 'move_block', block_id: p.id, title: p.title, new_date: todayStr, new_start: p.start_time, new_end: p.end_time,
+                        })),
+                    },
                 });
             }
 
-            // In this flow only, same-goal repetition is allowed, but we don't return the full summary/ops until they select an option.
-            let summary = options.every(o => o.disabled) 
-                ? "You don't have enough free time to move any blocks to today."
-                : "I found some future blocks you can tackle today. How many would you like to move?";
-            
-            const { conversationId } = await persistQuickChat(summary, [], "Proposed options to do more today", options);
+            const summary = options.length > 0 ? 'Nice. I can bring one of these forward to today:'
+                : candidates.length > 0 ? "There isn't enough free time left today to bring anything forward."
+                    : "There's nothing later this week to bring forward.";
+
+            const saved = await persistQuickChat(summary, [], "Proposed options to do more today", options);
 
             return NextResponse.json({
                 success: true,
@@ -569,7 +569,7 @@ export const POST = secureApiRoute(
                 proposed_options: options, // some front-end versions look for proposed_options
                 mode: 'PROPOSE_OPTIONS',
                 execution_mode: 'PROPOSE_OPTIONS',
-                conversation_id: conversationId,
+                ...saved,
                 meta: { num_candidates: candidates.length },
             });
         }

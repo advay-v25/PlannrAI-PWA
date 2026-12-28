@@ -17,9 +17,14 @@ import { computeWeekStats, emptyWeekStats, defaultWeek } from '@/lib/chain/week-
 export const GET = secureApiRoute(
     async (context) => {
         const params = context.request.nextUrl.searchParams;
-        const fallback = defaultWeek();
-        const weekStart = params.get('weekStart') || fallback.weekStart;
-        const weekEnd = params.get('weekEnd') || fallback.weekEnd;
+        let weekStart = params.get('weekStart');
+        let weekEnd = params.get('weekEnd');
+        if (!weekStart || !weekEnd) {
+            const { data: profile } = await context.supabase.from('profiles').select('timezone').eq('id', context.userId).maybeSingle();
+            const fallback = defaultWeek(profile?.timezone);
+            weekStart ||= fallback.weekStart;
+            weekEnd ||= fallback.weekEnd;
+        }
 
         try {
             const stats = await computeWeekStats(context.supabase, context.userId, weekStart, weekEnd);

@@ -9,6 +9,8 @@ type ApiOptions = RequestInit & {
     throwOnError?: boolean;
     clientMode?: 'default' | 'best_effort';
     timeout?: number;
+    /** Send again after a 5xx or network error. GETs always do; anything else may run twice. */
+    retry?: boolean;
 };
 
 export class ApiError extends Error {
@@ -33,7 +35,9 @@ const MAX_RETRIES = 1; // Only 1 retry to avoid cascading abort waits
  * De-duplicating here fixes all of them at once and cannot be undone by the
  * next component that forgets to memoise its effect.
  */
-const inFlightGets = new Map<string, Promise<any>>();
+const inFlightGets = new Map<string, { answer: Promise<any>; since: number }>();
+/** One that takes longer may never answer. Whoever asks again then ("Try again") gets a new request. */
+const SHARED_FOR = 10_000;
 
 /**
  * §4: when the server says 429 with a `retryAfter`, wait that long and try
@@ -85,14 +89,15 @@ async function fetchWithTimeout(resource: RequestInfo, options: RequestInit & { 
 
 export const apiClient = {
     async fetch<T = any>(endpoint: string, options: ApiOptions = {}): Promise<T> {
-        const { skipAuth, throwOnError = true, headers, clientMode = 'default', ...rest } = options;
+        const { skipAuth, throwOnError = true, headers, clientMode = 'default', retry, ...rest } = options;
+        const mayRepeat = retry ?? (rest.method || 'GET').toUpperCase() === 'GET';
         const finalHeaders: Record<string, string> = { 'Content-Type': 'application/json', ...(headers as Record<string, string> || {}) };
 
         // Inject CSRF Token for mutations
         if (typeof document !== 'undefined') {
             const method = (rest.method || 'GET').toUpperCase();
             if (['POST', 'PUT', 'DELETE', 'PATCH'].includes(method)) {
-                let match = document.cookie.match(new RegExp('(^| )csrf_token=([^;]+)'));
+                const match = document.cookie.match(new RegExp('(^| )csrf_token=([^;]+)'));
                 let csrfToken = match ? match[2] : null;
 
                 if (!csrfToken) {
@@ -251,7 +256,7 @@ export const apiClient = {
                     || error.message.includes('fetch');
                 // AbortError (timeout) is NOT retryable — the route is just slow, retrying wastes time
 
-                if (!isRetryable || attempt === MAX_RETRIES) {
+                if (!mayRepeat || !isRetryable || attempt === MAX_RETRIES) {
                     if (throwOnError) {
                         console.warn(`[apiClient] Call Failed [${endpoint}]`, error.message);
                         throw error;
@@ -273,11 +278,11 @@ export const apiClient = {
         // §3: concurrent identical GETs share one request. Four components
         // asking for /api/goals in the same tick now cost one call, not four.
         const existing = inFlightGets.get(endpoint);
-        if (existing) return existing as Promise<T>;
+        if (existing && Date.now() - existing.since < SHARED_FOR) return existing.answer as Promise<T>;
 
-        const p = this.fetch<T>(endpoint, { ...options, method: 'GET' })
-            .finally(() => { inFlightGets.delete(endpoint); });
-        inFlightGets.set(endpoint, p);
+        const p: Promise<T> = this.fetch<T>(endpoint, { ...options, method: 'GET' })
+            .finally(() => { if (inFlightGets.get(endpoint)?.answer === p) inFlightGets.delete(endpoint); });
+        inFlightGets.set(endpoint, { answer: p, since: Date.now() });
         return p;
     },
 
@@ -390,10 +395,10 @@ export const apiClient = {
             deleteCommitment: (commitmentId: string) =>
                 this.delete(`/api/anchors?id=${commitmentId}`),
 
-            createCommitment: (data: { title: string; start_time: string; end_time: string; days_of_week: number[] }) =>
+            createCommitment: (data: { title: string; start_time: string; end_time: string; days_of_week: number[]; travel_time_before?: number; travel_time_after?: number }) =>
                 this.post<{ commitment: Commitment }>('/api/anchors', data),
 
-            updateCommitment: (data: { id: string; title?: string; start_time?: string; end_time?: string; days_of_week?: number[]; is_active?: boolean }) =>
+            updateCommitment: (data: { id: string; title?: string; start_time?: string; end_time?: string; days_of_week?: number[]; is_active?: boolean; travel_time_before?: number; travel_time_after?: number }) =>
                 this.put<{ commitment: Commitment }>('/api/anchors', data),
 
             getCommitments: () =>

@@ -1,5 +1,6 @@
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { createClient } from '@/lib/supabase/server';
+import { getUserToday } from '@/lib/timezone';
 import { z } from 'zod';
 
 const SyncSchema = z.object({
@@ -15,25 +16,24 @@ export const POST = secureApiRoute(
         const { date, blocks } = result.data;
         const supabase = await createClient();
 
-        // 1. Delete existing non-fixed/completed blocks for this date
-        // Note: Strategy decision - do we wipe everything? 
-        // For "Optimize Day", we usually want to wipe planned/flex blocks but keep 'done' and maybe 'anchors' if they match?
-        // Let's assume the Client sends the *Entire* derived schedule.
+        if (date < await getUserToday(supabase, context.userId)) return apiError('Past days cannot be replaced', 400);
 
-        // Safer approach: Delete 'planned' blocks for this day, then insert new ones.
-        // But what if we moved an anchor?
-        // Let's go with a full wipe of 'planned', 'missed', 'flex' for this day.
-
-        const { error: deleteError } = await supabase
+        // 1. What is replaced: everything on the day that is not done
+        const { data: old, error: readError } = await supabase
             .from('schedule_blocks')
-            .delete()
+            .select('id')
             .eq('user_id', context.userId)
             .eq('date', date)
-            .neq('status', 'done'); // Keep completed tasks history
+            .neq('status', 'done');
+        if (readError) throw readError;
+        const removeOld = async () => {
+            if (!old?.length) return;
+            const { error } = await supabase.from('schedule_blocks').delete()
+                .eq('user_id', context.userId).in('id', old.map(b => b.id));
+            if (error) throw error;
+        };
 
-        if (deleteError) throw deleteError;
-
-        // 2. Insert new blocks
+        // 2. New blocks first, so a failure leaves the day as it was
         if (blocks.length > 0) {
             const cleanBlocks = blocks.map((b: any) => ({
                 user_id: context.userId,
@@ -53,9 +53,11 @@ export const POST = secureApiRoute(
                 .select();
 
             if (insertError) throw insertError;
+            await removeOld();
             return apiSuccess({ success: true, blocks: data });
         }
 
+        await removeOld();
         return apiSuccess({ success: true, blocks: [] });
     },
     { requireAuth: true, auditAction: 'schedule_sync' }

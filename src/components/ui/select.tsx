@@ -18,18 +18,14 @@ const SelectContext = React.createContext<SelectContextValue | null>(null);
 
 export const Select = ({ value, onValueChange, children }: { value?: string, onValueChange?: (val: string) => void, children: React.ReactNode }) => {
     const [open, setOpen] = React.useState(false);
-    const optionsRef = React.useRef(new Map<string, string>());
-    const [, setVersion] = React.useState(0);
+    const [options, setOptions] = React.useState(() => new Map<string, string>());
 
     const registerOption = React.useCallback((val: string, label: string) => {
-        if (optionsRef.current.get(val) !== label) {
-            optionsRef.current.set(val, label);
-            setVersion(v => v + 1);
-        }
+        setOptions(prev => (prev.get(val) === label ? prev : new Map(prev).set(val, label)));
     }, []);
 
     return (
-        <SelectContext.Provider value={{ value, onValueChange, open, setOpen, options: optionsRef.current, registerOption }}>
+        <SelectContext.Provider value={{ value, onValueChange, open, setOpen, options, registerOption }}>
             <div className="relative w-full text-left" onClick={(e) => e.stopPropagation()}>
                 {children}
             </div>

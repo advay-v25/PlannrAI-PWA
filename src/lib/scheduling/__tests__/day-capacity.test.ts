@@ -75,3 +75,37 @@ describe('§3 computeDayCapacities', () => {
         expect(perDayTotal).toBe(week.availableMins);
     });
 });
+
+describe('capacity counts resolved travel time', () => {
+    const weekday = (d: number, travel: number) =>
+        ({ start_time: '10:00', end_time: '12:00', days_of_week: [d], travel_time_before: travel, travel_time_after: travel });
+
+    it('5 anchors × 15 min travel each side add exactly the weekly travel total', () => {
+        const without = computeWeekCapacity(profile, [], [1, 2, 3, 4, 5].map(d => weekday(d, 0)));
+        const withTravel = computeWeekCapacity(profile, [], [1, 2, 3, 4, 5].map(d => weekday(d, 15)));
+        expect(withTravel.commitmentMins - without.commitmentMins).toBe(5 * 30);
+        expect(without.availableMins - withTravel.availableMins).toBe(5 * 30);
+    });
+
+    it('counts a merged band between adjacent anchors once', () => {
+        // A 09:00–10:00 (after 15) + B 10:20–11:00 (before 15): gap 20 → one 20-min band.
+        const commitments = [
+            { start_time: '09:00', end_time: '10:00', days_of_week: [1], travel_time_before: 0, travel_time_after: 15 },
+            { start_time: '10:20', end_time: '11:00', days_of_week: [1], travel_time_before: 15, travel_time_after: 0 },
+        ];
+        expect(computeWeekCapacity(profile, [], commitments).commitmentMins).toBe(60 + 40 + 20);
+    });
+
+    it('clamps travel at wake time like the planner', () => {
+        // Anchor 07:10 with 30 min travel before, wake 07:00 → only 10 min counts.
+        const c = [{ start_time: '07:10', end_time: '08:00', days_of_week: [2], travel_time_before: 30, travel_time_after: 0 }];
+        expect(computeWeekCapacity(profile, [], c).commitmentMins).toBe(50 + 10);
+    });
+
+    it('per-day view agrees with the week view', () => {
+        const commitments = [1, 2, 3, 4, 5].map(d => weekday(d, 15));
+        const days = computeDayCapacities(profile, [], commitments);
+        const week = computeWeekCapacity(profile, [], commitments);
+        expect(days.reduce((s, d) => s + d.freeMins, 0)).toBe(week.availableMins);
+    });
+});

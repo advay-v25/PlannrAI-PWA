@@ -45,7 +45,7 @@ export class StateService {
         const completionRate = totalBlocks > 0 ? (completedBlocks / totalBlocks) : 1.0;
 
         // 3. Determine sentiment
-        let sentiment: 'positive' | 'negative' | 'neutral' = 'neutral';
+        const sentiment: 'positive' | 'negative' | 'neutral' = 'neutral';
 
         // 4. Construct Inputs
         const inputs: StateInputs = {

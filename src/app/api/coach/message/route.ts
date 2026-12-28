@@ -1,16 +1,31 @@
 import { NextResponse } from 'next/server';
-import { buildCoachContext } from '@/lib/coach/context-builder';
-import { classifyIntent, CoachIntent } from '@/lib/coach/intent-classifier';
+import { buildCoachContext, type CoachContext } from '@/lib/coach/context-builder';
+import { classifyIntent } from '@/lib/coach/intent-classifier';
 import { generateCoachResponse } from '@/lib/coach/response-generator';
 import { secureApiRoute, SecureApiContext } from '@/lib/security/api-protection';
 import { ConflictService } from '@/lib/scheduling/conflict-service';
-import { DEFAULT_TIMEZONE } from '@/lib/timezone';
+import { asksAboutOption } from '@/lib/coach/understand';
+import { getCoachName } from '@/lib/coach/coach-name';
+import { getFirstName } from '@/lib/profile-name';
+import { getChangesToday } from '@/lib/coach/changes-today';
+import { getCoachDay, getOrCreateDayConversation } from '@/lib/coach/day-conversation';
+import { findReply, saveCoachMessage, stillExists, touchConversation } from '@/lib/coach/messages';
+import { withOfferState } from '@/lib/coach/offers';
+import { judge } from '@/lib/coach/judge';
+import { MAX_QUESTIONS } from '@/lib/coach/next-step';
+import { pendingOf, saveMetadata } from '@/lib/coach/pending';
+import { handleMessage, say, type CoachEnv, type Outcome } from '@/lib/coach/requests';
+import { nowInTimezone } from '@/lib/timezone';
 
 export const maxDuration = 60;
 
+/** How much of today's chat the model sees */
+const HISTORY_MESSAGES = 10;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 interface MessageRequest {
     message: string;
-    conversation_id?: string;
+    message_id?: string; // Chosen by the browser, so Stop and "Try again" can name the message
     date?: string; // Client's ISO timestamp
     clientTimezone?: string; // Browser timezone (e.g. "Asia/Kolkata") — used as fallback if profile.timezone is null
 }
@@ -21,7 +36,7 @@ export const POST = secureApiRoute(
 
         try {
             const { user, supabase } = context;
-            const { message, conversation_id, clientTimezone, date: clientDate } = body as MessageRequest;
+            const { message, message_id, clientTimezone, date: clientDate } = body as MessageRequest;
 
         if (!message || message.trim().length === 0) {
             return NextResponse.json(
@@ -37,79 +52,106 @@ export const POST = secureApiRoute(
             );
         }
 
-        let conversationId = conversation_id;
+        const now = new Date();
+        const { day: today, timezone, time: currentTime, inActiveWakeCycle, coachName } = await getCoachDay(supabase, user.id, clientTimezone, now);
+        // The server picks the chat. Whatever conversation the browser had open does not matter.
+        const conversation = await getOrCreateDayConversation(supabase, user.id, today);
+        const conversationId = conversation.id;
 
-        if (!conversationId) {
-            const { data: newConv, error: convError } = await supabase
-                .from('coach_conversations')
-                .insert({
-                    user_id: user.id,
-                    status: 'active',
-                    started_at: new Date().toISOString(),
-                    last_message_at: new Date().toISOString(),
-                })
-                .select('id')
-                .single();
-
-            if (convError) {
-                console.error('Failed to create conversation:', convError);
-                return NextResponse.json(
-                    { success: false, error: 'Failed to start conversation' },
-                    { status: 500 }
-                );
+        let userMessageId: string | undefined;
+        if (message_id && UUID.test(message_id)) {
+            const { data: earlier } = await supabase
+                .from('coach_messages')
+                .select('id, conversation_id, created_at')
+                .eq('id', message_id)
+                .eq('user_id', user.id)
+                .maybeSingle();
+            if (earlier) {
+                // "Try again" after a timeout. If the first try did finish, hand over its reply
+                // instead of doing the same thing twice.
+                const reply = await findReply(supabase, user.id, earlier);
+                if (reply) return NextResponse.json({ success: true, conversation_id: earlier.conversation_id, day: today, ...reply });
+                userMessageId = earlier.id;
             }
-
-            conversationId = newConv.id;
+        }
+        if (!userMessageId) {
+            const saved = await saveCoachMessage(supabase, {
+                ...(message_id && UUID.test(message_id) ? { id: message_id } : {}),
+                conversation_id: conversationId,
+                user_id: user.id,
+                role: 'user',
+                content: message,
+            });
+            userMessageId = saved?.id;
         }
 
-        await supabase.from('coach_messages').insert({
-            conversation_id: conversationId,
-            user_id: user.id,
-            role: 'user',
-            content: message,
-            created_at: new Date().toISOString(),
-        });
-
-        const { data: history } = await supabase
+        const { data: history, error: historyError } = await supabase
             .from('coach_messages')
-            .select('role, content')
+            .select('id, role, content, created_at')
             .eq('conversation_id', conversationId)
             .order('created_at', { ascending: false })
-            .limit(15);
+            .limit(HISTORY_MESSAGES + 1);
+        if (historyError) console.error('[Coach] History query failed:', historyError.message);
+        const conversationHistory = (history || []).filter(m => m.id !== userMessageId).slice(0, HISTORY_MESSAGES).reverse()
+            .map(({ role, content }) => ({ role, content }));
 
-        const fullHistory = (history || []).reverse();
-        const conversationHistory = fullHistory.slice(0, -1);
+        let coachContext: Promise<CoachContext> | null = null;
+        const env: CoachEnv = {
+            supabase, userId: user.id, conversation, today, coachName,
+            calendarDate: nowInTimezone(timezone, now).date, time: currentTime,
+            context: () => (coachContext ??= buildCoachContext(user.id, supabase, undefined, timezone)),
+        };
+        // Stop deletes the message. Whatever was asked for is then no longer wanted.
+        const stopped = async () => !!userMessageId && !(await stillExists(supabase, userMessageId));
+        const stop = () => {
+            console.log('[Coach] Stopped by the user; nothing was changed or saved');
+            return NextResponse.json({ success: false, stopped: true, error: 'Stopped' }, { status: 409 });
+        };
+
+        /** Saves Donna's reply and what she waits for next. */
+        const respond = async (outcome: Outcome, intent: string, contextual: string[] = []) => {
+            const options = outcome.options?.length ? await withOfferState(supabase, user.id, outcome.options) : null;
+            const saved = await saveCoachMessage(supabase, {
+                conversation_id: conversationId, user_id: user.id, role: 'assistant',
+                content: outcome.content, intent, mode: outcome.mode, options, applied: outcome.applied,
+            });
+            // A question about the options leaves them open: "is tomorrow better?"
+            const stillOpen = !outcome.pending && !outcome.applied && !!pendingOf(conversation) && asksAboutOption(message);
+            if (!stillOpen && (outcome.pending || pendingOf(conversation))) {
+                await saveMetadata(supabase, user.id, conversation, {
+                    pending: outcome.pending && { ...outcome.pending, message_id: options ? saved?.id ?? null : null },
+                });
+            }
+            await touchConversation(supabase, user.id, conversationId);
+            const latency = Date.now() - startTime;
+            console.log(`[Coach] Message processed in ${latency}ms`);
+            return NextResponse.json({
+                success: true,
+                conversation_id: conversationId,
+                day: today,
+                message_id: saved?.id ?? null,
+                undo_token: outcome.applied?.undo_token ?? null,
+                changed: !!outcome.applied || !!outcome.undoneToken,
+                undone_token: outcome.undoneToken ?? null,
+                response: {
+                    dialogue_response: outcome.content,
+                    execution_mode: options ? 'PROPOSE_OPTIONS' : 'AUTO_EXECUTE',
+                    proposed_options: options,
+                    executed_ledger: null, // applied here; the browser must not apply it again
+                    contextual_options: contextual,
+                },
+                meta: { latency_ms: latency },
+            });
+        };
+
+        if (await stopped()) return stop();
+        const handled = await handleMessage(env, message);
+        if (handled) return respond(handled, 'request');
 
         // OPTIMIZATION: Only build light context for intent classification
-        const profileRes = await supabase.from('profiles').select('id, first_name, timezone').eq('id', user.id).single();
-        const timezone = profileRes.data?.timezone || clientTimezone || DEFAULT_TIMEZONE;
-        const now = clientDate ? new Date(clientDate) : new Date();
-        const hour = parseInt(new Intl.DateTimeFormat('en-GB', { timeZone: timezone, hour: 'numeric', hour12: false }).format(now));
-        
-        let logicalNow = now;
-        let in_active_wake_cycle = false;
-        
-        if (hour >= 0 && hour < 6) {
-            const twelveHoursAgo = new Date(now.getTime() - 12 * 60 * 60 * 1000).toISOString();
-            const { data: recentLog } = await supabase
-                .from('daily_logs')
-                .select('id, created_at')
-                .eq('user_id', user.id)
-                .gte('created_at', twelveHoursAgo)
-                .order('created_at', { ascending: false })
-                .limit(1)
-                .maybeSingle();
-
-            if (!recentLog) {
-                logicalNow = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-                in_active_wake_cycle = true;
-            }
-        }
-
+        const profileRes = await supabase.from('profiles').select('id, full_name, preferred_name, timezone, bio_data').eq('id', user.id).single();
+        if (profileRes.error) console.error('[Coach] Profile query failed:', profileRes.error.message);
         const dateFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' });
-        const timeFormatter = new Intl.DateTimeFormat('en-GB', { timeZone: timezone, hour: '2-digit', minute: '2-digit', hour12: false });
-        const today = dateFormatter.format(logicalNow);
-        const currentTime = timeFormatter.format(now);
 
         const [goalsRes, todayBlocksRes, energyRes, missedBlocksRes] = await Promise.all([
             supabase.from('goals').select('title').eq('user_id', user.id).eq('status', 'active'),
@@ -122,12 +164,13 @@ export const POST = secureApiRoute(
             current_time: currentTime,
             current_date: today,
             exact_iso_timestamp: clientDate,
-            in_active_wake_cycle,
+            in_active_wake_cycle: inActiveWakeCycle,
             today_blocks: todayBlocksRes.data || [],
             goals: goalsRes.data || [],
             recent_energy: energyRes.data?.energy_level,
             user_id: user.id,
-            first_name: profileRes.data?.first_name || '',
+            first_name: getFirstName(profileRes.data),
+            coach_name: getCoachName(profileRes.data),
             timezone,
             missed_blocks: missedBlocksRes.count || 0,
         };
@@ -138,215 +181,53 @@ export const POST = secureApiRoute(
             lightContext
         );
 
-        // ── Pre-flight block lookup for MOVE_BLOCK intents ───────────────────
-        // When the user says "I missed my [BlockName] at [time] today/on [day]",
-        // find the block server-side so the AI gets the exact ID and doesn't hallucinate.
-        let preResolvedBlock: any = null;
-        if (intentClassification.primary_intent === 'move_block' || intentClassification.primary_intent === 'busy_at_time') {
-            const msgLower = message.toLowerCase();
-            const searchDates: string[] = [];
-            const currentDayOfWeek = new Date(today + 'T12:00:00').getDay();
-            const daysUntilSunday = currentDayOfWeek === 0 ? 0 : 7 - currentDayOfWeek;
-            
-            for (let i = -7; i <= daysUntilSunday; i++) {
-                const dt = new Date(today + 'T12:00:00');
-                dt.setDate(dt.getDate() + i);
-                searchDates.push(dt.toISOString().split('T')[0]);
-            }
+        const intent = intentClassification.primary_intent as string;
+        // A question the model asked earlier counts, unless this is about something else
+        const before = pendingOf(conversation);
+        const sameRequest = !!before && !before.request && !before.suggestion
+            && (before.intent === intent || message.trim().split(/\s+/).length <= 6);
+        const asked = sameRequest ? before.asked : [];
+        /** The user's own words about this request: only what is in them counts as asked for. */
+        const said = sameRequest
+            ? [...conversationHistory.filter(m => m.role === 'user').slice(-asked.length).map(m => m.content), message].join('\n')
+            : message;
 
-            let targetDate = today;
-            let explicitDayFound = false;
-
-            if (/\btoday\b/i.test(message)) {
-                explicitDayFound = true;
-                targetDate = today;
-            } else if (/\byesterday\b/i.test(message)) {
-                const yd = new Date(now.getTime() - 86400000);
-                targetDate = dateFormatter.format(yd);
-                explicitDayFound = true;
-            } else if (/\btomorrow\b/i.test(message)) {
-                const tm = new Date(now.getTime() + 86400000);
-                targetDate = dateFormatter.format(tm);
-                explicitDayFound = true;
-            } else {
-                const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-                for (let di = 0; di < days.length; di++) {
-                    if (new RegExp(`\\b${days[di]}\\b`, 'i').test(message)) {
-                        let closestMatch = null;
-                        let minDiff = Infinity;
-                        for (const d of searchDates) {
-                            if (new Date(d + 'T12:00:00').getDay() === di) {
-                                const diff = Math.abs(new Date(d + 'T12:00:00').getTime() - new Date(today + 'T12:00:00').getTime());
-                                if (diff < minDiff) {
-                                    minDiff = diff;
-                                    closestMatch = d;
-                                }
-                            }
-                        }
-                        if (closestMatch) {
-                            targetDate = closestMatch;
-                            explicitDayFound = true;
-                        }
-                        break;
-                    }
-                }
-            }
-
-            const nearbyDates = explicitDayFound
-                ? [targetDate]
-                : searchDates.filter(d => Math.abs(new Date(d).getTime() - new Date(targetDate).getTime()) <= 3 * 86400000);
-
-            const { data: candidates } = await supabase
-                .from('schedule_blocks')
-                .select('id, title, context, date, start_time, end_time, status, block_type, goal_id')
-                .eq('user_id', user.id)
-                .in('date', nearbyDates);
-
-            if (candidates && candidates.length > 0) {
-                const scored = candidates.map((b: any) => {
-                    let score = 0;
-                    const bTitle = (b.title || b.context || '').toLowerCase();
-                    const bWords = bTitle.split(/\s+/);
-                    for (const word of bWords) {
-                        // Match any word ≥ 2 chars so short block names like "Gym" still score
-                        if (word.length >= 2 && msgLower.includes(word)) score += 2;
-                    }
-                    // Exact block title as substring scores extra (stronger signal)
-                    if (bTitle.length >= 2 && msgLower.includes(bTitle)) score += 3;
-                    const timeMatches = message.match(/\b(\d{1,2}):(\d{2})\b/g) || [];
-                    for (const t of timeMatches) {
-                        if (b.start_time?.startsWith(t.padStart(5, '0'))) score += 5;
-                    }
-                    const ampmMatches = message.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/gi) || [];
-                    for (const t of ampmMatches) {
-                        const parts = t.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i);
-                        if (parts) {
-                            let h = parseInt(parts[1]);
-                            const m = parseInt(parts[2] || '0');
-                            if (parts[3].toLowerCase() === 'pm' && h < 12) h += 12;
-                            if (parts[3].toLowerCase() === 'am' && h === 12) h = 0;
-                            const t24 = `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
-                            if (b.start_time?.startsWith(t24)) score += 5;
-                        }
-                    }
-                    if (b.status === 'missed') score += 3;
-                    if (b.date === today) score += 1;
-                    if (b.date === targetDate) score += 10; // Massive bonus for matching the requested day
-                    return { block: b, score };
-                });
-                scored.sort((a: any, b: any) => b.score - a.score);
-                // Accept the top-scoring block as long as it has any signal at all
-                if (scored[0].score > 0) preResolvedBlock = scored[0].block;
-            }
-        }
-
-        // Actually build the FULL coach context for the response generation
-        const fullCoachContext = await buildCoachContext(user.id, supabase);
-        (fullCoachContext as any).pre_resolved_block = preResolvedBlock;
+        const fullCoachContext = await env.context();
+        fullCoachContext.changes_today = await getChangesToday(supabase, user.id, conversationId);
         fullCoachContext.current.exact_iso_timestamp = clientDate;
         fullCoachContext.current.exact_timezone = timezone;
-
+        fullCoachContext.questions_left = MAX_QUESTIONS - asked.length;
         const currentSchedule = [...(fullCoachContext.schedule.today || []), ...(fullCoachContext.schedule.this_week || [])];
-        
-        let response = await generateCoachResponse(
-            message,
-            conversationHistory,
-            fullCoachContext,
-            supabase,
-            null,
-            intentClassification
-        );
 
-        // Internal LLM Retry Loop
-        let retryCount = 0;
-        let valid = false;
-        
-        while (!valid && retryCount < 2) {
-            let conflictErrors: string[] = [];
-            
-            if (response.executed_ledger && response.executed_ledger.ops) {
-                const val = ConflictService.validateAIPatch(currentSchedule as any, response.executed_ledger.ops);
-                if (!val.valid) conflictErrors.push(...val.errors);
-            }
-            if (response.proposed_options) {
-                for (const opt of response.proposed_options) {
-                    if (opt.ledger && opt.ledger.ops) {
-                        const val = ConflictService.validateAIPatch(currentSchedule as any, opt.ledger.ops);
-                        if (!val.valid) conflictErrors.push(...val.errors);
-                    }
-                }
-            }
-            
-            if (conflictErrors.length > 0) {
-                retryCount++;
-                console.warn(`[Coach AI] Conflict detected. Retrying... Errors:`, conflictErrors);
-                
-                const retryHistory = [...conversationHistory, {
+        const generate = async () => {
+            let extra: Array<{ role: string; content: string }> = [];
+            for (let attempt = 0; ; attempt++) {
+                const reply = await generateCoachResponse(
+                    message, [...conversationHistory, ...extra], fullCoachContext, supabase, null, intentClassification);
+                const ledgers = [reply.executed_ledger, ...(reply.proposed_options || []).map(o => o.ledger)];
+                const errors = ledgers.flatMap(l => (l?.ops
+                    ? ConflictService.validateAIPatch(currentSchedule as any, l.ops).errors : []));
+                if (errors.length === 0 || attempt === 2) return reply;
+                console.warn('[Coach AI] Conflict detected. Retrying... Errors:', errors);
+                extra = [{
                     role: 'user',
-                    content: `SYSTEM REJECTION: Your last schedule patch contained overlaps or violated immutable blocks. Errors: ${conflictErrors.join('; ')}. Recalculate and output a new patch ensuring NO overlaps. Use a different time slot.`
+                    content: `SYSTEM REJECTION: Your last schedule patch contained overlaps or violated immutable blocks. Errors: ${errors.join('; ')}. Recalculate and output a new patch ensuring NO overlaps. Use a different time slot.`,
                 }];
-                
-                response = await generateCoachResponse(
-                    message,
-                    retryHistory,
-                    fullCoachContext,
-                    supabase,
-                    null,
-                    intentClassification
-                );
-            } else {
-                valid = true;
             }
+        };
+
+        let response = await generate();
+        if (await stopped()) return stop();
+        let outcome = await judge(env, response, message, intent, asked, said);
+        if (!outcome) {
+            // It asked again with no questions left. Once more, told so plainly.
+            fullCoachContext.questions_left = 0;
+            response = await generate();
+            if (await stopped()) return stop();
+            outcome = await judge(env, response, message, intent, asked, said)
+                ?? say("I can't tell what you want changed, so I've left everything as it is.");
         }
-
-        const mappedMode = response.execution_mode === 'PROPOSE_OPTIONS' ? 'propose' 
-            : response.execution_mode === 'AUTO_EXECUTE' ? 'auto' 
-            : 'normal';
-
-        await supabase.from('coach_messages').insert({
-            conversation_id: conversationId,
-            user_id: user.id,
-            role: 'assistant',
-            content: response.dialogue_response || (response as any).summary,
-            intent: intentClassification.primary_intent,
-            mode: mappedMode,
-            options: response.proposed_options || (response as any).options || null,
-            created_at: new Date().toISOString(),
-        });
-
-        let topicUpdate: any = {};
-        if (conversationHistory.length === 0) { // Only set on first message
-            if (intentClassification.primary_intent === CoachIntent.RESCHEDULE_DAY) {
-                topicUpdate.primary_topic = "Fix Today's Schedule";
-            } else if (intentClassification.primary_intent === CoachIntent.MINIMAL_OS) {
-                topicUpdate.primary_topic = "Reduce Today's Load";
-            } else if (preResolvedBlock?.title) {
-                topicUpdate.primary_topic = `Reschedule: ${preResolvedBlock.title}`;
-            } else if (intentClassification.primary_intent === CoachIntent.MOVE_BLOCK) {
-                topicUpdate.primary_topic = "Reschedule Block";
-            }
-        }
-
-        await supabase
-            .from('coach_conversations')
-            .update({
-                last_message_at: new Date().toISOString(),
-                total_messages: conversationHistory.length + 2,
-                ...topicUpdate
-            })
-            .eq('id', conversationId);
-
-        const latency = Date.now() - startTime;
-        console.log(`[Coach] Message processed in ${latency}ms`);
-
-        return NextResponse.json({
-            success: true,
-            conversation_id: conversationId,
-            response,
-            meta: {
-                latency_ms: latency,
-            },
-        });
+        return respond(outcome, intent, response.contextual_options);
 
     } catch (error) {
         console.error('[Coach] Message error:', error);

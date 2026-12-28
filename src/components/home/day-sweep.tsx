@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Check, RotateCcw, X, SkipForward, Loader2 } from 'lucide-react';
+import { Check, RotateCcw, X, SkipForward } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
 import { getCelebrationMessage } from '@/lib/celebration';
 
@@ -19,7 +19,6 @@ export interface UnmarkedBlock {
 
 export interface UnmarkedPayload {
     date: string;
-    is_yesterday: boolean;
     blocks: UnmarkedBlock[];
 }
 
@@ -112,7 +111,7 @@ export function DaySweep({
                         <header className="flex items-start justify-between gap-4 p-5 border-b border-[var(--glass-border)]">
                             <div>
                                 <h2 className="text-lg font-bold text-[var(--text-primary)] tracking-tight">
-                                    {unmarked.is_yesterday ? 'Yesterday still needs marking' : 'How did today go?'}
+                                    How did today go?
                                 </h2>
                                 <p className="text-sm text-[var(--text-tertiary)] mt-0.5">
                                     {remaining.length} {remaining.length === 1 ? 'block' : 'blocks'} left. Tap what
@@ -149,9 +148,7 @@ export function DaySweep({
                                                     {trimTime(block.start_time)} – {trimTime(block.end_time)}
                                                 </div>
                                             </div>
-                                            {isPending && (
-                                                <Loader2 className="w-4 h-4 shrink-0 animate-spin text-[var(--text-tertiary)]" />
-                                            )}
+                                            {isPending && <span className="busy-text shrink-0 text-xs text-[var(--text-tertiary)]">Saving…</span>}
                                         </div>
 
                                         <div className="grid grid-cols-4 gap-2">

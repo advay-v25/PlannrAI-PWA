@@ -221,6 +221,7 @@ export function CommitmentModal({ onClose, onSuccess }: CommitmentModalProps) {
                         onClick={handleSubmit}
                         disabled={!title.trim() || selectedDays.length === 0 || !isValidTimeRange() || loading}
                         loading={loading}
+                        busyLabel="Saving…"
                     >
                         <Check className="w-4 h-4 mr-2" />
                         Set Anchor

@@ -14,7 +14,7 @@ export default function Error({
   }, [error]);
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen min-h-dvh text-[var(--text-primary)] bg-[var(--color-bg-primary)] relative z-50">
+    <div className="flex flex-col items-center justify-center min-h-visible text-[var(--text-primary)] bg-[var(--color-bg-primary)] relative z-50">
       <h2 className="text-xl font-bold mb-4">Something went wrong!</h2>
       <pre className="text-sm bg-[var(--glass-bg)] p-4 rounded max-w-2xl overflow-auto border border-[var(--glass-border)]">
         {error.message}

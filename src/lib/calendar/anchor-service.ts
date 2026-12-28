@@ -1,6 +1,13 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { addDays, format, parseISO, startOfDay, isSameDay, getDay } from 'date-fns';
 import { v4 as uuidv4 } from 'uuid';
+import { getCommitmentTravel } from './travel';
+
+/** Anchor block meta: travel rides alongside so block times stay untouched. */
+function anchorMeta(commitment: any) {
+    const { before, after } = getCommitmentTravel(commitment);
+    return { original_anchor_title: commitment.title, travel_before: before, travel_after: after };
+}
 
 export class AnchorService {
     /**
@@ -33,10 +40,21 @@ export class AnchorService {
 
         if (validDates.length === 0) return;
 
-        // 2. Prepare blocks to simple insert
-        const blocks = validDates.map(date => ({
+        // 2. What is there already. A day marked done or missed keeps its block and its mark
+        const { data: existing, error: readError } = await supabase
+            .from('schedule_blocks')
+            .select('id, date, status')
+            .eq('user_id', userId)
+            .eq('commitment_id', commitment.id)
+            .gte('date', format(startDate, 'yyyy-MM-dd'))
+            .lte('date', format(endDate, 'yyyy-MM-dd'));
+        if (readError) throw readError;
+        const isMarked = (b: { status: string | null }) => !!b.status && b.status !== 'planned';
+        const marked = new Set((existing || []).filter(isMarked).map(b => b.date));
+
+        const blocks = validDates.map(date => format(date, 'yyyy-MM-dd')).filter(date => !marked.has(date)).map(date => ({
             user_id: userId,
-            date: format(date, 'yyyy-MM-dd'),
+            date,
             start_time: commitment.start_time,
             end_time: commitment.end_time,
             title: commitment.title,
@@ -46,30 +64,22 @@ export class AnchorService {
             is_locked: true,
             commitment_id: commitment.id,
             source: 'anchor',
-            meta: { original_anchor_title: commitment.title }
+            meta: anchorMeta(commitment)
         }));
 
-        // 3. Delete existing blocks for this commitment in this range (idempotency)
-        // This prevents duplicates if we re-materialize.
-        const minDate = format(startDate, 'yyyy-MM-dd');
-        const maxDate = format(endDate, 'yyyy-MM-dd');
+        // 3. New ones first, so a failed insert leaves the old ones in place
+        if (blocks.length > 0) {
+            const { error } = await supabase.from('schedule_blocks').insert(blocks);
+            if (error) {
+                console.error("AnchorService.materialize error", error);
+                throw error;
+            }
+        }
 
-        await supabase
-            .from('schedule_blocks')
-            .delete()
-            .eq('user_id', userId)
-            .eq('commitment_id', commitment.id)
-            .gte('date', minDate)
-            .lte('date', maxDate);
-
-        // 4. Insert new blocks
-        const { error } = await supabase
-            .from('schedule_blocks')
-            .insert(blocks);
-
-        if (error) {
-            console.error("AnchorService.materialize error", error);
-            throw error;
+        const replaced = (existing || []).filter(b => !isMarked(b)).map(b => b.id);
+        if (replaced.length > 0) {
+            const { error } = await supabase.from('schedule_blocks').delete().eq('user_id', userId).in('id', replaced);
+            if (error) throw error;
         }
     }
 
@@ -104,7 +114,7 @@ export class AnchorService {
                         is_locked: true,
                         commitment_id: comm.id,
                         source: 'anchor',
-                        meta: { original_anchor_title: comm.title }
+                        meta: anchorMeta(comm)
                     });
                 }
                 curr = addDays(curr, 1);

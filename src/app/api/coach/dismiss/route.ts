@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { secureApiRoute, SecureApiContext } from '@/lib/security/api-protection';
+import { updateBioData } from '@/lib/bio-data';
 
 export const POST = secureApiRoute(
     async (context: SecureApiContext, body: any) => {
@@ -14,30 +15,15 @@ export const POST = secureApiRoute(
                 );
             }
 
-            const { data: profile } = await supabase.from('profiles').select('bio_data').eq('id', user.id).single();
-            const bioData = (profile?.bio_data as any) || {};
-            const dismissed = bioData.dismissed_suggestions || [];
-            if (!dismissed.includes(suggestion_id)) {
-                dismissed.push(suggestion_id);
-                // Keep only last 20 dismissals to prevent bloat
-                if (dismissed.length > 20) dismissed.shift();
-            }
-
-            await supabase.from('profiles').update({
-                bio_data: { ...bioData, dismissed_suggestions: dismissed }
-            }).eq('id', user.id);
-
-            // Also clear needs_rescheduling flag if this was a scheduling suggestion
-
-            if (suggestion_id === 'settings-sync-needed') {
-                const { data: profile } = await supabase.from('profiles').select('bio_data').eq('id', user.id).single();
-                const bioData = (profile?.bio_data as any) || {};
-                if (bioData.needs_rescheduling) {
-                    await supabase.from('profiles').update({
-                        bio_data: { ...bioData, needs_rescheduling: false }
-                    }).eq('id', user.id);
-                }
-            }
+            const { error } = await updateBioData(supabase, user.id, current => {
+                const dismissed = (current.dismissed_suggestions as string[] | undefined) || [];
+                return {
+                    // The last 20 are enough
+                    dismissed_suggestions: dismissed.includes(suggestion_id) ? dismissed : [...dismissed, suggestion_id].slice(-20),
+                    ...(suggestion_id === 'settings-sync-needed' ? { needs_rescheduling: false } : {}),
+                };
+            });
+            if (error) throw new Error(error);
 
             return NextResponse.json({
                 success: true,

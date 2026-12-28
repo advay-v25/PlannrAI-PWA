@@ -291,8 +291,7 @@ export async function executeAI(userId: string, body: ExecuteRequest) {
         if (!rawText) {
             console.error(`[AI Service] [${requestId}] All attempts failed. Returning fallback.`);
 
-            let fallback;
-            fallback = ChannelRegistry[channel].fallback(input);
+            const fallback = ChannelRegistry[channel].fallback(input);
 
             return {
                 ...fallback,
@@ -355,8 +354,7 @@ export async function executeAI(userId: string, body: ExecuteRequest) {
             console.error(`[AI Service] [${requestId}] Schema validation failed:`, e.message, JSON.stringify((e as any).cause || e, null, 2));
             console.error('RAW TEXT WAS:\n', rawText);
 
-            let fallback;
-            fallback = ChannelRegistry[channel].fallback(input);
+            const fallback = ChannelRegistry[channel].fallback(input);
 
             return {
                 ...fallback,

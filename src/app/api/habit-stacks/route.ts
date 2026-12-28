@@ -1,6 +1,9 @@
 import { NextRequest } from 'next/server';
 import { secureApiRoute, apiSuccess, apiError, validateRequiredFields } from '@/lib/security/api-protection';
 import { createClient } from '@/lib/supabase/server';
+import { getUserToday } from '@/lib/timezone';
+import { shiftDate } from '@/lib/coach/block-resolver';
+import { orLog } from '@/lib/or-log';
 
 // GET - List habit stacks
 export const GET = secureApiRoute(
@@ -100,7 +103,7 @@ export const PUT = secureApiRoute(
 
         // If marking complete, update streak
         if (mark_complete) {
-            const today = new Date().toISOString().split('T')[0];
+            const today = await getUserToday(supabase, context.userId);
 
             // Get current stack
             const { data: stack } = await supabase
@@ -120,13 +123,8 @@ export const PUT = secureApiRoute(
             }
 
             // Calculate new streak
-            const yesterday = new Date();
-            yesterday.setDate(yesterday.getDate() - 1);
-            const yesterdayStr = yesterday.toISOString().split('T')[0];
-
-            const dayBefore = new Date();
-            dayBefore.setDate(dayBefore.getDate() - 2);
-            const dayBeforeStr = dayBefore.toISOString().split('T')[0];
+            const yesterdayStr = shiftDate(today, -1);
+            const dayBeforeStr = shiftDate(today, -2);
 
             let newStreak = 1;
             let graceUsed = stack.grace_days_used || 0;
@@ -167,21 +165,23 @@ export const PUT = secureApiRoute(
                     .from('habit_instances')
                     .select('schedule_block_id')
                     .eq('habit_stack_id', id)
+                    .eq('user_id', context.userId)
                     .eq('date', today)
                     .single();
 
                 if (instance?.schedule_block_id) {
-                    await supabase
+                    await orLog(supabase
                         .from('schedule_blocks')
                         .update({ status: 'done' })
                         .eq('id', instance.schedule_block_id)
-                        .eq('user_id', context.userId);
+                        .eq('user_id', context.userId), 'the finished habit block');
 
-                    await supabase
+                    await orLog(supabase
                         .from('habit_instances')
                         .update({ status: 'done' })
                         .eq('habit_stack_id', id)
-                        .eq('date', today);
+                        .eq('user_id', context.userId)
+                        .eq('date', today), 'the finished habit');
                 }
             } catch (e) {
                 console.warn('[habit-stacks] Failed to cascade completion to schedule_block:', e);

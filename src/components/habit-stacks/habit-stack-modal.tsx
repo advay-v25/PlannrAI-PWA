@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, Sparkles, Plus, CheckCircle2, Flame, Loader2, Save, Edit2, Layers } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { useToast } from '@/components/ui/toast';
+import { format } from 'date-fns';
 
 interface HabitStackModalProps {
     isOpen: boolean;
@@ -108,7 +109,7 @@ export function HabitStackModal({ isOpen, onClose, stacks, onUpdated }: HabitSta
 
     if (!isOpen) return null;
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = format(new Date(), 'yyyy-MM-dd');
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">

@@ -1,15 +1,19 @@
 
+import { getCoachName } from '@/lib/coach/coach-name';
 import { createClient } from '@/lib/supabase/server';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Database } from '@/types/database';
 import { startOfDay, endOfDay, addDays, format } from 'date-fns';
 import { SchedulingProtocol, type MoodLevel, type ScheduleStrategy } from '@/lib/scheduling/protocol';
 import { DEFAULT_TIMEZONE } from '@/lib/timezone';
+import { orLog } from '@/lib/or-log';
 
 export interface LiquidContext {
     user: {
         id: string;
         name: string;
+        /** What the user calls the coach, already cleaned. */
+        coach_name: string;
         timezone: string;
         preferences: any;
     };
@@ -144,6 +148,7 @@ export class ContextService {
             user: {
                 id: userId,
                 name: profile.full_name || 'User',
+                coach_name: getCoachName(profile),
                 timezone: profile.timezone || DEFAULT_TIMEZONE,
                 preferences: prefs
             },
@@ -213,11 +218,11 @@ export class ContextService {
     static async saveSnapshot(userId: string, context: LiquidContext, eventType: string = 'manual'): Promise<void> {
         try {
             const supabase = await createClient();
-            await supabase.from('context_snapshots').insert({
+            await orLog(supabase.from('context_snapshots').insert({
                 user_id: userId,
                 context_data: context,
                 event_type: eventType
-            });
+            }), 'a context snapshot');
         } catch (e: any) {
             console.warn('[ContextService] Snapshot save failed:', e.message);
         }

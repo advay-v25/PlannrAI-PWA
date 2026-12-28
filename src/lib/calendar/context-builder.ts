@@ -8,6 +8,9 @@ import { createClient } from '@/lib/supabase/server';
 import { computeWeekCapacity, describeCapacity, type WeekCapacity } from '@/lib/scheduling/capacity';
 import { format, startOfWeek, endOfWeek, addWeeks, subDays, addDays } from 'date-fns';
 import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
+import { getFirstName } from '@/lib/profile-name';
+import { normalizeTravelMins } from './travel';
+import { resolveDaySettings, type MealWindows } from './day-settings';
 
 // ── Normalization Helpers ───────────────────────────────────────
 // Goals are stored with string enum values ('low'/'medium'/'high' importance,
@@ -33,16 +36,7 @@ function normalizeImportance(raw: unknown): number {
  * plans — which is exactly how the weekly review came to choose a scheduling
  * mode from a nine-hour night while the planner was building an eight-hour one.
  */
-export function resolveDaySettings(profileRaw: any = {}, prefs: any = {}) {
-    return {
-        sleep_start: prefs.sleep_start || profileRaw.sleep_start || '23:00',
-        sleep_end: prefs.wake_time || profileRaw.sleep_end || '07:00',
-        wind_down_mins:
-            prefs.wind_down_min || profileRaw.wind_down_mins || profileRaw.wind_down_minutes || 30,
-        morning_routine_mins: prefs.morning_routine_min || profileRaw.morning_routine_mins || 0,
-        meals_per_day: profileRaw.meals_per_day || prefs.meals_per_day || 3,
-    };
-}
+export { resolveDaySettings };
 
 const ENERGY_DEMAND_MAP: Record<string, 'low' | 'medium' | 'high'> = {
     light: 'low', low: 'low',
@@ -66,7 +60,8 @@ export interface CalendarContext {
         energy_level: number;
         stress_level: number;
         meals_per_day: number;
-        meal_windows: any;
+        two_meals_selection: string | null;
+        meal_windows: MealWindows;
         body_preferences: any;
         bio_data: any;
         chronotype: string;
@@ -99,6 +94,9 @@ export interface CalendarContext {
         end_time: string;
         days_of_week: string[];
         is_active: boolean;
+        /** Minutes reserved before start / after end. Protected like the anchor itself. */
+        travel_time_before: number;
+        travel_time_after: number;
     }>;
 
     habitStacks: Array<{
@@ -188,6 +186,8 @@ export interface ScheduleBlock {
     commitment_id?: string;
     pillar?: string;
     is_locked?: boolean;
+    /** Anchor blocks carry travel_before / travel_after here. */
+    meta?: Record<string, any>;
 }
 
 // ── Utilities ────────────────────────────────────────────────────
@@ -266,7 +266,8 @@ export async function buildCalendarContext(userId: string, supabase?: any, targe
 
         // 1b. Profile Preferences (onboarding may write here)
         db.from('profile_preferences')
-            .select('wake_time, sleep_start, meal_windows, meals_per_day, buffer_min, preferred_windows, workout_preference, workout_min_per_day, wind_down_min, morning_routine_min, is_workout_protected, weekend_intensity')
+            // All of it: one name that is not there would lose every setting
+            .select('*')
             .eq('user_id', userId)
             .maybeSingle(),
 
@@ -289,7 +290,7 @@ export async function buildCalendarContext(userId: string, supabase?: any, targe
 
         // 3. Active Commitments
         db.from('commitments')
-            .select('id, title, start_time, end_time, days_of_week, is_active')
+            .select('id, title, start_time, end_time, days_of_week, is_active, travel_time_before, travel_time_after')
             .eq('user_id', userId)
             .eq('is_active', true)
             .limit(30),
@@ -303,7 +304,7 @@ export async function buildCalendarContext(userId: string, supabase?: any, targe
 
         // 5. Today's Blocks
         db.from('schedule_blocks')
-            .select('id, date, start_time, end_time, title, status, block_type, goal_id, is_fixed, commitment_id, pillar, is_locked')
+            .select('id, date, start_time, end_time, title, status, block_type, goal_id, is_fixed, commitment_id, pillar, is_locked, meta')
             .eq('user_id', userId)
             .eq('date', todayStr)
             .neq('status', 'cancelled')
@@ -311,7 +312,7 @@ export async function buildCalendarContext(userId: string, supabase?: any, targe
 
         // 6. This Week's Blocks
         db.from('schedule_blocks')
-            .select('id, date, start_time, end_time, title, status, block_type, goal_id, is_fixed, commitment_id, pillar, is_locked')
+            .select('id, date, start_time, end_time, title, status, block_type, goal_id, is_fixed, commitment_id, pillar, is_locked, meta')
             .eq('user_id', userId)
             .gte('date', weekStartStr)
             .lte('date', weekEndStr)
@@ -376,10 +377,7 @@ export async function buildCalendarContext(userId: string, supabase?: any, targe
 
     // The context exposes `first_name`; the table stores `full_name`. Prefer the
     // name the user asked to be called by.
-    const displayFirstName =
-        (profileRaw as any).preferred_name?.trim() ||
-        String((profileRaw as any).full_name || '').trim().split(/\s+/)[0] ||
-        'User';
+    const displayFirstName = getFirstName(profileRaw as any, 'User');
 
     // Merge profile_preferences (onboarding may write here)
     const prefs = profilePrefsRes.data || {};
@@ -390,12 +388,7 @@ export async function buildCalendarContext(userId: string, supabase?: any, targe
         ...profileRaw,
         // profile_preferences overrides when they exist
         ...resolveDaySettings(profileRaw, prefs),
-        meal_windows: profileRaw.meal_windows || prefs.meal_windows || null,
-        // Extract from bio_data
-        meal_timing: (profileRaw.bio_data as any)?.meal_timing || 'normal',
         failure_modes: (profileRaw.bio_data as any)?.failure_modes || [],
-        default_buffer_duration: prefs.buffer_min || (profileRaw.bio_data as any)?.default_buffer_duration || 10,
-        weekend_intensity: prefs.weekend_intensity || profileRaw.weekend_intensity || 'light',
     };
 
     const goals = (goalsRes.data || []).map((g: any) => ({
@@ -422,6 +415,8 @@ export async function buildCalendarContext(userId: string, supabase?: any, targe
         end_time: c.end_time,
         days_of_week: c.days_of_week || [],
         is_active: c.is_active,
+        travel_time_before: normalizeTravelMins(c.travel_time_before),
+        travel_time_after: normalizeTravelMins(c.travel_time_after),
     }));
 
     const habitStacks = (habitStacksRes.data || []).map((h: any) => ({
@@ -448,6 +443,7 @@ export async function buildCalendarContext(userId: string, supabase?: any, targe
             wind_down_mins: profile.wind_down_mins,
             morning_routine_mins: profile.morning_routine_mins,
             meals_per_day: profile.meals_per_day,
+            two_meals_selection: profile.two_meals_selection,
         },
         goals.map((g: any) => ({
             minutes_per_day: g.minutes_per_day,
@@ -549,22 +545,20 @@ export async function buildCalendarContext(userId: string, supabase?: any, targe
         user: {
             id: userId,
             first_name: displayFirstName,
-            sleep_start: profile.sleep_start || '23:00',
-            sleep_end: profile.sleep_end || '07:00',
-            wind_down_mins: profile.wind_down_mins || 30,
-            morning_routine_mins: (profile as any).morning_routine_mins || 0,
+            sleep_start: profile.sleep_start,
+            sleep_end: profile.sleep_end,
+            wind_down_mins: profile.wind_down_mins,
+            morning_routine_mins: profile.morning_routine_mins,
             energy_level: profile.energy_level || 5,
             stress_level: profile.stress_level || 3,
-            meals_per_day: profile.meals_per_day || 3,
-            meal_windows: {
-                ...deriveMealWindows(profile.meal_timing, profile.sleep_end),
-                ...(typeof profile.meal_windows === 'object' && profile.meal_windows !== null ? profile.meal_windows : {})
-            },
+            meals_per_day: profile.meals_per_day,
+            two_meals_selection: profile.two_meals_selection,
+            meal_windows: profile.meal_windows,
             body_preferences: profile.body_preferences || {},
             bio_data: profile.bio_data || {},
-            default_buffer_duration: profile.default_buffer_duration || 10,
+            default_buffer_duration: profile.default_buffer_duration,
             chronotype: (profile.body_preferences as any)?.chronotype || 'bear',
-            weekend_intensity: prefs?.weekend_intensity || profile.weekend_intensity || 'normal',
+            weekend_intensity: profile.weekend_intensity,
             timezone: (profile as any).timezone || DEFAULT_TIMEZONE,
         },
 
@@ -617,27 +611,7 @@ function mapBlock(b: any): ScheduleBlock {
         is_fixed: b.is_fixed || false,
         commitment_id: b.commitment_id || undefined,
         pillar: b.pillar || undefined,
-    };
-}
-
-function deriveMealWindows(mealTiming: string, wakeTime: string) {
-    const wakeMins = timeToMinutes(wakeTime || '07:00');
-    // Shift meal windows relative to wake time and timing preference
-    const offsets: Record<string, { brkfst: number; lunch: number; dinner: number }> = {
-        early:  { brkfst: 30,  lunch: 240, dinner: 540 },   // 30min after wake, ~4h, ~9h
-        normal: { brkfst: 60,  lunch: 300, dinner: 660 },   // 1h after wake, ~5h, ~11h 
-        late:   { brkfst: 120, lunch: 360, dinner: 720 },   // 2h after wake, ~6h, ~12h
-    };
-    const off = offsets[mealTiming] || offsets.normal;
-    const fmt = (mins: number) => {
-        const h = Math.floor(mins / 60) % 24;
-        const m = mins % 60;
-        return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
-    };
-    return {
-        breakfast: { start: fmt(wakeMins + off.brkfst), end: fmt(wakeMins + off.brkfst + 90) },
-        lunch:     { start: fmt(wakeMins + off.lunch),  end: fmt(wakeMins + off.lunch + 90) },
-        dinner:    { start: fmt(wakeMins + off.dinner), end: fmt(wakeMins + off.dinner + 90) },
+        meta: b.meta || undefined,
     };
 }
 

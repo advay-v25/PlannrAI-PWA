@@ -19,6 +19,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { buildCalendarContext } from '@/lib/calendar/context-builder';
 import { generateWeekPlan } from '@/lib/calendar/ai/plan-week';
 import { SchedulingProtocol } from '@/lib/scheduling/protocol';
+import { mondayOfIso } from '@/lib/weekly-review/window';
 import {
     computeWeekCapacity,
     describeCapacity,
@@ -43,8 +44,7 @@ export interface DryRunResult {
 }
 
 /**
- * The Monday AFTER the one containing `todayStr` — the window a weekly review
- * actually plans. Noon anchoring keeps DST out of it.
+ * The Monday AFTER the one containing `todayStr`. Noon anchoring keeps DST out of it.
  */
 export function nextMondayAfter(todayStr: string): string {
     const [y, m, d] = todayStr.split('-').map(Number);
@@ -54,6 +54,15 @@ export function nextMondayAfter(todayStr: string): string {
     const next = new Date(today.getTime() + (mondayOffset + 7) * 86400000);
     const p = (n: number) => String(n).padStart(2, '0');
     return `${next.getFullYear()}-${p(next.getMonth() + 1)}-${p(next.getDate())}`;
+}
+
+/**
+ * The week a review plans, seen from `todayStr` (the user's local date). The
+ * review opens on Monday and plans that same week; on any other day the next
+ * one to open is the coming Monday's.
+ */
+export function reviewPlanWeek(todayStr: string): string {
+    return mondayOfIso(todayStr) === todayStr ? todayStr : nextMondayAfter(todayStr);
 }
 
 /**

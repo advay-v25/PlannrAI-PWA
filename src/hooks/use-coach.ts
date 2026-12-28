@@ -4,613 +4,503 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { apiClient } from '@/lib/api-client';
 import { dispatchAppEvent } from '@/lib/events';
-import type { CoachResponse, ProposedOption, MutationLedger, ProactiveSuggestion } from '@/types/coach-v4';
+import { QUICK_ACTION_LABELS, RESCHEDULE_MISSED } from '@/lib/coach/wording';
+import { createClient } from '@/lib/supabase/client';
+import type { ProposedOption, ProactiveSuggestion } from '@/types/coach-v4';
+
+export type QuickAction = keyof typeof QUICK_ACTION_LABELS;
 
 export interface CoachMessage {
+  /** The database id, so the message can be named when applying, stopping or retrying. */
   id: string;
   role: 'user' | 'assistant';
   content: string;
-  mode?: string;
+  options?: ProposedOption[];
+  suggestedActions?: string[];
+  /** Kept, not shown. */
   thinking?: string[];
   contextUsed?: string[];
-  options?: ProposedOption[];
-  execution_mode?: 'AUTO_EXECUTE' | 'PROPOSE_OPTIONS';
-  executed_ledger?: MutationLedger | null;
-  suggestedActions?: string[];
   isApplying?: boolean;
   selected_option_id?: string;
   undoToken?: string | null;
+  /** On Donna's reply to a tapped option: what that option said. */
+  choice?: string | null;
+  /** A user message that never got a reply. Shown with "Try again". */
+  failed?: boolean;
+  /** The missed blocks it asks to reschedule, for "Try again". */
+  blockIds?: string[];
   timestamp?: number;
-  // Set on messages that originate from a quick-action (not the running
-  // `conversationId`) — quick-action always persists as its own separate
-  // coach_conversations row server-side, so applying an option from one of
-  // these messages must target this id, not the store's main conversationId.
-  conversationId?: string;
 }
 
-interface PersistentCoachData {
+/** What is kept in the browser, only so the page has something to show before the server answers. */
+interface SavedChat {
   messages: CoachMessage[];
   conversationId: string | null;
-  suggestedActions: string[];
-  lastSync: number | null;
+  /** The day of the chat on screen. Null for chats from before there was one per day. */
+  day: string | null;
+  userId: string | null;
 }
 
-interface CoachState extends PersistentCoachData {
+interface CoachState extends SavedChat {
+  /** The coach's current day, from the server. It turns over at 06:00, or when the user ends the day. */
+  today: string | null;
+  /** Past chats are read-only. */
+  isPast: boolean;
+  /** False until we know the saved chat belongs to this user and day. */
+  isReady: boolean;
+  hasMore: boolean;
   isLoading: boolean;
   isLoadingHistory: boolean;
   error: string | null;
-  minimalMode: boolean;
-  canUndo: boolean;
-  lastUndoToken: string | null;
   hasLoadedProactive: boolean;
   proactiveSuggestion: ProactiveSuggestion | null;
   checkingProactive: boolean;
-  connectionStatus: 'connected' | 'disconnected' | 'connecting';
   abortController: AbortController | null;
-  
+
+  /** False when it could not be loaded. `again` does not wait for one that is on its way. */
+  openToday: (again?: boolean) => Promise<boolean>;
+  openChat: (conversationId: string) => Promise<void>;
+  loadEarlier: () => Promise<void>;
   sendMessage: (text: string) => Promise<{ success: boolean; error?: string }>;
-  appendMessages: (msgs: CoachMessage[]) => void;
-  updateMessage: (messageId: string, changes: Partial<CoachMessage>) => void;
+  runQuickAction: (action: QuickAction) => Promise<{ success: boolean; error?: string }>;
+  /** Picked in the daily review. Donna answers with a plan. */
+  rescheduleMissed: (blockIds: string[]) => Promise<{ success: boolean; error?: string }>;
   stopGenerating: () => Promise<string>;
-  applyOption: (messageId: string, optionId: string) => Promise<ProposedOption | boolean>;
-  undo: () => Promise<boolean>;
+  retryMessage: (messageId: string) => Promise<{ success: boolean; error?: string }>;
+  applyOption: (messageId: string, optionId: string) => Promise<ProposedOption | false>;
+  /** Undoes the change made by one message. */
+  undo: (messageId: string) => Promise<boolean>;
   clearError: () => void;
   refreshContext: () => Promise<void>;
   loadProactiveInsight: () => Promise<void>;
-  loadHistory: (conversationId?: string) => Promise<void>;
   dismissProactive: () => Promise<void>;
   actOnProactive: () => void;
-  clearConversation: () => void;
-  retryLastAction: () => void;
-  getLatestMessageWithOptions: () => CoachMessage | undefined;
-}
-
-function extractCoachResponse(raw: any): { response: any; conversationId?: string } {
-  // If raw is a string, try parsing it
-  if (typeof raw === 'string') {
-    try {
-      raw = JSON.parse(raw);
-    } catch {
-      return { response: { dialogue_response: raw, mode: 'chat', execution_mode: 'AUTO_EXECUTE', system_state_flag: 'NORMAL' } };
-    }
-  }
-
-  // Format: { success, conversation_id, response }
-  if (raw?.response) {
-    if (typeof raw.response === 'string') {
-      try {
-        const parsed = JSON.parse(raw.response);
-        return { response: parsed, conversationId: raw.conversation_id };
-      } catch {
-        return { response: { dialogue_response: raw.response, execution_mode: 'AUTO_EXECUTE', system_state_flag: 'NORMAL' }, conversationId: raw.conversation_id };
-      }
-    }
-    return { response: raw.response, conversationId: raw.conversation_id };
-  }
-  
-  // Already unwrapped CoachResponse (has dialogue_response directly)
-  if (raw?.dialogue_response || raw?.execution_mode || raw?.summary || raw?.mode) {
-    return { response: raw, conversationId: raw.conversation_id };
-  }
-  
-  // Fallback
-  return { response: raw };
 }
 
 const STORAGE_KEY = 'plannrai-coach-conversation';
+const timezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+const localDate = (daysAgo = 0) => {
+  const d = new Date();
+  d.setDate(d.getDate() - daysAgo);
+  return d.toLocaleDateString('en-CA');
+};
+
+/** Keeps raw JSON out of the chat when the model broke its own format. */
+function readable(text: string): string {
+  const trimmed = (text || '').trim();
+  if (trimmed.startsWith('{') || trimmed.includes('"options":')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      return parsed.summary || parsed.text || parsed.response || 'I found a few options.';
+    } catch {
+      const json = trimmed.indexOf('{');
+      return json > 0 ? trimmed.substring(0, json).trim() : 'I found a few options.';
+    }
+  }
+  return trimmed.replace(/```(?:json)?\s*\{[\s\S]*\}\s*```/g, '').trim();
+}
+
+const fromServer = (m: any): CoachMessage => ({
+  id: m.id,
+  role: m.role,
+  content: m.role === 'assistant' ? readable(m.content) : m.content,
+  options: m.options || undefined,
+  selected_option_id: m.selected_option_id || undefined,
+  undoToken: m.undo_token ?? null,
+  choice: m.choice ?? null,
+  timestamp: new Date(m.created_at).getTime(),
+});
+
+/** Messages the server's answer does not have: added since it was asked, or never sent. */
+const unsaved = (local: CoachMessage[], saved: CoachMessage[], askedAt: number, sameDay: boolean) =>
+  local.filter(m => ((m.failed && sameDay) || (m.timestamp || 0) >= askedAt) && !saved.some(s => s.id === m.id));
 
 export const useCoach = create<CoachState>()(
   persist(
-    (set, get) => ({
-      messages: [],
-      conversationId: null,
-      isLoading: false,
-      isLoadingHistory: false,
-      error: null,
-      minimalMode: false,
-      canUndo: false,
-      lastUndoToken: null,
-      suggestedActions: [],
-      hasLoadedProactive: false,
-      proactiveSuggestion: null,
-      checkingProactive: false,
-      lastSync: null,
-      connectionStatus: 'connecting',
-      abortController: null,
+    (set, get) => {
+      /** Counts loads, so a slow one cannot replace the chat opened after it. */
+      let loads = 0;
+      let opening: Promise<boolean> | null = null;
+      /** The load that is opening another chat. */
+      let openingChat = 0;
+      /** Something was done in the chat on screen, so the one being opened must not replace it. */
+      const stayHere = () => {
+        if (openingChat !== loads || !openingChat) return;
+        loads++;
+        set({ isLoadingHistory: false });
+      };
+      /** The message Donna is replying to. */
+      let answering: string | null = null;
 
-      stopGenerating: async () => {
-        const { abortController, messages, conversationId } = get();
-        if (abortController) {
+      const append = (...added: CoachMessage[]) =>
+        set(state => ({ messages: [...state.messages, ...added] }));
+      const update = (id: string, changes: Partial<CoachMessage>) =>
+        set(state => ({ messages: state.messages.map(m => (m.id === id ? { ...m, ...changes } : m)) }));
+
+      /** A reply can arrive after midnight has started a new chat. Then the server's copy is the one to show. */
+      const belongsHere = (day?: string | null) => {
+        if (!day || day === get().day || !get().day) return true;
+        void get().openToday();
+        return false;
+      };
+
+      return {
+        messages: [],
+        conversationId: null,
+        day: null,
+        userId: null,
+        today: null,
+        isPast: false,
+        isReady: false,
+        hasMore: false,
+        isLoading: false,
+        isLoadingHistory: false,
+        error: null,
+        hasLoadedProactive: false,
+        proactiveSuggestion: null,
+        checkingProactive: false,
+        abortController: null,
+
+        // The page and the chat both ask on arrival; they share one load
+        openToday: (again = false) => {
+          if (opening && !again) return opening;
+          const mine: Promise<boolean> = loadToday().finally(() => { if (opening === mine) opening = null; });
+          return (opening = mine);
+        },
+
+        openChat: async (conversationId: string) => {
+          if (get().isLoading) return;
+          const load = openingChat = ++loads;
+          set({ isLoadingHistory: true });
+          try {
+            const res = await apiClient.get<any>(
+              `/api/coach/history?id=${conversationId}&tz=${encodeURIComponent(timezone())}`);
+            if (load !== loads) return;
+            set({
+              messages: (res.messages || []).map(fromServer),
+              conversationId: res.conversation_id,
+              day: res.day,
+              today: res.today,
+              hasMore: !!res.has_more,
+              isPast: res.day !== res.today,
+              error: null,
+            });
+          } catch (error) {
+            console.error('[Coach] Failed to open chat:', error);
+            if (load === loads) set({ error: "Couldn't open that chat. Try again." });
+          } finally {
+            if (load === loads) {
+              openingChat = 0;
+              set({ isLoadingHistory: false });
+            }
+          }
+        },
+
+        loadEarlier: async () => {
+          const { conversationId, hasMore, messages, isLoadingHistory } = get();
+          const oldest = messages[0]?.timestamp;
+          if (!hasMore || isLoadingHistory || !conversationId || !oldest) return;
+          const load = ++loads;
+          set({ isLoadingHistory: true });
+          try {
+            const res = await apiClient.get<any>(
+              `/api/coach/history?id=${conversationId}&before=${encodeURIComponent(new Date(oldest).toISOString())}`);
+            if (load !== loads) return;
+            set(state => ({ messages: [...(res.messages || []).map(fromServer), ...state.messages], hasMore: !!res.has_more }));
+          } catch (error) {
+            console.error('[Coach] Failed to load earlier messages:', error);
+          } finally {
+            if (load === loads) set({ isLoadingHistory: false });
+          }
+        },
+
+        stopGenerating: async () => {
+          const { abortController, messages } = get();
+          if (!abortController) return '';
           abortController.abort();
-          
-          const cancelMsg: CoachMessage = {
-              id: crypto.randomUUID(),
-              role: 'assistant',
-              content: 'Prompt cancelled.',
-              timestamp: Date.now()
-          };
-          
-          set({
-            isLoading: false,
-            abortController: null,
-            messages: [...messages, cancelMsg]
-          });
-          
-          // If this was the first turn, delete the transient conversation so it doesn't save
-          if (messages.length <= 1 && conversationId) {
-              try {
-                  await apiClient.delete(`/api/coach/conversations?id=${conversationId}`);
-              } catch (e) {
-                  console.error('Failed to delete cancelled conversation', e);
-              }
+
+          // Hand the message back for editing, as if it was never sent
+          // The one being answered, which after "Try again" need not be the newest
+          const stopped = messages.find(m => m.id === answering);
+          set({ isLoading: false, abortController: null, messages: messages.filter(m => m !== stopped) });
+          if (stopped) {
+            // Once it is gone, the server drops the reply and changes nothing
+            await apiClient.delete(`/api/coach/messages?id=${stopped.id}`)
+              .catch(e => console.error('[Coach] Failed to take back the message:', e));
           }
-          
-          return 'Prompt cancelled.';
-        }
-        return '';
-      },
+          return stopped?.content || '';
+        },
 
-      refreshContext: async () => {
-        set({ isLoading: true, error: null, connectionStatus: 'connecting' });
-        try {
-          const raw = await apiClient.post('/api/coach/message', {
-            message: "Analyze my current context and give me an immediate execution and performance insight.",
-            conversation_id: get().conversationId,
-            date: new Date().toISOString(),
-            clientTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-          });
+        sendMessage: async (text: string) => {
+          if (get().isLoading) return { success: false, error: 'Still replying' };
+          stayHere();
+          if (get().isPast) await get().openToday();
+          const message: CoachMessage = { id: crypto.randomUUID(), role: 'user', content: text, timestamp: Date.now() };
+          append(message);
+          return deliver(message);
+        },
 
-          const { response: coachRes, conversationId } = extractCoachResponse(raw);
-
-          const sanitizeSummary = (text: string) => {
-              if (!text) return text;
-              const trimmed = text.trim();
-              if (trimmed.startsWith('{') || trimmed.includes('"options":')) {
-                  try {
-                      const parsed = JSON.parse(trimmed);
-                      return parsed.summary || parsed.text || parsed.response || "I've prepared some options for you.";
-                  } catch (e) {
-                      if (trimmed.startsWith('{')) return "I've prepared some options for you.";
-                      const jsonStart = trimmed.indexOf('{');
-                      if (jsonStart > 0) return trimmed.substring(0, jsonStart).trim();
-                      return "I've prepared some options for you.";
-                  }
-              }
-              return text.replace(/```json\s*\{[\s\S]*\}\s*```/g, "I've prepared some options for you.")
-                         .replace(/```\s*\{[\s\S]*\}\s*```/g, "I've prepared some options for you.");
-          };
-
-          const assistantMsg: CoachMessage = {
-            id: crypto.randomUUID(),
-            role: 'assistant',
-            content: sanitizeSummary(coachRes.dialogue_response || coachRes.summary || ''),
-            mode: coachRes.mode,
-            options: coachRes.options,
-            timestamp: Date.now()
-          };
-
-          set(state => ({
-            messages: [...state.messages, assistantMsg],
-            conversationId: conversationId || state.conversationId,
-            isLoading: false,
-            connectionStatus: 'connected',
-            lastSync: Date.now()
-          }));
-        } catch (error: any) {
-          console.error("Coach Refresh Error:", error);
-          set({ isLoading: false, connectionStatus: 'disconnected' });
-        }
-      },
-
-      sendMessage: async (text: string) => {
-        const userMsg: CoachMessage = {
-          id: crypto.randomUUID(),
-          role: 'user',
-          content: text,
-          timestamp: Date.now()
-        };
-        
-        const abortController = new AbortController();
-        set(state => ({
-          messages: [...state.messages, userMsg],
-          isLoading: true,
-          error: null,
-          connectionStatus: 'connecting',
-          abortController
-        }));
-
-        try {
-          // Test connection first
-          const connectionTest = await fetch('/api/health', { method: 'HEAD' }).catch(() => null);
-          if (!connectionTest?.ok) {
-            throw new Error('Connection error. Please check your internet connection.');
+        // Sent again under the same id: if the first try got through after all, the
+        // server answers with that reply instead of making the change twice.
+        retryMessage: async (messageId: string) => {
+          const message = get().messages.find(m => m.id === messageId);
+          if (!message || get().isLoading) return { success: false };
+          stayHere();
+          if (message.blockIds) {
+            set(state => ({ messages: state.messages.filter(m => m.id !== messageId) }));
+            return askQuick(message.content, { action: 'reschedule_missed', block_ids: message.blockIds });
           }
+          update(messageId, { failed: false });
+          return deliver(message);
+        },
 
-          const raw = await apiClient.post('/api/coach/message', {
-            message: text,
-            conversation_id: get().conversationId,
-            date: new Date().toISOString(),
-            clientDate: new Date().toLocaleDateString('en-CA'),
-            clientTime: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
-            clientTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-          }, { signal: abortController.signal });
+        runQuickAction: async (action: QuickAction) => {
+          if (get().isLoading) return { success: false, error: 'Still replying' };
+          stayHere();
+          if (get().isPast) await get().openToday();
+          return askQuick(QUICK_ACTION_LABELS[action], { action });
+        },
 
-          const { response: coachRes, conversationId } = extractCoachResponse(raw);
+        rescheduleMissed: async (blockIds: string[]) => {
+          if (get().isLoading) return { success: false, error: 'Still replying' };
+          stayHere();
+          if (get().isPast) await get().openToday();
+          return askQuick(RESCHEDULE_MISSED, { action: 'reschedule_missed', block_ids: blockIds });
+        },
 
-          // Validate response
-          if (!coachRes.dialogue_response && !coachRes.execution_mode && !coachRes.summary && !coachRes.mode) {
-            console.error('[Coach Validation Failed] RAW:', raw, 'COACHRES:', coachRes);
-            throw new Error('Invalid response from AI Coach. Please try again.');
-          }
+        applyOption: async (messageId: string, optionId: string) => {
+          const message = get().messages.find(m => m.id === messageId);
+          const option = message?.options?.find(o => o.id === optionId);
+          if (!option || message?.isApplying || message?.selected_option_id) return false;
 
-          // Helper to ensure we don't dump JSON into the chat if the AI broke the schema
-          const sanitizeSummary = (text: string) => {
-              if (!text) return text;
-              const trimmed = text.trim();
-              if (trimmed.startsWith('{') || trimmed.includes('"options":')) {
-                  try {
-                      const parsed = JSON.parse(trimmed);
-                      return parsed.summary || parsed.text || parsed.response || "I've prepared some options for you.";
-                  } catch (e) {
-                      if (trimmed.startsWith('{')) return "I've prepared some options for you.";
-                      const jsonStart = trimmed.indexOf('{');
-                      if (jsonStart > 0) return trimmed.substring(0, jsonStart).trim();
-                      return "I've prepared some options for you.";
-                  }
-              }
-              return text.replace(/```json\s*\{[\s\S]*\}\s*```/g, "I've prepared some options for you.")
-                         .replace(/```\s*\{[\s\S]*\}\s*```/g, "I've prepared some options for you.");
-          };
-
-          const assistantMsg: CoachMessage = {
-            id: crypto.randomUUID(),
-            role: 'assistant',
-            content: sanitizeSummary(coachRes.dialogue_response || coachRes.summary || ''),
-            mode: coachRes.execution_mode || coachRes.mode,
-            execution_mode: coachRes.execution_mode,
-            executed_ledger: coachRes.executed_ledger,
-            thinking: coachRes.thinking,
-            contextUsed: coachRes.context_used,
-            options: coachRes.proposed_options || coachRes.options,
-            suggestedActions: coachRes.contextual_options || coachRes.suggested_actions,
-            timestamp: Date.now()
-          };
-
-          set(state => ({
-            messages: [...state.messages, assistantMsg],
-            conversationId: conversationId || state.conversationId,
-            isLoading: false,
-            connectionStatus: 'connected',
-            minimalMode: coachRes.mode === 'ask' || (coachRes.thinking?.length === 0),
-            suggestedActions: coachRes.suggested_actions || state.suggestedActions,
-            canUndo: !!coachRes.undo_token,
-            lastUndoToken: coachRes.undo_token || state.lastUndoToken,
-            lastSync: Date.now(),
-            abortController: null
-          }));
-
-          // Auto-execute if mode is 'AUTO_EXECUTE' and we have an executed ledger
-          if ((coachRes.execution_mode === 'AUTO_EXECUTE' || coachRes.mode === 'execute') && coachRes.executed_ledger) {
-              console.log('[Coach] Auto-executing ledger');
-              // Create a dummy option out of the executed ledger to pass to applyOption
-              const dummyOption: ProposedOption = {
-                  id: 'auto_execute',
-                  title: 'Auto Execute',
-                  impact: 'Auto Executed',
-                  ledger: coachRes.executed_ledger
-              };
-              assistantMsg.options = [dummyOption];
-              get().applyOption(assistantMsg.id, 'auto_execute');
-          } else if (coachRes.mode === 'execute' && (coachRes.proposed_options?.length || coachRes.options?.length)) {
-            const opts = coachRes.proposed_options || coachRes.options;
-            const recommended = opts.find((o: any) => o.recommended) || opts[0];
-            if (recommended) {
-              console.log('[Coach] Auto-executing directive:', recommended.title);
-              get().applyOption(assistantMsg.id, recommended.id);
+          stayHere();
+          update(messageId, { isApplying: true });
+          set({ error: null });
+          try {
+            const res = await apiClient.post<any>('/api/coach/apply', {
+              message_id: messageId, option_id: optionId, clientTimezone: timezone(),
+            });
+            if (!res?.success) {
+              // The time was taken in the meantime. Donna says so, and offers the nearest one.
+              update(messageId, { isApplying: false });
+              if (res?.reply) append(fromServer(res.reply));
+              else set({ error: res?.error || "That didn't work. Try again?" });
+              return false;
             }
-          }
-
-          return { success: true };
-        } catch (error: any) {
-          console.error("Coach Error:", error);
-          const errorMessage = error.message || "Connection issue. Please try again.";
-          
-          if (error.name === 'AbortError') {
-            console.log('[Coach] Generation stopped by user');
-            return { success: false, error: 'Stopped by user' };
-          }
-
-          set(state => ({
-            messages: state.messages.filter(m => m.id !== userMsg.id),
-            isLoading: false,
-            error: errorMessage,
-            connectionStatus: 'disconnected',
-            lastSync: Date.now(),
-            abortController: null
-          }));
-
-          return { success: false, error: errorMessage };
-        }
-      },
-
-      // Appends messages that were produced outside the normal sendMessage
-      // flow (currently: quick-action results) into the same persisted
-      // `messages` array, so they survive navigation/remount exactly like
-      // regular chat turns instead of living in a separate, unpersisted
-      // component-local array.
-      appendMessages: (msgs: CoachMessage[]) => {
-        set(state => ({ messages: [...state.messages, ...msgs] }));
-      },
-
-      updateMessage: (messageId: string, changes: Partial<CoachMessage>) => {
-        set(state => ({
-          messages: state.messages.map(m => m.id === messageId ? { ...m, ...changes } : m)
-        }));
-      },
-
-      getLatestMessageWithOptions: () => {
-        const { messages } = get();
-        // Traverse backwards to find the last message with options
-        for (let i = messages.length - 1; i >= 0; i--) {
-            if (messages[i].options && messages[i].options!.length > 0) {
-                return messages[i];
-            }
-        }
-        return undefined;
-      },
-
-      applyOption: async (messageId: string, optionId: string) => {
-        const { messages } = get();
-        const msg = messages.find(m => m.id === messageId);
-        const option = msg?.options?.find(o => o.id === optionId);
-        
-        if (!option) {
-          console.error('[Coach] Option not found:', optionId);
-          return false;
-        }
-
-        const ops = (option.ledger?.ops) || (option as any).patch?.operations || (option as any).patch?.ops || [];
-
-
-        set(state => ({
-          messages: state.messages.map(m => 
-            m.id === messageId 
-              ? { ...m, selected_option_id: optionId, isApplying: true }
-              : m
-          )
-        }));
-
-        try {
-          const batchData = await apiClient.post<any>('/api/coach/apply', {
-              conversation_id: get().conversationId,
-              option_id: optionId,
-              patch: { operations: option.ledger?.ops || [] },
-              option_text: JSON.stringify({
-                title: option.title,
-                description: option.description,
-                impact: option.impact,
-                ledger: option.ledger
-              })
-          });
-
-          if (!batchData?.success) {
-            const errorMessage =
-              batchData?.error?.message ||
-              batchData?.error ||
-              batchData?.message ||
-              "Failed to apply option";
-            throw new Error(errorMessage);
-          }
-
-          const partialWarning = batchData.partial
-            ? `${batchData.applied_operations} change(s) applied, ${batchData.failed_operations} failed: ${(batchData.errors || []).join('; ')}`
-            : undefined;
-
-          let finalMsg = `Changes applied: ${option.impact}`;
-          let blockTitle = 'The';
-          let targetTime = '';
-          let targetDay = '';
-          let targetDateStr = '';
-          const titleMatch = option.impact?.match(/Moved "(.*?)"/i);
-          if (titleMatch) blockTitle = titleMatch[1];
-          const moveOp = ops.find((o: any) => o.type === 'move_block' || o.type === 'move' || o.op === 'move_event');
-          if (moveOp) {
-              const newStart = moveOp.new_start || moveOp.to_start || moveOp.start_time;
-              if (newStart) targetTime = newStart.substring(0, 5);
-              const newDate = moveOp.new_date || moveOp.date;
-              if (newDate && newDate.includes('-')) {
-                  const [yyyy, mm, dd] = newDate.split('-');
-                  const dObj = new Date(parseInt(yyyy), parseInt(mm) - 1, parseInt(dd));
-                  const dWeek = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][dObj.getDay()];
-                  targetDay = dWeek;
-                  targetDateStr = `${dd}/${mm}`;
-              }
-          }
-          if (targetTime && targetDay && targetDateStr) {
-              finalMsg = `Changes applied: ${blockTitle} block moved to ${targetTime}, on ${targetDay}, on ${targetDateStr}.`;
-          }
-
-          set(state => ({
-            messages: [
-              ...state.messages.map(m =>
-                m.id === messageId
-                  ? { ...m, selected_option_id: optionId, isApplying: false, undoToken: batchData.undo_token }
-                  : m
-              ),
-              {
-                id: crypto.randomUUID(),
-                role: 'assistant',
-                content: finalMsg,
-                timestamp: Date.now()
-              } as any
-            ],
-            canUndo: !!batchData.undo_token,
-            lastUndoToken: batchData.undo_token,
-            ...(partialWarning ? { error: partialWarning } : {}),
-          }));
-
-          if (typeof window !== 'undefined') {
+            update(messageId, { isApplying: false, selected_option_id: optionId });
+            append(res.reply ? fromServer(res.reply) : {
+              id: crypto.randomUUID(), role: 'assistant', content: 'Done.', undoToken: res.undo_token, timestamp: Date.now(),
+            });
+            if (res.partial) set({ error: 'Part of that change did not go through. Check your calendar.' });
             dispatchAppEvent({ type: 'calendar-refresh' });
+            return option;
+          } catch (error: any) {
+            console.error('[Coach] Apply option error:', error);
+            update(messageId, { isApplying: false });
+            set({ error: error.message || "That didn't work. Try again?" });
+            return false;
           }
+        },
 
-          return option;
-        } catch (error: any) {
-          console.error('[Coach] Apply option error:', error);
-          
-          set(state => ({
-            messages: state.messages.map(m => 
-              m.id === messageId 
-                ? { ...m, selected_option_id: undefined, isApplying: false }
-                : m
-            ),
-            error: `Failed to apply option: ${error.message}`
-          }));
+        undo: async (messageId: string) => {
+          const token = get().messages.find(m => m.id === messageId)?.undoToken;
+          if (!token) return false;
+          stayHere();
+          try {
+            const res = await apiClient.post<any>('/api/coach/undo', { undo_token: token, clientTimezone: timezone() });
+            if (!res?.success) throw new Error(res?.error);
+            set(state => ({
+              error: null,
+              messages: [
+                ...state.messages.map(m => (m.undoToken === token ? { ...m, undoToken: null } : m)),
+                res.reply ? fromServer(res.reply) : {
+                  id: crypto.randomUUID(), role: 'assistant' as const, content: res.message || 'Undone.', timestamp: Date.now(),
+                },
+              ],
+            }));
+            dispatchAppEvent({ type: 'calendar-refresh' });
+            return true;
+          } catch (error: any) {
+            console.error('[Coach] Undo error:', error);
+            set({ error: error?.message || "Couldn't undo that change. It may have been undone already." });
+            return false;
+          }
+        },
 
-          return false;
-        }
-      },
+        clearError: () => set({ error: null }),
 
-      undo: async () => {
-        const { lastUndoToken } = get();
-        if (!lastUndoToken) return false;
+        // Called when goals or blocks change elsewhere. The server reads the calendar afresh for
+        // every message, so only the nudge can be out of date. This used to post a message to the
+        // chat in the user's name.
+        refreshContext: () => get().loadProactiveInsight(),
 
+        loadProactiveInsight: async () => {
+          if (get().checkingProactive) return;
+          set({ checkingProactive: true });
+          try {
+            const raw = await apiClient.get<any>('/api/coach/proactive');
+            set({ proactiveSuggestion: raw?.suggestion || null, hasLoadedProactive: true });
+          } catch (error) {
+            console.error('[Coach] Proactive insight load error:', error);
+          } finally {
+            set({ checkingProactive: false });
+          }
+        },
+
+        dismissProactive: async () => {
+          const suggestion = get().proactiveSuggestion;
+          if (!suggestion?.dismiss_uid) return;
+          try {
+            await apiClient.post('/api/coach/dismiss', { suggestion_id: suggestion.dismiss_uid });
+            set({ proactiveSuggestion: null });
+          } catch (error) {
+            console.error('[Coach] Failed to dismiss proactive:', error);
+          }
+        },
+
+        actOnProactive: () => {
+          const suggestion = get().proactiveSuggestion;
+          if (!suggestion?.query || get().isLoading) return;
+          set({ proactiveSuggestion: null });
+          void get().sendMessage(suggestion.query);
+        },
+      };
+
+      async function loadToday(): Promise<boolean> {
+        const load = ++loads;
+        const startedAt = Date.now();
+        set({ isLoadingHistory: true });
+        // Read from the browser's own session: no request, so the first paint stays fast
+        const { data } = await createClient().auth.getSession().catch(() => ({ data: { session: null } }));
+        const userId = data.session?.user?.id ?? null;
+        const { day, userId: owner, isReady } = get();
+        // Before 06:00 yesterday's chat may still be the current one; the server decides
+        const mayBeToday = day === localDate() || (new Date().getHours() < 6 && day === localDate(1));
+        const keep = !!userId && owner === userId && (isReady || mayBeToday);
+        set({ isReady: true, userId, ...(keep ? {} : { messages: [], conversationId: null, day: null }) });
         try {
-          const res = await apiClient.post<any>('/api/coach/undo', { undo_token: lastUndoToken });
-
-          if (res?.success === false || res?.ok === false) {
-            throw new Error(res?.error?.message || res?.error || 'Undo failed');
-          }
-
-          set(state => ({ 
-            canUndo: false, 
-            lastUndoToken: null,
-            messages: [
-              ...state.messages,
-              {
-                id: crypto.randomUUID(),
-                role: 'assistant',
-                content: 'Change reverted',
-                timestamp: Date.now()
-              }
-            ]
+          const res = await apiClient.get<any>(`/api/coach/history?tz=${encodeURIComponent(timezone())}`);
+          if (load !== loads) return true;
+          const saved = (res.messages || []).map(fromServer);
+          const sameDay = get().day === res.day;
+          set(state => ({
+            messages: [...saved, ...unsaved(state.messages, saved, startedAt, sameDay)],
+            conversationId: res.conversation_id,
+            day: res.day,
+            today: res.today,
+            userId: res.user_id,
+            hasMore: !!res.has_more,
+            isPast: false,
+            error: null,
           }));
           return true;
         } catch (error) {
-          console.error('[Coach] Undo error:', error);
-          return false;
-        }
-      },
-
-      clearError: () => set({ error: null, connectionStatus: 'connected' }),
-
-      clearConversation: () => {
-        set({ 
-          messages: [], 
-          conversationId: null,
-          canUndo: false,
-          lastUndoToken: null,
-          lastSync: Date.now()
-        });
-        
-        // Clear localStorage
-        localStorage.removeItem(STORAGE_KEY);
-      },
-
-      loadProactiveInsight: async () => {
-        if (get().checkingProactive) return;
-        
-        set({ checkingProactive: true });
-        
-        try {
-          const raw = await apiClient.get('/api/coach/proactive') as any;
-          const proactiveData = raw?.suggestion || (raw?.response && raw.response.suggestion) || null;
-          set({
-            proactiveSuggestion: proactiveData,
-            hasLoadedProactive: true,
-            checkingProactive: false,
-            lastSync: Date.now()
-          });
-        } catch (error) {
-          console.error('[Coach] Proactive insight load error:', error);
-          set({ checkingProactive: false });
-        }
-      },
-
-      loadHistory: async (conversationId?: string) => {
-        set({ isLoadingHistory: true });
-        // Fetch from server to sync state
-        try {
-          const url = conversationId ? `/api/coach/history?id=${conversationId}` : '/api/coach/history';
-          const res = await apiClient.get(url) as any;
-          if (res && res.messages && res.messages.length > 0) {
-            let mapped = res.messages.map((m: any) => ({
-              id: m.id,
-              role: m.role,
-              content: m.content,
-              mode: m.mode,
-              execution_mode: m.execution_mode,
-              executed_ledger: m.executed_ledger,
-              suggestedActions: m.suggested_actions,
-              undoToken: m.undo_token,
-              options: m.options,
-              selected_option_id: m.selected_option_id,
-              timestamp: new Date(m.created_at).getTime()
-            }));
-
-            set(state => ({
-              messages: mapped,
-              conversationId: res.conversation_id,
-              lastSync: Date.now()
-            }));
+          console.error('[Coach] Failed to load today\'s chat:', error);
+          // Coming back from a past day, that chat must not pose as today's
+          if (load === loads && get().isPast) {
+            set({ messages: [], conversationId: null, day: null, hasMore: false, isPast: false });
           }
-        } catch (error) {
-          console.error('[Coach] Failed to load server history:', error);
+          return false;
         } finally {
-          set({ isLoadingHistory: false });
-        }
-      },
-
-      dismissProactive: async () => {
-        const suggestion = get().proactiveSuggestion;
-        if (!suggestion?.dismiss_uid) return;
-
-        try {
-          await apiClient.post('/api/coach/dismiss', {
-            suggestion_id: suggestion.dismiss_uid
-          });
-          set({ proactiveSuggestion: null });
-        } catch (error) {
-          console.error('[Coach] Failed to dismiss proactive:', error);
-        }
-      },
-
-      actOnProactive: () => {
-        const suggestion = get().proactiveSuggestion;
-        if (!suggestion) return;
-        if (!suggestion?.query) return;
-        get().sendMessage(suggestion.query);
-        set({ proactiveSuggestion: null });
-      },
-
-      retryLastAction: () => {
-        const { error, messages } = get();
-        if (!error || messages.length === 0) return;
-        
-        // Retry the last user message
-        const lastUserMessage = [...messages].reverse().find(m => m.role === 'user');
-        if (lastUserMessage) {
-          get().sendMessage(lastUserMessage.content);
+          if (load === loads) set({ isLoadingHistory: false });
         }
       }
-    }),
+
+      async function askQuick(
+        content: string, request: { action: string; block_ids?: string[] }
+      ): Promise<{ success: boolean; error?: string }> {
+        // The server saves its own copy; this one only fills the wait
+        const asked: CoachMessage = { id: crypto.randomUUID(), role: 'user', content, blockIds: request.block_ids, timestamp: Date.now() };
+        append(asked);
+        const drop = () => set(state => ({ messages: state.messages.filter(m => m.id !== asked.id) }));
+        set({ isLoading: true, error: null });
+        try {
+          const now = new Date();
+          const res = await apiClient.post<any>('/api/coach/quick-action', {
+            ...request,
+            clientDate: localDate(),
+            clientTime: now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }),
+            clientTimezone: timezone(),
+          });
+          set({ isLoading: false });
+          drop();
+          if (belongsHere(res.day)) {
+            append(...(res.messages || []).map(fromServer));
+            set({ conversationId: res.conversation_id, day: res.day, today: res.day });
+          }
+          return { success: true };
+        } catch (error: any) {
+          console.error('[Coach] Quick action failed:', error);
+          const message = "That didn't work. Try again?";
+          // A chip can be tapped again; the blocks picked on another page would be lost
+          if (request.block_ids) update(asked.id, { failed: true });
+          else drop();
+          set({ isLoading: false, error: message });
+          return { success: false, error: message };
+        }
+      }
+
+      async function deliver(message: CoachMessage): Promise<{ success: boolean; error?: string }> {
+        const abortController = new AbortController();
+        answering = message.id;
+        set({ isLoading: true, error: null, abortController });
+        try {
+          const res = await apiClient.post<any>('/api/coach/message', {
+            message: message.content,
+            message_id: message.id,
+            date: new Date().toISOString(),
+            clientTimezone: timezone(),
+          }, { signal: abortController.signal });
+
+          const reply = res?.response;
+          if (!reply?.dialogue_response && !reply?.proposed_options?.length) {
+            throw new Error('Something went wrong on my side. Try that again?');
+          }
+          set({ isLoading: false, abortController: null });
+          if (belongsHere(res.day)) {
+            append({
+              id: res.message_id || crypto.randomUUID(),
+              role: 'assistant',
+              content: readable(reply.dialogue_response || ''),
+              options: reply.proposed_options || undefined,
+              suggestedActions: reply.contextual_options,
+              thinking: reply.thinking,
+              contextUsed: reply.context_used,
+              undoToken: res.undo_token,
+              timestamp: Date.now(),
+            });
+            set({ conversationId: res.conversation_id, day: res.day, today: res.day });
+          }
+          if (res.undone_token) { // "undo that": the change's own Undo link goes too
+            set(state => ({ messages: state.messages.map(m => (m.undoToken === res.undone_token ? { ...m, undoToken: null } : m)) }));
+          }
+          if (res.changed) dispatchAppEvent({ type: 'calendar-refresh' });
+          return { success: true };
+        } catch (error: any) {
+          // apiClient's own timeout is also an AbortError; only this signal means Stop
+          if (abortController.signal.aborted) return { success: false, error: 'Stopped by user' };
+          console.error('Coach Error:', error);
+          const errorMessage = error.name === 'AbortError'
+            ? 'That took too long. Try again.'
+            : error.message || 'Connection issue. Please try again.';
+          update(message.id, { failed: true });
+          set({ isLoading: false, error: errorMessage, abortController: null });
+          return { success: false, error: errorMessage };
+        }
+      }
+    },
     {
       name: STORAGE_KEY,
-      partialize: (state): Partial<PersistentCoachData> => ({
-        messages: state.messages.slice(-50),
-        conversationId: state.conversationId,
-        suggestedActions: state.suggestedActions.slice(-20),
-        lastSync: Date.now()
-      })
+      version: 1, // version 0 had no day or owner, so it could never be shown
+      migrate: () => ({ messages: [], conversationId: null, day: null, userId: null }),
+      // A chat closed mid-apply was saved as still applying, and nothing would ever clear it
+      merge: (persisted, current) => {
+        const saved = (persisted || {}) as Partial<SavedChat>;
+        return { ...current, ...saved, messages: (saved.messages || []).map(m => ({ ...m, isApplying: false })) };
+      },
+      partialize: (state): SavedChat => (state.isPast
+        ? { messages: [], conversationId: null, day: null, userId: state.userId }
+        : { messages: state.messages.slice(-50), conversationId: state.conversationId, day: state.day, userId: state.userId }),
     }
   )
 );

@@ -1,7 +1,11 @@
 
+import { orLog } from '@/lib/or-log';
 import { secureApiRoute, apiSuccess, apiError, validateRequiredFields } from '@/lib/security/api-protection';
 import { createClient } from '@/lib/supabase/server';
 import { NextResponse } from 'next/server';
+import { normalizeTravelMins } from '@/lib/calendar/travel';
+import { getUserToday } from '@/lib/timezone';
+import { addDays, parseISO } from 'date-fns';
 
 // POST - Create a new anchor (commitment)
 // POST - Create a new anchor (commitment)
@@ -12,6 +16,8 @@ export const POST = secureApiRoute(
             start_time: string;
             end_time: string;
             days_of_week: number[];
+            travel_time_before?: number;
+            travel_time_after?: number;
         };
 
         console.log("ANCHOR REQUEST USER", context.userId);
@@ -60,6 +66,8 @@ export const POST = secureApiRoute(
                 start_time: payload.start_time,
                 end_time: payload.end_time,
                 days_of_week: payload.days_of_week,
+                travel_time_before: normalizeTravelMins(payload.travel_time_before),
+                travel_time_after: normalizeTravelMins(payload.travel_time_after),
                 is_active: true
             })
             .select() // Confirm peristence
@@ -103,9 +111,8 @@ export const POST = secureApiRoute(
         let materializationWarning = null;
         try {
             const { AnchorService } = await import('@/lib/calendar/anchor-service'); // dynamic import or top-level is fine
-            const today = new Date();
-            const future = new Date();
-            future.setDate(today.getDate() + 30);
+            const today = parseISO(await getUserToday(supabase, context.userId));
+            const future = addDays(today, 30);
 
             await AnchorService.materialize(context.userId, data, today, future, supabase);
             console.log("ANCHOR MATERIALIZED");
@@ -135,17 +142,19 @@ export const DELETE = secureApiRoute(
 
         const supabase = await createClient();
         
-        // 1. Delete associated materialized blocks (future only or all?)
-        // Let's delete all planned blocks associated with this anchor
+        // 1. Take its blocks off the calendar, from today on. Past days stay as they were
         const { error: blockError } = await supabase
             .from('schedule_blocks')
             .delete()
+            .eq('user_id', context.userId)
             .eq('commitment_id', id)
+            .gte('date', await getUserToday(supabase, context.userId))
             .eq('status', 'planned');
 
         if (blockError) {
-            console.warn("FAILED TO DELETE MATERIALIZED BLOCKS FOR ANCHOR", id, blockError);
-            // We continue anyway to delete the parent anchor
+            // Deleting the commitment now would leave its blocks behind with nothing to remove them
+            console.error("FAILED TO DELETE MATERIALIZED BLOCKS FOR ANCHOR", id, blockError);
+            return apiError('Could not remove this commitment. Nothing was changed.', 500);
         }
 
         const { error } = await supabase
@@ -174,6 +183,8 @@ export const PUT = secureApiRoute(
             end_time?: string;
             days_of_week?: number[];
             is_active?: boolean;
+            travel_time_before?: number;
+            travel_time_after?: number;
         };
 
         if (!payload.id) {
@@ -188,6 +199,8 @@ export const PUT = secureApiRoute(
         if (payload.end_time !== undefined) updateData.end_time = payload.end_time;
         if (payload.days_of_week !== undefined) updateData.days_of_week = payload.days_of_week;
         if (payload.is_active !== undefined) updateData.is_active = payload.is_active;
+        if (payload.travel_time_before !== undefined) updateData.travel_time_before = normalizeTravelMins(payload.travel_time_before);
+        if (payload.travel_time_after !== undefined) updateData.travel_time_after = normalizeTravelMins(payload.travel_time_after);
 
         const { data, error } = await supabase
             .from('commitments')
@@ -202,7 +215,39 @@ export const PUT = secureApiRoute(
             return apiError(error.message, 500);
         }
 
-        // Ideally we would also update materialized blocks here, but for simplicity, we return success
+        // Travel lives on the materialized anchor blocks' meta (that is what the
+        // grid and the block-based slot finders read), so keep upcoming blocks
+        // in sync immediately rather than waiting for a re-materialize.
+        if (payload.travel_time_before !== undefined || payload.travel_time_after !== undefined) {
+            const today = await getUserToday(supabase, context.userId);
+            const { data: anchorBlocks, error: blocksError } = await supabase
+                .from('schedule_blocks')
+                .select('id, meta')
+                .eq('user_id', context.userId)
+                .eq('commitment_id', payload.id)
+                .gte('date', today);
+
+            if (blocksError) {
+                console.warn("ANCHOR TRAVEL SYNC FETCH FAILED", blocksError);
+            } else {
+                await Promise.all((anchorBlocks || []).map(b => orLog(
+                    supabase
+                        .from('schedule_blocks')
+                        .update({
+                            meta: {
+                                ...((b.meta as Record<string, unknown>) || {}),
+                                travel_before: data.travel_time_before ?? 0,
+                                travel_after: data.travel_time_after ?? 0,
+                            },
+                        })
+                        .eq('id', b.id)
+                        .eq('user_id', context.userId),
+                    'the travel time on a commitment block'
+                )));
+            }
+        }
+
+        // Ideally we would also update materialized blocks' times here, but for simplicity, we return success
         // and rely on weekly review or background workers to re-materialize
         return apiSuccess({ commitment: data });
     },

@@ -33,11 +33,11 @@ export async function GET(request: Request) {
                 // If no profile exists, create one and redirect to onboarding/set-password
                 if (profileError || !profile) {
                     // Create new profile for the user
-                    await supabase.from('profiles').insert({
+                    const { error: createError } = await supabase.from('profiles').insert({
                         id: user.id,
-                        email: user.email,
                         onboarding_complete: false,
                     });
+                    if (createError) console.error('[Auth Callback] Could not create profile:', createError.message);
 
                     // If they just created the profile via Google (no email provider), ask them to set a password
                     const providers = user.app_metadata?.providers || [];

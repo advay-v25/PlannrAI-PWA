@@ -71,7 +71,7 @@ export const GET = secureApiRoute(
                 .order('order_index', { ascending: true })
                 .limit(1)
                 .maybeSingle(), null),
-            safeQuery(() => supabase.from('milestones').select('goal_id, status').eq('user_id', userId), [])
+            safeQuery(() => supabase.from('milestones').select('goal_id, status, goals!inner(user_id)').eq('goals.user_id', userId), [])
         ]);
 
         const profile = results[0];

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { startOfWeek, endOfWeek, format, subWeeks } from 'date-fns';
+import { startOfWeek, endOfWeek, format, parseISO, subWeeks } from 'date-fns';
 import {
     isEligible,
     isComplete,
@@ -14,8 +14,10 @@ import {
 import { computeWindows, archetypeFor, pct, DAY_NAMES } from './productivity';
 import { dayCompletion, isPending, scoredBlocks, type DayCompletion } from './completion';
 import { buildProposals, untouchedGoals, type GoalUsage, type ProposedChange, type TimeOfDay } from './proposals';
-import { dryRunWeek, nextMondayAfter, type DryRunResult } from '@/lib/scheduling/dry-run';
+import { dryRunWeek, reviewPlanWeek, type DryRunResult } from '@/lib/scheduling/dry-run';
 import { DEFAULT_TIMEZONE } from '@/lib/timezone';
+import { DAY_BLOCK_FIELDS, goalInfo, reviewDay, type DayBlock, type DayReview, type MissedGoalInfo } from '@/lib/daily-review/day';
+import { canBeReviewed, reviewDays } from '@/lib/daily-review/which-day';
 
 /**
  * Deterministic weekly-review statistics.
@@ -121,8 +123,8 @@ export function recoveryMinutesForDay(
 }
 
 /** The previous Mon–Sun — the week `generate-report` has always defaulted to. */
-export function defaultWeek(): { weekStart: string; weekEnd: string } {
-    const lastWeekStart = subWeeks(startOfWeek(new Date(), { weekStartsOn: 1 }), 1);
+export function defaultWeek(timezone?: string | null): { weekStart: string; weekEnd: string } {
+    const lastWeekStart = subWeeks(startOfWeek(parseISO(todayFor(timezone)), { weekStartsOn: 1 }), 1);
     return {
         weekStart: format(lastWeekStart, 'yyyy-MM-dd'),
         weekEnd: format(endOfWeek(lastWeekStart, { weekStartsOn: 1 }), 'yyyy-MM-dd'),
@@ -195,8 +197,12 @@ export interface WeekStats {
     unplaceable_notices: Array<{ goal_id: string; title: string; minutes: number; of_minutes: number }>;
     /** §1: goals worth mentioning in the prose. The review never pauses them. */
     untouched_goals: Array<{ goal_id: string; title: string; weekly_minutes: number }>;
+    /** For showing only, by goal id. Apart from the proposals, because those are saved and sent to the planner. */
+    goal_priorities: Record<string, MissedGoalInfo>;
     /** Facts about the week. Rendered whether or not the AI responds. */
     wins: string[];
+    /** The week's days so far, each as the daily review shows it. */
+    by_day: Array<DayReview & { can_open: boolean }>;
 }
 
 /** A well-formed, all-zero payload. Returned instead of ever throwing a 500. */
@@ -248,7 +254,9 @@ export function emptyWeekStats(weekStart: string, weekEnd: string): WeekStats {
         total_missed_minutes: 0,
         unplaceable_notices: [],
         untouched_goals: [],
+        goal_priorities: {},
         wins: [],
+        by_day: [],
     };
 }
 
@@ -380,7 +388,7 @@ export function completionByTimeOfDay(
  * Null-safe, per Prompt 27 §1: a goal counts unless it is explicitly paused.
  */
 export const REVIEW_GOAL_FIELDS =
-    'id, title, category, pillar, importance, minutes_per_day, days_per_week, is_paused, created_at, status, preferred_windows';
+    'id, title, category, pillar, importance, priority, minutes_per_day, days_per_week, is_paused, created_at, status, preferred_windows';
 
 export async function fetchReviewGoals(
     supabase: SupabaseClient,
@@ -546,20 +554,21 @@ export async function computeWeekStats(
 
     // One block query covers the week plus a day either side (the chain's edge
     // behaviour), and one goals query covers the metrics.
-    const [blocksRes, goalsRes] = await Promise.all([
+    const [blocksRes, goalsRes, openDays] = await Promise.all([
         supabase
             .from('schedule_blocks')
-            .select('id, date, start_time, end_time, status, block_type, pillar, goal_id, title')
+            .select(DAY_BLOCK_FIELDS)
             .eq('user_id', userId)
             .gte('date', shiftDate(weekStart, -1))
             .lte('date', shiftDate(weekEnd, 1))
             .order('date', { ascending: true }),
         fetchReviewGoals(supabase, userId),
+        reviewDays(supabase, userId),
     ]);
 
     if (blocksRes.error) throw blocksRes.error;
 
-    const allBlocks: BlockLike[] = blocksRes.data || [];
+    const allBlocks = (blocksRes.data || []) as DayBlock[];
     const goals = goalsRes.all;
 
     const weekBlocks = allBlocks.filter((b) => (b.date || '') >= weekStart && (b.date || '') <= weekEnd);
@@ -585,6 +594,11 @@ export async function computeWeekStats(
         const date = shiftDate(weekStart, i);
         return dayCompletion(date, blocksByDate.get(date) || [], today);
     });
+
+    const byDay = dayStats.filter((d) => !d.is_future).map(({ date }) => ({
+        ...reviewDay(date, blocksByDate.get(date) as DayBlock[] || [], goals, today),
+        can_open: canBeReviewed(date, openDays),
+    }));
 
     // ── Profile (Prompt 16 §3) ────────────────────────────────────────
     // Pending blocks leave the denominator so an in-progress week is not
@@ -716,7 +730,7 @@ export async function computeWeekStats(
     // exactly once per request (and is memoised per user+week), persists
     // nothing, and a failure is a well-formed "we don't know" rather than a
     // throw — see src/lib/scheduling/dry-run.ts.
-    const planWeekStart = nextMondayAfter(today);
+    const planWeekStart = reviewPlanWeek(today);
     let dry: DryRunResult;
     try {
         dry = await dryRunWeek(supabase, userId, planWeekStart);
@@ -800,10 +814,12 @@ export async function computeWeekStats(
                 of_minutes: metrics.goalStats[goalId]?.weeklyTarget || 0,
             })),
         untouched_goals: untouchedGoals(usage, today),
+        goal_priorities: Object.fromEntries(goals.map((g: any) => [g.id, goalInfo(g)])),
         wins: deriveWins(metrics, dayStats, {
             streak: chainState.current_streak,
             longest: chainState.longest_streak,
         }),
+        by_day: byDay,
         chain: {
             days,
             streak: chainState.current_streak,

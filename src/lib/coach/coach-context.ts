@@ -1,6 +1,7 @@
 
 import { SupabaseClient } from '@supabase/supabase-js';
 import { startOfDay, endOfDay, addDays, format, subDays } from 'date-fns';
+import { orLog } from '@/lib/or-log';
 
 export async function buildCoachContext(userId: string, supabase: SupabaseClient) {
     const today = startOfDay(new Date());
@@ -41,10 +42,10 @@ export async function buildCoachContext(userId: string, supabase: SupabaseClient
 
         // 4. Recent Logs (Last 3 days for context)
         supabase.from('daily_logs')
-            .select('date, energy_level, mood, notes')
+            .select('date:log_date, energy_level, mood, challenges')
             .eq('user_id', userId)
-            .gte('date', format(subDays(today, 3), 'yyyy-MM-dd'))
-            .order('date', { ascending: false })
+            .gte('log_date', format(subDays(today, 3), 'yyyy-MM-dd'))
+            .order('log_date', { ascending: false })
             .limit(3),
 
         // 5. User Profile (Preferences)
@@ -141,7 +142,7 @@ export async function saveCoachMessage(
     }
 
     // 2. Insert Message
-    await supabase.from('coach_messages').insert({
+    const { error: messageError } = await supabase.from('coach_messages').insert({
         conversation_id: conversationId,
         user_id: userId,
         role,
@@ -150,7 +151,8 @@ export async function saveCoachMessage(
         options: aiData?.options ? aiData.options : null,
         intent: aiData?.summary || null
     });
+    if (messageError) throw new Error(`Could not save the message: ${messageError.message}`);
 
     // 3. Touch Conversation
-    await supabase.from('coach_conversations').update({ last_message_at: new Date().toISOString() }).eq('id', conversationId);
+    await orLog(supabase.from('coach_conversations').update({ last_message_at: new Date().toISOString() }).eq('id', conversationId), 'when the chat was last used');
 }

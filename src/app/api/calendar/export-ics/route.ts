@@ -1,5 +1,6 @@
 import { secureApiRoute, apiError } from '@/lib/security/api-protection';
 import { NextResponse } from 'next/server';
+import { getUserToday } from '@/lib/timezone';
 
 function padTime(t: string): string {
     // Ensure HH:MM:SS format
@@ -22,7 +23,7 @@ export const GET = secureApiRoute(
     async (context) => {
         const { userId, supabase } = context;
         const { searchParams } = new URL(context.request.url);
-        const date = searchParams.get('date') || new Date().toISOString().split('T')[0];
+        const date = searchParams.get('date') || await getUserToday(supabase, userId);
 
         // Fetch blocks for the given date
         const { data: blocks, error } = await supabase

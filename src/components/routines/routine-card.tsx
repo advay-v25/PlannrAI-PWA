@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { GlassButton } from '@/components/ui/glass-button';
 import { Clock, Check, CalendarPlus, RotateCcw, ChevronDown, ChevronUp } from 'lucide-react';
+import { format } from 'date-fns';
 
 export interface RoutineRecommendation {
     routine: any;
@@ -29,7 +30,7 @@ export function RoutineCard({ recommendation, onSchedule }: RoutineCardProps) {
         setIsScheduling(true);
         try {
             // Use today's date for now
-            const date = new Date().toISOString().split('T')[0];
+            const date = format(new Date(), 'yyyy-MM-dd');
             await onSchedule(selectedTime, date);
         } finally {
             setIsScheduling(false);

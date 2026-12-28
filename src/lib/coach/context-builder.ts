@@ -1,9 +1,16 @@
 import { DEFAULT_TIMEZONE } from '@/lib/timezone';
+import { shiftDate } from '@/lib/coach/block-resolver';
+import { getCoachName } from '@/lib/coach/coach-name';
+import { getFirstName } from '@/lib/profile-name';
+import { resolveDaySettings } from '@/lib/calendar/day-settings';
+import { getCommitmentTravel, occupiedRanges } from '@/lib/calendar/travel';
 
 export interface CoachContext {
     user: {
         id: string;
         first_name: string;
+        /** What the user calls the coach, already cleaned. */
+        coach_name: string;
         sleep_start: string;
         sleep_end: string;
         wind_down_mins: number;
@@ -73,7 +80,6 @@ export interface CoachContext {
         date: string;
         energy_level: number;
         mood: string;
-        notes: string;
     }>;
 
     learned_preferences: Array<{
@@ -82,6 +88,9 @@ export interface CoachContext {
         preference_value: any;
         natural_language: string;
     }>;
+
+    /** What Donna already changed in today's chat, and where those blocks are now. */
+    changes_today?: string[];
 
     current: {
         /** The user's LOGICAL day — still "yesterday" at 01:20 if they have not ended it. */
@@ -100,9 +109,8 @@ export interface CoachContext {
         in_active_wake_cycle: boolean;
     };
 
-    // Set by response generator
-    last_user_message?: string;
-    last_applied_patch_version_id?: string;
+    /** How many more questions Donna may ask about the current request. */
+    questions_left?: number;
     
     analytics?: {
         weekly_completion_rate: number;
@@ -139,6 +147,7 @@ export async function buildCoachContext(
 ): Promise<CoachContext> {
     // 1. Fetch profile first to get the user's timezone
     const profileRes = await supabase.from('profiles').select('*').eq('id', userId).single();
+    if (profileRes.error) console.error('[CoachContext] Profile query failed:', profileRes.error.message);
     const profile = profileRes.data || {};
     const timezone = profile.timezone || clientTimezoneFallback || DEFAULT_TIMEZONE;
 
@@ -147,7 +156,6 @@ export async function buildCoachContext(
     
     // Temporal Grounding: Behavioral Sleep-Boundary
     const hour = parseInt(new Intl.DateTimeFormat('en-GB', { timeZone: timezone, hour: 'numeric', hour12: false }).format(now));
-    let logicalNow = now;
     let in_active_wake_cycle = false;
     
     // If it's early morning (0:00 - 5:59 AM), check if the user has officially ended their day
@@ -166,7 +174,6 @@ export async function buildCoachContext(
 
         // If no log was found, the user hasn't ended their day yet
         if (!recentLog) {
-            logicalNow = new Date(now.getTime() - 24 * 60 * 60 * 1000);
             in_active_wake_cycle = true;
         }
     }
@@ -174,11 +181,12 @@ export async function buildCoachContext(
     const dateFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' });
     const timeFormatter = new Intl.DateTimeFormat('en-GB', { timeZone: timezone, hour: '2-digit', minute: '2-digit', hour12: false });
     
-    const today = dateFormatter.format(logicalNow);
+    // By the calendar, not by 24 hours: a day is 23 or 25 hours long when the clocks change
+    const calendarDate = dateFormatter.format(now);
+    const today = in_active_wake_cycle ? shiftDate(calendarDate, -1) : calendarDate;
     const currentTime = timeFormatter.format(now);
     
-    const tomorrowDate = new Date(logicalNow.getTime() + 24 * 60 * 60 * 1000);
-    const tomorrow = dateFormatter.format(tomorrowDate);
+    const tomorrow = shiftDate(today, 1);
 
     // Get week boundaries (can remain in general date sync, but best to align relative to the local date)
     // Get week boundaries (can remain in general date sync, but best to align relative to the local date)
@@ -212,12 +220,12 @@ export async function buildCoachContext(
         //     .eq('enabled', true),
 
         supabase.from('commitments')
-            .select('id, title, start_time, end_time, days_of_week, is_active')
+            .select('id, title, start_time, end_time, days_of_week, is_active, travel_time_before, travel_time_after')
             .eq('user_id', userId)
             .eq('is_active', true),
 
         supabase.from('schedule_blocks')
-            .select('id, date, start_time, end_time, title, context, block_type, status, goal_id')
+            .select('id, date, start_time, end_time, title, context, block_type, status, goal_id, commitment_id, meta')
             .eq('user_id', userId)
             .eq('date', today)
             .order('start_time'),
@@ -246,7 +254,7 @@ export async function buildCoachContext(
 
         // Fetch last 3 days of daily logs for trend analysis
         supabase.from('daily_logs')
-            .select('log_date, energy_level, mood, notes')
+            .select('log_date, energy_level, mood')
             .eq('user_id', userId)
             .lte('log_date', today)
             .gte('log_date', dateFormatter.format(new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000)))
@@ -274,7 +282,7 @@ export async function buildCoachContext(
             .limit(5),
             
         supabase.from('profile_preferences')
-            .select('morning_routine_min, meals_per_day, buffer_min, weekend_intensity')
+            .select('*')
             .eq('user_id', userId)
             .maybeSingle()
     ]);
@@ -287,13 +295,13 @@ export async function buildCoachContext(
     const tomorrowBlocks = tomorrowBlocksRes.data || [];
     const weekBlocks = weekBlocksRes.data || [];
     const lastEnergy = energyRes.data;
+    if (dailyLogsRes.error) console.error('[CoachContext] Daily logs query failed:', dailyLogsRes.error.message);
     const dailyLogs = dailyLogsRes.data || [];
     
     const bioTrend = dailyLogs.map((log: any) => ({
         date: log.log_date,
-        energy_level: log.energy_level || 5,
-        mood: log.mood || 'neutral',
-        notes: log.notes || ''
+        energy_level: log.energy_level || 3,
+        mood: log.mood || 'neutral'
     }));
 
     // Transform memory_facts into the learned_preferences shape the Coach expects
@@ -352,21 +360,25 @@ export async function buildCoachContext(
 
     const mostProductiveWindow = Object.keys(windowCounts).sort((a, b) => windowCounts[b] - windowCounts[a])[0] || 'morning';
 
+    // The same hours and meals the planner uses
+    const settings = resolveDaySettings(profile, profilePrefs);
+
     // Calculate total momentum (streak) by summing active goal streaks
     const currentStreak = goals.reduce((acc: number, g: any) => acc + (g.current_streak_days || 0), 0);
 
     return {
         user: {
             id: userId,
-            first_name: profile.first_name || 'there',
-            sleep_start: profile.sleep_start || '23:00',
-            sleep_end: profile.sleep_end || '07:00',
-            wind_down_mins: profile.wind_down_mins || 60,
-            morning_routine_mins: profilePrefs.morning_routine_min || profile.morning_routine_mins || 0,
+            first_name: getFirstName(profile, 'there'),
+            coach_name: getCoachName(profile),
+            sleep_start: settings.sleep_start,
+            sleep_end: settings.sleep_end,
+            wind_down_mins: settings.wind_down_mins,
+            morning_routine_mins: settings.morning_routine_mins,
             timezone: profile.timezone || DEFAULT_TIMEZONE,
-            meals_per_day: profilePrefs.meals_per_day || profile.meals_per_day || 3,
-            buffer_min: profilePrefs.buffer_min || 10,
-            weekend_intensity: profilePrefs.weekend_intensity || profile.weekend_intensity || 'light',
+            meals_per_day: settings.meals_per_day,
+            buffer_min: settings.default_buffer_duration,
+            weekend_intensity: settings.weekend_intensity,
             failure_modes: (profile.bio_data as any)?.failure_modes || [],
         },
         goals,
@@ -386,22 +398,26 @@ export async function buildCoachContext(
             last_energy_checkin: lastEnergy?.energy_level,
             emotional_state: lastEnergy?.emotional_state,
             recent_missed_blocks: missedCount,
-            free_slots_today: computeFreeSlots(todayWithLocks, currentTime, profile.sleep_start || '23:00'),
+            free_slots_today: computeFreeSlots(
+                [...todayWithLocks, ...commitmentAnchorsFor(commitments, today)],
+                currentTime,
+                profile.sleep_start || '23:00'
+            ),
         },
         bio_rhythm_trend: bioTrend,
         learned_preferences: preferences,
         current: {
             date: today,
             time: currentTime,
-            // §3a: derived from logicalNow, NOT now. `date` above uses
-            // logicalNow (shifted back a day between 00:00–05:59 when the user
+            // §3a: derived from `today`, NOT now. `date` above is
+            // the coach's day (shifted back a day between 00:00–05:59 when the user
             // has not yet logged the end of their day), so deriving the weekday
             // from the raw clock made the two disagree by a full day just after
             // midnight. That is what produced a reschedule option labelled
             // "Wednesday 02/09" for a day the coach itself considered today,
             // and it is why a "today" slot was computed against Tuesday's
             // anchors while the user was looking at Wednesday's.
-            day_of_week: logicalNow.toLocaleDateString('en-US', { weekday: 'long', timeZone: timezone }),
+            day_of_week: new Date(`${today}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }),
             calendar_date: dateFormatter.format(now),
             exact_iso_timestamp: clientIsoTimestamp || now.toISOString(),
             exact_timezone: timezone,
@@ -422,8 +438,8 @@ export async function buildCoachContext(
 }
 
 function determineMinimalMode(energyLevel?: number, missedBlocks?: number): boolean {
-    // energy_level is stored as 1-10; ≤3 = low energy, trigger minimal mode
-    if (energyLevel !== undefined && energyLevel !== null && energyLevel <= 3) {
+    // energy_level is stored as 1-5; 3 is neutral, so only 1 and 2 count as low
+    if (energyLevel !== undefined && energyLevel !== null && energyLevel <= 2) {
         return true;
     }
     if (missedBlocks && missedBlocks >= 4) {
@@ -476,6 +492,26 @@ function getDayOfWeek(date: string): string {
     return days[new Date(date + 'T12:00:00').getDay()];
 }
 
+/**
+ * Today's commitments as anchor-shaped blocks carrying their travel time, so
+ * the free slots handed to the coach never include someone's commute.
+ */
+function commitmentAnchorsFor(commitments: any[], date: string): any[] {
+    const dayNum = new Date(date + 'T12:00:00').getDay();
+    return commitments
+        .filter(c => (c.days_of_week || []).includes(dayNum))
+        .map(c => {
+            const { before, after } = getCommitmentTravel(c);
+            return {
+                start_time: c.start_time,
+                end_time: c.end_time,
+                block_type: 'anchor',
+                commitment_id: c.id,
+                meta: { travel_before: before, travel_after: after },
+            };
+        });
+}
+
 function computeFreeSlots(blocks: any[], currentTime: string, sleepStart: string): string[] {
     const timeToMin = (t: string) => {
         const [h, m] = (t || '0:0').split(':').map(Number);
@@ -487,16 +523,19 @@ function computeFreeSlots(blocks: any[], currentTime: string, sleepStart: string
         return `${h.toString().padStart(2, '0')}:${mm.toString().padStart(2, '0')}`;
     };
 
-    const sortedBlocks = [...blocks].sort((a, b) => timeToMin(a.start_time) - timeToMin(b.start_time));
+    // Anchors occupy their travel time as well as their own hours, with the
+    // travel resolved across the whole day (clamped, merged where it meets).
+    const ranges = occupiedRanges(blocks, { sleepStart });
+    const sortedRanges = [...ranges].sort((a, b) => a.start - b.start);
     const currentMin = timeToMin(currentTime);
     const endOfDayMin = timeToMin(sleepStart) < 12 * 60 ? timeToMin(sleepStart) + 24 * 60 : timeToMin(sleepStart);
 
-    let freeSlots: string[] = [];
+    const freeSlots: string[] = [];
     let currentMarker = currentMin;
 
-    for (const block of sortedBlocks) {
-        const startMin = timeToMin(block.start_time);
-        let endMin = timeToMin(block.end_time);
+    for (const range of sortedRanges) {
+        const startMin = range.start;
+        let endMin = range.end;
         if (endMin <= startMin) endMin += 24 * 60;
 
         if (startMin > currentMarker) {

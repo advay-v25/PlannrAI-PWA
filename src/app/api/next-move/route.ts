@@ -6,6 +6,7 @@
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { createClient } from '@/lib/supabase/server';
 import Groq from 'groq-sdk';
+import { getUserToday } from '@/lib/timezone';
 
 export const maxDuration = 60;
 
@@ -113,7 +114,7 @@ export const GET = secureApiRoute(
         const useAi = searchParams.get('use_ai') !== 'false';
 
         const supabase = await createClient();
-        const today = new Date().toISOString().split('T')[0];
+        const today = await getUserToday(supabase, context.userId);
 
         // Get today's energy if not provided
         let energyLevel = energyParam ? parseInt(energyParam, 10) : 3;
@@ -258,7 +259,7 @@ export const POST = secureApiRoute(
         }
 
         const supabase = await createClient();
-        const today = new Date().toISOString().split('T')[0];
+        const today = await getUserToday(supabase, context.userId);
 
         // Log the action for analytics
         const { error } = await supabase

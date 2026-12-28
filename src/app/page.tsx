@@ -27,7 +27,7 @@ export default function LandingPage() {
               </span>
             </h1>
 
-            <p className="text-lg sm:text-xl md:text-2xl text-white/80 font-medium mb-3 max-w-3xl mx-auto tracking-tight">
+            <p className="text-lg sm:text-xl md:text-2xl text-white/80 font-medium mb-3 max-md:text-balance max-w-3xl mx-auto tracking-tight">
               Build how you want to, adapt when you need to.
             </p>
 

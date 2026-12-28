@@ -1,6 +1,6 @@
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
-import { isScored, shiftDate } from '@/lib/chain/chain-service';
+import { isScored } from '@/lib/chain/chain-service';
 
 /**
  * V1 Mission Control State Machine Logic
@@ -65,23 +65,16 @@ export const GET = secureApiRoute(
 
             // 2. Fetch Today's Blocks and Anchors
             let blocks: any[] = [];
-            // Yesterday is fetched in the SAME query as today so the end-of-day
-            // sweep (§1) never costs an extra round trip. We only ever look back
-            // one day — someone returning after a week away must not be handed
-            // 60 blocks to triage.
-            const yesterdayIso = shiftDate(isoDate, -1);
-            let yesterdayBlocks: any[] = [];
             let todayBlocks: any[] = [];
             try {
                 const { data: fetchedBlocks } = await supabase
                     .from('schedule_blocks')
                     .select('*')
                     .eq('user_id', userId)
-                    .in('date', [yesterdayIso, isoDate]);
+                    .eq('date', isoDate);
 
-                const scheduleBlocks = (fetchedBlocks || []).filter((b: any) => b.date === isoDate);
+                const scheduleBlocks: any[] = fetchedBlocks || [];
                 todayBlocks = scheduleBlocks;
-                yesterdayBlocks = (fetchedBlocks || []).filter((b: any) => b.date === yesterdayIso);
                 
                 const { data: commitments } = await supabase
                     .from('commitments')
@@ -223,7 +216,7 @@ export const GET = secureApiRoute(
 
             // 4. End-of-day completion sweep (§1a)
             // Block status is 100% user-entered — nothing in this codebase ever
-            // sweeps it — so we have to ask. Two triggers, one day of lookback.
+            // sweeps it — so we have to ask.
             const UNMARKED_STATUSES = new Set(['planned', 'in_progress']);
             // The sweep asks only about goal work, using the SAME predicate the
             // stats score by (chain-service.isScored) rather than a local copy —
@@ -244,37 +237,21 @@ export const GET = secureApiRoute(
 
             let unmarked: {
                 date: string;
-                is_yesterday: boolean;
                 blocks: ReturnType<typeof toSweepShape>[];
             } | null = null;
 
-            // Yesterday takes priority — it is the older debt, and today may
-            // still be in progress.
-            const unmarkedYesterday = yesterdayBlocks.filter(sweepable);
-            if (unmarkedYesterday.length > 0) {
-                unmarked = {
-                    date: yesterdayIso,
-                    is_yesterday: true,
-                    blocks: unmarkedYesterday.map(toSweepShape).sort(bySweepTime),
-                };
-            } else {
-                // Same day: only once the last GOAL block has ended. Anchoring
-                // on goal work rather than on the last block of any kind means
-                // the prompt arrives when the user's actual work is done,
-                // instead of waiting behind a late dinner or evening anchor.
-                const goalBlocksToday = todayBlocks.filter(isScored);
-                const lastEndMins = goalBlocksToday.reduce(
-                    (max: number, b: any) => Math.max(max, timeToMinutes(b.end_time || '00:00')),
-                    -1
-                );
-                const unmarkedToday = goalBlocksToday.filter(sweepable);
-                if (lastEndMins >= 0 && timeToMinutes(currentTimeStr) >= lastEndMins && unmarkedToday.length > 0) {
-                    unmarked = {
-                        date: isoDate,
-                        is_yesterday: false,
-                        blocks: unmarkedToday.map(toSweepShape).sort(bySweepTime),
-                    };
-                }
+            // Only today, once its last GOAL block has ended. Yesterday belongs to
+            // the daily review. Anchoring on goal work rather than on the last
+            // block of any kind means the prompt arrives when the user's actual
+            // work is done, instead of waiting behind a late dinner.
+            const goalBlocksToday = todayBlocks.filter(isScored);
+            const lastEndMins = goalBlocksToday.reduce(
+                (max: number, b: any) => Math.max(max, timeToMinutes(b.end_time || '00:00')),
+                -1
+            );
+            const unmarkedToday = goalBlocksToday.filter(sweepable);
+            if (lastEndMins >= 0 && timeToMinutes(currentTimeStr) >= lastEndMins && unmarkedToday.length > 0) {
+                unmarked = { date: isoDate, blocks: unmarkedToday.map(toSweepShape).sort(bySweepTime) };
             }
 
             const insights: Record<HomeState, string> = {

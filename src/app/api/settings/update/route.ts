@@ -1,12 +1,18 @@
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { ProfilePreferences } from '@/lib/types/settings';
+import { cleanCalendarTheme } from '@/lib/calendar-themes';
+import { cleanChatTheme } from '@/lib/chat-themes';
+import { cleanCoachName, COACH_NAME_HELP } from '@/lib/coach/coach-name';
+import { getUserToday } from '@/lib/timezone';
+import { updateBioData, updateProfileRow } from '@/lib/bio-data';
 import { z } from 'zod';
 import { validateWithZod } from '@/lib/security/zod-validator';
+import { orLog } from '@/lib/or-log';
 
 // Fields that should trigger schedule regeneration when changed
 const SCHEDULE_AFFECTING_FIELDS = [
     'sleep_start', 'sleep_end', 'wake_time', 'scheduling_strategy',
-    'focus_hours_start', 'focus_hours_end', 'meal_times',
+    'focus_hours_start', 'focus_hours_end', 'meals_per_day', 'two_meals_selection', 'meal_windows',
     'work_start', 'work_end', 'wind_down_min', 'morning_routine_min', 'chronotype'
 ];
 
@@ -42,6 +48,9 @@ const PreferencesUpdateSchema = z.object({
     }).optional(),
     pillar_spacing_preference: z.enum(['alternate', 'cluster_ok']).optional(),
     max_daily_load_min: z.number().min(0).max(1440).optional(),
+    coach_name: z.string().optional(),
+    chat_theme: z.unknown(), // checked by cleanChatTheme
+    calendar_theme: z.unknown(), // checked by cleanCalendarTheme
     proactive_level: z.enum(['off', 'low', 'standard']).optional(),
     ask_before_changes: z.boolean().optional(),
     max_ai_options: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
@@ -66,14 +75,17 @@ export const POST = secureApiRoute(
 
         // 1. Check for schedule reset action first
         if (body && typeof body === 'object' && 'reset_schedule' in body && (body as any).reset_schedule === true) {
-            const today = new Date().toISOString().split('T')[0];
-            
-            // Delete all future non-anchor schedule blocks to keep past history for analytics
+            const today = await getUserToday(supabase, userId);
+
+            // Past days are the weekly review's data, and today's finished work is
+            // history too. Only what is still ahead gets cleared.
             const { error: deleteError } = await supabase
                 .from('schedule_blocks')
                 .delete()
                 .eq('user_id', userId)
-                .neq('block_type', 'anchor');
+                .gte('date', today)
+                .neq('block_type', 'anchor')
+                .neq('status', 'done');
 
             if (deleteError) {
                 console.error("[Settings Reset] Failed to clear schedule:", deleteError.message);
@@ -81,19 +93,10 @@ export const POST = secureApiRoute(
             }
 
             // Flag needs_rescheduling in profiles table bio_data
-            const { data: profile } = await supabase.from('profiles').select('bio_data').eq('id', userId).single();
-            const bioData = (profile?.bio_data as any) || {};
-
-            await supabase
-                .from('profiles')
-                .update({
-                    bio_data: {
-                        ...bioData,
-                        needs_rescheduling: true,
-                        pending_goal_update: 'your cleared calendar'
-                    }
-                })
-                .eq('id', userId);
+            await updateBioData(supabase, userId, () => ({
+                needs_rescheduling: true,
+                pending_goal_update: 'your cleared calendar',
+            }));
 
             console.log(`[Settings] Cleared schedule and flagged needs_rescheduling for user ${userId}`);
             return apiSuccess({ success: true, message: 'Schedule cleared' });
@@ -116,6 +119,28 @@ export const POST = secureApiRoute(
         // error on an unknown column, but keep it for the affectsSchedule check.
         const chronotypePatch = (patch as any).chronotype as ('lark' | 'bear' | 'owl' | 'wolf') | undefined;
         delete (patch as any).chronotype;
+
+        // The coach's name lives on profiles.bio_data. Empty resets it. It is not a schedule change.
+        const coachNameInput = patch.coach_name?.trim();
+        delete patch.coach_name;
+        const coachName = coachNameInput ? cleanCoachName(coachNameInput) : null;
+        if (coachNameInput && !coachName) return apiError(COACH_NAME_HELP, 400);
+
+        // So do the looks of the chat and the calendar. Anything that is not a theme means the default.
+        const themes = {
+            ...('chat_theme' in patch && { chat_theme: cleanChatTheme(patch.chat_theme) }),
+            ...('calendar_theme' in patch && { calendar_theme: cleanCalendarTheme(patch.calendar_theme) }),
+        };
+        delete patch.chat_theme;
+        delete patch.calendar_theme;
+        if (Object.keys(themes).length > 0) {
+            const toStore = Object.fromEntries(Object.entries(themes).map(([key, theme]) => [key, theme ?? undefined]));
+            const { error } = await updateBioData(supabase, userId, () => toStore);
+            if (error) return apiError('Failed to update settings', 500);
+            if (Object.keys(validation.data).length === 0 && coachNameInput === undefined && chronotypePatch === undefined) {
+                return apiSuccess({ preferences: themes });
+            }
+        }
 
         // Check if any schedule-affecting fields are being changed
         const affectsSchedule = chronotypePatch !== undefined || Object.keys(patch).some(key => SCHEDULE_AFFECTING_FIELDS.includes(key));
@@ -153,56 +178,56 @@ export const POST = secureApiRoute(
         if (affectsSchedule) {
             try {
                 // Instantly update future sleep blocks so the calendar reflects it immediately
-                const today = new Date().toISOString().split('T')[0];
+                const today = await getUserToday(supabase, userId);
                 if (patch.wake_time) {
-                    await supabase
+                    await orLog(supabase
                         .from('schedule_blocks')
                         .update({ end_time: patch.wake_time })
                         .eq('user_id', userId)
                         .eq('block_type', 'sleep')
                         .eq('start_time', '00:00')
-                        .gte('date', today);
+                        .gte('date', today), 'the new wake time on sleep blocks');
                 }
                 if (patch.sleep_start) {
-                    await supabase
+                    await orLog(supabase
                         .from('schedule_blocks')
                         .update({ start_time: patch.sleep_start })
                         .eq('user_id', userId)
                         .eq('block_type', 'sleep')
                         .eq('end_time', '23:59')
-                        .gte('date', today);
+                        .gte('date', today), 'the new bedtime on sleep blocks');
                 }
 
-                // Sync wake/sleep times and set needs_rescheduling inside bio_data JSONB field
-                const { data: profile } = await supabase.from('profiles').select('bio_data, body_preferences').eq('id', userId).single();
-                const bioData = (profile?.bio_data as any) || {};
-                const bodyPreferences = (profile?.body_preferences as any) || {};
-
-                const profileUpdate: any = {
-                    bio_data: {
-                        ...bioData,
-                        needs_rescheduling: true,
-                        pending_goal_update: 'your updated constraints'
-                    }
-                };
-                if (patch.wake_time) profileUpdate.sleep_end = patch.wake_time;
-                if (patch.sleep_start) profileUpdate.sleep_start = patch.sleep_start;
-                if (chronotypePatch) {
-                    profileUpdate.body_preferences = { ...bodyPreferences, chronotype: chronotypePatch };
-                }
-
-                await supabase
-                    .from('profiles')
-                    .update(profileUpdate)
-                    .eq('id', userId);
-
-                console.log(`[Settings] Flagged needs_rescheduling inside bio_data for user ${userId}`);
-            } catch (flagError) {
-                console.warn('[Settings] Failed to update sleep blocks or flag rescheduling:', flagError);
+            } catch (syncError) {
+                console.warn('[Settings] Failed to update sleep blocks:', syncError);
             }
         }
 
-        return apiSuccess({ preferences: updated });
+        // 5. Everything kept on the profile, in one write: bio_data is saved whole, so
+        // a second write could wipe what the first one added
+        if (affectsSchedule || coachNameInput !== undefined) {
+            const { error: profileError } = await updateProfileRow(supabase, userId, ({ bio_data, body_preferences }) => {
+                const bioData = { ...bio_data };
+                if (coachName) bioData.coach_name = coachName;
+                else if (coachNameInput !== undefined) delete bioData.coach_name;
+                if (affectsSchedule) {
+                    bioData.needs_rescheduling = true;
+                    bioData.pending_goal_update = 'your updated constraints';
+                }
+                return {
+                    bio_data: bioData,
+                    ...(patch.wake_time && { sleep_end: patch.wake_time }),
+                    ...(patch.sleep_start && { sleep_start: patch.sleep_start }),
+                    ...(chronotypePatch && { body_preferences: { ...body_preferences, chronotype: chronotypePatch } }),
+                };
+            });
+            if (profileError) {
+                console.error('[Settings] Failed to update the profile:', profileError);
+                return apiError('Failed to update settings', 500);
+            }
+        }
+
+        return apiSuccess({ preferences: coachNameInput === undefined ? updated : { ...updated, coach_name: coachName ?? '' } });
     },
     { requireAuth: true }
 );

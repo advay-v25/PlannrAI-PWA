@@ -6,10 +6,12 @@ import { createClient } from '@/lib/supabase/client';
 import { apiClient } from '@/lib/api-client';
 import { toast } from 'sonner';
 import { dispatchAppEvent } from '@/lib/events';
+import { useAccountWatch } from '@/hooks/use-account-watch';
 
 export function RealtimeSync() {
     const { profile, setProfile } = useUserStore();
     const supabase = useMemo(() => createClient(), []);
+    useAccountWatch();
 
     // 1. Initial State Hydration (Profile, Goals, Stacks)
     useEffect(() => {
@@ -49,7 +51,8 @@ export function RealtimeSync() {
                 'postgres_changes',
                 { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${profile.id}` },
                 (payload) => {
-                    setProfile(payload.new as any);
+                    // Large columns that did not change are left out, so add to what is there
+                    useUserStore.getState().updateProfile(payload.new as any);
                 }
             )
             .subscribe();

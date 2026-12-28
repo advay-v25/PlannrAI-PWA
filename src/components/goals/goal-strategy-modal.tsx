@@ -6,9 +6,11 @@ import { GlassCard } from '@/components/ui/glass-card';
 import { GlassButton } from '@/components/ui/glass-button';
 import { useToast } from '@/components/ui/toast';
 import { apiClient } from '@/lib/api-client';
+import { useCoachName } from '@/hooks/use-coach-name';
 import { X, Sparkles, Check, Calendar, List, Clock, RefreshCw, ChevronDown, ChevronUp, AlertTriangle, Replace, SkipForward } from 'lucide-react';
 import type { Goal } from '@/types/database';
 import type { Patch, PatchOp } from '@/lib/ai/schemas';
+import { format } from 'date-fns';
 
 interface ConflictInfo {
     date: string;
@@ -42,7 +44,7 @@ export function GoalStrategyModal({
 
     // Scheduling state
     const [scheduleDate, setScheduleDate] = useState(() => {
-        return new Date().toISOString().split('T')[0];
+        return format(new Date(), 'yyyy-MM-dd');
     });
     const [scheduleTime, setScheduleTime] = useState(() => {
         const now = new Date();
@@ -61,24 +63,26 @@ export function GoalStrategyModal({
         setStrategy(goal.ai_strategy || null);
     }, [goal.ai_strategy]);
 
+    const coachName = useCoachName();
     const loadingMessages = [
         "Analyzing goal parameters...",
         "Synthesizing flow-state protocol...",
         "Drafting actionable checklists...",
-        "Consulting Donna AI..."
+        `Checking with ${coachName}...`
     ];
+    const lastStage = loadingMessages.length - 1;
 
     useEffect(() => {
         let interval: NodeJS.Timeout;
         if (isLoading) {
             interval = setInterval(() => {
-                setLoadingStage(prev => (prev < loadingMessages.length - 1 ? prev + 1 : prev));
+                setLoadingStage(prev => (prev < lastStage ? prev + 1 : prev));
             }, 1200);
         } else {
             setLoadingStage(0);
         }
         return () => clearInterval(interval);
-    }, [isLoading]);
+    }, [isLoading, lastStage]);
 
     const handleDecompose = async () => {
         setIsLoading(true);
