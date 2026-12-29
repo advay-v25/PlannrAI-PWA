@@ -104,6 +104,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 {/* Collapse Toggle Button */}
                 <button
                     onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+                    aria-label="Menu"
+                    aria-expanded={!isSidebarCollapsed}
                     className="absolute -right-3 top-16 z-50 w-6 h-6 rounded-full bg-[var(--glass-bg)] border border-[var(--glass-border)] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--glass-border-hover)] transition-all shadow-[var(--shadow-sm)]"
                 >
                     {isSidebarCollapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}

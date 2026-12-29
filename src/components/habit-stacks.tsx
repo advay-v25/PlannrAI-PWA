@@ -118,7 +118,7 @@ export function HabitStackCard({ stack, instances = [], onComplete, onDelete }: 
             <div className={`glass-card p-4 ${isCompletedToday ? 'opacity-60' : ''}`}>
                 <div className="flex items-center gap-4">
                     {/* Complete Button */}
-                    <motion.button
+                    <motion.button aria-label="Mark as done today"
                         onClick={handleComplete}
                         disabled={isCompletedToday || isCompleting}
                         className={`w-12 h-12 rounded-full flex items-center justify-center flex-shrink-0 transition-all ${isCompletedToday
@@ -238,7 +238,7 @@ export function CreateHabitStack({ goalId, onCreated, onCancel }: CreateHabitSta
                         Create Habit Stack
                     </h3>
                     {onCancel && (
-                        <button onClick={onCancel} className="p-2 rounded-full hover:bg-[var(--glass-bg)]">
+                        <button aria-label="Close" onClick={onCancel} className="p-2 rounded-full hover:bg-[var(--glass-bg)]">
                             <X className="w-5 h-5" />
                         </button>
                     )}
@@ -514,7 +514,7 @@ function CreateHabitStackWithAI({ onCreated, onCancel, todayBlocks = [], goals =
                         <Bot className="w-5 h-5 text-[var(--color-primary)]" />
                         Build with AI
                     </h3>
-                    <button onClick={onCancel} className="p-2 rounded-full hover:bg-[var(--glass-bg)]">
+                    <button aria-label="Close" onClick={onCancel} className="p-2 rounded-full hover:bg-[var(--glass-bg)]">
                         <X className="w-5 h-5" />
                     </button>
                 </div>
@@ -570,7 +570,7 @@ function CreateHabitStackWithAI({ onCreated, onCancel, todayBlocks = [], goals =
                                 onChange={(e) => setUserInput(e.target.value)}
                                 onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
                             />
-                            <GlassButton
+                            <GlassButton aria-label="Send"
                                 variant="primary"
                                 onClick={handleSendMessage}
                                 disabled={!userInput.trim() || isLoading}

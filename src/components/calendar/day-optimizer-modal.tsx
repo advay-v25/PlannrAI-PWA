@@ -120,7 +120,7 @@ export function DayOptimizerModal({ date, onClose, onApply, optimizeDay }: DayOp
                                 <p className="text-xs text-[var(--text-tertiary)]">AI Performance Coach</p>
                             </div>
                         </div>
-                        <button onClick={onClose} className="p-2 hover:bg-[var(--glass-bg)] dark:hover:bg-white/10 rounded-lg">
+                        <button aria-label="Close" onClick={onClose} className="p-2 hover:bg-[var(--glass-bg)] dark:hover:bg-white/10 rounded-lg">
                             <X className="w-5 h-5 text-[var(--text-tertiary)]" />
                         </button>
                     </div>

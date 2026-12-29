@@ -299,7 +299,7 @@ export function Step3Anchors() {
                                             </div>
                                             
                                             <div className="flex items-center gap-2">
-                                                <button
+                                                <button aria-label={`Edit ${c.title}`}
                                                     type="button"
                                                     onClick={() => startEditing(i, c)}
                                                     className="p-3 text-[var(--text-primary)]/40 hover:text-[var(--text-primary)] hover:bg-[var(--glass-bg-hover)] rounded-full transition-all bg-[var(--glass-bg-active)] hover:scale-105 active:scale-95 border border-transparent hover:border-[var(--glass-border-hover)]"
@@ -309,7 +309,7 @@ export function Step3Anchors() {
                                                     </svg>
                                                 </button>
                                                 
-                                                <button 
+                                                <button aria-label={`Remove ${c.title}`} 
                                                     type="button"
                                                     onClick={() => removeCommitment(i)} 
                                                     className="p-3 text-[var(--text-primary)]/30 hover:text-red-400 hover:bg-red-400/20 rounded-full transition-all bg-[var(--glass-bg-active)] hover:scale-105 active:scale-95 border border-transparent hover:border-red-400/30"

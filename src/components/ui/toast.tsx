@@ -139,7 +139,7 @@ function ToastContainer({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id
                                     {toast.action}
                                 </div>
                             )}
-                            <button
+                            <button aria-label="Dismiss"
                                 onClick={() => onDismiss(toast.id)}
                                 className="p-1 rounded-full transition-colors flex-shrink-0 hover:bg-[var(--glass-bg)]"
                             >

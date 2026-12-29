@@ -256,7 +256,7 @@ export function GoalStrategyModal({
                             <p className="text-sm text-[var(--text-muted)]">AI Deconstruction for "{goal.title}"</p>
                         </div>
                     </div>
-                    <button onClick={onClose} className="p-2 hover:bg-[var(--glass-bg)] dark:hover:bg-white/10 rounded-full transition-colors">
+                    <button aria-label="Close" onClick={onClose} className="p-2 hover:bg-[var(--glass-bg)] dark:hover:bg-white/10 rounded-full transition-colors">
                         <X className="w-5 h-5" />
                     </button>
                 </div>
@@ -426,7 +426,7 @@ export function GoalStrategyModal({
                                             {/* Recurring Toggle */}
                                             <div className="flex items-center justify-between">
                                                 <span className="text-sm">Recurring Schedule</span>
-                                                <button
+                                                <button aria-label="Recurring" role="switch" aria-checked={isRecurring}
                                                     onClick={() => setIsRecurring(!isRecurring)}
                                                     className={`w-12 h-6 rounded-full transition-colors ${isRecurring ? 'bg-[var(--color-primary)]' : 'bg-[var(--glass-bg)] dark:bg-white/20'}`}
                                                 >

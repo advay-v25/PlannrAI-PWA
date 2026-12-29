@@ -182,6 +182,7 @@ export default function CoreConstraints({ preferences, savedMeals, onChange }: P
                         <div className="flex items-center justify-between mb-2 max-md:mb-0">
                             <Label>Weekend Work</Label>
                             <Switch
+                                aria-label="Weekend work"
                                 checked={preferences.allow_weekend_work}
                                 onCheckedChange={(c: boolean) => onChange({ allow_weekend_work: c, weekend_intensity: c ? 'light' : 'off' })}
                             />

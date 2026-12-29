@@ -174,7 +174,7 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
                                     text-base font-bold focus:outline-none focus:border-[var(--color-primary)]"
                                 autoFocus
                             />
-                            <button onClick={saveTitleEdit} className="p-1.5 rounded-lg bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] text-[var(--text-primary)]">
+                            <button aria-label="Save title" onClick={saveTitleEdit} className="p-1.5 rounded-lg bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] text-[var(--text-primary)]">
                                 <Save className="w-4 h-4" />
                             </button>
                         </div>
@@ -184,7 +184,7 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
                                 {block.title || block.context || 'Untitled Block'}
                             </h2>
                             {!isReadOnly && (
-                                <button onClick={startEditingTitle}
+                                <button aria-label="Edit title" onClick={startEditingTitle}
                                     className="opacity-100 md:opacity-0 md:group-hover:opacity-100 p-1 rounded hover:bg-[var(--glass-bg)] transition-all shrink-0">
                                     <Pencil className="w-3.5 h-3.5 text-[var(--text-tertiary)]" />
                                 </button>
@@ -208,7 +208,7 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
                     )}
                 </div>
 
-                <button onClick={onClose}
+                <button aria-label="Close" onClick={onClose}
                     className="p-1.5 rounded-lg bg-[var(--glass-bg)] border border-[var(--glass-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--glass-bg-hover)] transition-colors shrink-0 ml-2">
                     <X className="w-4 h-4" />
                 </button>

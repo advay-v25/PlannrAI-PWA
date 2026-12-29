@@ -231,7 +231,7 @@ export default function HomePage() {
                     </div>
                 </div>
                 <Link href="/app/settings">
-                    <button className="p-2 rounded-full bg-[var(--glass-bg)] hover:bg-[var(--glass-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors">
+                    <button aria-label="Settings" className="p-2 rounded-full bg-[var(--glass-bg)] hover:bg-[var(--glass-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors">
                         <Settings className="w-5 h-5" />
                     </button>
                 </Link>

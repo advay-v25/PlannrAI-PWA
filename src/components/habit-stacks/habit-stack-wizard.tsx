@@ -152,7 +152,7 @@ export function HabitStackWizard({ isOpen, onClose, onSuccess }: HabitStackWizar
                         <Layers className="w-5 h-5 text-[var(--color-primary)]" />
                         Stack Designer
                     </h2>
-                    <button onClick={onClose} className="p-2 hover:bg-white/10 rounded-full transition-colors">
+                    <button aria-label="Close" onClick={onClose} className="p-2 hover:bg-white/10 rounded-full transition-colors">
                         <X className="w-5 h-5" />
                     </button>
                 </div>

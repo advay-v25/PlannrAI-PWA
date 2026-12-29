@@ -574,7 +574,7 @@ function Board({ todos, addTodo, updateTodo, deleteTodo, reorderTodos }: Todos) 
                                     </h3>
                                     <p className="text-xs text-[var(--text-secondary)] dark:text-white/40 max-md:dark:text-white/60 mt-1">Stored ideas and completed tasks (Max 5)</p>
                                 </div>
-                                <button onClick={() => setShowArchived(false)} className="p-2 hover:bg-[var(--glass-bg)] dark:hover:bg-white/10 rounded-full text-[var(--text-tertiary)] dark:text-white/50 hover:text-[var(--text-primary)] dark:hover:text-white transition-colors">
+                                <button aria-label="Close" onClick={() => setShowArchived(false)} className="p-2 hover:bg-[var(--glass-bg)] dark:hover:bg-white/10 rounded-full text-[var(--text-tertiary)] dark:text-white/50 hover:text-[var(--text-primary)] dark:hover:text-white transition-colors">
                                     <Plus className="w-5 h-5 rotate-45" />
                                 </button>
                             </div>
@@ -911,7 +911,7 @@ function MindspaceCard({ todo, updateTodo, deleteTodo }: any) {
                             {todo.title || 'Untitled'}
                         </h4>
                     </div>
-                    <button
+                    <button aria-label={isPinned ? 'Unpin note' : 'Pin note'}
                         onClick={togglePin}
                         className={cn(
                             "p-1.5 max-md:p-2 rounded-full transition-colors shrink-0 -mt-1 -mr-1 max-md:-mt-2 max-md:-mr-2",

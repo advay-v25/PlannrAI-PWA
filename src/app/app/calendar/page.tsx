@@ -448,7 +448,7 @@ function CalendarPageInner() {
                     {/* Left: Nav + Date */}
                     <div className="flex items-center gap-3">
                         <div className="flex items-center gap-0.5">
-                            <button onClick={() => navigateDate(-1)}
+                            <button aria-label="Previous" onClick={() => navigateDate(-1)}
                                 className="p-1.5 rounded-lg hover:bg-[var(--glass-bg)] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] transition-colors">
                                 <ChevronLeft className="w-4 h-4" />
                             </button>
@@ -456,7 +456,7 @@ function CalendarPageInner() {
                                 className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--glass-bg)] dark:hover:bg-white/8 transition-colors uppercase tracking-wider">
                                 Today
                             </button>
-                            <button onClick={() => navigateDate(1)}
+                            <button aria-label="Next" onClick={() => navigateDate(1)}
                                 className="p-1.5 rounded-lg hover:bg-[var(--glass-bg)] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] transition-colors">
                                 <ChevronRight className="w-4 h-4" />
                             </button>
@@ -867,7 +867,7 @@ function AddBlockModal({ defaults, goals, onSubmit, onClose }: {
                     <div className="flex items-center gap-2">
                         <div className="flex items-center gap-2 bg-[var(--glass-bg)] px-3 py-1.5 rounded-lg">
                             <span className="text-xs font-bold text-[var(--text-secondary)]">Recur Weekly?</span>
-                            <button type="button" onClick={() => setIsAnchor(!isAnchor)}
+                            <button type="button" role="switch" aria-checked={isAnchor} aria-label="Recur weekly" onClick={() => setIsAnchor(!isAnchor)}
                                 className={cn("w-8 h-4 rounded-full transition-colors relative", isAnchor ? "bg-orange-500" : "bg-[var(--glass-bg)] dark:bg-white/20")}>
                                 <div className={cn("w-3 h-3 bg-[var(--text-primary)] dark:bg-white rounded-full absolute top-0.5 transition-all",
                                     isAnchor ? "left-4" : "left-0.5")} />
@@ -876,7 +876,7 @@ function AddBlockModal({ defaults, goals, onSubmit, onClose }: {
                         {!isAnchor && (
                             <div className="flex items-center gap-2 bg-[var(--glass-bg)] px-3 py-1.5 rounded-lg">
                                 <span className="text-xs font-bold text-[var(--text-secondary)]">Locked?</span>
-                                <button type="button" onClick={() => setIsLocked(!isLocked)}
+                                <button type="button" role="switch" aria-checked={isLocked} aria-label="Locked" onClick={() => setIsLocked(!isLocked)}
                                     className={cn("w-8 h-4 rounded-full transition-colors relative", isLocked ? "bg-orange-500" : "bg-[var(--glass-bg)] dark:bg-white/20")}>
                                     <div className={cn("w-3 h-3 bg-[var(--text-primary)] dark:bg-white rounded-full absolute top-0.5 transition-all",
                                         isLocked ? "left-4" : "left-0.5")} />

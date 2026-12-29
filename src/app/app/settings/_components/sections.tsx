@@ -452,6 +452,7 @@ function DataPrivacySection({
                             </div>
                         </div>
                         <Switch
+                            aria-label="Notifications"
                             checked={notifChecked}
                             disabled={notifPermission === 'denied' || isTogglingNotif}
                             onCheckedChange={handleNotifToggle}

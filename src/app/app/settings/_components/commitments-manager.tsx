@@ -170,7 +170,7 @@ export default function CommitmentsManager({ commitments, hasFailed, loadCommitm
                     >
                         <div className="flex items-center justify-between">
                             <h3 className="text-sm font-bold text-[var(--text-primary)]">{editId ? 'Edit' : 'New'} Commitment</h3>
-                            <button onClick={resetForm} className="text-[var(--text-tertiary)] dark:text-zinc-500 hover:text-[var(--text-primary)] dark:hover:text-white transition-colors">
+                            <button aria-label="Close" onClick={resetForm} className="text-[var(--text-tertiary)] dark:text-zinc-500 hover:text-[var(--text-primary)] dark:hover:text-white transition-colors">
                                 <X className="w-4 h-4" />
                             </button>
                         </div>
@@ -291,13 +291,13 @@ export default function CommitmentsManager({ commitments, hasFailed, loadCommitm
                                 </div>
                             </div>
                             <div className="flex items-center gap-1.5 max-md:gap-0 max-md:-mt-1.5 max-md:-mr-3">
-                                <button
+                                <button aria-label={`Edit ${c.title}`}
                                     onClick={() => startEdit(c)}
                                     className="p-1.5 max-md:w-11 max-md:h-9 max-md:flex max-md:items-center max-md:justify-center rounded-lg text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--glass-bg-hover)] transition-all"
                                 >
                                     <Edit3 className="w-3.5 h-3.5" />
                                 </button>
-                                <button
+                                <button aria-label={`Delete ${c.title}`}
                                     onClick={() => handleDelete(c.id)}
                                     className="p-1.5 max-md:w-11 max-md:h-9 max-md:flex max-md:items-center max-md:justify-center rounded-lg text-[var(--text-tertiary)] hover:text-red-400 hover:bg-red-500/10 transition-all"
                                 >

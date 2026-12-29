@@ -160,7 +160,7 @@ export function PlanWeekModal({ onClose, onApply, planWeek, context, defaultAllo
                                 <p className="text-xs text-[var(--text-tertiary)]">AI Strategic Planning</p>
                             </div>
                         </div>
-                        <button onClick={onClose} className="p-2 hover:bg-[var(--glass-bg)] dark:hover:bg-white/10 rounded-lg">
+                        <button aria-label="Close" onClick={onClose} className="p-2 hover:bg-[var(--glass-bg)] dark:hover:bg-white/10 rounded-lg">
                             <X className="w-5 h-5 text-[var(--text-tertiary)]" />
                         </button>
                     </div>
@@ -377,7 +377,7 @@ export function PlanWeekModal({ onClose, onApply, planWeek, context, defaultAllo
 // Re-export fab for compatibility or update usage
 export function PlanWeekFAB({ onClick }: { onClick: () => void }) {
     return (
-        <motion.button
+        <motion.button aria-label="Plan my week"
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             onClick={onClick}

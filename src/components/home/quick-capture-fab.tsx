@@ -49,7 +49,7 @@ export function QuickCaptureFAB() {
                 )}
             </AnimatePresence>
 
-            <button
+            <button aria-label="Add" aria-expanded={isOpen}
                 onClick={() => setIsOpen(!isOpen)}
                 className={`p-4 rounded-full shadow-lg transition-all flex items-center justify-center
                     ${isOpen 

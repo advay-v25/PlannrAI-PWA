@@ -46,7 +46,7 @@ export function StatusPanel() {
         <GlassCard className="space-y-4">
             <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold uppercase tracking-widest text-[var(--text-secondary)]">System Status</h3>
-                <button onClick={checkStatus} disabled={loading} className="text-[var(--text-tertiary)] hover:text-white transition-colors">
+                <button aria-label="Check again" onClick={checkStatus} disabled={loading} className="text-[var(--text-tertiary)] hover:text-white transition-colors">
                     <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
                 </button>
             </div>

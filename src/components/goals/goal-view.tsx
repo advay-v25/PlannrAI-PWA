@@ -62,7 +62,7 @@ export function GoalView({ goal, onBack, onSave, onStrategy }: GoalViewProps) {
             {/* 1. Header & Navigation */}
             <header className="flex items-center justify-between gap-4 max-md:gap-2">
                 <div className="flex items-center gap-4 max-md:min-w-0 max-md:gap-2">
-                    <button
+                    <button aria-label="Back"
                         onClick={onBack}
                         className="p-2 max-md:-ml-2 max-md:shrink-0 rounded-full hover:bg-[var(--glass-bg-hover)] text-[var(--text-secondary)] transition-colors"
                     >

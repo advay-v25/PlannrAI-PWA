@@ -1136,7 +1136,7 @@ export default function WeeklyReviewPage() {
                     {!statsLoading && reviewOpen && hasProposals && view === 'semi-auto' && (
                         <motion.div key="semi-auto" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="w-full space-y-6 max-md:space-y-2.5">
                             <div className="flex items-center gap-4 max-md:gap-3 mb-6 max-md:mb-2.5">
-                                <button onClick={() => setView('report')} className="p-2 bg-[var(--glass-bg)] rounded-xl border border-[var(--glass-border)] text-[var(--text-secondary)] hover:text-white transition-colors">
+                                <button aria-label="Back" onClick={() => setView('report')} className="p-2 bg-[var(--glass-bg)] rounded-xl border border-[var(--glass-border)] text-[var(--text-secondary)] hover:text-white transition-colors">
                                     <ArrowLeft className="w-4 h-4" />
                                 </button>
                                 <h2 className="text-2xl font-bold">Review Goal Changes</h2>

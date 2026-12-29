@@ -180,10 +180,10 @@ export function Step4Goals() {
                                                     </div>
                                                 </div>
                                                 <div className="flex gap-2 max-md:gap-0 max-md:shrink-0 max-md:-mr-2">
-                                                    <button onClick={() => setEditingGoalIndex(i)} className="p-3 text-[var(--text-primary)]/30 hover:text-[var(--text-primary)] hover:bg-[var(--glass-bg)] rounded-2xl transition-all border border-transparent hover:border-[var(--glass-border)]">
+                                                    <button aria-label="Edit goal" onClick={() => setEditingGoalIndex(i)} className="p-3 text-[var(--text-primary)]/30 hover:text-[var(--text-primary)] hover:bg-[var(--glass-bg)] rounded-2xl transition-all border border-transparent hover:border-[var(--glass-border)]">
                                                         <Settings2 className="w-4 h-4" />
                                                     </button>
-                                                    <button onClick={() => removeGoal(i)} className="p-3 text-[var(--text-primary)]/30 hover:text-red-400 hover:bg-red-500/10 rounded-2xl transition-all border border-transparent hover:border-red-500/20">
+                                                    <button aria-label="Remove goal" onClick={() => removeGoal(i)} className="p-3 text-[var(--text-primary)]/30 hover:text-red-400 hover:bg-red-500/10 rounded-2xl transition-all border border-transparent hover:border-red-500/20">
                                                         <Trash2 className="w-4 h-4" />
                                                     </button>
                                                 </div>
@@ -192,8 +192,8 @@ export function Step4Goals() {
                                             <div className="space-y-6 max-md:space-y-3.5">
                                                 <div className="flex items-center justify-between">
                                                     <h4 className="text-[10px] font-black tracking-[0.2em] uppercase text-[var(--text-primary)]/40">Calibrating Goal</h4>
-                                                    <button onClick={() => setEditingGoalIndex(null)} className="p-1 text-[var(--text-primary)]/40 hover:text-[var(--text-primary)] transition-colors">
-                                                        <Trash2 className="w-4 h-4" onClick={(e) => { e.stopPropagation(); removeGoal(i); }} />
+                                                    <button aria-label="Remove goal" onClick={() => removeGoal(i)} className="p-1 text-[var(--text-primary)]/40 hover:text-[var(--text-primary)] transition-colors">
+                                                        <Trash2 className="w-4 h-4" />
                                                     </button>
                                                 </div>
 

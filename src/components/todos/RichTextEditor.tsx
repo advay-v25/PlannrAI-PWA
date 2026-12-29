@@ -58,21 +58,21 @@ export function RichTextEditor({
         <div className="flex flex-col w-full h-full border border-[var(--glass-border)] dark:border-white/10 rounded-xl overflow-hidden bg-[var(--glass-bg-active)] dark:bg-black/20">
             {/* Toolbar */}
             <div className="flex flex-wrap items-center gap-1 p-2 max-md:p-1 max-md:shrink-0 bg-[var(--glass-bg)] dark:bg-white/5 border-b border-[var(--glass-border)] dark:border-white/10">
-                <button
+                <button aria-label="Bold" aria-pressed={editor.isActive('bold')}
                     type="button"
                     onClick={() => editor.chain().focus().toggleBold().run()}
                     className={`p-1.5 max-md:p-2.5 rounded hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/10 transition-colors ${editor.isActive('bold') ? 'bg-[var(--glass-bg-active)] dark:bg-white/20 text-[var(--text-primary)] dark:text-white' : 'text-[var(--text-muted)] dark:text-white/60'}`}
                 >
                     <Bold className="w-4 h-4" />
                 </button>
-                <button
+                <button aria-label="Italic" aria-pressed={editor.isActive('italic')}
                     type="button"
                     onClick={() => editor.chain().focus().toggleItalic().run()}
                     className={`p-1.5 max-md:p-2.5 rounded hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/10 transition-colors ${editor.isActive('italic') ? 'bg-[var(--glass-bg-active)] dark:bg-white/20 text-[var(--text-primary)] dark:text-white' : 'text-[var(--text-muted)] dark:text-white/60'}`}
                 >
                     <Italic className="w-4 h-4" />
                 </button>
-                <button
+                <button aria-label="Underline" aria-pressed={editor.isActive('underline')}
                     type="button"
                     onClick={() => editor.chain().focus().toggleUnderline().run()}
                     className={`p-1.5 max-md:p-2.5 rounded hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/10 transition-colors ${editor.isActive('underline') ? 'bg-[var(--glass-bg-active)] dark:bg-white/20 text-[var(--text-primary)] dark:text-white' : 'text-[var(--text-muted)] dark:text-white/60'}`}
@@ -80,7 +80,7 @@ export function RichTextEditor({
                     <UnderlineIcon className="w-4 h-4" />
                 </button>
                 <div className="w-px h-4 bg-[var(--glass-border)] dark:bg-white/10 mx-1 max-md:mx-0" />
-                <button
+                <button aria-label="Bullet list" aria-pressed={editor.isActive('bulletList')}
                     type="button"
                     onClick={() => editor.chain().focus().toggleBulletList().run()}
                     className={`p-1.5 max-md:p-2.5 rounded hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/10 transition-colors ${editor.isActive('bulletList') ? 'bg-[var(--glass-bg-active)] dark:bg-white/20 text-[var(--text-primary)] dark:text-white' : 'text-[var(--text-muted)] dark:text-white/60'}`}

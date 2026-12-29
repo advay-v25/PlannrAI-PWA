@@ -56,7 +56,7 @@ export function UndoToast({ isOpen, onUndo, onDismiss, message, durationMs = 100
                             <p className="text-sm font-medium text-[var(--text-primary)]">
                                 {message}
                             </p>
-                            <button
+                            <button aria-label="Dismiss"
                                 onClick={onDismiss}
                                 className="p-1 rounded-full hover:bg-[var(--glass-bg)] text-[var(--text-tertiary)] transition-colors"
                             >

@@ -122,7 +122,7 @@ export function GoalInterpret({ goalId, goalTitle, onClose, onApply }: GoalInter
                         </p>
                     </div>
                     {onClose && (
-                        <button onClick={onClose} className="p-1 hover:bg-white/10 rounded-lg">
+                        <button aria-label="Close" onClick={onClose} className="p-1 hover:bg-white/10 rounded-lg">
                             <X className="w-5 h-5 text-[var(--text-tertiary)]" />
                         </button>
                     )}

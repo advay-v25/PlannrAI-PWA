@@ -158,7 +158,7 @@ export function DeviationClassifier({
             >
                 <GlassCard padding="lg" className="relative">
                     {/* Close button */}
-                    <button
+                    <button aria-label="Close"
                         onClick={onClose}
                         className="absolute top-4 right-4 p-2 rounded-full hover:bg-[var(--glass-bg)] transition-colors"
                     >

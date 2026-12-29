@@ -143,7 +143,7 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
             >
                 <div className="flex justify-between items-center mb-6 max-md:mb-3">
                     <h2 className="text-xl font-bold">Invest Your Time</h2>
-                    <button onClick={onClose}><X className="w-5 h-5 opacity-50 hover:opacity-100" /></button>
+                    <button aria-label="Close" onClick={onClose}><X className="w-5 h-5 opacity-50 hover:opacity-100" /></button>
                 </div>
 
                 <div className="space-y-6 max-md:space-y-3.5">
