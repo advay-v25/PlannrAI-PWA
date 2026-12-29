@@ -16,12 +16,18 @@ Finished. Nothing has been pushed, merged or deployed, and the live database was
 1. Open it in Safari and from the home screen. The logo should be below the clock, and nothing cut off at the bottom.
 2. Open the menu, turn the phone, use "back". The menu should close and the page should work.
 3. Coach, Mindspace, New Goal and Settings: tap a field. It should stay above the keyboard.
-4. Calendar: scroll, go from Day to Week, drag a block, tap an empty hour.
+4. Calendar: scroll, go from Day to Week, drag a block, tap a block to see everything about it. There are no plus signs on a phone any more.
 5. Settings: hold "Hold to clear schedule" halfway and let go. **Never hold the delete-account button to the end on your own account.**
 6. Turn on a slow connection and go through the pages. You should see the outline of each page, and nothing should jump.
 
 **Questions and older points:**
 
+- **On a phone, asking Donna is now the only way to add a block (Prompt 86).** Tried with a made-up backend and no AI:
+  - Works without the AI, in a tenth of a second: "add gym tomorrow at 8pm for an hour", "add dentist on Sunday at 11am", "put painting on Friday morning" (she picks 09:00). If the time is taken, as with "add gym tomorrow at 5pm for an hour" in the test, she names what is there and offers another time to tap.
+  - **"Put reading on Friday morning" moves a Reading that is already planned** instead of adding a second one. In the test, today's went to next Friday. She says "Done. Reading's at 09:00 on Fri 1 Jan." and there is an Undo, but she does not say that it was moved.
+  - "Add gym tomorrow", without a time, goes on the to-do list and not into the calendar. She says so.
+  - Freer sentences need the AI: "I need some time for my essay this weekend", "can you find a slot for painting tomorrow?". With no AI you see "I didn't quite understand that. Could you rephrase?" and nothing is added. It does not say that the AI is the problem, or that a day and a time would work.
+  - Without a connection nothing can be added on a phone. Is this enough, or should there be one quiet way to add a block by hand?
 - **Two deletes were not limited to the signed-in user in the code.** Removing a commitment (`api/anchors`) and deleting a block through `calendar-engine.ts`. Only the database's row-level security stood in the way. Both are fixed on `chore/unattended-sweep`. The first migration turns row-level security on for `schedule_blocks`; please check in Supabase that it is still on.
 - **Planning the week again removes blocks you ticked off today.** Earlier days are kept. An existing test says this is intended (it also covers future days, where a tick makes no sense), so I left it. Should today's finished blocks stay?
 - **Most backup AI providers fail.** Seen on 24 Dec at about 14:30: OpenRouter is out of credit, the Cerebras model `llama3.1-70b` does not exist, and Groq's `gpt-oss-120b` refuses the scheduling prompt as too long (8,376 tokens against a limit of 8,000). Gemini was sometimes overloaded. When it is, Donna can only say something went wrong.
@@ -522,3 +528,29 @@ Prompt 85, 27 Dec 2026. Each one was first made to happen in the old version, th
 - Home reads sleep from the profile only. Settings keeps both the same, but a bedtime changed by Donna is not seen there.
 - When Donna changes a setting herself, Home does not offer to redo the week.
 - The Goals page also counts commitments that are switched off, the planner does not.
+
+## 16. Keyboard and calm calendar
+
+Prompt 86, 29 and 30 Dec 2026. Only below 768px.
+
+### What was built
+
+- **The coach has one bar**, with the menu, her name, the look and the chats. The cards above the text field are one line.
+- **The background goes down behind the keyboard**, for a solid colour, a gradient and your own picture. When the keyboard opens or closes, the chat and the text field move together, once.
+- **No plus signs in the calendar.** A tap on an empty hour does nothing. An empty day says "Nothing planned today" with a button to Donna.
+- **Calmer blocks.** No lock, no "body" or "mind", no word "travel", no scrollbars. In Week only the start, in Day "9:00 to 11:00". Names are a little larger and are not broken in the middle of a word. Travel time is a see-through strip around its block.
+- **The line for now** passes behind the text of a block. Its time stands in the column of hours.
+- **A long press on a fixed block shakes it a little**, but not with reduced motion. Its details say that it cannot be dragged.
+
+### What was checked
+
+- `npm test`: 1341 passed (1338 before). `tsc --noEmit`: clean. Production build: ok, in a copy.
+- In a browser with a made-up backend: 944 checks of the coach and 232 of the calendar in Chromium, 944 and 224 in WebKit. All pass. Dragging (100, 292 and 48) and the keyboard in the coach and Mindspace (210) were run again and pass, after the tests were told how to find an hour without a plus.
+- At 768 and 1440 the coach is the same. The calendar differs by no more than the old version does from itself, because of its moving dots. The plus signs are there, and a click on one opens the same window as before.
+- **The real keyboard of an iPhone cannot be tested here**, only one made up for the test.
+
+### Try this on your iPhone
+
+1. Coach: tap the text field, type five lines, close the keyboard. Nothing should jump, and no plain strip should show above the keyboard.
+2. Do it again after scrolling up in a long chat: you should stay where you were.
+3. Calendar, Day and Week: is every name readable? Tap a block for the rest. Hold a meal or a class: it shakes.
