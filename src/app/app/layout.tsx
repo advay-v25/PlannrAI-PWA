@@ -1,7 +1,8 @@
 // Removed @ts-nocheck
 'use client';
 
-import { useState, type CSSProperties } from 'react';
+import { useRef, useState, type CSSProperties } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -23,7 +24,11 @@ import { useAboveKeyboard } from '@/hooks/use-above-keyboard';
 import { useDailyReview } from '@/hooks/use-daily-review';
 import { useIsPhone } from '@/hooks/use-is-phone';
 import { usePageScroll } from '@/hooks/use-page-scroll';
+import { useHasMouse } from '@/hooks/use-has-mouse';
 import { PRO_ENABLED } from '@/lib/featureFlags';
+
+/** Only for a computer, so a phone does not load it. */
+const MenuPreview = dynamic(() => import('@/components/navigation/menu-preview').then(m => m.MenuPreview), { ssr: false });
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
@@ -37,6 +42,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const chosenPage = useChosenPage(pathname);
     const isPhone = useIsPhone();
+    const hasPreviews = useHasMouse();
+    const sidebar = useRef<HTMLElement>(null);
     // The menu is only there on a phone, and belongs to the page it was opened on. Left open after a
     // turn on its side or "back", it would keep the page behind it out of reach.
     const [menuPage, setMenuPage] = useState(pathname);
@@ -83,7 +90,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             </div>
 
             {/* Desktop Sidebar */}
-            <motion.aside 
+            <motion.aside
+                ref={sidebar}
                 initial={false}
                 animate={{ 
                     width: isSidebarCollapsed ? 80 : 224,
@@ -125,7 +133,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                     </AnimatePresence>
                 </div>
 
-                <SidebarNav pathname={pathname} page={chosenPage} isCollapsed={isSidebarCollapsed} />
+                <SidebarNav pathname={pathname} page={chosenPage} isCollapsed={isSidebarCollapsed} hasPreviews={hasPreviews} />
 
                 <div className="p-4 border-t border-[var(--glass-border)] flex flex-col gap-3 overflow-hidden">
                     {PRO_ENABLED && (
@@ -153,7 +161,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                     <MenuLink
                         href="/app/settings"
                         page={chosenPage}
-                        title={isSidebarCollapsed ? "Settings" : undefined}
+                        aria-label={isSidebarCollapsed ? "Settings" : undefined}
+                        title={isSidebarCollapsed && (!hasPreviews || pathname === '/app/settings') ? "Settings" : undefined}
                         className={cn("flex items-center gap-3 px-4 py-3 rounded-xl bg-[var(--glass-bg)] border border-[var(--glass-border)] hover:bg-[var(--glass-bg-hover)] transition-all cursor-pointer group whitespace-nowrap", isSidebarCollapsed && "justify-center px-0")}
                     >
                         <div className="w-8 h-8 rounded-full bg-[var(--color-primary)]/10 flex items-center justify-center border border-[var(--color-primary)]/20 group-hover:border-[var(--color-primary)] transition-colors flex-shrink-0">
@@ -168,6 +177,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                     </MenuLink>
                 </div>
             </motion.aside>
+            {hasPreviews && <MenuPreview menu={sidebar} pathname={pathname} isFolded={isSidebarCollapsed} />}
 
             {/* Content Area */}
             <div className="page-area flex-1 relative min-w-0" inert={isMenuOpen}>

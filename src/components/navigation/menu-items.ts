@@ -1,5 +1,6 @@
 import { Activity, Brain, Calendar, ChartColumn, Compass, LayoutDashboard, Target, User, type LucideIcon } from 'lucide-react';
 import { isReviewPage } from '@/components/daily-review/review-tabs';
+import { copyOf, type PageCopy } from '@/lib/page-copies';
 
 /** The sidebar on a computer, the bar at the bottom of Home on a phone, and the menu on its other pages. */
 export type MenuPlace = 'sidebar' | 'bar' | 'menu';
@@ -31,10 +32,20 @@ const itemsIn = (place: MenuPlace): MenuItem[] =>
 
 export const MENU_ITEMS: Record<MenuPlace, MenuItem[]> = { sidebar: itemsIn('sidebar'), bar: itemsIn('bar'), menu: itemsIn('menu') };
 
+/** What a computer shows a preview of: the words in the sidebar, and Settings under them. */
+export const PREVIEWED: MenuItem[] = [...MENU_ITEMS.sidebar, ...MENU_ITEMS.menu.filter(item => item.href === '/app/settings')];
+
 /** Is this the page that is open? In the menu a goal's own page is under Goals. */
 export function isOpenItem({ href }: MenuItem, pathname: string | null, place: MenuPlace): boolean {
     if (place !== 'menu') return pathname === href || (href === REVIEW && isReviewPage(pathname));
     return pathname === href || (href !== '/app' && !!pathname?.startsWith(`${href}/`));
+}
+
+/** What the preview of a page shows: how it was left, or its outline. Nothing for the page that is open. */
+export function previewOf(href: string, pathname: string | null, day: string, look: string): PageCopy | 'outline' | null {
+    const item = PREVIEWED.find(i => i.href === href);
+    if (!item || isOpenItem(item, pathname, 'sidebar')) return null;
+    return copyOf(href, day, look) ?? 'outline';
 }
 
 /** The review of yesterday can be waiting. */

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { format, parseISO } from 'date-fns';
@@ -10,7 +10,7 @@ import { PriorityMark, pillarColorOf } from '@/components/goals/priority-blocks'
 import { RescheduleList, type Choice } from '@/components/daily-review/reschedule-list';
 import { ReviewTabs } from '@/components/daily-review/review-tabs';
 import { PageBackground } from '@/components/ui/PageBackground';
-import { Handoff } from '@/components/ui/handoff';
+import { Handoff, Still } from '@/components/ui/handoff';
 import { Blank } from '@/components/ui/skeleton';
 import { useCoachName } from '@/hooks/use-coach-name';
 import { apiClient } from '@/lib/api-client';
@@ -23,18 +23,21 @@ import { shiftIsoDate } from '@/lib/weekly-review/window';
 const AT_ONCE = 20;
 const CARD = 'p-5 max-md:p-3.5 rounded-2xl border bg-[var(--color-bg-primary)]';
 
-/** `asked` is the day in the address, if any. The server decides whether it can be shown. */
-export function DailyReview({ asked }: { asked: string | null }) {
+/** The page without its day: what is there before that is. */
+export function DailyReviewFrame({ children }: { children: ReactNode }) {
     return (
         <div className="relative w-full min-h-full">
             <PageBackground variant="aurora" />
             <div className="relative max-w-3xl mx-auto px-3.5 pt-2 md:p-6 pb-20 max-md:pb-3.5 flex flex-col">
                 <ReviewTabs active="day" />
-                <Day key={asked} asked={asked} />
+                {children}
             </div>
         </div>
     );
 }
+
+/** `asked` is the day in the address, if any. The server decides whether it can be shown. */
+export const DailyReview = ({ asked }: { asked: string | null }) => <DailyReviewFrame><Day key={asked} asked={asked} /></DailyReviewFrame>;
 
 function Day({ asked }: { asked: string | null }) {
     const [data, setData] = useState<DailyReviewResponse | null>(null);
@@ -96,7 +99,7 @@ const STAND_IN: DailyReviewResponse = {
         reschedule: [], rescheduleCounted: 0,
     },
 };
-export const DaySkeleton = () => <Blank><DayPage data={STAND_IN} reload={nothing} /></Blank>;
+export const DaySkeleton = () => <Still value={true}><Blank><DayPage data={STAND_IN} reload={nothing} /></Blank></Still>;
 
 function DayPage({ data, reload }: { data: DailyReviewResponse; reload: () => Promise<void> }) {
     const { review, yesterday, oldest } = data;
@@ -143,11 +146,13 @@ function ContinueToWeekly() {
 }
 
 function DayArrow({ label, date, yesterday, children }: { label: string; date: string | null; yesterday: string; children: ReactNode }) {
+    const isStill = useContext(Still);
     const look = 'w-11 h-11 max-md:h-[42px] flex items-center justify-center rounded-xl border border-[var(--glass-border)] bg-[var(--color-bg-primary)]';
     if (!date) return <span role="link" aria-disabled="true" aria-label={label} className={`${look} opacity-40`}>{children}</span>;
     return (
         <Link
             href={date === yesterday ? '/app/daily-review' : `/app/daily-review?date=${date}`}
+            prefetch={isStill ? false : undefined}
             aria-label={label}
             className={`${look} text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--glass-bg-hover)]`}
         >

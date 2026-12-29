@@ -7,7 +7,7 @@ import { LoadProblem, useLoad } from '@/components/ui/handoff';
 export function BootScreen({ hasFailed = false, onRetry }: { hasFailed?: boolean; onRetry?: () => void }) {
     const { phase, restart } = useLoad(true, hasFailed);
     return (
-        <div className="h-full bg-[var(--color-bg-primary)] text-[var(--text-primary)] flex flex-col items-center justify-center p-6 relative overflow-hidden font-mono">
+        <div data-boot className="h-full bg-[var(--color-bg-primary)] text-[var(--text-primary)] flex flex-col items-center justify-center p-6 relative overflow-hidden font-mono">
             {/* Immersive background glow */}
             <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(168,85,247,0.08)_0%,transparent_60%)]" />
             

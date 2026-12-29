@@ -3,6 +3,7 @@
 import { createContext, useContext, useLayoutEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import Image from 'next/image';
+import { Still } from '@/components/ui/handoff';
 import { cn } from '@/lib/utils';
 
 /** Colours of its own for the bar. */
@@ -40,11 +41,13 @@ export function PhoneBarTitle({ children }: { children: ReactNode }) {
  * shows it behind its own buttons. See "The edges of a phone" in globals.css.
  */
 export function ScreenEnd({ colour }: { colour: string }) {
+    const isStill = useContext(Still);
     useLayoutEffect(() => {
+        if (isStill) return;
         const root = document.documentElement;
         root.style.setProperty('--screen-end', colour);
         return () => { root.style.removeProperty('--screen-end'); };
-    }, [colour]);
+    }, [colour, isStill]);
     return null;
 }
 

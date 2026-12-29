@@ -1,0 +1,195 @@
+'use client';
+
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
+import { useTheme } from '@/components/theme-provider';
+import { today, usePageCopies } from '@/hooks/use-page-copies';
+import type { PageCopy } from '@/lib/page-copies';
+import { cn } from '@/lib/utils';
+import { PREVIEWED, previewOf } from './menu-items';
+
+const WIDTH = 372, HEIGHT = 236;
+/** To the menu, and at least this much to the edges of the window. */
+const GAP = 12;
+/** The mouse has to rest on a word this long. Once the panel is open it follows at once. */
+const REST_MS = 220;
+/** From the menu to its button at the edge and back is not leaving it. */
+const LEAVE_MS = 90;
+const NAME_HEIGHT = 30;
+/** Something lies over the page, or the page is not what is looked at. */
+const OVER = '[role="dialog"], [aria-modal="true"], .fixed.inset-0.z-50, .fixed.inset-0.z-\\[60\\]';
+
+type Look = { href: string; copy: PageCopy | null };
+/** `top` of the panel, and the middle of the word measured from there. */
+type Place = { left: number; top: number; word: number };
+
+const isCovered = () => [...document.querySelectorAll(OVER)].some(el => el.checkVisibility?.() ?? true);
+
+/** The last look of a page, set down in the panel. */
+function Copy({ copy }: { copy: PageCopy }) {
+    const box = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        box.current?.append(copy.page);
+        for (const [element, left, top] of copy.scrolled) element.scrollTo({ left, top, behavior: 'instant' });
+    }, [copy]);
+    return <div ref={box} className="contents [&>div]:h-full" />;
+}
+
+/**
+ * On a computer, a small picture of the page whose word the mouse rests on. It is only that: a copy of how the page was
+ * left, or its outline. It is never the page, since opening one can change something, and it asks the server for nothing.
+ */
+export function MenuPreview({ menu, pathname, isFolded }: { menu: RefObject<HTMLElement | null>; pathname: string | null; isFolded: boolean }) {
+    const { resolvedTheme } = useTheme();
+    const look = resolvedTheme ?? '';
+    const take = usePageCopies(PREVIEWED.find(item => item.href === pathname)?.href ?? null, look);
+
+    /** Every page that has been in the panel since it opened. The last one is on top. */
+    const [looks, setLooks] = useState<Look[]>([]);
+    const [shown, setShown] = useState<{ href: string; place: Place } | null>(null);
+    /** Where it shrinks back to. */
+    const [lastPlace, setLastPlace] = useState<Place | null>(null);
+    const isOpen = useRef(false);
+    const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+    // Fetched when nothing else is going on, long before it is needed
+    const [Outline, setOutline] = useState<ComponentType<{ href: string }> | null>(null);
+    useEffect(() => {
+        const start = setTimeout(() => { void import('./menu-outlines').then(m => setOutline(() => m.MenuOutline)).catch(() => {}); }, 2500);
+        return () => clearTimeout(start);
+    }, []);
+
+    const close = useCallback(() => {
+        clearTimeout(timer.current);
+        isOpen.current = false;
+        setShown(null);
+    }, []);
+
+    const open = useCallback((href: string, link: Element) => {
+        if (!link.isConnected || !menu.current || isCovered()) return;
+        const what = previewOf(href, location.pathname, today(), look);
+        if (!what || (what === 'outline' && !Outline)) return close();
+        const copy = what === 'outline' ? null : what;
+        const word = link.getBoundingClientRect();
+        const middle = word.top + word.height / 2;
+        const top = Math.round(Math.max(GAP, Math.min(innerHeight - HEIGHT - GAP, middle - HEIGHT / 2)));
+        const place = { left: Math.round(menu.current.getBoundingClientRect().right) + GAP, top, word: middle - top };
+        setLooks(old => [...(isOpen.current ? old.filter(o => o.href !== href) : []), { href, copy }]);
+        setLastPlace(place);
+        setShown({ href, place });
+        isOpen.current = true;
+    }, [menu, look, Outline, close]);
+
+    useEffect(() => {
+        const el = menu.current;
+        if (!el) return;
+        let over: Element | null = null, stopTaking = () => {};
+        const onOver = (e: PointerEvent) => {
+            if (e.pointerType !== 'mouse') return;
+            const link = (e.target as Element).closest('a[href]');
+            if (link === over) {
+                // Back in the menu, on the same word
+                if (isOpen.current) clearTimeout(timer.current);
+                return;
+            }
+            over = link;
+            clearTimeout(timer.current);
+            // Next to the words it stays as it is
+            if (!link) return;
+            const href = link.getAttribute('href') ?? '';
+            if (e.buttons) close();
+            // Once it is open, also for the page that is open, which closes it
+            else timer.current = setTimeout(() => open(href, link), isOpen.current ? 0 : REST_MS);
+        };
+        const onEnter = (e: PointerEvent) => {
+            if (e.pointerType !== 'mouse') return;
+            stopTaking();
+            stopTaking = take();
+        };
+        const onLeave = () => {
+            over = null;
+            clearTimeout(timer.current);
+            timer.current = setTimeout(close, LEAVE_MS);
+        };
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+        el.addEventListener('pointerover', onOver);
+        el.addEventListener('pointerenter', onEnter);
+        el.addEventListener('pointerleave', onLeave);
+        el.addEventListener('pointerdown', close);
+        window.addEventListener('keydown', onKey);
+        window.addEventListener('blur', close);
+        window.addEventListener('resize', close);
+        // The panel's own lists are scrolled into place, and that is nobody's scrolling
+        const onScroll = (e: Event) => { if (!(e.target instanceof Element && e.target.closest('.menu-preview'))) close(); };
+        window.addEventListener('wheel', close, { passive: true });
+        window.addEventListener('scroll', onScroll, { capture: true, passive: true });
+        return () => {
+            stopTaking();
+            clearTimeout(timer.current);
+            el.removeEventListener('pointerover', onOver);
+            el.removeEventListener('pointerenter', onEnter);
+            el.removeEventListener('pointerleave', onLeave);
+            el.removeEventListener('pointerdown', close);
+            window.removeEventListener('keydown', onKey);
+            window.removeEventListener('blur', close);
+            window.removeEventListener('resize', close);
+            window.removeEventListener('wheel', close);
+            window.removeEventListener('scroll', onScroll, { capture: true });
+        };
+    }, [menu, take, open, close]);
+
+    useEffect(() => close, [pathname, isFolded, close]);
+
+    if (!lastPlace || looks.length === 0) return null;
+    return createPortal(
+        <MenuPanel looks={looks} shown={shown?.href ?? null} place={shown?.place ?? lastPlace} hasNames={isFolded} Outline={Outline} onGone={() => { if (!isOpen.current) setLooks([]); }} />,
+        document.body,
+    );
+}
+
+function MenuPanel({ looks, shown, place, hasNames, Outline, onGone }: { looks: Look[]; shown: string | null; place: Place; hasNames: boolean; Outline: ComponentType<{ href: string }> | null; onGone: () => void }) {
+    const mover = useRef<HTMLDivElement>(null);
+    const panel = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        // In the first picture it is small and in the word, and from there it grows. After that it glides.
+        void panel.current?.offsetWidth;
+        panel.current?.classList.toggle('is-open', !!shown);
+        if (shown) mover.current?.classList.add('is-moving');
+    }, [shown]);
+
+    const page = document.querySelector<HTMLElement>('.page-scroll');
+    return (
+        <div
+            ref={mover}
+            aria-hidden="true"
+            inert
+            className="menu-preview fixed left-0 top-0 z-40 pointer-events-none"
+            style={{ width: WIDTH, height: HEIGHT, transform: `translate(${place.left}px, ${place.top}px)` }}
+        >
+            <div
+                ref={panel}
+                className="menu-preview-panel w-full h-full relative overflow-hidden rounded-[20px] border border-[var(--glass-border-hover)] bg-[var(--color-bg-primary)] text-[var(--text-primary)]"
+                style={{ transformOrigin: `-${GAP}px ${place.word}px` }}
+                onTransitionEnd={e => { if (e.target === e.currentTarget && e.propertyName === 'opacity' && !shown) onGone(); }}
+            >
+                {looks.map(({ href, copy }, i) => {
+                    const hasName = hasNames || !copy;
+                    const width = copy?.width ?? page?.clientWidth ?? 1000;
+                    const scale = WIDTH / width;
+                    const height = HEIGHT - (hasName ? NAME_HEIGHT : 0);
+                    return (
+                        <div key={href} className={cn('absolute inset-0 bg-[var(--color-bg-primary)]', i === looks.length - 1 && i > 0 && 'menu-preview-in')}>
+                            {hasName && <div className="flex items-center px-3.5 text-[13px] font-semibold border-b border-[var(--glass-border)]" style={{ height: NAME_HEIGHT }}>{PREVIEWED.find(item => item.href === href)?.label}</div>}
+                            <div className="relative overflow-hidden" style={{ height }}>
+                                {/* As large as the page is, and all of it made small at once */}
+                                <div className="menu-preview-page absolute left-0 top-0 isolate overflow-hidden origin-top-left" style={{ width, height: copy?.height ?? page?.clientHeight ?? 800, transform: `scale(${scale})` }}>
+                                    {copy ? <Copy copy={copy} /> : Outline && <Outline href={href} />}
+                                </div>
+                            </div>
+                        </div>
+                    );
+                })}
+            </div>
+        </div>
+    );
+}
