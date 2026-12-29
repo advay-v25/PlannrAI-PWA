@@ -656,3 +656,35 @@ Differences of a few milliseconds or percent are noise: only the heartbeat, the 
 ### Try this on your iPhone
 
 Turn off Low Power Mode first: it halves the number of pictures. The heartbeat in the weekly review and the other animations should run smoothly. If one stutters, note which one and on which page.
+
+## 19. Previews in the menu
+
+Prompt 89, 30 Dec 2026. Only on a computer with a mouse. A phone does not load any of it.
+
+### What was built
+
+- **Rest the mouse on a word in the menu** for 220 ms and a small picture of that page grows out of it. On to the next word, the same panel glides there. It shrinks back when you leave the menu, click, scroll or press Escape.
+- **A page you have been to shows how you left it**, from its top. The copy is made when the browser has nothing to do: 1.5 seconds after a page opened, and again when the mouse goes into the menu. It took 5.4 ms for a full week in the calendar with 2,721 elements. After 8 ms it stops and leaves out the rest.
+- **A page you have not been to shows its outline**, with its name. Goals already has the names of your goals.
+- **A preview is only a picture.** It never opens the page and asks the server for nothing: 0 requests while hovering over all words.
+- Copies are only in memory. They go away on signing out, when another account signs in, when the date changes, and when you change between light and dark.
+
+### Chosen
+
+- Review shows the daily review, since that is where the word leads.
+- With the menu folded, the browser's own tooltip is gone from every word that has a preview. The page that is open keeps it, because it has no preview.
+- A copied field keeps what was typed in it, but never a password.
+
+### Also changed
+
+- The daily review showed its outline without its tabs and its frame while it loaded, and that outline asked the server for a day in January. Both are put right.
+
+### What was checked
+
+- `npm test`: 1347 passed (6 new). `tsc --noEmit`: clean. Production build: ok, in a copy.
+- 450 checks in a browser with a made-up backend, at 1280, 1440 and 1440x640, light and dark, menu open and folded: every word, moving quickly over all of them, a click while it grows, the lowest one near the edge, leaving, scrolling, Escape. With reduced motion it only fades. At 390 wide nothing is there.
+- Over a calendar with 163 blocks the panel grows, glides and shrinks at 58 to 60 pictures/s. The longest gap was 32 ms.
+
+### Try this
+
+Rest the mouse on Goals for a moment. Open Goals, go back Home, and do it again: now you see the page as you left it.
