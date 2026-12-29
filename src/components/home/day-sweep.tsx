@@ -181,7 +181,7 @@ export function DaySweep({
                             })}
                         </div>
 
-                        <footer className="p-4 border-t border-[var(--glass-border)] flex items-center justify-between gap-3">
+                        <footer className="p-4 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-[var(--glass-border)] flex items-center justify-between gap-3">
                             <span className="text-xs text-[var(--text-tertiary)]">{closingLine}</span>
                             <button
                                 onClick={() => setDismissed(true)}

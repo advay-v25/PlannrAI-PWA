@@ -479,6 +479,9 @@ body::before {
   .heartbeat-window { opacity: 0.7; -webkit-mask-image: none; mask-image: none; }
 }
 
+/* While "Unsaved changes" is there, what else comes up from the bottom stays above it */
+:root:has([data-unsaved-bar]) { --unsaved-bar: 4.5rem; }
+
 /* PlannrAI's logo: src/components/brand/logo-core.tsx. As large as its box, with a glow that goes past it. */
 .logo-core { position: relative; }
 .logo-core > * { position: absolute; }

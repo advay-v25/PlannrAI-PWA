@@ -23,11 +23,12 @@ export function ReviewPrompts({ daily }: { daily: ReturnType<typeof useDailyRevi
     // Until it has moved away, so the two do not cross
     const [isOnScreen, setIsOnScreen] = useState(false);
     const place = cn(
-        'fixed z-[60] left-3.5 right-3.5 md:left-auto md:right-6 md:w-[420px]',
+        'fixed z-[60] left-3.5 right-3.5 md:left-auto md:right-6 md:w-[420px] transition-[bottom] duration-300',
         // Home has its add button in that corner, and on a phone a bar under it. The coach has its text field there.
         pathname === '/app' ? 'bottom-[calc(var(--home-bar-top)+80px)] md:bottom-28'
             : pathname === '/app/coach' ? 'bottom-[calc(env(safe-area-inset-bottom)+5rem)] md:bottom-6'
-                : 'bottom-[calc(env(safe-area-inset-bottom)+1rem)] md:bottom-6',
+                // Settings can have "Unsaved changes" there
+                : 'bottom-[calc(env(safe-area-inset-bottom)+1rem+var(--unsaved-bar,0px))] md:bottom-[calc(1.5rem+var(--unsaved-bar,0px))]',
     );
 
     return (

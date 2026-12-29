@@ -188,6 +188,7 @@ export default function SettingsPage() {
                 <AnimatePresence>
                     {Object.keys(unsavedChanges).length > 0 && (
                         <motion.div
+                            data-unsaved-bar
                             initial={{ y: 80, opacity: 0 }}
                             animate={{ y: 0, opacity: 1 }}
                             exit={{ y: 80, opacity: 0 }}
