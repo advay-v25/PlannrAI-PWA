@@ -586,9 +586,10 @@ function CalendarPageInner() {
                         </span>
                         <div className="flex-1 h-0.5 bg-[var(--glass-bg)] rounded-full overflow-hidden max-w-[160px]">
                             <motion.div
-                                initial={{ width: 0 }}
-                                animate={{ width: `${dayStats.pct}%` }}
-                                className={cn("h-full rounded-full transition-all duration-700",
+                                initial={{ x: '-100%' }}
+                                animate={{ x: `${dayStats.pct - 100}%` }}
+                                transition={{ duration: 0.8, ease: 'easeOut' }}
+                                className={cn("h-full rounded-full transition-colors duration-700",
                                     dayStats.pct >= 70 ? 'bg-emerald-500/70' : dayStats.pct >= 30 ? 'bg-orange-500/70' : 'bg-[var(--glass-bg)]'
                                 )}
                             />

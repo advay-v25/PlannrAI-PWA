@@ -129,10 +129,10 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
                                             <div className="flex-1 h-2 max-md:h-1.5 bg-[var(--glass-bg)] rounded-full overflow-hidden relative shadow-inner">
                                                 {pct > 0 && (
                                                     <motion.div
-                                                        initial={{ width: 0 }}
-                                                        animate={{ width: `${pct}%` }}
+                                                        initial={{ x: '-100%' }}
+                                                        animate={{ x: `${Math.min(pct, 100) - 100}%` }}
                                                         transition={{ duration: 1, ease: "easeOut" }}
-                                                        className="absolute top-0 left-0 h-full rounded-full"
+                                                        className="absolute inset-0 rounded-full"
                                                         style={{
                                                             backgroundColor: activeColor,
                                                             boxShadow: isPaused ? undefined : `0 0 10px ${pillarColor}80`

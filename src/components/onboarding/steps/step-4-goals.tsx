@@ -136,9 +136,10 @@ export function Step4Goals() {
                         </div>
                         <div className="w-full h-2 bg-[var(--glass-bg)] rounded-full overflow-hidden shadow-inner">
                             <motion.div 
-                                initial={{ width: 0 }}
-                                animate={{ width: `${calcPct}%` }}
-                                className={`h-full transition-all duration-700 ease-out rounded-full ${calcPct > 80 ? 'bg-orange-500 shadow-[0_0_15px_rgba(249,115,22,0.4)]' : 'bg-[var(--color-primary)] shadow-[0_0_15px_rgba(var(--color-primary-rgb),0.4)]'}`}
+                                initial={{ x: '-100%' }}
+                                animate={{ x: `${calcPct - 100}%` }}
+                                transition={{ duration: 0.8, ease: 'easeOut' }}
+                                className={`h-full transition-colors duration-700 ease-out rounded-full ${calcPct > 80 ? 'bg-orange-500 shadow-[0_0_15px_rgba(249,115,22,0.4)]' : 'bg-[var(--color-primary)] shadow-[0_0_15px_rgba(var(--color-primary-rgb),0.4)]'}`}
                             />
                         </div>
                         <p className="text-[9px] text-[var(--text-primary)]/30 mt-3 text-center uppercase tracking-[0.2em] font-medium italic">Based on an average 8h/day focused deep work capacity.</p>

@@ -193,8 +193,8 @@ export function Step6Generate() {
                             <h3 className="text-xl font-semibold text-[var(--text-primary)] tracking-tight h-8">{status}</h3>
                             <div className="w-full h-1.5 bg-[var(--glass-bg)] rounded-full overflow-hidden shadow-inner">
                                 <motion.div
-                                    initial={{ width: 0 }}
-                                    animate={{ width: `${progress}%` }}
+                                    initial={{ x: '-100%' }}
+                                    animate={{ x: `${progress - 100}%` }}
                                     className="h-full bg-[var(--color-primary)] shadow-[0_0_15px_rgba(var(--color-primary-rgb),0.8)]"
                                 />
                             </div>

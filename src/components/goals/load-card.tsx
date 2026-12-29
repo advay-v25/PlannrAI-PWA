@@ -44,8 +44,8 @@ export function LoadCard({ capacity }: { capacity: GoalCapacity | null }) {
                 {/* Progress Bar */}
                 <div className="h-2 max-md:h-1.5 w-full bg-[var(--glass-border)] rounded-full overflow-hidden">
                     <motion.div
-                        initial={{ width: 0 }}
-                        animate={{ width: `${Math.min(loadPercent, 100)}%` }}
+                        initial={{ x: '-100%' }}
+                        animate={{ x: `${Math.min(loadPercent, 100) - 100}%` }}
                         className={`h-full ${isCritical ? 'bg-red-500' : isOverload ? 'bg-amber-500' : 'bg-green-500'}`}
                         transition={{ duration: 1, ease: 'easeOut' }}
                     />

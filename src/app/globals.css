@@ -479,6 +479,23 @@ body::before {
   .heartbeat-window { opacity: 0.7; -webkit-mask-image: none; mask-image: none; }
 }
 
+/* The front page. The sky is 128px larger than the screen and drifts to and fro on it, at 4px a second. */
+.space-drift { animation: space-drift 30s linear infinite alternate; }
+@keyframes space-drift { to { transform: translate3d(128px, 128px, 0); } }
+@keyframes orbit {
+  from { transform: rotate(var(--from, 0deg)); }
+  to { transform: rotate(calc(var(--from, 0deg) + 360deg)); }
+}
+.star-core { animation: star-core 4s ease-in-out infinite; }
+@keyframes star-core {
+  0%, 100% { transform: scale(1); opacity: 0.95; }
+  50% { transform: scale(1.02); opacity: 1; }
+}
+/* A purple disc of 1000px blurred by 120px, as the gradient that it comes to */
+.orbit-bloom {
+  background: radial-gradient(circle, rgba(147, 51, 234, 0.1000) 0px, rgba(147, 51, 234, 0.1000) 86px, rgba(147, 51, 234, 0.0997) 172px, rgba(147, 51, 234, 0.0978) 258px, rgba(147, 51, 234, 0.0903) 344px, rgba(147, 51, 234, 0.0720) 430px, rgba(147, 51, 234, 0.0447) 516px, rgba(147, 51, 234, 0.0198) 602px, rgba(147, 51, 234, 0.0059) 688px, rgba(147, 51, 234, 0.0011) 774px, rgba(147, 51, 234, 0.0001) 860px);
+}
+
 /* The coach chat: a message appearing, and the typing dots */
 @keyframes coach-fade { from { opacity: 0; } }
 @keyframes coach-dot { 0%, 60%, 100% { opacity: 0.35; } 30% { opacity: 1; } }
@@ -1083,17 +1100,13 @@ textarea::placeholder {
 
 /* ── Sci-fi tactical blinking and flickering indicators ────── */
 @keyframes scifi-blink {
-  0%, 100% {
-    opacity: 0.25;
-    filter: drop-shadow(0 0 1px rgba(255, 91, 34, 0.2));
-  }
-  50% {
-    opacity: 1;
-    filter: drop-shadow(0 0 6px rgba(255, 91, 34, 0.7));
-  }
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 1; }
 }
 
+/* For a round dot. Its glow is painted once and comes and goes with it. */
 .animate-scifi-blink {
+  box-shadow: 0 0 6px rgba(255, 91, 34, 0.7);
   animation: scifi-blink 1.8s infinite ease-in-out;
 }
 
@@ -1659,8 +1672,25 @@ textarea::placeholder {
 /* Also in the calendar with a theme, where all other glass is off */
 .liquid-glass,
 .calendar-look .liquid-glass {
-  -webkit-backdrop-filter: blur(26px) saturate(190%) !important;
-  backdrop-filter: blur(26px) saturate(190%) !important;
+  --strength: 26px;
+  -webkit-backdrop-filter: blur(var(--strength)) saturate(190%) !important;
+  backdrop-filter: blur(var(--strength)) saturate(190%) !important;
+}
+
+/*
+ * Less glass on a phone, because every pane is blurred again for every picture that is drawn. What is on a page
+ * lies on colours that are soft already, and what is in a window lies on the blurred page. Neither needs its own
+ * blur. What the page scrolls under keeps one, a smaller one.
+ */
+@media (max-width: 767px) {
+  .liquid-glass,
+  .calendar-look .liquid-glass { --strength: 16px; }
+  .page-scroll [class*='backdrop-blur']:not(.fixed),
+  .page-scroll :is(.glass, .glass-card, .glass-panel, .glass-panel-elevated),
+  .fixed.inset-0[class*='backdrop-blur'] :is([class*='backdrop-blur'], .glass, .glass-card, .glass-panel, .glass-panel-elevated) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 /* The menu on a phone: src/components/navigation/phone-menu.tsx. Closed, the panel is cut down to its button. */

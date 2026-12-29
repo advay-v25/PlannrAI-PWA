@@ -15,7 +15,10 @@ export function BootScreen({ hasFailed = false, onRetry }: { hasFailed?: boolean
             <div className="relative z-10 w-full max-w-md flex flex-col items-center">
                 {/* Sci-fi Orb Core */}
                 <div className="relative w-32 h-32 mb-10 flex items-center justify-center">
-                    <div className="absolute inset-0 bg-orange-500 rounded-full blur-[50px] opacity-20 animate-pulse" />
+                    {/* The blur lies still in what pulses, so that it is painted once */}
+                    <div className="absolute inset-0 animate-pulse">
+                        <div className="absolute inset-0 bg-orange-500 rounded-full blur-[50px] opacity-20" />
+                    </div>
                     <div className="absolute inset-2 border-[1px] border-orange-500/30 rounded-full opacity-60 animate-ping" style={{ animationDuration: '3s' }} />
                     <div className="absolute inset-6 border-[2px] border-l-orange-500 border-r-purple-500 border-t-transparent border-b-transparent rounded-full animate-spin" style={{ animationDuration: '2s' }} />
                     <div className="absolute inset-10 border-[1px] border-purple-500/50 border-t-transparent rounded-full animate-spin" style={{ animationDuration: '1.5s', animationDirection: 'reverse' }} />
@@ -23,7 +26,7 @@ export function BootScreen({ hasFailed = false, onRetry }: { hasFailed?: boolean
                 </div>
                 
                 {/* Boot Logs */}
-                <div className="w-full bg-[var(--glass-bg)] backdrop-blur-md border border-[var(--glass-border)] p-5 rounded-lg shadow-2xl relative">
+                <div className="w-full bg-[var(--glass-bg)] backdrop-blur-md max-md:backdrop-blur-none border border-[var(--glass-border)] p-5 rounded-lg shadow-2xl relative">
                     <div className="absolute top-0 left-0 w-full h-[1px] bg-gradient-to-r from-transparent via-orange-500/50 to-transparent" />
                     
                     <div className="flex items-center justify-between mb-4 pb-2 border-b border-[var(--glass-border)]">
@@ -52,8 +55,8 @@ export function BootScreen({ hasFailed = false, onRetry }: { hasFailed?: boolean
                     <div className="mt-4 h-[2px] w-full bg-[var(--glass-bg)] rounded-full overflow-hidden">
                         <motion.div 
                             className="h-full bg-gradient-to-r from-purple-500 to-orange-500"
-                            initial={{ width: 0 }}
-                            animate={{ width: "100%" }}
+                            initial={{ x: '-100%' }}
+                            animate={{ x: 0 }}
                             transition={{ duration: 1.5, ease: "easeInOut" }}
                         />
                     </div>

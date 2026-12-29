@@ -1,5 +1,6 @@
 'use client';
 
+import type { CSSProperties } from 'react';
 import { useMounted } from '@/hooks/use-mounted';
 import { useTheme } from '@/components/theme-provider';
 
@@ -49,6 +50,15 @@ function pal(template: string, opacity: number) {
 /* ── Intensity multipliers ────────────────────────────────────── */
 const MULT: Record<PageBgIntensity, number> = { subtle: 0.55, medium: 1, strong: 1.45 };
 
+/** A patch of colour that drifts. The blur lies still inside what moves, so that it is painted once. */
+function Drifting({ move, look, ...place }: { move: string; look: CSSProperties } & CSSProperties) {
+  return (
+    <div style={{ position: 'absolute', animation: move, ...place }}>
+      <div style={{ position: 'absolute', inset: 0, ...look }} />
+    </div>
+  );
+}
+
 /* ══════════════════════════════════════════════════════════════
    BLOB variant  —  large organic 3D form (tasks / goals / review)
    ══════════════════════════════════════════════════════════════ */
@@ -57,12 +67,7 @@ function BlobBackground({ color, m }: { color: PageBgColor; m: number }) {
   return (
     <>
       {/* Main organic body */}
-      <div style={{
-        position: 'absolute',
-        right:  '-6%',
-        top:    '-14%',
-        width:  '78vw',
-        height: '88vh',
+      <Drifting move="pb-blob-float 16s ease-in-out infinite" right="-6%" top="-14%" width="78vw" height="88vh" transform="rotate(-18deg)" look={{
         background: `
           radial-gradient(
             ellipse 54% 50% at 38% 32%,
@@ -72,9 +77,7 @@ function BlobBackground({ color, m }: { color: PageBgColor; m: number }) {
             transparent 90%
           )`,
         borderRadius: '52% 61% 48% 56% / 46% 54% 68% 47%',
-        transform:    'rotate(-18deg)',
-        filter:       'blur(52px)',
-        animation:    'pb-blob-float 16s ease-in-out infinite',
+        filter: 'blur(52px)',
       }} />
 
       {/* Specular highlight — directional light on the peak */}
@@ -140,12 +143,7 @@ function AuroraBackground({ m }: { m: number }) {
   return (
     <>
       {/* Orange sweep — left side */}
-      <div style={{
-        position: 'absolute',
-        left:  '-5%',
-        top:   '-20%',
-        width:  '60vw',
-        height: '75vh',
+      <Drifting move="pb-drift-1 22s ease-in-out infinite" left="-5%" top="-20%" width="60vw" height="75vh" look={{
         background: `
           radial-gradient(
             ellipse 70% 55% at 25% 28%,
@@ -154,16 +152,10 @@ function AuroraBackground({ m }: { m: number }) {
             transparent 72%
           )`,
         filter: 'blur(50px)',
-        animation: 'pb-drift-1 22s ease-in-out infinite',
       }} />
 
       {/* Purple sweep — centre, slightly lower */}
-      <div style={{
-        position: 'absolute',
-        left:  '28%',
-        top:   '-18%',
-        width:  '52vw',
-        height: '68vh',
+      <Drifting move="pb-drift-2 28s ease-in-out infinite" left="28%" top="-18%" width="52vw" height="68vh" look={{
         background: `
           radial-gradient(
             ellipse 65% 50% at 50% 30%,
@@ -172,16 +164,10 @@ function AuroraBackground({ m }: { m: number }) {
             transparent 72%
           )`,
         filter: 'blur(56px)',
-        animation: 'pb-drift-2 28s ease-in-out infinite',
       }} />
 
       {/* Teal sweep — right side */}
-      <div style={{
-        position: 'absolute',
-        right: '-8%',
-        top:   '-16%',
-        width:  '50vw',
-        height: '62vh',
+      <Drifting move="pb-drift-3 18s ease-in-out infinite" right="-8%" top="-16%" width="50vw" height="62vh" look={{
         background: `
           radial-gradient(
             ellipse 62% 48% at 65% 26%,
@@ -190,7 +176,6 @@ function AuroraBackground({ m }: { m: number }) {
             transparent 74%
           )`,
         filter: 'blur(54px)',
-        animation: 'pb-drift-3 18s ease-in-out infinite',
       }} />
 
       {/* Thin shimmer line at very top — the "aurora edge" */}
