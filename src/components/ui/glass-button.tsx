@@ -39,14 +39,15 @@ interface GlassButtonProps
 }
 
 const GlassButton = React.forwardRef<HTMLButtonElement, GlassButtonProps>(
-    ({ className, variant, size, asChild = false, loading, busyLabel, children, ...props }, ref) => {
+    ({ className, variant, size, asChild = false, loading, busyLabel, disabled, children, ...props }, ref) => {
         const Comp = asChild ? Slot : "button"
         return (
             <Comp
                 className={cn(glassButtonVariants({ variant, size, className }))}
                 ref={ref}
-                disabled={props.disabled || loading}
+                aria-busy={loading || undefined}
                 {...props}
+                disabled={disabled || loading}
             >
                 {loading === undefined ? children : <BusyLabel isBusy={loading} busy={busyLabel ?? children}>{children}</BusyLabel>}
             </Comp>
