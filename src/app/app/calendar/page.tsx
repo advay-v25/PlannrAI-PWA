@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo, useCallback, useRef, Suspense, type CSSProperties } from 'react';
+import { startTransition, useState, useEffect, useMemo, useCallback, useRef, Suspense, type CSSProperties } from 'react';
 import { useCalendar } from '@/hooks/use-calendar';
 import { useCalendarTheme } from '@/hooks/use-calendar-theme';
 import { useChatTheme } from '@/hooks/use-chat-theme';
@@ -175,6 +175,8 @@ function CalendarPageInner() {
     const { showToast } = useToast();
     const searchParams = useSearchParams();
     const [viewMode, setViewMode] = useState<ViewMode>('day');
+    // In small pieces: a week is a lot to draw in one go on a phone
+    const showView = useCallback((view: ViewMode) => startTransition(() => setViewMode(view)), []);
     const isPhone = useIsPhone();
     const coachName = useCoachName();
     const aboveKeyboard = useAboveKeyboard();
@@ -423,7 +425,7 @@ function CalendarPageInner() {
                         theme={theme}
                         mode={mode}
                         view={viewMode}
-                        onView={setViewMode}
+                        onView={showView}
                         onOptimize={() => setShowOptimizerModal(true)}
                         onPlanWeek={() => setShowPlanWeekModal(true)}
                     />
@@ -492,12 +494,12 @@ function CalendarPageInner() {
                     <div className="flex items-center gap-1.5">
                         {/* View Toggle */}
                         <div className="flex bg-[var(--glass-bg)] rounded-lg p-0.5 mr-1">
-                            <button onClick={() => setViewMode('day')}
+                            <button onClick={() => showView('day')}
                                 className={cn("px-2.5 py-1 rounded-md text-[11px] font-bold transition-all",
                                     viewMode === 'day' ? "bg-orange-500 text-black themed:bg-[var(--cal-chosen)] themed:text-[var(--cal-chosen-text)] themed:ring-1 themed:ring-[var(--bubble-line)]" : "text-[var(--text-tertiary)] hover:text-[var(--text-primary)]")}>
                                 Day
                             </button>
-                            <button onClick={() => setViewMode('week')}
+                            <button onClick={() => showView('week')}
                                 className={cn("px-2.5 py-1 rounded-md text-[11px] font-bold transition-all",
                                     viewMode === 'week' ? "bg-orange-500 text-black themed:bg-[var(--cal-chosen)] themed:text-[var(--cal-chosen-text)] themed:ring-1 themed:ring-[var(--bubble-line)]" : "text-[var(--text-tertiary)] hover:text-[var(--text-primary)]")}>
                                 Week
