@@ -5,6 +5,7 @@ import { useCalendar } from '@/hooks/use-calendar';
 import { useCalendarTheme } from '@/hooks/use-calendar-theme';
 import { useChatTheme } from '@/hooks/use-chat-theme';
 import { calendarThemeVars } from '@/lib/calendar-themes';
+import { dayInAddress } from '@/lib/calendar/day-in-address';
 import { apiClient } from '@/lib/api-client';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -157,6 +158,7 @@ export default function CalendarPage() {
 }
 
 function CalendarPageInner() {
+    const searchParams = useSearchParams();
     const {
         selectedDate, setSelectedDate,
         blocks, inbox, goals,
@@ -167,13 +169,12 @@ function CalendarPageInner() {
         isOptimizing, isPlanning, isApplying,
         lastUndoToken, undoLastCalendarAction,
         conflictError, dismissConflict
-    } = useCalendar();
+    } = useCalendar(dayInAddress(searchParams.get('date')));
 
     const { phase: loadPhase, restart } = useLoad(isWaiting, !!error && !isLoading, week);
     const isShimmering = loadPhase === 'quiet' || loadPhase === 'shown';
 
     const { showToast } = useToast();
-    const searchParams = useSearchParams();
     const [viewMode, setViewMode] = useState<ViewMode>('day');
     // In small pieces: a week is a lot to draw in one go on a phone
     const showView = useCallback((view: ViewMode) => startTransition(() => setViewMode(view)), []);
@@ -204,14 +205,16 @@ function CalendarPageInner() {
         setShowThemes(false);
         themeButton.current?.focus();
     };
-    // The link in Settings opens the panel. A refresh should not, so the router has to know too:
-    // with its own state passed on, it would keep the old address and put it back later.
+    // The link in Settings opens the panel, and an old day opens on its date. A refresh should not, so the router
+    // has to know too: with its own state passed on, it would keep the old address and put it back later.
+    const wantsDay = searchParams.has('date');
     useEffect(() => {
-        if (!wantsThemes) return;
+        if (!wantsThemes && !wantsDay) return;
         const url = new URL(window.location.href);
         url.searchParams.delete('panel');
+        url.searchParams.delete('date');
         window.history.replaceState({}, '', url);
-    }, [wantsThemes]);
+    }, [wantsThemes, wantsDay]);
 
     const [autoPlanned, setAutoPlanned] = useState(false);
 
