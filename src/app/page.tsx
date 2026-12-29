@@ -4,9 +4,20 @@ import { SciFiEarthBackground } from '@/components/ui/SciFiEarthBackground';
 import { OrbitalScheduleEngine } from '@/components/ui/orbital-schedule-engine';
 import { LiquidGlassButton } from '@/components/ui/liquid-glass-button';
 
+/**
+ * From the home screen this page is not for someone who is signed in. An installed app keeps the start it
+ * was installed with, and that was here. Before anything is drawn, and only looking whether there is a
+ * session: the server checks it on /app.
+ */
+const TO_THE_APP = `(function(){try{
+var installed=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+if(installed&&/(?:^|; )sb-[^=]*-auth-token(?:\\.\\d+)?=./.test(document.cookie))location.replace('/app');
+}catch(e){}})()`;
+
 export default function LandingPage() {
   return (
     <div className="dark min-h-screen relative font-sans text-white overflow-x-hidden selection:bg-purple-500/30">
+      <script dangerouslySetInnerHTML={{ __html: TO_THE_APP }} />
       {/* Cinematic Sci-Fi Background */}
       <SciFiEarthBackground />
 
