@@ -588,3 +588,71 @@ Prompt 87, 30 Dec 2026. Only below 768px.
 1. Open `/edge-test.html`, tap Next through the six numbers, and note which show colours behind the clock and behind the buttons. In one of them, tap the text field too.
 2. In Safari: Home, Goals, Settings. Is there no black strip, and do the buttons get smaller while you scroll? Can the last item be scrolled clear of them?
 3. Remove the app from the home screen, add it again, and open it. Does it start in the app, and does it fill the screen? Look at the clock in light mode.
+
+## 18. Smooth
+
+Prompt 88, 30 Dec 2026. **All of this was measured on a computer that was slowed down. A computer that is slowed down is not an iPhone.**
+
+### What was built
+
+- **The heartbeat** in the weekly review is painted once. A window with soft edges moves over it, and the line inside moves the other way. Colours, glow, height and speed are as they were. Its ends fade out now, where they were round and hard, as in the reference.
+- **What moves is painted once everywhere**: the drifting colours behind the pages, the glow of the loading screen, the small dot on Home. The bars that show a share slide in and are no longer stretched. Changing a step at the start is a fade with a small movement, without the blur.
+- **The front page**: the sky, the orbits and the star are moved by the browser itself and no longer by the page. Out of sight, the orbits and the star stand still.
+- **Less glass on a phone.** What lies on a page or in a window has no blur of its own any more. What a page scrolls under keeps one, 16 instead of 26 px. The open menu keeps its 26, or one of its words would be hard to read over the gold theme.
+- **The blocks in the calendar blur nothing any more**, on the laptop too. They let nothing through, so it could not be seen, but it was worked out for each of them. A week with 163 blocks went from 46 to 60 pictures/s at 1440 wide.
+- **Day and Week** in the calendar change in small pieces.
+
+### Before and after
+
+390x844 at three times the density, production build, processor four times slower, 4 seconds each. "Paint" is the share of the time in which one core paints.
+
+| Animation | Pictures/s before | after | Longest gap before | after | Paint before | after |
+| --- | --- | --- | --- | --- | --- | --- |
+| Heartbeat | 48 | 60 | 27 ms | 19 ms | 102% | 1% |
+| Start of Home | 60 | 60 | 30 | 19 | 1% | 1% |
+| Home, scrolling | 60 | 60 | 25 | 21 | 2% | 0% |
+| Goals, scrolling | 60 | 60 | 23 | 23 | 0% | 0% |
+| Weekly review, scrolling | 60 | 60 | 24 | 23 | 0% | 0% |
+| Settings, scrolling | 60 | 60 | 24 | 23 | 0% | 1% |
+| Notes, sideways | 60 | 60 | 22 | 23 | 0% | 0% |
+| Menu | 60 | 60 | 20 | 20 | 8% | 7% |
+| Light and dark (the wipe) | 58 | 58 | 56 | 56 | 4% | 4% |
+| Day and Week | 60 | 60 | 33 | 19 to 32 | 6% | 9% |
+| Toggles | 60 | 60 | 21 | 23 | 5% | 5% |
+| Holding a button | 60 | 60 | 19 | 18 | 2% | 1% |
+| Sliders | 60 | 60 | 26 | 32 | 3% | 2% |
+| Opening a goal | 59 | 60 | 33 | 34 | 8% | 8% |
+| Outlines while loading | 60 | 60 | 19 | 19 | 3% | 3% |
+| Calendar, scrolling, with a theme | 60 | 60 | 23 | 23 | 0% | 0% |
+| Calendar, scrolling, without | 60 | 60 | 24 | 24 | 2% | 1% |
+| Calendar, week sideways | 60 | 60 | 24 | 24 | 1% | 2% |
+| Dragging a block | 60 | 60 | 22 | 19 | 3% | 4% |
+| Coach, typing dots | 57 | 58 | 86 | 69 | 0% | 0% |
+| Coach, scrolling | 60 | 60 | 22 | 23 | 0% | 0% |
+| Planning a week | 60 | 60 | 19 | 19 | 1% | 1% |
+| Opening a window | 60 | 59 | 34 | 23 | 7% | 8% |
+| Front page | 60 | 60 | 19 | 20 | 14% | 2% |
+
+Differences of a few milliseconds or percent are noise: only the heartbeat, the front page and Day and Week really changed here. The changes to the glass and the drifting colours do not show in this table. They are there for the graphics chip of a phone, which this test cannot load.
+
+- **The heartbeat was measured with a dot that keeps moving.** Without it there is a gap of half a second in each round, because the light is off the screen then and nothing has to be drawn.
+- **The gap of the wipe** is one moment before it starts: the browser takes a picture of the whole page. It cannot be made shorter from here.
+- **The gap of the typing dots** is not a stutter: for a moment none of them changes.
+
+### What stayed
+
+- The shimmer over the outlines is still painted for each picture. Making it a layer that moves would need one three screens wide, which costs an iPhone more memory than it saves.
+- Opening a goal still changes its height, so the cards below are placed anew each time. It stays at 60.
+- The sky on the front page drifts to and fro over 128 px, and no longer for ever in one direction. The speed is the same.
+- Tasks over 50 ms: Home and both reviews have none when they start. The calendar has one of 65 ms, the first drawing of its hours; splitting that would mean rebuilding the grid. The two of 50 to 73 ms when changing between Day and Week are gone.
+
+### What was checked
+
+- `npm test`: 1341 passed. `tsc --noEmit`: clean. Production build: ok, in a copy.
+- The heartbeat at six moments next to the old one, light and dark, at 390 and 1440, and with reduced motion, where the line is lit and stands still.
+- Every page before and after, light and dark at 390, dark at 1440, with all animations at the same moment. The laptop is the same, apart from the calendar, where the edges and text of blocks can lie up to half a pixel off. On the phone only the edges of cards and blocks differ, by less than a pixel.
+- Run again, and passed: the calendar (232), the coach (944), the menu (175), toggles (22), dragging and long pages (112, 100, 292), the wipe (34 and 350), the colours at the edges, everything behind a tap (141).
+
+### Try this on your iPhone
+
+Turn off Low Power Mode first: it halves the number of pictures. The heartbeat in the weekly review and the other animations should run smoothly. If one stutters, note which one and on which page.
