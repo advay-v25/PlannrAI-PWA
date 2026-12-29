@@ -41,7 +41,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             Something went wrong
           </h3>
           <p className="text-sm text-[var(--text-secondary)]">
-            {this.state.error?.message || 'An unexpected error occurred'}
+            An unexpected error occurred
           </p>
           <button
             onClick={this.reset}

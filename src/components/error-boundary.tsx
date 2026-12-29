@@ -11,17 +11,16 @@ interface Props {
 
 interface State {
   hasError: boolean;
-  error: Error | null;
 }
 
 export class ErrorBoundary extends React.Component<Props, State> {
   constructor(props: Props) {
     super(props);
-    this.state = { hasError: false, error: null };
+    this.state = { hasError: false };
   }
 
-  static getDerivedStateFromError(error: Error): State {
-    return { hasError: true, error };
+  static getDerivedStateFromError(): State {
+    return { hasError: true };
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
@@ -36,15 +35,15 @@ export class ErrorBoundary extends React.Component<Props, State> {
             <div className="w-16 h-16 mx-auto bg-red-500/10 rounded-full flex items-center justify-center text-red-500 mb-4">
               <AlertCircle className="w-8 h-8" />
             </div>
-            <h2 className="text-xl font-bold text-white">Something went wrong</h2>
+            <h2 className="text-xl font-bold text-[var(--text-primary)]">Something went wrong</h2>
             <p className="text-sm text-[var(--text-secondary)]">
-              {this.state.error?.message || 'An unexpected error occurred in the application.'}
+              An unexpected error occurred in the app.
             </p>
             <div className="pt-4">
               <GlassButton
                 variant="primary"
                 onClick={() => {
-                  this.setState({ hasError: false, error: null });
+                  this.setState({ hasError: false });
                   window.location.reload();
                 }}
                 className="w-full justify-center"
