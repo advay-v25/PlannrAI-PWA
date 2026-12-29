@@ -14,6 +14,7 @@ import { MiniCalendar } from '@/components/calendar/mini-calendar';
 import { CalendarOnPhoneBar, PhoneCalendarLine } from '@/components/calendar/phone-calendar-bars';
 import { useAboveKeyboard } from '@/hooks/use-above-keyboard';
 import { useIsPhone } from '@/hooks/use-is-phone';
+import { useCoachName } from '@/hooks/use-coach-name';
 import { WeekGrid } from '@/components/calendar/week-grid';
 import { BlockInspector } from '@/components/calendar/block-inspector';
 import { CalendarThemePanel } from '@/components/calendar/calendar-theme-panel';
@@ -175,13 +176,14 @@ function CalendarPageInner() {
     const searchParams = useSearchParams();
     const [viewMode, setViewMode] = useState<ViewMode>('day');
     const isPhone = useIsPhone();
+    const coachName = useCoachName();
     const aboveKeyboard = useAboveKeyboard();
     /** On a phone the grid stays at this hour, also when it goes away for a moment to load. */
     const topHour = useRef<number | null>(null);
     const [toNow, setToNow] = useState(0);
     const [selectedBlock, setSelectedBlock] = useState<any>(null);
     const [showAddModal, setShowAddModal] = useState(false);
-    const [addModalDefaults, setAddModalDefaults] = useState<{ date?: string; hour?: number; minute?: number }>({});
+    const [addModalDefaults, setAddModalDefaults] = useState<{ date?: string; hour?: number }>({});
     const [showMiniCalendar, setShowMiniCalendar] = useState(false);
     const [showPlanWeekModal, setShowPlanWeekModal] = useState(false);
     const [showOptimizerModal, setShowOptimizerModal] = useState(false);
@@ -347,8 +349,8 @@ function CalendarPageInner() {
         }
     };
 
-    const handleCellClick = (date: string, hour: number, minute: number) => {
-        setAddModalDefaults({ date, hour, minute });
+    const handleCellClick = (date: string, hour: number) => {
+        setAddModalDefaults({ date, hour });
         setShowAddModal(true);
     };
 
@@ -435,7 +437,6 @@ function CalendarPageInner() {
                         themeButton={themeButton}
                         isThemesOpen={showThemes}
                         onThemes={toggleThemes}
-                        onAdd={openAdd}
                     />
                 </>
             ) : (
@@ -616,6 +617,14 @@ function CalendarPageInner() {
                             animate={{ opacity: 1, y: 0 }}
                             className="absolute inset-0 max-md:left-9 max-md:p-3 z-10 flex items-center justify-center pointer-events-none"
                         >
+                            {isPhone ? (
+                                <div className="pointer-events-auto max-w-full py-1.5 pl-4 pr-1.5 flex items-center gap-3 rounded-full text-[14px] text-[var(--text-primary)] bg-[var(--color-bg-primary)] border border-[var(--glass-border)] themed:border-[var(--bubble-line)] shadow-lg">
+                                    <span className="truncate">Nothing planned {viewDateStr === todayStr ? 'today' : 'this day'}</span>
+                                    <Link href="/app/coach" className="shrink-0 max-w-[45vw] h-11 px-4 flex items-center rounded-full font-semibold bg-orange-500 text-black themed:bg-[var(--cal-chosen)] themed:text-[var(--cal-chosen-text)] themed:ring-1 themed:ring-[var(--bubble-line)]">
+                                        <span className="truncate">Ask {coachName}</span>
+                                    </Link>
+                                </div>
+                            ) : (
                             <div className="pointer-events-auto text-center p-8 max-md:p-5 rounded-2xl bg-[var(--glass-bg)] themed:bg-[var(--color-bg-primary)] border border-[var(--glass-border)]
                                 backdrop-blur-xl max-w-sm shadow-2xl">
                                 <div className="w-14 h-14 rounded-2xl bg-orange-500/10 flex items-center justify-center mx-auto mb-4">
@@ -634,6 +643,7 @@ function CalendarPageInner() {
                                     <Sparkles className="w-4 h-4" /> Plan {viewDateStr === todayStr ? 'Today' : 'This Day'} with AI
                                 </LiquidGlassButton>
                             </div>
+                            )}
                         </motion.div>
                     )}
 
@@ -809,18 +819,18 @@ function CalendarPageInner() {
 
 // ── Add Block Modal (Orange Theme) ───────────────────────────────
 function AddBlockModal({ defaults, goals, onSubmit, onClose }: {
-    defaults: { date?: string; hour?: number; minute?: number };
+    defaults: { date?: string; hour?: number };
     goals: any[];
     onSubmit: (data: { title: string; date: string; start_time: string; end_time: string; isAnchor: boolean; isLocked: boolean }) => void;
     onClose: () => void;
 }) {
     const [title, setTitle] = useState('');
     const [date, setDate] = useState(defaults.date || format(new Date(), 'yyyy-MM-dd'));
-    const { hour = 9, minute = 0 } = defaults;
-    const clock = (h: number, m: number) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-    const [startTime, setStartTime] = useState(clock(hour, minute));
+    const { hour = 9 } = defaults;
+    const clock = (h: number) => `${String(h).padStart(2, '0')}:00`;
+    const [startTime, setStartTime] = useState(clock(hour));
     // A block ends on the day it starts
-    const [endTime, setEndTime] = useState(hour < 23 ? clock(hour + 1, minute) : '23:59');
+    const [endTime, setEndTime] = useState(hour < 23 ? clock(hour + 1) : '23:59');
     const aboveKeyboard = useAboveKeyboard();
     const [isAnchor, setIsAnchor] = useState(false);
     const [isLocked, setIsLocked] = useState(true);

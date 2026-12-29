@@ -51,10 +51,6 @@ export function fitOnPhone(height: number): BlockFit {
     return { kind: 'full', lines: Math.min(3, Math.max(1, Math.floor((height - taken) / LINE))), hasPillar };
 }
 
-/** The quarter of an hour that a tap falls in, as minutes after the hour. */
-export const quarterUnder = (offset: number, size: GridSize) =>
-    Math.min(45, Math.max(0, Math.floor((offset / size.hour) * 4) * 15));
-
 /**
  * When a dropped block starts, in minutes of the day: the quarter nearest to its upper edge.
  * `offset` is how far that edge is below the start of `hour`, or above it when negative.

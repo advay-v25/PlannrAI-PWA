@@ -1,5 +1,5 @@
 import { calculateLayout } from '@/lib/calendar-layout';
-import { dayUnder, dropTime, endAtNext, fitOnPhone, heightOf, LAPTOP, PHONE, quarterUnder, startEdge } from '../grid-size';
+import { dayUnder, dropTime, endAtNext, fitOnPhone, heightOf, LAPTOP, PHONE, startEdge } from '../grid-size';
 import { shortDate } from '../short-date';
 
 const block = (id: string, start_time: string, end_time: string) => ({ id, start_time, end_time });
@@ -45,10 +45,6 @@ describe('what fits in a block on a phone', () => {
 });
 
 describe('the time under a finger', () => {
-    it('is the quarter that is tapped', () => {
-        expect([0, 15, 16, 33, 63, 64].map(y => quarterUnder(y, PHONE))).toEqual([0, 0, 15, 30, 45, 45]);
-    });
-
     it('is the quarter nearest to the upper edge of a dropped block', () => {
         expect(dropTime(14, 0, PHONE)).toBe(14 * 60);
         expect(dropTime(14, 7, PHONE)).toBe(14 * 60);

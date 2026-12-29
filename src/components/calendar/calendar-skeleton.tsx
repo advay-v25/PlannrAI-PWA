@@ -59,7 +59,6 @@ export function CalendarSkeleton() {
                             <SkeletonLine className="w-32" />
                             <SkeletonLine className="w-11" />
                             <SkeletonLine className="ml-auto w-5 h-5" />
-                            <SkeletonLine className="w-8 h-7 rounded-[10px]" />
                         </div>
                     </div>
                 </>

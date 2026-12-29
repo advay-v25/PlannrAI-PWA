@@ -14,7 +14,7 @@ import { calculateLayout, LayoutBlock } from '@/lib/calendar-layout';
 import { motion } from 'framer-motion';
 import { usePremiumCalendar } from './premium-calendar-styles';
 import { useIsPhone } from '@/hooks/use-is-phone';
-import { dayUnder, dropTime, endAtNext, FIRST_HOUR, heightOf, LAPTOP, PHONE, quarterUnder, startEdge, type GridSize, type HeldBlock } from '@/lib/calendar/grid-size';
+import { dayUnder, dropTime, endAtNext, FIRST_HOUR, heightOf, LAPTOP, PHONE, startEdge, type GridSize, type HeldBlock } from '@/lib/calendar/grid-size';
 import { SLOW_SCROLL } from '@/lib/drag-scroll';
 import { getEventCoordinates } from '@dnd-kit/utilities';
 import { HeldBlockCard, placeOf, type Place, type Point } from './held-block';
@@ -27,7 +27,7 @@ interface WeekGridProps {
     blocks: any[];
     onBlockMove: (id: string, newDate: string, newStart: string, newEnd: string) => void;
     onBlockSelect: (block: any) => void;
-    onCellClick?: (date: string, hour: number, minute: number) => void;
+    onCellClick?: (date: string, hour: number) => void;
     /** On a phone: the hour at the top of the screen. The page keeps it for when the grid comes back after loading. */
     topHour?: RefObject<number | null>;
     /** On a phone: goes up when "Today" is tapped. */
@@ -657,7 +657,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                         dayIndex={dayIndex}
                                         hour={h}
                                         size={size}
-                                        onClick={minute => onCellClick?.(format(day, 'yyyy-MM-dd'), h, minute)}
+                                        onClick={() => onCellClick?.(format(day, 'yyyy-MM-dd'), h)}
                                     />
                                 ))}
 
@@ -796,21 +796,23 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
     );
 }
 
-function DroppableHour({ dayIndex, hour, size, onClick }: { dayIndex: number; hour: number; size: GridSize; onClick: (minute: number) => void }) {
+/** One hour of a day. On a phone a tap on it does nothing: there blocks are added through the coach. */
+function DroppableHour({ dayIndex, hour, size, onClick }: { dayIndex: number; hour: number; size: GridSize; onClick: () => void }) {
     const { setNodeRef, isOver } = useDroppable({ id: `cell-${dayIndex}-${hour}` });
     return (
         <div
             ref={setNodeRef}
-            onClick={e => onClick(size.isPhone ? quarterUnder(e.clientY - e.currentTarget.getBoundingClientRect().top, size) : 0)}
+            onClick={size.isPhone ? undefined : onClick}
             className={cn(
-                "border-b border-dashed border-[var(--glass-border)] dark:border-white/[0.03] themed:border-[var(--cal-grid)] transition-colors cursor-pointer group",
-                isOver ? "bg-purple-500/20 border-l-2 border-purple-400/60 shadow-[inset_0_0_20px_rgba(168,85,247,0.15)] themed:bg-[var(--cal-chosen)] themed:border-l-[var(--chat-ring)] themed:shadow-none" : "hover:bg-[var(--glass-bg)] themed:hover:bg-[var(--color-bg-primary)]"
+                "border-b border-dashed border-[var(--glass-border)] dark:border-white/[0.03] themed:border-[var(--cal-grid)] transition-colors",
+                !size.isPhone && 'cursor-pointer group',
+                isOver ? "bg-purple-500/20 border-l-2 border-purple-400/60 shadow-[inset_0_0_20px_rgba(168,85,247,0.15)] themed:bg-[var(--cal-chosen)] themed:border-l-[var(--chat-ring)] themed:shadow-none" : !size.isPhone && "hover:bg-[var(--glass-bg)] themed:hover:bg-[var(--color-bg-primary)]"
             )}
             style={{ height: size.hour }}
         >
-            <div className="opacity-100 md:opacity-0 md:group-hover:opacity-100 flex items-center justify-center h-full transition-opacity">
+            {!size.isPhone && <div className="opacity-0 group-hover:opacity-100 flex items-center justify-center h-full transition-opacity">
                 <Plus className="w-3 h-3 text-[var(--text-tertiary)] themed:rounded-full themed:bg-[var(--color-bg-primary)] themed:shadow-[0_0_0_4px_var(--color-bg-primary)]" />
-            </div>
+            </div>}
         </div>
     );
 }
