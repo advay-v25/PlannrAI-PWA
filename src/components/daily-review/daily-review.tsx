@@ -216,7 +216,7 @@ function Review({ review, canReschedule, reload }: { review: DayReview; canResch
                         onDidThis={row => void didThis(row)}
                     />
                     {/* On a phone it stays in sight while the list scrolls */}
-                    <div className="max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-3.5 max-md:-mb-3.5 max-md:px-3.5 max-md:pt-2 max-md:pb-2.5 max-md:rounded-b-2xl max-md:border-t max-md:border-[var(--glass-border)] max-md:bg-[var(--color-bg-primary)]">
+                    <div className="max-md:sticky max-md:bottom-(--safe-bottom) max-md:z-10 max-md:-mx-3.5 max-md:-mb-3.5 max-md:px-3.5 max-md:pt-2 max-md:pb-2.5 max-md:rounded-b-2xl max-md:border-t max-md:border-[var(--glass-border)] max-md:bg-[var(--color-bg-primary)]">
                     <button
                         type="button"
                         disabled={chosen.length === 0 || isTooMany}

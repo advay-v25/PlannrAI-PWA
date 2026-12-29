@@ -693,7 +693,7 @@ export default function WeeklyReviewPage() {
     };
 
     return (
-        <div className="w-full min-h-full relative overflow-x-hidden">
+        <div className="w-full min-h-full relative overflow-x-hidden max-md:overflow-x-clip">
             {/* SVG organic ribbon flows — purple palette */}
             <div
               aria-hidden
@@ -1236,7 +1236,7 @@ export default function WeeklyReviewPage() {
                             </div>
 
                             {/* On a phone always in sight, however many changes there are */}
-                            <div className="pt-6 max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-3.5 max-md:-mb-3.5 max-md:px-3.5 max-md:py-2.5 max-md:border-t max-md:border-[var(--glass-border)] max-md:bg-[var(--color-bg-primary)]">
+                            <div className="pt-6 max-md:sticky max-md:bottom-(--safe-bottom) max-md:z-10 max-md:-mx-3.5 max-md:-mb-3.5 max-md:px-3.5 max-md:py-2.5 max-md:border-t max-md:border-[var(--glass-border)] max-md:bg-[var(--color-bg-primary)]">
                                 <button
                                     onClick={applySemiAuto}
                                     disabled={isExecuting}

@@ -22,6 +22,7 @@ import { ReviewPrompts } from '@/components/daily-review/review-prompts';
 import { useAboveKeyboard } from '@/hooks/use-above-keyboard';
 import { useDailyReview } from '@/hooks/use-daily-review';
 import { useIsPhone } from '@/hooks/use-is-phone';
+import { usePageScroll } from '@/hooks/use-page-scroll';
 import { PRO_ENABLED } from '@/lib/featureFlags';
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
@@ -50,6 +51,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     // These go down to the edge of the screen themselves, under the line at the bottom of an iPhone
     const fillsScreen = isCoach || pathname === '/app/calendar' || pathname === '/app/tasks';
 
+    /** On a phone these scroll the document and not a box in it. The others need their own: for dragging, for the keyboard, or to go sideways. */
+    const isLong = isHome || /^\/app\/(goals|daily-review|weekly-review|settings)(\/|$)/.test(pathname);
+    usePageScroll(pathname);
+
     // An iPhone lays the keyboard over the page. Where the page is a field with a list, it ends above it instead.
     // The coach does so on a phone on its side too. The notes have no room left there, and Safari moves the page itself.
     const keyboard = useAboveKeyboard();
@@ -61,7 +66,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <ErrorBoundary>
             <div ref={setBackdrop} aria-hidden="true" className="md:hidden" />
             <div
-                className={cn('app-frame flex w-full overflow-hidden text-[var(--text-primary)]', aboveKeyboard ? 'fixed inset-x-0' : 'h-visible')}
+                className={cn('app-frame flex w-full overflow-hidden text-[var(--text-primary)]', aboveKeyboard ? 'fixed inset-x-0' : 'h-visible', isLong && 'is-long')}
                 style={aboveKeyboard && {
                     top: aboveKeyboard.top,
                     bottom: goesBehind ? 0 : aboveKeyboard.bottom,
@@ -165,14 +170,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             </motion.aside>
 
             {/* Content Area */}
-            <div className="flex-1 relative min-w-0" inert={isMenuOpen}>
+            <div className="page-area flex-1 relative min-w-0" inert={isMenuOpen}>
                 {/* Main Content */}
                 <main className="relative flex flex-col h-full overflow-hidden min-w-0 max-w-full">
                     <PhoneBar hasMenu={!isHome} hasOwnTitle={isCoach} backdrop={backdrop}>
                         {/* Scrollable Page Content */}
                         <div className={cn(
-                            "flex-1 overflow-y-auto overflow-x-clip scrollbar-thin scrollbar-track-transparent scrollbar-thumb-[var(--glass-border)]",
-                            isHome ? "max-md:pb-(--home-bar-top)" : !fillsScreen && "max-md:pb-[env(safe-area-inset-bottom)]"
+                            "page-scroll flex-1 overflow-y-auto overflow-x-clip scrollbar-thin scrollbar-track-transparent scrollbar-thumb-[var(--glass-border)]",
+                            isHome ? "max-md:pb-(--home-bar-top)" : !fillsScreen && "max-md:pb-(--safe-bottom)"
                         )}>
                             {children}
                         </div>

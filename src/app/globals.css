@@ -324,6 +324,44 @@ html:has(.app-frame) {
   overscroll-behavior: none;
 }
 
+/*
+ * On a phone the pages that are one long list scroll the document: then they pass behind Safari's buttons,
+ * and those get smaller. The page is as tall as what is in it, and never less than the screen.
+ */
+@media (width < 48rem) {
+  .app-frame.is-long {
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow: visible;
+    /* What lies behind the buttons can be scrolled clear of them, also where the inset is 0 */
+    --safe-bottom: max(env(safe-area-inset-bottom), 100lvh - 100svh);
+  }
+  .is-long .page-area,
+  .is-long .page-area > main,
+  .is-long .page-scroll {
+    display: flex;
+    flex-direction: column;
+    flex: 1 0 auto;
+    height: auto;
+    overflow: visible;
+  }
+  .is-long .page-area { flex: 1 1 0%; }
+  .is-long .page-scroll { overflow-x: clip; }
+  .is-long .page-scroll > :is(.min-h-full, .h-full) { flex: 1 0 auto; }
+  /* In a column, one with `margin: auto` is only as wide as what is in it */
+  .is-long .page-scroll > .mx-auto { width: 100%; }
+
+  html:has(.app-frame.is-long) {
+    overflow: visible;
+    overscroll-behavior: auto;
+  }
+  /* Not behind a menu or a window that lies over it */
+  html:has(.app-frame.is-long):has(.phone-menu.is-open, .fixed.inset-0:not(.pointer-events-none)) { overflow: hidden; }
+  /* With `hidden` it would be a box of its own then, and the bar at the top would not stay */
+  html body:has(.app-frame.is-long) { overflow-x: clip; }
+}
+
 body {
   margin: 0;
   background: var(--color-bg-primary);
