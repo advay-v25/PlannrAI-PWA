@@ -554,3 +554,37 @@ Prompt 86, 29 and 30 Dec 2026. Only below 768px.
 1. Coach: tap the text field, type five lines, close the keyboard. Nothing should jump, and no plain strip should show above the keyboard.
 2. Do it again after scrolling up in a long chat: you should stay where you were.
 3. Calendar, Day and Week: is every name readable? Tap a block for the rest. Hold a meal or a class: it shakes.
+
+## 17. The whole screen
+
+Prompt 87, 30 Dec 2026. Only below 768px.
+
+### What was built
+
+- **No black strips.** The bar at the top is one solid colour, goes up behind the clock and is pinned there. Each page ends in one plain colour, and its gradient, picture or ribbons run into that over the last 80px. Safari shows that colour behind its buttons. In the calendar and the coach both are the theme's.
+- **One place sets the colour**: `ScreenEnd` in `src/components/navigation/phone-bar.tsx`, and "The edges of a phone" in `globals.css`. It changes with the theme, with light and dark and with the wipe, and is taken back when the page is left.
+- **The closed menu left a see-through layer over the whole screen**, from which Safari could take its colour. It is gone now while the menu is closed.
+- **From the home screen** the background goes to all four edges and does not run out. The bar on Home sits just above the white line.
+- **From the home screen, someone who is signed in lands in the app.** An app that is installed already keeps its old start, so the front page sends them on. A new one starts at `/app`.
+- **Home, Goals, one goal, both reviews and Settings scroll the page itself**, so that they pass behind Safari's buttons and those get smaller. "Back" returns to where you were. Nothing scrolls behind an open menu or window. It is one commit, `8df712c`, and can be taken back by itself.
+- **`/edge-test.html`** shows six variants, to find out what an iPhone does with the calendar and the coach.
+
+### Good to know
+
+- In light mode from the home screen there is a dark strip behind the clock. iOS always writes it in white there, and on a light bar it could not be read. Without the strip, the status bar would have to change to another style, and the app would no longer go up behind it.
+- The default calendar in light mode is now the same colour everywhere. Before, it changed a little below the first screen when you scrolled.
+
+### What was checked
+
+- `npm test`: 1341 passed. `tsc --noEmit`: clean. Production build: ok, in a copy.
+- In a browser with a made-up backend, at 390x844 and 375x667, light and dark, with insets of 0 and of 59 and 34: on each page the bar, the body and the lowest row of the background are the same colour, in all seven themes, gradient and solid. The largest difference is 1 of 255.
+- Long pages: each to its end, back and forth, "back", an open menu, an open window, a wipe while scrolled. Chromium and WebKit.
+- Run again, and passed: the menu (175), the coach with a keyboard (944), the wipe, the calendar (232), dragging, toggles, loading (176) and everything behind a tap (141).
+- At 768 and 1440 every page is the same as before, pixel by pixel. The calendar differs by no more than the old version does from itself, because of its moving dots.
+- **Safari's own strips cannot be seen here.** What it does with these colours comes from other people's measurements.
+
+### Try this on your iPhone
+
+1. Open `/edge-test.html`, tap Next through the six numbers, and note which show colours behind the clock and behind the buttons. In one of them, tap the text field too.
+2. In Safari: Home, Goals, Settings. Is there no black strip, and do the buttons get smaller while you scroll? Can the last item be scrolled clear of them?
+3. Remove the app from the home screen, add it again, and open it. Does it start in the app, and does it fill the screen? Look at the clock in light mode.
