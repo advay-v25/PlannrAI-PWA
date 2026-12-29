@@ -29,18 +29,18 @@ export const QuickCards = forwardRef<HTMLDivElement, { onChoose: (action: QuickA
             transition={{ duration: still ? 0 : 0.22, ease: 'easeIn' }}
             className="@container w-full origin-bottom"
         >
-            {/* By the width of the chat, not the window: at 768px two sidebars leave it narrow */}
-            <div className="mt-4 grid gap-2 @lg:grid-cols-3 @lg:gap-3">
+            {/* By the width of the chat, not the window: at 768px two sidebars leave it narrow. On a phone one line each, for the keyboard */}
+            <div className="mt-4 max-md:mt-2.5 grid gap-2 max-md:gap-[7px] md:@lg:grid-cols-3 md:@lg:gap-3">
                 {CARDS.map(({ action, line, Icon }) => (
                     <button
                         key={action}
                         onClick={() => onChoose(action)}
-                        className="chat-surface min-h-15 rounded-2xl px-4 py-2.5 flex items-center gap-3 text-left @lg:flex-col @lg:items-start @lg:gap-2 @lg:p-5"
+                        className="chat-surface min-h-15 max-md:min-h-0 max-md:h-11 rounded-2xl px-4 py-2.5 max-md:py-0 flex items-center gap-3 text-left md:@lg:flex-col md:@lg:items-start md:@lg:gap-2 md:@lg:p-5"
                     >
-                        <Icon className="w-6 h-6 shrink-0 text-[var(--chat-icon)]" aria-hidden="true" />
+                        <Icon className="w-6 h-6 max-md:w-5 max-md:h-5 shrink-0 text-[var(--chat-icon)]" aria-hidden="true" />
                         <span className="min-w-0">
                             <span className="block text-[15px] font-semibold text-[var(--text-primary)]">{QUICK_ACTION_LABELS[action]}</span>{' '}
-                            <span className="block text-xs text-[var(--text-secondary)] @lg:mt-1">{line}</span>
+                            <span className="block max-md:sr-only text-xs text-[var(--text-secondary)] md:@lg:mt-1">{line}</span>
                         </span>
                     </button>
                 ))}

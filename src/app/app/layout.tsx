@@ -45,19 +45,29 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     }
 
     const isHome = pathname === '/app';
+    const isCoach = pathname === '/app/coach';
+    const [backdrop, setBackdrop] = useState<HTMLElement | null>(null);
     // These go down to the edge of the screen themselves, under the line at the bottom of an iPhone
-    const fillsScreen = pathname === '/app/coach' || pathname === '/app/calendar' || pathname === '/app/tasks';
+    const fillsScreen = isCoach || pathname === '/app/calendar' || pathname === '/app/tasks';
 
     // An iPhone lays the keyboard over the page. Where the page is a field with a list, it ends above it instead.
     // The coach does so on a phone on its side too. The notes have no room left there, and Safari moves the page itself.
     const keyboard = useAboveKeyboard();
-    const aboveKeyboard = (pathname === '/app/coach' || (isPhone && pathname === '/app/tasks')) ? keyboard : undefined;
+    const aboveKeyboard = (isCoach || (isPhone && pathname === '/app/tasks')) ? keyboard : undefined;
+    // On a phone the coach goes on behind it, and lifts what is in it by itself
+    const goesBehind = isPhone && isCoach;
 
     return (
         <ErrorBoundary>
+            <div ref={setBackdrop} aria-hidden="true" className="md:hidden" />
             <div
                 className={cn('app-frame flex w-full overflow-hidden text-[var(--text-primary)]', aboveKeyboard ? 'fixed inset-x-0' : 'h-visible')}
-                style={aboveKeyboard && { ...aboveKeyboard, '--page-top': `${aboveKeyboard.top}px`, '--safe-bottom': '0px' } as CSSProperties}
+                style={aboveKeyboard && {
+                    top: aboveKeyboard.top,
+                    bottom: goesBehind ? 0 : aboveKeyboard.bottom,
+                    '--page-top': `${aboveKeyboard.top}px`,
+                    ...(!goesBehind && { '--safe-bottom': '0px' }),
+                } as CSSProperties}
             >
                 <RealtimeSync />
             <PhoneMenu pathname={pathname} isOpen={isMenuOpen} onToggle={setIsMenuOpen} isReviewWaiting={dailyReview.isWaiting} />
@@ -158,7 +168,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <div className="flex-1 relative min-w-0" inert={isMenuOpen}>
                 {/* Main Content */}
                 <main className="relative flex flex-col h-full overflow-hidden min-w-0 max-w-full">
-                    <PhoneBar hasMenu={!isHome}>
+                    <PhoneBar hasMenu={!isHome} hasOwnTitle={isCoach} backdrop={backdrop}>
                         {/* Scrollable Page Content */}
                         <div className={cn(
                             "flex-1 overflow-y-auto overflow-x-clip scrollbar-thin scrollbar-track-transparent scrollbar-thumb-[var(--glass-border)]",
