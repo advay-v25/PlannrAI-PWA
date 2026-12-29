@@ -440,6 +440,45 @@ body::before {
   }
 }
 
+/*
+ * The heartbeat while a week is analysed: src/components/weekly-review/analyzing-week.tsx. The window goes from
+ * before the left end to behind the right one, and the line in it the other way by as much, so that it seems to
+ * stand still. Both only move, so this goes on while the page is busy.
+ */
+.heartbeat {
+  --window: 0.46;
+  /* Room for the glow above and below */
+  --room: 60px;
+}
+.heartbeat-window {
+  position: absolute;
+  inset: calc(-1 * var(--room)) auto calc(-1 * var(--room)) 0;
+  width: calc(100% * var(--window));
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 45%, #000 82%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 45%, #000 82%, transparent);
+  animation: heartbeat-window 3.5s linear infinite;
+}
+.heartbeat-line {
+  position: absolute;
+  inset: var(--room) auto var(--room) 0;
+  width: calc(100% / var(--window));
+  animation: heartbeat-line 3.5s linear infinite;
+}
+@keyframes heartbeat-window {
+  from { transform: translate3d(-100%, 0, 0); }
+  to { transform: translate3d(calc(100% / var(--window)), 0, 0); }
+}
+@keyframes heartbeat-line {
+  from { transform: translate3d(calc(100% * var(--window)), 0, 0); }
+  to { transform: translate3d(-100%, 0, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .heartbeat-window,
+  .heartbeat-line { width: 100%; animation: none !important; }
+  .heartbeat-window { opacity: 0.7; -webkit-mask-image: none; mask-image: none; }
+}
+
 /* The coach chat: a message appearing, and the typing dots */
 @keyframes coach-fade { from { opacity: 0; } }
 @keyframes coach-dot { 0%, 60%, 100% { opacity: 0.35; } 30% { opacity: 1; } }
