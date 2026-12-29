@@ -80,3 +80,12 @@ it('is back when the server refuses, and says so', async () => {
     expect(ids()).toBe('abc');
     expect(error).toHaveBeenCalledTimes(1);
 });
+
+it('the server is told of a new due date under the name it knows (§9)', async () => {
+    await hook().updateTodo('b', { dueDate: '2027-01-04' });
+    expect(post).toHaveBeenLastCalledWith('/api/todos', expect.objectContaining({ action: 'update_todo', todoId: 'b', dueDate: '2027-01-04' }));
+    expect(hook().todos.find(n => n.id === 'b')!.due_date).toBe('2027-01-04');
+    const board = require('fs').readFileSync('src/components/todos/MindspaceBoard.tsx', 'utf8');
+    expect(board).toMatch(/dueDate: editDueDate \|\| null/);
+    expect(board).not.toMatch(/due_date:/);
+});

@@ -1,6 +1,6 @@
 
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
-import { startOfWeek, endOfWeek, format } from 'date-fns';
+import { startOfWeek, endOfWeek, format, parseISO } from 'date-fns';
 import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
 
 export const GET = secureApiRoute(
@@ -9,7 +9,7 @@ export const GET = secureApiRoute(
         const { searchParams } = new URL(context.request.url);
         const date = searchParams.get('date') || nowInTimezone(DEFAULT_TIMEZONE).date;
         
-        const todayDateObj = new Date(date);
+        const todayDateObj = parseISO(date);
         const weekStartStr = format(startOfWeek(todayDateObj, { weekStartsOn: 1 }), 'yyyy-MM-dd');
         const weekEndStr = format(endOfWeek(todayDateObj, { weekStartsOn: 1 }), 'yyyy-MM-dd');
 

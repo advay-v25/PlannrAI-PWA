@@ -1,7 +1,8 @@
 
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { createClient } from '@/lib/supabase/server';
-import { startOfDay, endOfDay, addDays, format, parseISO, subDays } from 'date-fns';
+import { getUserToday } from '@/lib/timezone';
+import { format, parseISO, subDays } from 'date-fns';
 
 export const GET = secureApiRoute(
     async (context) => {
@@ -16,6 +17,8 @@ export const GET = secureApiRoute(
         const weekStartParam = searchParams.get('week_start');
         const weekEndParam = searchParams.get('week_end');
 
+        const supabase = await createClient();
+
         let startDate: Date;
         let endDate: Date;
 
@@ -24,12 +27,10 @@ export const GET = secureApiRoute(
             endDate = parseISO(weekEndParam);
         } else {
             // Default: Last 7 days ending yesterday
-            const today = startOfDay(new Date());
+            const today = parseISO(await getUserToday(supabase, context.userId));
             endDate = subDays(today, 1);
             startDate = subDays(today, 7);
         }
-
-        const supabase = await createClient();
 
         // Parallel Fetch: Blocks, Goals, Commitments, Daily Logs
         const [blocksRes, goalsRes, logsRes] = await Promise.all([

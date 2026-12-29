@@ -15,7 +15,7 @@ import { computeWindows, archetypeFor, pct, DAY_NAMES } from './productivity';
 import { dayCompletion, isPending, scoredBlocks, type DayCompletion } from './completion';
 import { buildProposals, untouchedGoals, type GoalUsage, type ProposedChange, type TimeOfDay } from './proposals';
 import { dryRunWeek, reviewPlanWeek, type DryRunResult } from '@/lib/scheduling/dry-run';
-import { DEFAULT_TIMEZONE } from '@/lib/timezone';
+import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
 import { DAY_BLOCK_FIELDS, goalInfo, reviewDay, type DayBlock, type DayReview, type MissedGoalInfo } from '@/lib/daily-review/day';
 import { canBeReviewed, reviewDays } from '@/lib/daily-review/which-day';
 
@@ -520,7 +520,8 @@ export function todayFor(timezone?: string | null): string {
             day: '2-digit',
         }).format(new Date());
     } catch {
-        return new Date().toISOString().slice(0, 10);
+        // A timezone that does not exist
+        return nowInTimezone(DEFAULT_TIMEZONE).date;
     }
 }
 

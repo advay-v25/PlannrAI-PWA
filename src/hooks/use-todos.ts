@@ -101,7 +101,7 @@ export function useTodos() {
         }
     };
 
-    const updateTodo = async (todoId: string, updates: { title?: string, description?: string, dueDate?: string, priority?: 'low' | 'medium' | 'high', isCompleted?: boolean }) => {
+    const updateTodo = async (todoId: string, updates: { title?: string, description?: string, /** 2026-12-30. Null for none. */ dueDate?: string | null, priority?: 'low' | 'medium' | 'high', isCompleted?: boolean }) => {
         setTodos(prev => prev.map(t => {
             if (t.id === todoId) {
                 return {

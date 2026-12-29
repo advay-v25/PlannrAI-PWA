@@ -5,7 +5,7 @@ import { useCalendar } from '@/hooks/use-calendar';
 import { useCalendarTheme } from '@/hooks/use-calendar-theme';
 import { useChatTheme } from '@/hooks/use-chat-theme';
 import { calendarThemeVars } from '@/lib/calendar-themes';
-import { dayInAddress } from '@/lib/calendar/day-in-address';
+import { dayInAddress } from '@/lib/calendar/days';
 import { apiClient } from '@/lib/api-client';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';

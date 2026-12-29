@@ -707,7 +707,7 @@ function MindspaceCard({ todo, updateTodo, deleteTodo }: any) {
     const [editTitle, setEditTitle] = useState(todo.title || '');
     const [editDesc, setEditDesc] = useState('');
     const [editPriority, setEditPriority] = useState(todo.priority || 'medium');
-    const [editDueDate, setEditDueDate] = useState(todo.due_date ? todo.due_date.split('T')[0] : '');
+    const [editDueDate, setEditDueDate] = useState(todo.due_date?.slice(0, 10) ?? '');
     
     const rawDescription = todo.description || '';
     const isPinned = rawDescription.includes('[pinned:true]');
@@ -737,7 +737,7 @@ function MindspaceCard({ todo, updateTodo, deleteTodo }: any) {
         setEditTitle(todo.title || '');
         setEditDesc(displayDescription);
         setEditPriority(todo.priority || 'medium');
-        setEditDueDate(todo.due_date ? new Date(todo.due_date).toISOString().split('T')[0] : '');
+        setEditDueDate(todo.due_date?.slice(0, 10) ?? '');
         setIsModalOpen(true);
     };
 
@@ -746,18 +746,11 @@ function MindspaceCard({ todo, updateTodo, deleteTodo }: any) {
         let finalDesc = `[color:${displayColor}] ${editDesc}`;
         if (isPinned) finalDesc += ' [pinned:true]';
         
-        let formattedDate = null;
-        if (editDueDate) {
-            try {
-                formattedDate = new Date(editDueDate).toISOString();
-            } catch (e) {}
-        }
-
         updateTodo(todo.id, { 
             title: editTitle.trim() || 'Untitled',
             description: finalDesc,
             priority: editPriority,
-            due_date: formattedDate
+            dueDate: editDueDate || null
         });
         setIsModalOpen(false);
     };

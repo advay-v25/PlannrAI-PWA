@@ -1,11 +1,12 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { format, startOfWeek, addDays, isSameDay } from 'date-fns';
+import { format, startOfWeek } from 'date-fns';
 import { apiClient } from '@/lib/api-client';
 import type { ScheduleBlock, Goal, Commitment, HabitStack } from '@/types/database';
 import { useToast } from '@/components/ui/toast';
 import { useAppEvent } from '@/lib/events';
+import { weekOf } from '@/lib/calendar/days';
 import { markAfterMove } from '@/lib/calendar/moved-block';
 import { noRoomNote } from '@/lib/calendar/rescheduled';
 
@@ -71,13 +72,12 @@ export function useCalendar(initialDate: Date = new Date()) {
 
     /** The first day of the week in `blocks`. */
     const [loadedWeek, setLoadedWeek] = useState<string | null>(null);
-    const week = format(startOfWeek(selectedDate, { weekStartsOn: 1 }), 'yyyy-MM-dd');
+    const week = weekOf(selectedDate).start;
 
     const loadData = useCallback(async () => {
         setState(prev => ({ ...prev, isLoading: true }));
         try {
-            const startStr = format(startOfWeek(selectedDate, { weekStartsOn: 1 }), 'yyyy-MM-dd');
-            const endStr = format(addDays(new Date(startStr), 6), 'yyyy-MM-dd');
+            const { start: startStr, end: endStr } = weekOf(selectedDate);
 
             const data = await apiClient.schedule.summary(startStr, endStr);
 

@@ -6,7 +6,7 @@ import { format } from 'date-fns';
 import { NoTimeline, NoTimelineSkeleton } from '@/components/history/no-timeline';
 import { Handoff } from '@/components/ui/handoff';
 import { apiClient } from '@/lib/api-client';
-import { dayInAddress } from '@/lib/calendar/day-in-address';
+import { dayInAddress } from '@/lib/calendar/days';
 
 export default function HistoryDatePage() {
     const router = useRouter();

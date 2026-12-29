@@ -1,6 +1,6 @@
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
-import { isScored } from '@/lib/chain/chain-service';
+import { isScored, shiftDate } from '@/lib/chain/chain-service';
 
 /**
  * V1 Mission Control State Machine Logic
@@ -60,7 +60,7 @@ export const GET = secureApiRoute(
             const currentTimeStr = timeFormatter.format(now);
             
             // Check if it's Friday (5), Saturday (6), or Sunday (0)
-            const dayOfWeek = new Date(isoDate).getDay();
+            const dayOfWeek = new Date(`${isoDate}T00:00:00Z`).getUTCDay();
             const isWeekend = dayOfWeek === 5 || dayOfWeek === 6 || dayOfWeek === 0;
 
             // 2. Fetch Today's Blocks and Anchors
@@ -105,10 +105,7 @@ export const GET = secureApiRoute(
             let nextWeekNeedsPlanning = false;
             if (isWeekend) {
                 try {
-                    const todayDateObj = new Date(isoDate);
-                    const nextMonday = new Date(todayDateObj);
-                    nextMonday.setDate(todayDateObj.getDate() + ((1 + 7 - todayDateObj.getDay()) % 7 || 7));
-                    const nextMondayStr = nextMonday.toISOString().split('T')[0];
+                    const nextMondayStr = shiftDate(isoDate, (8 - dayOfWeek) % 7 || 7);
 
                     const { count } = await supabase
                         .from('schedule_blocks')
