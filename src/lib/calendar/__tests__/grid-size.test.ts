@@ -30,16 +30,16 @@ describe('what fits in a block on a phone', () => {
     it.each([
         [15, { kind: 'line' }],
         [31, { kind: 'title' }],
-        [47, { kind: 'full', lines: 1, hasPillar: false }],
-        [63, { kind: 'full', lines: 2, hasPillar: false }],
-        [95, { kind: 'full', lines: 3, hasPillar: true }],
+        [47, { kind: 'full', lines: 1 }],
+        [63, { kind: 'full', lines: 2 }],
+        [95, { kind: 'full', lines: 3 }],
     ])('%dpx', (height, fit) => expect(fitOnPhone(height)).toEqual(fit));
 
     it('is never more than its height', () => {
         for (let height = 40; height < 200; height++) {
             const fit = fitOnPhone(height);
             if (fit.kind !== 'full') throw new Error('expected both');
-            expect(10 + fit.lines * 15 + 13 + (fit.hasPillar ? 18 : 0)).toBeLessThanOrEqual(height);
+            expect(10 + fit.lines * 15 + 14).toBeLessThanOrEqual(height);
         }
     });
 });

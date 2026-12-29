@@ -20,6 +20,7 @@ import { getEventCoordinates } from '@dnd-kit/utilities';
 import { HeldBlockCard, placeOf, type Place, type Point } from './held-block';
 import { PhoneBlock } from './phone-block';
 import { PhoneDays } from './phone-days';
+import { useShake } from './use-shake';
 import { blockDisplayRange, isAnchorBlock, resolveDayTravel, type Travel } from '@/lib/calendar/travel';
 
 interface WeekGridProps {
@@ -563,7 +564,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
 
     return (
         <DndContext onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragCancel={letGo} sensors={sensors} collisionDetection={collisionDetection} autoScroll={isPhone ? SLOW_SCROLL : true}>
-            <div className={cn("h-full relative no-scrollbar overscroll-contain [-webkit-overflow-scrolling:touch] [touch-action:pan-x_pan-y]", viewMode === 'day' ? "overflow-y-auto overflow-x-hidden" : "overflow-auto")} ref={gridRef}
+            <div className={cn("h-full relative no-scrollbar overscroll-contain [-webkit-overflow-scrolling:touch] [touch-action:pan-x_pan-y] max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden", viewMode === 'day' ? "overflow-y-auto overflow-x-hidden" : "overflow-auto")} ref={gridRef}
                 onPointerDownCapture={keepPointer} onPointerMoveCapture={keepPointer}
                 onScroll={e => { if (isPhone && topHour) topHour.current = e.currentTarget.scrollTop / PHONE.hour; }}>
                 <div className="calendar-galaxy-bg themed:hidden" />
@@ -631,6 +632,15 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                 {h === 0 ? '12a' : h < 12 ? `${h}a` : h === 12 ? '12p' : `${h - 12}p`}
                             </div>
                         ))}
+                        {isPhone && nowDayIndex >= 0 && nowTop > 0 && (
+                            <div
+                                className="absolute left-0 right-1.5 py-0.5 text-right text-[10px] leading-[13px] font-bold tracking-tight tabular-nums whitespace-nowrap rounded bg-[var(--color-bg-primary)] text-orange-600 dark:text-orange-400 themed:text-[var(--text-primary)]"
+                                style={{ top: size.room + nowTop, transform: 'translateY(-50%)' }}
+                            >
+                                {format(new Date(), 'H:mm')}
+                                {viewMode === 'day' && <span aria-hidden="true" className={cn(NOW_DOT, 'absolute left-full w-2 h-2 ml-0.5 top-1/2 -translate-y-1/2')} />}
+                            </div>
+                        )}
                     </div>
 
                     {/* Day Columns */}
@@ -673,6 +683,15 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                     </div>
                                 )}
 
+                                {/* On a phone the line for now is under the blocks, and each of them draws its own piece of it, under its text */}
+                                {isPhone && dayIndex === nowDayIndex && nowTop > 0 && (
+                                    <>
+                                        <div aria-hidden="true" className={cn('absolute inset-x-0', NOW_LINE)} style={{ top: nowTop - 1 }} />
+                                        {/* A single day is right beside the hours, which lie over it. They have the dot then */}
+                                        {viewMode === 'week' && <div aria-hidden="true" className={cn(NOW_DOT, 'absolute z-30 left-0 w-2 h-2 -ml-1')} style={{ top: nowTop - 4 }} />}
+                                    </>
+                                )}
+
                                 {/* Block Overlays */}
                                 {!isWaiting && dayBlocks.map((block, index) => {
                                     const layout = layoutMap.get(block.id);
@@ -700,6 +719,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                             size={size}
                                             index={index}
                                             held={held?.id !== block.id ? null : held?.target ? 'landing' : 'held'}
+                                            nowTop={isPhone && dayIndex === nowDayIndex && nowTop > 0 ? nowTop : undefined}
                                         />
                                     );
                                     // Only wrapped while planning. `display:
@@ -758,19 +778,19 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                 })}
 
                                 {/* Current Time Line — gradient */}
-                                {dayIndex === nowDayIndex && nowTop > 0 && (
+                                {!isPhone && dayIndex === nowDayIndex && nowTop > 0 && (
                                     <div
-                                        className="absolute right-0 z-30 themed:z-auto max-md:z-auto pointer-events-none flex items-center"
+                                        className="absolute right-0 z-30 themed:z-auto pointer-events-none flex items-center"
                                         // The middle of the line, which is as high as its dot or the time beside it
-                                        style={{ top: isPhone ? nowTop : nowTop - 6, left: -size.hours, height: isPhone ? 0 : undefined }}
+                                        style={{ top: nowTop - 6, left: -size.hours }}
                                     >
                                         {/* In a theme it is on a colour of its own, and stays with the hours when the week goes sideways */}
-                                        <div style={{ width: size.hours }} className="text-[10px] max-md:tracking-tight text-orange-600 dark:text-orange-400 font-bold text-right pr-2 max-md:pr-0.5 max-md:sticky max-md:left-0 max-md:z-50 shrink-0 drop-shadow-[0_0_8px_rgba(251,146,60,0.8)] themed:sticky themed:left-0 themed:z-50 themed:text-[var(--cal-now)] themed:drop-shadow-none">
-                                            <span className="themed:px-1 themed:py-0.5 themed:rounded themed:bg-[var(--color-bg-primary)] max-md:px-0.5 max-md:py-0.5 max-md:rounded max-md:bg-[var(--color-bg-primary)]">{format(new Date(), 'HH:mm')}</span>
+                                        <div style={{ width: size.hours }} className="text-[10px] text-orange-600 dark:text-orange-400 font-bold text-right pr-2 shrink-0 drop-shadow-[0_0_8px_rgba(251,146,60,0.8)] themed:sticky themed:left-0 themed:z-50 themed:text-[var(--cal-now)] themed:drop-shadow-none">
+                                            <span className="themed:px-1 themed:py-0.5 themed:rounded themed:bg-[var(--color-bg-primary)]">{format(new Date(), 'HH:mm')}</span>
                                         </div>
-                                        <div className="flex-1 relative themed:z-30 max-md:z-30 flex items-center">
-                                            <div className="w-3 h-3 rounded-full bg-orange-500 dark:bg-orange-400 animate-pulse shadow-[0_0_15px_rgba(251,146,60,0.8)] -ml-1.5 shrink-0 themed:bg-[var(--cal-now)] themed:shadow-none themed:animate-none" />
-                                            <div className="flex-1 h-[2px] bg-gradient-to-r from-orange-600 dark:from-orange-500 via-[#d90479] to-purple-500 shadow-[0_0_15px_rgba(249,115,22,0.5)] themed:bg-none themed:bg-[var(--cal-now)] themed:shadow-none" />
+                                        <div className="flex-1 relative themed:z-30 flex items-center">
+                                            <div className={NOW_DOT} />
+                                            <div className={cn('flex-1', NOW_LINE)} />
                                         </div>
                                     </div>
                                 )}
@@ -786,7 +806,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                     {...held}
                     pointer={pointer}
                     onLanded={() => setHeld(null)}
-                    className={cn(lookOf(heldBlock, partsOf(heldBlock, held.travel, held.layout, size).body, size),
+                    className={cn(lookOf(heldBlock, partsOf(heldBlock, held.travel, held.layout, size), size),
                         'shadow-[0_20px_40px_rgba(249,115,22,0.4)] ring-2 ring-orange-400/80 themed:shadow-xl themed:ring-[var(--chat-ring)]')}
                 >
                     <BlockFace block={heldBlock} travel={held.travel} layout={held.layout} isDayView={viewMode === 'day'} size={size} />
@@ -816,6 +836,9 @@ function DroppableHour({ dayIndex, hour, size, onClick }: { dayIndex: number; ho
         </div>
     );
 }
+
+const NOW_DOT = 'w-3 h-3 rounded-full bg-orange-500 dark:bg-orange-400 animate-pulse shadow-[0_0_15px_rgba(251,146,60,0.8)] -ml-1.5 shrink-0 themed:bg-[var(--cal-now)] themed:shadow-none themed:animate-none';
+const NOW_LINE = 'h-[2px] bg-gradient-to-r from-orange-600 dark:from-orange-500 via-[#d90479] to-purple-500 shadow-[0_0_15px_rgba(249,115,22,0.5)] themed:bg-none themed:bg-[var(--cal-now)] themed:shadow-none';
 
 /** A block that is held or on its way to its place, and what is needed to draw it. */
 interface Held {
@@ -848,28 +871,49 @@ function partsOf(block: any, resolvedTravel: Travel, layout: LayoutBlock, size: 
     return { travel, height, before, after, body: height - before - after };
 }
 
-const lookOf = (block: any, bodyHeight: number, size: GridSize) => {
-    const colors = getBlockColors(block);
+/** On a phone the travel is a strip that the page shines through, and the block itself lies on it. */
+const SEE_THROUGH = 'bg-[color-mix(in_srgb,var(--cal-block)_55%,transparent)]';
+const surfaceOf = (block: any) => {
+    const { bg, border, borderWidth, glow } = getBlockColors(block);
+    return cn(bg, border, borderWidth, glow);
+};
+
+const hasStrip = ({ travel }: Pick<ReturnType<typeof partsOf>, 'travel'>) => travel.before > 0 || travel.after > 0;
+
+const lookOf = (block: any, parts: ReturnType<typeof partsOf>, size: GridSize) => {
     return cn(
         // Isolated in a theme, as the blur does without one: a short block runs on under the next
         "rounded-xl overflow-hidden flex flex-col themed:isolate backdrop-blur-xl shadow-lg",
-        colors.bg, colors.border, colors.borderWidth, colors.glow,
+        size.isPhone && hasStrip(parts) ? SEE_THROUGH : surfaceOf(block),
+        size.isPhone && 'isolate',
         STATUS_STYLES[block.status] || '',
         // A long press moves it, so it selects nothing
         size.isPhone && 'select-none [-webkit-touch-callout:none]',
-        size.isPhone && (bodyHeight < 24 ? 'rounded-[5px]' : 'rounded-lg')
+        size.isPhone && (parts.body < 24 ? 'rounded-[5px]' : 'rounded-lg')
     );
 };
 
-function BlockCard({ onClick, index = 0, held, ...card }: CardProps & { onClick: () => void; index?: number; held: 'held' | 'landing' | null }) {
-    const { block, layout, isDayView, size } = card;
-    const { height, before, body } = partsOf(block, card.travel, layout, size);
+interface BlockCardProps extends CardProps {
+    onClick: () => void;
+    index?: number;
+    held: 'held' | 'landing' | null;
+    /** Where the line for now is on its day, when the block draws a piece of it. */
+    nowTop?: number;
+}
 
+function BlockCard({ onClick, index = 0, held, nowTop, ...card }: BlockCardProps) {
+    const { block, layout, isDayView, size } = card;
+    const parts = partsOf(block, card.travel, layout, size);
+    const { height, before } = parts;
+
+    const isFixed = block.is_locked || block.block_type === 'anchor' || block.block_type === 'meal' || block.block_type === 'sleep';
     const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
         id: block.id,
         data: { length: lengthOf(block), height, before } satisfies HeldBlock,
-        disabled: block.is_locked || block.block_type === 'anchor' || block.block_type === 'meal' || block.block_type === 'sleep'
+        disabled: isFixed
     });
+    const shake = useShake(size.isPhone && isFixed);
+    const nowInside = nowTop === undefined ? -1 : nowTop - layout.top;
 
     const animatingBlocks = usePremiumCalendar(state => state.animatingBlocks);
     const animBlock = animatingBlocks.find(b => b.id === block.id);
@@ -899,10 +943,11 @@ function BlockCard({ onClick, index = 0, held, ...card }: CardProps & { onClick:
                 ...(held === 'landing' && { visibility: 'hidden', transition: 'none' }),
             }}
             {...listeners}
+            {...shake}
             {...attributes}
             onClick={() => { if (!isDragging) onClick(); }}
             className={cn(
-                lookOf(block, body, size),
+                lookOf(block, parts, size),
                 "absolute cursor-pointer touch-manipulation",
                 // Not opacity: framer-motion fades the block in, and a transition on top fades it in twice.
                 // Not visibility either, or it is gone for a moment when the moving one has arrived
@@ -910,6 +955,11 @@ function BlockCard({ onClick, index = 0, held, ...card }: CardProps & { onClick:
                 !held && getBlockColors(block).edge,
             )}
         >
+            {nowInside > 0 && nowInside < height && (
+                <div aria-hidden="true" className={cn('absolute inset-x-0 z-10', NOW_LINE)}
+                    // Less half of itself, and the border of the block where that is around all of it
+                    style={{ top: nowInside - (hasStrip(parts) ? 1 : 2) }} />
+            )}
             <BlockFace {...card} />
         </motion.div>
     );
@@ -930,9 +980,9 @@ function BlockFace({ block, travel: resolvedTravel, layout, isDayView, size }: C
 
     return (
         <>
-            {travel.before > 0 && <TravelBand edge="before" mins={travel.before} heightPx={beforePx} isDayView={isDayView} dotClass={colors.dot} />}
+            {travel.before > 0 && <TravelBand edge="before" mins={travel.before} heightPx={beforePx} isDayView={isDayView} isPhone={size.isPhone} dotClass={colors.dot} />}
             {size.isPhone ? (
-                <PhoneBlock block={block} importance={importance} height={bodyHeight} isDayView={isDayView} colors={colors} isDone={isDone} isMissed={isMissed} />
+                <PhoneBlock surface={hasStrip({ travel }) ? cn('rounded-lg', surfaceOf(block)) : undefined} block={block} importance={importance} height={bodyHeight} isDayView={isDayView} colors={colors} isDone={isDone} isMissed={isMissed} />
             ) : (
             <div className={cn("p-2.5 flex-1 min-h-0 flex flex-col relative z-10", isDayView && "pl-5")}>
                 {importance && (
@@ -980,7 +1030,7 @@ function BlockFace({ block, travel: resolvedTravel, layout, isDayView, size }: C
                 )}
             </div>
             )}
-            {travel.after > 0 && <TravelBand edge="after" mins={travel.after} heightPx={afterPx} isDayView={isDayView} dotClass={colors.dot} />}
+            {travel.after > 0 && <TravelBand edge="after" mins={travel.after} heightPx={afterPx} isDayView={isDayView} isPhone={size.isPhone} dotClass={colors.dot} />}
         </>
     );
 }
@@ -990,7 +1040,8 @@ function BlockFace({ block, travel: resolvedTravel, layout, isDayView, size }: C
  * tint and dimmed text — part of the anchor, but not the anchor itself. Short
  * bands (e.g. 5 min) render as a bare shaded strip so text never overflows.
  */
-function TravelBand({ edge, mins, heightPx, isDayView, dotClass }: { edge: 'before' | 'after'; mins: number; heightPx: number; isDayView?: boolean; dotClass: string }) {
+function TravelBand({ edge, mins, heightPx, isDayView, isPhone, dotClass }: { edge: 'before' | 'after'; mins: number; heightPx: number; isDayView: boolean; isPhone: boolean; dotClass: string }) {
+    if (isPhone) return <span className="block shrink-0" style={{ height: heightPx }}><span className="sr-only">Travel {mins} minutes {edge === 'before' ? 'there' : 'back'}. </span></span>;
     const showLabel = heightPx >= 16;
     return (
         <div
@@ -1004,7 +1055,7 @@ function TravelBand({ edge, mins, heightPx, isDayView, dotClass }: { edge: 'befo
             <div className={cn('absolute inset-0 opacity-[0.07] dark:opacity-[0.10]', dotClass)} aria-hidden="true" />
             {showLabel ? (
                 <div className={cn("relative h-full flex items-center px-2.5 text-[9px] leading-none font-semibold uppercase tracking-wider text-[var(--cal-travel)] truncate", isDayView && "pl-5")}>
-                    <span className="max-md:truncate">Travel · {mins}m</span>
+                    <span>Travel · {mins}m</span>
                 </div>
             ) : (
                 <span className="sr-only">Travel {mins} minutes</span>

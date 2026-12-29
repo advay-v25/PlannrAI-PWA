@@ -40,15 +40,14 @@ export function endAtNext(layouts: Map<string, LayoutBlock>): Map<string, Layout
 }
 
 const LINE = 15;
-export type BlockFit = { kind: 'line' } | { kind: 'title' } | { kind: 'full'; lines: number; hasPillar: boolean };
+export type BlockFit = { kind: 'line' } | { kind: 'title' } | { kind: 'full'; lines: number };
 
 /** What there is room for in a block on a phone: one small line, the title, or the title with its time. */
 export function fitOnPhone(height: number): BlockFit {
     if (height < 24) return { kind: 'line' };
     if (height < 40) return { kind: 'title' };
-    const hasPillar = height >= 88;
-    const taken = 10 + 13 + (hasPillar ? 18 : 0);
-    return { kind: 'full', lines: Math.min(3, Math.max(1, Math.floor((height - taken) / LINE))), hasPillar };
+    const taken = 10 + 14;
+    return { kind: 'full', lines: Math.min(3, Math.max(1, Math.floor((height - taken) / LINE))) };
 }
 
 /**

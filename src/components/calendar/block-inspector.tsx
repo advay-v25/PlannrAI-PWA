@@ -413,6 +413,8 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
                     </div>
                 )}
 
+                {(isAnchor || ['meal', 'sleep'].includes(block.block_type)) && <p className="md:hidden text-center text-xs text-[var(--text-tertiary)]">This one is fixed, so it can&apos;t be dragged.</p>}
+
                 {/* Lock Action */}
                 {!isAnchor && (
                     <LiquidGlassButton
