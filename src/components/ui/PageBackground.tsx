@@ -351,6 +351,7 @@ export function PageBackground({
   return (
     <div
       aria-hidden
+      className="page-ribbons"
       style={{
         position:       'fixed',
         inset:           0,

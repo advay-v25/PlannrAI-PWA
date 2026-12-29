@@ -697,6 +697,7 @@ export default function WeeklyReviewPage() {
             {/* SVG organic ribbon flows — purple palette */}
             <div
               aria-hidden
+              className="page-ribbons"
               style={{
                 position: 'fixed',
                 inset: 0,

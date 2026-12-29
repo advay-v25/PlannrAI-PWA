@@ -10,7 +10,7 @@ import { calendarThemeVars } from '@/lib/calendar-themes';
 import type { LoadPhase } from '@/lib/loading';
 import { useIsPhone } from '@/hooks/use-is-phone';
 import { PhoneBarActions } from '@/components/navigation/phone-bar';
-import { useBarLook } from './phone-calendar-bars';
+import { CalendarEnd, calendarGround, useBarLook } from './phone-calendar-bars';
 import { WeekGrid } from './week-grid';
 
 const nothing = () => {};
@@ -39,6 +39,7 @@ export function CalendarSkeleton() {
     const look = skeletonLook(phase);
     return (
         <div aria-hidden="true" inert className={cn('h-full w-full overflow-hidden flex flex-col relative max-md:[--screen-edge:env(safe-area-inset-bottom)]', theme && 'calendar-look')} style={calendarThemeVars(theme, mode) as CSSProperties}>
+            <CalendarEnd theme={theme} mode={mode} />
             {!theme && (
                 <>
                     <div className="absolute inset-0 hidden dark:block bg-gradient-to-b from-black/60 via-black/80 to-[#050508] pointer-events-none -z-10" />
@@ -77,7 +78,7 @@ export function CalendarSkeleton() {
             )}
             <div className="flex flex-1 overflow-hidden">
                 <div className="hidden lg:block w-11 shrink-0 border-r border-[var(--glass-border)] themed:bg-[var(--color-bg-primary)]" />
-                <div className="flex-1 overflow-hidden relative" style={theme ? { background: 'var(--cal-background)' } : undefined}>
+                <div className="flex-1 overflow-hidden relative" style={calendarGround(theme)}>
                     <WeekGrid date={today} blocks={[]} onBlockMove={nothing} onBlockSelect={nothing} viewMode="day" loadPhase={phase} />
                 </div>
             </div>

@@ -36,16 +36,34 @@ export function PhoneBarTitle({ children }: { children: ReactNode }) {
 }
 
 /**
- * What lies behind a page on a phone, over the whole screen: it stays still when a keyboard opens. `end` is
- * the one colour in which it ends. The browser may show that where the page does not reach.
+ * The one colour in which a page ends at the bottom of a phone, if it is not that of all pages. The browser
+ * shows it behind its own buttons. See "The edges of a phone" in globals.css.
  */
+export function ScreenEnd({ colour }: { colour: string }) {
+    useLayoutEffect(() => {
+        const root = document.documentElement;
+        root.style.setProperty('--screen-end', colour);
+        return () => { root.style.removeProperty('--screen-end'); };
+    }, [colour]);
+    return null;
+}
+
+/** What lies behind a page on a phone, over the whole screen: it stays still when a keyboard opens. It runs into `end`. */
 export function PageBackdrop({ background, end }: { background: string; end: string }) {
     const { backdrop } = useContext(Bar);
-    useLayoutEffect(() => {
-        document.body.style.backgroundColor = end;
-        return () => { document.body.style.backgroundColor = ''; };
-    }, [end]);
-    return backdrop && createPortal(<div className="fixed inset-x-0 top-0 h-[100lvh]" style={{ background }} />, backdrop);
+    return (
+        <>
+            <ScreenEnd colour={end} />
+            {backdrop && createPortal(
+                <div className="fixed inset-x-0 top-0 h-[100lvh] bg-[var(--screen-end)]">
+                    <div className="absolute inset-0" style={{ background }} />
+                    {/* What is seen of it ends above the browser's buttons, and that is at 100svh */}
+                    <div className="absolute inset-0 bg-[linear-gradient(transparent_calc(100svh_-_var(--run-out)),var(--screen-end)_100svh)]" />
+                </div>,
+                backdrop,
+            )}
+        </>
+    );
 }
 
 interface PhoneBarProps {
@@ -56,7 +74,7 @@ interface PhoneBarProps {
     children: ReactNode;
 }
 
-/** The bar at the top of every page on a phone, and the page under it. The menu's button lies over its left end. */
+/** The bar at the top of every page on a phone, and the page under it. Pinned and in one solid colour: the browser shows that behind the clock. The menu's button lies over its left end. */
 export function PhoneBar({ hasMenu, hasOwnTitle, backdrop, children }: PhoneBarProps) {
     const [slot, setSlot] = useState<HTMLElement | null>(null);
     const [title, setTitle] = useState<HTMLElement | null>(null);
@@ -66,7 +84,7 @@ export function PhoneBar({ hasMenu, hasOwnTitle, backdrop, children }: PhoneBarP
     return (
         <Bar value={{ slot, title, backdrop, setLook }}>
             <header
-                className={cn("md:hidden shrink-0 pt-[calc(env(safe-area-inset-top)+6px)] pb-1.5 px-2.5 flex items-center gap-2 border-b border-[var(--glass-border)] bg-[var(--color-bg-secondary)]/50 backdrop-blur-md z-20", look?.className)}
+                className={cn("phone-bar md:hidden sticky top-0 shrink-0 pt-[calc(env(safe-area-inset-top)+6px)] pb-1.5 px-2.5 flex items-center gap-2 border-b border-[var(--glass-border)] bg-[var(--color-bg-primary)] z-20", look?.className)}
                 style={look?.style}
             >
                 {hasMenu && <span className="w-[38px] shrink-0" />}

@@ -314,7 +314,7 @@ html {
   --home-bar-height: 58px;
   /* The strip under the line at the bottom of an iPhone. Behind the keyboard while that is open. */
   --safe-bottom: env(safe-area-inset-bottom);
-  --home-bar-bottom: max(10px, calc(env(safe-area-inset-bottom) - 4px));
+  --home-bar-bottom: max(10px, calc(env(safe-area-inset-bottom) - 12px));
   --home-bar-top: calc(var(--home-bar-bottom) + var(--home-bar-height));
 }
 
@@ -340,13 +340,57 @@ body {
   overflow-x: hidden;
 }
 
+/*
+ * The edges of a phone. Behind its own buttons Safari paints one plain colour. It takes that from what is
+ * pinned to the edge, or else from the body. So a page ends in one colour, `--screen-end`, and what lies behind
+ * it runs into that over the last bit. `ScreenEnd` sets it for the pages that end in another one.
+ */
+@media (width < 48rem) {
+  :root {
+    --run-out: 80px;
+    /* Nothing that is only decoration is pinned to the lower edge */
+    --edge-gap: 16px;
+    /* The first of the layers of a background. The comma at its end belongs to it. */
+    --run-out-layer: linear-gradient(to top, var(--screen-end, var(--color-bg-primary)), transparent var(--run-out)),;
+  }
+  html body { background-color: var(--screen-end, var(--color-bg-primary)); }
+  /* The calendar's own look lies on what does not scroll away, and not in the grid */
+  :root { --cal-ground: var(--color-bg-secondary); }
+  html .calendar-galaxy-bg { background: none; }
+  html body::before,
+  html body::after { bottom: var(--edge-gap); }
+  .page-ribbons {
+    position: fixed !important;
+    inset: 0 0 var(--edge-gap) !important;
+    height: auto !important;
+    -webkit-mask-image: linear-gradient(to top, transparent, #000 var(--run-out));
+    mask-image: linear-gradient(to top, transparent, #000 var(--run-out));
+  }
+}
+/* From the home screen there are no such buttons, and everything goes on to the edge */
+@media (width < 48rem) and (display-mode: standalone) {
+  :root {
+    --run-out: 0px;
+    --edge-gap: 0px;
+  }
+  /* The clock is always white there. On a light bar it needs something dark behind it. */
+  html:not(.dark) .phone-bar::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: env(safe-area-inset-top);
+    background: linear-gradient(rgba(0, 0, 0, 0.62) 75%, transparent);
+    pointer-events: none;
+  }
+}
+
 /* Layer 1: Dot grid background (mesh-gradient was undefined, removed) */
 body::before {
   content: '';
   position: fixed;
   inset: 0;
   z-index: -2;
-  background-color: var(--color-bg-primary);
+  background-color: inherit;
   background-image: radial-gradient(circle, rgba(0, 0, 0, 0.04) 1px, transparent 1px);
   background-size: 28px 28px;
   pointer-events: none;
@@ -1553,9 +1597,10 @@ textarea::placeholder {
   z-index: 70;
   background: rgba(0, 0, 0, 0.28);
   opacity: 0;
-  pointer-events: none;
+  /* Only see-through, Safari would still take its colour for the edges of the screen */
+  display: none;
   touch-action: none;
-  transition: opacity 300ms;
+  transition: opacity 300ms, display 300ms allow-discrete;
 }
 .phone-menu-panel {
   position: fixed;
@@ -1619,8 +1664,9 @@ textarea::placeholder {
 }
 
 .phone-menu.is-open .phone-menu-veil {
+  display: block;
   opacity: 1;
-  pointer-events: auto;
+  @starting-style { opacity: 0; }
 }
 .phone-menu.is-open .phone-menu-panel { pointer-events: auto; }
 .phone-menu.is-open .phone-menu-panel::before {

@@ -11,7 +11,7 @@ import { DonnaAvatar } from './CoachMessageBubble';
 export function CoachBar({ theme, mode, pictureUrl, children }: { theme: ChatTheme; mode: ChatMode; pictureUrl?: string | null; children?: ReactNode }) {
     const coachName = useCoachName();
     const look = useMemo(() => ({
-        className: 'chat-look pb-[3px] bg-[var(--chat-surface)] border-[var(--bubble-line)] backdrop-blur-none',
+        className: 'chat-look pb-[3px] bg-[var(--chat-surface)] border-[var(--bubble-line)]',
         style: chatThemeVars(theme, mode, pictureUrl) as CSSProperties,
     }), [theme, mode, pictureUrl]);
     return (

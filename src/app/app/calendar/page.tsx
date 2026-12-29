@@ -11,7 +11,7 @@ import { useSearchParams } from 'next/navigation';
 import { cn } from '@/lib/utils';
 
 import { MiniCalendar } from '@/components/calendar/mini-calendar';
-import { CalendarOnPhoneBar, PhoneCalendarLine } from '@/components/calendar/phone-calendar-bars';
+import { CalendarEnd, calendarGround, CalendarOnPhoneBar, PhoneCalendarLine } from '@/components/calendar/phone-calendar-bars';
 import { useAboveKeyboard } from '@/hooks/use-above-keyboard';
 import { useIsPhone } from '@/hooks/use-is-phone';
 import { useCoachName } from '@/hooks/use-coach-name';
@@ -404,6 +404,7 @@ function CalendarPageInner() {
         : format(selectedDate, 'MMMM d, yyyy');
     return (
         <div className="h-full w-full bg-transparent text-[var(--text-primary)] overflow-hidden flex flex-col relative max-md:[--screen-edge:env(safe-area-inset-bottom)]">
+            <CalendarEnd theme={theme} mode={mode} />
             {!theme && (
                 <>
                     {/* Dark-only overlay (removed for light mode to show ambient glows) */}
@@ -609,7 +610,7 @@ function CalendarPageInner() {
                 {/* Grid Area */}
                 <main className="flex-1 overflow-hidden relative"
                     // It is this that is as tall as what can be seen. The grid scrolls over it.
-                    style={theme ? { background: 'var(--cal-background)' } : undefined}>
+                    style={calendarGround(theme)}>
                     {/* Empty State for Day view (any empty day) */}
                     {viewMode === 'day' && viewDayBlocks.length === 0 && loadPhase === 'done' && (
                         <motion.div

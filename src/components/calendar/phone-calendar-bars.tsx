@@ -3,10 +3,11 @@
 import { useEffect, useMemo, useState, type CSSProperties, type RefObject } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Download, Layout, Palette, RotateCcw, Zap } from 'lucide-react';
-import { PhoneBarActions } from '@/components/navigation/phone-bar';
+import { PhoneBarActions, ScreenEnd } from '@/components/navigation/phone-bar';
 import { calendarThemeVars, type CalendarTheme } from '@/lib/calendar-themes';
 import type { ChatMode } from '@/lib/chat-themes';
 import { shortDate } from '@/lib/calendar/short-date';
+import { chatEnd } from '@/lib/theme-end';
 import { cn } from '@/lib/utils';
 import { MiniCalendar } from './mini-calendar';
 
@@ -20,6 +21,14 @@ export function useBarLook(theme: CalendarTheme | null, mode: ChatMode) {
         style: { ...calendarThemeVars(theme, mode), background: 'var(--color-bg-primary)' } as CSSProperties,
     } : undefined), [theme, mode]);
 }
+
+/** The colour in which the calendar ends at the bottom of a phone. */
+export const CalendarEnd = ({ theme, mode }: { theme: CalendarTheme | null; mode: ChatMode }) =>
+    <ScreenEnd colour={theme ? chatEnd(theme, mode) : 'var(--color-bg-secondary)'} />;
+
+/** What lies behind the hours. On a phone it runs into the colour at the end. */
+export const calendarGround = (theme: CalendarTheme | null): CSSProperties =>
+    ({ background: `var(--run-out-layer,) ${theme ? 'var(--cal-background)' : 'var(--cal-ground, none)'}` });
 
 interface CalendarOnPhoneBarProps {
     theme: CalendarTheme | null;
