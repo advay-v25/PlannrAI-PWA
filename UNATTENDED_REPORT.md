@@ -688,3 +688,41 @@ Prompt 89, 30 Dec 2026. Only on a computer with a mouse. A phone does not load a
 ### Try this
 
 Rest the mouse on Goals for a moment. Open Goals, go back Home, and do it again: now you see the page as you left it.
+
+## 20. Get Started goes into the logo, and Home comes out of it
+
+Prompt 90, 30 Dec 2026.
+
+### What was built
+
+- **One logo**, drawn in the page itself: in the middle of the rotating symbols, on the sign-in card (in place of the orange star), and on the screen in between. It is in the first HTML everywhere.
+- **The front page zooms out** in 1.5 seconds, once per visit. Any scroll, key or press ends it, and the press still counts. Without JavaScript the page is complete.
+- **Both Get Started buttons** pull the page into the logo. Further down the page the logo comes from above to get it. A new tab with cmd-click works as before.
+- **The logo stays** until the next page is there, in a layer that outlives the pages. After 8 seconds there is a message with **Try again** under it.
+- **Signed in**: straight to Home, which comes out of the logo. **Not signed in**: the card comes out of it and goes back in after a successful sign-in. A wrong password moves nothing. Onboarding and "verify your email" fade in.
+- **Opening `/app`** starts with the logo, at least 0.6 seconds. The screen with "PLANNRAI OS" is gone.
+- **Going to Home from the menu** shows the last day you saw at once, or an outline the first time. No loading screen any more.
+
+### Chosen
+
+- After signing in, the app opens without loading everything anew, so the logo cannot blink. The exception: if anything of an account was open in that tab before, or the browser still had an old session, it does load anew, so that nothing of one account is left for another.
+- With the light theme the ground goes from the dark front page to the light app while the logo waits. That is the moment the page behind it changes.
+- During the zoom the thin tails on the rings and the frosted glass are left out, and come in after it. With them the zoom ran at 34 pictures a second on a sharp laptop screen, without them at 56.
+- "Your review of yesterday is ready" keeps its own way of appearing and does not fly with the rest.
+- Someone who has not confirmed their email gets to that page as before, without the movement: the sign-in did not succeed.
+- All sections are one commit, `258410e`, since none of them works without the others.
+
+### What was checked
+
+- `npm test`: 1360 passed (13 new). `tsc --noEmit`: clean. Production build: ok, in a copy.
+- Every picture the browser drew, not only one per 100 ms, at 1280x760 and 390x844, light and dark, with a made-up backend: from the press until Home has landed the logo is in all of them (for the lower button: from when it comes into view, about a tenth of a second after the press). Same for signing in by email and for opening the app.
+- Pictures a second: 53 to 60 in all movements, also with the processor four times slower. The longest gap was 39 ms.
+- Home's data after 0.1, 3 and 20 seconds and failing; pressing twice; Back from the sign-in; an old session; Google and back; a new person; a press while Home still flies; reduced motion. After landing nothing is left on the elements, the phone's menu sticks and the page scrolls.
+
+### Not possible here
+
+- The real Google page and a real iPhone. Google was replaced by an empty page.
+
+### Try this
+
+Open the front page in a private window. It zooms out. Press Get Started, sign in, and watch the logo: it should never leave the screen until Home has come out of it. Do it again while signed in, once with the button at the bottom. On your iPhone, once it is published, remove the PlannrAI icon and add it again.
