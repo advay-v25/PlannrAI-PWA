@@ -882,10 +882,9 @@ const hasStrip = ({ travel }: Pick<ReturnType<typeof partsOf>, 'travel'>) => tra
 
 const lookOf = (block: any, parts: ReturnType<typeof partsOf>, size: GridSize) => {
     return cn(
-        // Isolated in a theme, as the blur does without one: a short block runs on under the next
-        "rounded-xl overflow-hidden flex flex-col themed:isolate backdrop-blur-xl shadow-lg",
+        // Isolated: a short block runs on under the next. No blur: a week has a hundred of them, and nothing shows through
+        "rounded-xl overflow-hidden flex flex-col isolate shadow-lg",
         size.isPhone && hasStrip(parts) ? SEE_THROUGH : surfaceOf(block),
-        size.isPhone && 'isolate',
         STATUS_STYLES[block.status] || '',
         // A long press moves it, so it selects nothing
         size.isPhone && 'select-none [-webkit-touch-callout:none]',

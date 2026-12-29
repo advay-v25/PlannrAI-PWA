@@ -1204,6 +1204,8 @@ textarea::placeholder {
   mask: linear-gradient(105deg, #000 42%, rgb(0 0 0 / 0.5) 50%, #000 58%) 0 0 / 300% 100%;
   animation: skeleton-light 1.8s linear infinite;
 }
+/* The light moves over a layer that is painted once */
+.handoff-skeleton:not(.is-quiet, .handoff-out) > * { will-change: transform; }
 /* At first only what the page has in any case, like its title */
 .handoff-skeleton.is-quiet {
   visibility: hidden;
@@ -1685,6 +1687,9 @@ textarea::placeholder {
 @media (max-width: 767px) {
   .liquid-glass,
   .calendar-look .liquid-glass { --strength: 16px; }
+  /* Nothing moves under the open menu, and its words have to be readable over any theme */
+  .phone-menu .liquid-glass,
+  .phone-menu.liquid-glass { --strength: 26px; }
   .page-scroll [class*='backdrop-blur']:not(.fixed),
   .page-scroll :is(.glass, .glass-card, .glass-panel, .glass-panel-elevated),
   .fixed.inset-0[class*='backdrop-blur'] :is([class*='backdrop-blur'], .glass, .glass-card, .glass-panel, .glass-panel-elevated) {
