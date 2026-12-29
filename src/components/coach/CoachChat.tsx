@@ -28,7 +28,7 @@ import { CoachBackdrop, CoachBar } from './CoachFrame';
 import { ChatThemePanel } from './ChatThemePanel';
 import { CoachMessageBubble, DonnaAvatar, DonnaRow, TypingBubble } from './CoachMessageBubble';
 import { CoachOptions } from './CoachOptions';
-import { ConfirmationModal } from './ConfirmationModal';
+import { ConfirmDialog, confirmFirst } from '@/components/ui/confirm-dialog';
 import { CHIP, ProactiveBanner } from './ProactiveBanner';
 import { QuickCards } from './QuickCards';
 
@@ -252,7 +252,7 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
     };
 
     const deleteChat = async (id: string) => {
-        if (!window.confirm("Delete this chat? This can't be undone.")) return;
+        if (!await confirmFirst({ title: 'Delete this chat?', text: "This can't be undone.", action: 'Delete' })) return;
         try {
             await apiClient.delete<any>(`/api/coach/conversations?id=${id}`);
             setChats(prev => prev.filter(c => c.id !== id));
@@ -580,8 +580,8 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
             </div>
 
             {asking && (
-                <ConfirmationModal
-                    warning={asking.option.tradeoff.warning}
+                <ConfirmDialog
+                    text={asking.option.tradeoff.warning}
                     onCancel={() => setAsking(null)}
                     onConfirm={() => {
                         setAsking(null);

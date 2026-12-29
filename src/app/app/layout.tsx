@@ -13,6 +13,7 @@ import { useUserStore } from '@/stores';
 import { createClient } from '@/lib/supabase/client';
 import { QuickCaptureFAB } from '@/components/home/quick-capture-fab';
 import { ErrorBoundary } from '@/components/error-boundary';
+import { ConfirmHost } from '@/components/ui/confirm-dialog';
 import { RealtimeSync } from '@/components/realtime-sync';
 import { isDailyReview, isOpenItem, MENU_ITEMS } from '@/components/navigation/menu-items';
 import { MenuLink, useChosenPage } from '@/components/navigation/menu-link';
@@ -228,6 +229,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 </main>
             </div>
             {isHome && <QuickCaptureFAB />}
+            <ConfirmHost />
         </div>
         </ErrorBoundary>
     );

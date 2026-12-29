@@ -87,7 +87,7 @@ function useColorLabels() {
 /** Only the browser can clean it. On the server there is no more than the skeleton, which has none. */
 const cleanHtml = (html: string) => (DOMPurify.isSupported ? DOMPurify.sanitize(html) : '');
 
-type Todos = Pick<ReturnType<typeof useTodos>, 'todos' | 'addTodo' | 'updateTodo' | 'deleteTodo' | 'reorderTodos'>;
+type Todos = Pick<ReturnType<typeof useTodos>, 'todos' | 'addTodo' | 'updateTodo' | 'deleteTodo' | 'deleteTodoWithUndo' | 'reorderTodos'>;
 
 const nothing = async () => {};
 /** Nobody sees these: only their shape. */
@@ -95,7 +95,7 @@ const STAND_IN: Todos = {
     todos: ([['teal', 4], ['purple', 2], ['orange', 1], ['blue', 2], ['pink', 1]] as const).flatMap(([color, count]) => Array.from({ length: count }, (_, i) => ({
         id: `${color}-${i}`, title: i % 2 ? 'Ask about trains' : 'Repeat chapter 4', description: `[color:${color}] `, is_completed: false, created_at: '2026-01-05T09:00:00Z', order_index: i,
     }))),
-    addTodo: nothing, updateTodo: nothing, deleteTodo: nothing, reorderTodos: nothing,
+    addTodo: nothing, updateTodo: nothing, deleteTodo: nothing, deleteTodoWithUndo: nothing, reorderTodos: nothing,
 };
 
 export const BoardSkeleton = () => <Blank className="h-full"><Board {...STAND_IN} /></Blank>;
@@ -117,7 +117,7 @@ export function MindspaceBoard() {
     );
 }
 
-function Board({ todos, addTodo, updateTodo, deleteTodo, reorderTodos }: Todos) {
+function Board({ todos, addTodo, updateTodo, deleteTodo, deleteTodoWithUndo, reorderTodos }: Todos) {
     const { labels, updateLabel } = useColorLabels();
     
     // Quick Add State
@@ -528,7 +528,7 @@ function Board({ todos, addTodo, updateTodo, deleteTodo, reorderTodos }: Todos) 
                                     todos={col.todos}
                                     onUpdateLabel={updateLabel}
                                     updateTodo={updateTodo}
-                                    deleteTodo={deleteTodo}
+                                    deleteTodo={deleteTodoWithUndo}
                                 />
                             ))}
                         </div>
@@ -604,7 +604,7 @@ function Board({ todos, addTodo, updateTodo, deleteTodo, reorderTodos }: Todos) 
                                                     <RotateCcw className="w-4 h-4" />
                                                 </button>
                                                 <button 
-                                                    onClick={() => deleteTodo(todo.id)}
+                                                    onClick={() => deleteTodoWithUndo(todo.id)}
                                                     className="p-2 bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white rounded-lg opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all shrink-0"
                                                     title="Delete note"
                                                 >

@@ -117,9 +117,20 @@ export default function CommitmentsManager({ commitments, hasFailed, loadCommitm
             toast.error(error.message || 'Failed to remove commitment');
             return;
         }
-        toast.success('Commitment removed');
-        loadCommitments();
-        if (typeof window !== 'undefined') dispatchAppEvent({ type: 'calendar-refresh' });
+        const refresh = () => {
+            loadCommitments();
+            dispatchAppEvent({ type: 'calendar-refresh' });
+        };
+        refresh();
+        // It was only switched off, so on again is all of it
+        toast.success('Commitment removed', {
+            duration: 8000,
+            action: {
+                label: 'Undo',
+                onClick: () => void apiClient.schedule.updateCommitment({ id, is_active: true })
+                    .then(refresh, () => toast.error('Could not put the commitment back')),
+            },
+        });
     };
 
     const startEdit = (c: any) => {

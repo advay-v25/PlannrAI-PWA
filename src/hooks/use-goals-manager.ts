@@ -1,6 +1,7 @@
 import { useState, useMemo, useCallback } from 'react';
 import { useGoalsStore, useUserStore } from '@/stores'; // Assuming these exist
 import { apiClient } from '@/lib/api-client';
+import { confirmFirst } from '@/components/ui/confirm-dialog';
 import { useToast } from '@/components/ui/toast';
 import type { Goal } from '@/types/database';
 import type { GoalThisWeek } from '@/lib/goals/week-percent';
@@ -71,7 +72,7 @@ export function useGoalsManager() {
     };
 
     const handleDeleteGoal = async (id: string) => {
-        if (!confirm('Are you sure you want to delete this goal? This action cannot be undone.')) return;
+        if (!await confirmFirst({ title: 'Delete this goal?', text: "Its blocks that are not done yet go too. This can't be undone.", action: 'Delete' })) return;
 
         removeGoal(id);
 

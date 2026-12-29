@@ -16,6 +16,12 @@ export interface TodoItem {
     order_index?: number;
 }
 
+/** How long a deleted note can be put back. */
+export const UNDO_MS = 6000;
+/** Notes that are off the screen, and only gone from the server when the time for Undo is over. */
+const leaving = new Map<string, () => Promise<void>>();
+const deleteTheRest = () => { for (const finish of [...leaving.values()]) void finish(); };
+
 export function useTodos() {
     const [todos, setTodos] = useState<TodoItem[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -35,7 +41,7 @@ export function useTodos() {
         try {
             const data = await apiClient.get<TodoItem[]>('/api/todos');
             if (data) {
-                setTodos(Array.isArray(data) ? data : []);
+                setTodos(Array.isArray(data) ? data.filter(note => !leaving.has(note.id)) : []);
             }
             setIsLoading(false);
         } catch (e) {
@@ -119,6 +125,52 @@ export function useTodos() {
         dispatchAppEvent({ type: 'calendar-refresh' });
     };
 
+    /** At once off the screen, with Undo. The server only hears of it when that is over, so that everything can come back. */
+    const deleteTodoWithUndo = (todoId: string) => {
+        const note = todos.find(t => t.id === todoId);
+        if (!note || leaving.has(todoId)) return;
+        const putBack = () => setTodos(prev => prev.some(t => t.id === todoId) ? prev : [...prev, note]);
+        const timer = setTimeout(() => void finish(), UNDO_MS);
+        let isDecided = false;
+        const finish = async () => {
+            if (isDecided) return;
+            isDecided = true;
+            clearTimeout(timer);
+            toast.dismiss(shown);
+            try {
+                // The page may be closing
+                await apiClient.post('/api/todos', { action: 'delete_todo', todoId }, { keepalive: true });
+                dispatchAppEvent({ type: 'calendar-refresh' });
+            } catch (e) {
+                console.error('Failed to delete note:', e);
+                putBack();
+                toast.error('The note could not be deleted. It is back where it was.');
+            } finally {
+                leaving.delete(todoId);
+            }
+        };
+        const undo = () => {
+            if (isDecided) return;
+            isDecided = true;
+            clearTimeout(timer);
+            leaving.delete(todoId);
+            putBack();
+        };
+        leaving.set(todoId, finish);
+        setTodos(prev => prev.filter(t => t.id !== todoId));
+        const shown = toast('Note deleted', { duration: UNDO_MS, action: { label: 'Undo', onClick: undo } });
+    };
+
+    // Whoever leaves the notes or the app has decided
+    useEffect(() => {
+        const onHidden = () => { if (document.hidden) deleteTheRest(); };
+        document.addEventListener('visibilitychange', onHidden);
+        return () => {
+            document.removeEventListener('visibilitychange', onHidden);
+            deleteTheRest();
+        };
+    }, []);
+
     const reorderTodos = async (reorderedTodos: TodoItem[]) => {
         // The columns sort by this, so it has to be the new one at once
         const placed = reorderedTodos.map((t, index) => ({ ...t, order_index: index }));
@@ -135,6 +187,7 @@ export function useTodos() {
         toggleTodo,
         updateTodo,
         deleteTodo,
+        deleteTodoWithUndo,
         reorderTodos
     };
 }
