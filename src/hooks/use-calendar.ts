@@ -37,7 +37,7 @@ function withChanges<B extends ScheduleBlock>(block: B, changes: Partial<Schedul
 
 export function useCalendar(initialDate: Date = new Date()) {
     const router = useRouter();
-    const { showToast } = useToast();
+    const { showToast, showSuccess } = useToast();
 
     // View State
     const [selectedDate, setSelectedDate] = useState(initialDate);
@@ -189,8 +189,9 @@ export function useCalendar(initialDate: Date = new Date()) {
         }));
 
         try {
-            await apiClient.schedule.moveBlock(id, targetDate, newStart, newEnd);
-            showToast("Block moved", "success");
+            const moved = await apiClient.schedule.moveBlock(id, targetDate, newStart, newEnd);
+            const token = moved?.undo_token;
+            showSuccess("Block moved", token ? () => void undoMove(token) : undefined);
         } catch (e: any) {
             // Revert only this block, leaving any other in-flight optimistic
             // updates untouched.
@@ -217,6 +218,16 @@ export function useCalendar(initialDate: Date = new Date()) {
             }
             showToast(e.message || e.data?.error?.message || "Failed to move block", "error");
         }
+    };
+
+    const undoMove = async (token: string) => {
+        try {
+            await apiClient.post('/api/calendar/undo', { token, keep_newer: true });
+            showToast("Moved back", "success");
+        } catch (e: any) {
+            showToast(e.message || "Failed to undo", "error");
+        }
+        await loadData();
     };
 
     /** False when the change was refused, for example because something is already at the new time. */

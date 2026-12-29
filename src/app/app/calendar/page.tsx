@@ -480,7 +480,7 @@ function CalendarPageInner() {
                                             animate={{ opacity: 1, y: 0, scale: 1 }}
                                             exit={{ opacity: 0, y: -10, scale: 0.95 }}
                                             transition={{ duration: 0.15, ease: "easeOut" }}
-                                            className="absolute top-full left-0 mt-2 z-50 origin-top-left themed:w-64 themed:p-3 themed:rounded-2xl themed:border themed:border-[var(--bubble-line)] themed:bg-[var(--color-bg-primary)] themed:shadow-2xl"
+                                            className="absolute top-full left-0 mt-2 z-50 origin-top-left w-64 p-3 rounded-2xl border border-[var(--glass-border)] themed:border-[var(--bubble-line)] bg-[var(--color-bg-primary)] shadow-2xl"
                                         >
                                             <MiniCalendar 
                                                 selectedDate={selectedDate} 

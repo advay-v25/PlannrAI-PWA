@@ -36,7 +36,7 @@ export const GET = secureApiRoute(
                 return query.order('sort_order', { ascending: true }).order('created_at', { ascending: false });
             })(),
             // 2. Anchors (Commitments)
-            supabase.from('commitments').select('days_of_week, start_time, end_time, travel_time_before, travel_time_after').eq('user_id', context.userId),
+            supabase.from('commitments').select('days_of_week, start_time, end_time, travel_time_before, travel_time_after').eq('user_id', context.userId).eq('is_active', true),
             // 3. What the planner builds a day from: Settings, then the profile
             supabase.from('profiles').select('*').eq('id', context.userId).maybeSingle(),
             supabase.from('profile_preferences').select('*').eq('user_id', context.userId).maybeSingle(),

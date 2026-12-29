@@ -20,8 +20,8 @@ import { PriorityBlocks, PriorityMark } from '@/components/goals/priority-blocks
 import { ValueSlider } from '@/components/ui/value-slider';
 import { PRO_ENABLED } from '@/lib/featureFlags';
 import { importanceOf } from '@/lib/goals/importance';
-import { targetOf, targetUpdate, type Target as GoalTarget } from '@/lib/goals/target';
-import { DAYS, daysSpoken, MINUTES, minutesSpoken } from '@/lib/motion/slider';
+import { minutesRange, targetOf, targetUpdate, type Target as GoalTarget } from '@/lib/goals/target';
+import { DAYS, daysSpoken, minutesSpoken } from '@/lib/motion/slider';
 import { weekPercent, type GoalThisWeek } from '@/lib/goals/week-percent';
 import type { Goal } from '@/types/database';
 
@@ -245,7 +245,7 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
                                             </span>
                                         </div>
                                         <ValueSlider
-                                            range={MINUTES}
+                                            range={minutesRange(goal)}
                                             value={target.minutes}
                                             onChange={minutes => move({ minutes })}
                                             onCommit={minutes => saveTarget({ minutes })}

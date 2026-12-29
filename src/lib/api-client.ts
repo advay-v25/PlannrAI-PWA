@@ -365,7 +365,7 @@ export const apiClient = {
                 }),
 
             moveBlock: (id: string, newDate: string, newStart: string, newEnd: string, resolution_strategy?: string) =>
-                this.post('/api/calendar/move-block', { block_id: id, new_date: newDate, new_start_time: newStart, new_end_time: newEnd, resolution_strategy }),
+                this.post<{ success: boolean; undo_token?: string | null }>('/api/calendar/move-block', { block_id: id, new_date: newDate, new_start_time: newStart, new_end_time: newEnd, resolution_strategy }),
 
             deleteBlock: (id: string) =>
                 this.post('/api/patch/apply', {

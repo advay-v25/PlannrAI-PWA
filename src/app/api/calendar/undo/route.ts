@@ -9,6 +9,8 @@ import { z } from 'zod';
 
 const UndoBodySchema = z.object({
     token: z.string().optional(), // Direct patch_run ID returned by coach apply
+    /** With a token: leave it, with a reason, if something was changed since. */
+    keep_newer: z.boolean().optional(),
     version_id: z.string().uuid().optional(),
     range: z.object({
         start: z.string(),
@@ -24,7 +26,7 @@ export const POST = secureApiRoute(
             return apiError('Invalid undo request', 400, parsed.error.format());
         }
 
-        const { token, version_id, range } = parsed.data;
+        const { token, keep_newer, version_id, range } = parsed.data;
         const userId = context.user?.id || context.userId;
 
         if (!userId) {
@@ -37,7 +39,8 @@ export const POST = secureApiRoute(
         if (token) {
             try {
                 const { PatchService: PS } = await import('@/lib/services/patch-service');
-                const result = await PS.undoPatch(userId, token, supabase);
+                const result = await PS.undoPatch(userId, token, supabase, { keepNewer: keep_newer });
+                if (result.conflict) return apiError(result.conflict, 409);
                 if (!result.success) return apiError('Nothing to undo or already reverted', 400);
                 return apiSuccess({ success: true, changes: result.changes });
             } catch (err: any) {
