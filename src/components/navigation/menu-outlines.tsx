@@ -1,6 +1,5 @@
 'use client';
 
-import { format } from 'date-fns';
 import { Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { SettingsSkeleton } from '@/app/app/settings/_components/sections';
@@ -11,41 +10,21 @@ import { DailyReviewFrame, DaySkeleton } from '@/components/daily-review/daily-r
 import { GoalSection } from '@/components/goals/goal-section';
 import { GoalsFrame } from '@/components/goals/goals-frame';
 import { GoalsSkeleton, LoadCardSkeleton } from '@/components/goals/goals-skeleton';
-import { HomeLayout } from '@/components/home/home-layout';
+import { HomeOutline } from '@/components/home/home-outline';
 import { BoardSkeleton } from '@/components/todos/MindspaceBoard';
 import { MindspaceFrame } from '@/components/todos/MindspaceFrame';
 import { GlassButton } from '@/components/ui/glass-button';
 import { Still } from '@/components/ui/handoff';
 import { PageBackground } from '@/components/ui/PageBackground';
-import { SkeletonCard, SkeletonLine } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { useGoalsStore } from '@/stores';
 
 const nothing = () => {};
 
-/** Home has no outline of its own: it starts with the start of the app. */
 const Home = () => (
     <>
         <PageBackground variant="aurora" intensity="strong" />
-        <HomeLayout
-            header={
-                <>
-                    <h1 className="text-4xl font-bold text-[var(--text-primary)] tracking-tight">Today</h1>
-                    <p className="text-sm text-[var(--text-tertiary)] font-mono mt-1">{format(new Date(), 'EEEE, MMMM do')}</p>
-                </>
-            }
-            commandCenter={
-                <Shape><SkeletonCard className="p-8 space-y-6">
-                    <SkeletonLine className="w-64 h-7" />
-                    <SkeletonLine className="w-80" />
-                    <div className="flex gap-4"><SkeletonLine className="w-40 h-12 rounded-xl" /><SkeletonLine className="w-40 h-12 rounded-xl" /></div>
-                </SkeletonCard></Shape>
-            }
-            energyCheckin={<SkeletonCard className="h-24" />}
-            dashboardCards={<div className="grid grid-cols-3 gap-4">{[0, 1, 2].map(i => <SkeletonCard key={i} className="h-40" />)}</div>}
-            timeline={<SkeletonCard className="h-64" />}
-            insights={null}
-        />
+        <Shape><HomeOutline /></Shape>
     </>
 );
 

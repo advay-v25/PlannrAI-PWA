@@ -5,6 +5,7 @@ import { Toaster } from "sonner";
 import { ApiDiagnostics } from "@/components/debug/api-diagnostics";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { ThemeProvider } from "@/components/theme-provider";
+import { LogoLayer } from "@/components/brand/logo-layer";
 
 export const metadata: Metadata = {
   title: "PlannrAI - Build when you want, adapt when you need",
@@ -61,6 +62,7 @@ export default function RootLayout({
           storageKey="plannrai-theme"
         >
           <GlobalInputSanitizer />
+          <LogoLayer />
           <ToastProvider>
             {children}
             <ApiDiagnostics />

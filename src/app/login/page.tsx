@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -8,7 +8,9 @@ import { createClient } from '@/lib/supabase/client';
 import { StaticGlassCard as GlassCard } from '@/components/ui/glass-card';
 import { GlassButton } from '@/components/ui/glass-button';
 import { GlassInput } from '@/components/ui/glass-input';
-import { Mail, Sparkles, ArrowRight, Check, Lock } from 'lucide-react';
+import { LogoCore } from '@/components/brand/logo-core';
+import { expect, holdStill, landFrom, leaveInto, mayStay } from '@/lib/logo-journey';
+import { ArrowRight, Lock } from 'lucide-react';
 
 export default function LoginPage() {
     const [email, setEmail] = useState('');
@@ -18,6 +20,40 @@ export default function LoginPage() {
     const [error, setError] = useState('');
     const router = useRouter();
     const supabase = createClient();
+    const card = useRef<HTMLDivElement>(null);
+    const logo = () => card.current?.querySelector<HTMLElement>('[data-logo]') ?? null;
+    const comeOut = () => landFrom(() => (card.current ? [card.current] : []), logo);
+
+    useEffect(() => { void comeOut(); }, []);
+
+    // Back from Google, with this page as it was left
+    useEffect(() => {
+        const onShow = (e: PageTransitionEvent) => { if (e.persisted) setIsLoading(false); };
+        window.addEventListener('pageshow', onShow);
+        return () => window.removeEventListener('pageshow', onShow);
+    }, []);
+
+    const goIn = () => {
+        // Lets the keyboard of a phone go
+        (document.activeElement as HTMLElement | null)?.blur();
+        return leaveInto({ logo: logo(), parts: card.current ? [card.current] : [] });
+    };
+
+    /** The card goes into the logo, and the logo stays until the next page is there. */
+    const leave = async (to: string) => {
+        const canStay = mayStay();
+        if (canStay) router.prefetch(to);
+        if (!await goIn()) return;
+        expect(() => window.location.assign(to));
+        if (canStay) {
+            router.push(to);
+            // Whatever was fetched before the sign-in no longer holds
+            router.refresh();
+        } else {
+            await holdStill();
+            window.location.href = to;
+        }
+    };
 
     const handleEmailAuth = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -45,7 +81,7 @@ export default function LoginPage() {
                     password,
                 });
                 if (error) throw error;
-                window.location.href = '/app';
+                await leave('/app');
             } else {
                 const { error } = await supabase.auth.signUp({
                     email,
@@ -59,11 +95,11 @@ export default function LoginPage() {
                 // If "Confirm Email" is disabled in Supabase, this will log them in immediately.
                 const { data: { session } } = await supabase.auth.getSession();
                 if (session) {
-                    window.location.href = '/onboarding';
+                    await leave('/onboarding');
                 } else {
                     // If email verification is on, Supabase will return an empty session.
                     // Direct users to check inbox.
-                    window.location.href = '/verify-email';
+                    await leave('/verify-email');
                 }
             }
         } catch (err: any) {
@@ -77,7 +113,6 @@ export default function LoginPage() {
             }
 
             setError(err.message || 'Authentication failed');
-        } finally {
             setIsLoading(false);
         }
     };
@@ -99,6 +134,8 @@ export default function LoginPage() {
                 throw new Error(errorData.error || 'Too many requests. Please try again later.');
             }
 
+            if (!await goIn()) return;
+            expect(() => window.location.assign('/login'));
             const { error } = await supabase.auth.signInWithOAuth({
                 provider: 'google',
                 options: {
@@ -116,24 +153,20 @@ export default function LoginPage() {
             console.error('[Auth Error - Google OAuth]:', err);
             setError(err.message || 'Failed to sign in with Google');
             setIsLoading(false);
+            // If it had gone in already, it is there again
+            void comeOut();
         }
     };
 
     return (
         <div suppressHydrationWarning className="phone-sizes min-h-visible flex items-center justify-center p-4 bg-[var(--color-bg-primary)] dark:bg-gradient-to-b dark:from-[#1a0a00] dark:via-neutral-950 dark:to-neutral-950 overflow-hidden relative">
-            <div className="w-full max-w-md relative z-10">
+            <div ref={card} className="w-full max-w-md relative z-10">
                 <GlassCard variant="glow" padding="lg" className="shadow-2xl">
                     <div className="relative z-10">
                         {/* Logo & Title */}
                         <div className="text-center mb-8 max-md:mb-4">
-                            <motion.div
-                                initial={{ scale: 0 }}
-                                animate={{ scale: 1 }}
-                                transition={{ delay: 0.2, type: 'spring', stiffness: 200 }}
-                                className="inline-flex items-center justify-center w-16 max-md:w-12 h-16 max-md:h-12 rounded-2xl bg-orange-500/20 mb-4 border border-orange-500/30"
-                            >
-                                <Sparkles className="w-8 h-8 text-orange-500" />
-                            </motion.div>
+                            {/* A smaller glow: the card ends close by */}
+                            <LogoCore className="w-16 max-md:w-12 h-16 max-md:h-12 mx-auto mb-4 [--halo:-42%]" />
 
                             <h1 className="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-[var(--text-primary)] to-[var(--text-secondary)] mb-2">
                                 Welcome to PlannrAI

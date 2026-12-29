@@ -479,6 +479,49 @@ body::before {
   .heartbeat-window { opacity: 0.7; -webkit-mask-image: none; mask-image: none; }
 }
 
+/* PlannrAI's logo: src/components/brand/logo-core.tsx. As large as its box, with a glow that goes past it. */
+.logo-core { position: relative; }
+.logo-core > * { position: absolute; }
+.logo-halo {
+  inset: var(--halo, -114%);
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side, rgba(139, 92, 246, 0.6) 28%, rgba(88, 28, 135, 0.28) 48%, rgba(88, 28, 135, 0.1) 68%, transparent);
+}
+.logo-orb {
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 38%, #7c3aed, #4c1d95 52%, #2e1065);
+  box-shadow: inset 0 0 14px rgba(255, 255, 255, 0.28);
+}
+.logo-core > svg { left: 28%; top: 28%; width: 44%; height: 44%; }
+
+/* The logo that stays while one page makes way for another: src/lib/logo-journey.ts */
+.logo-layer { position: fixed; inset: 0; z-index: 9000; overflow: hidden; }
+.logo-layer[data-state='idle'] { display: none; }
+.logo-layer[data-state='landing'] { pointer-events: none; }
+.logo-ground { position: absolute; inset: 0; background: var(--color-bg-primary); }
+.logo-body {
+  --logo: 140px;
+  position: absolute;
+  left: calc(50% - var(--logo) / 2);
+  top: calc(50% - var(--logo) / 2);
+  width: var(--logo);
+  height: var(--logo);
+  will-change: transform;
+}
+@media (max-width: 767px) { .logo-body { --logo: 84px; } }
+.logo-breath { width: 100%; height: 100%; }
+.logo-layer.is-breathing .logo-breath { animation: logo-breath 1.3s ease-in-out infinite; }
+@keyframes logo-breath { 50% { transform: scale(1.07); } }
+.logo-ring { position: absolute; inset: -300%; border-radius: 50%; border: 2px solid #c084fc; opacity: 0; }
+.logo-note { position: absolute; top: calc(50% + 100px); inset-inline: 16px; display: flex; justify-content: center; }
+/* From the home screen the front page only leads on to the app */
+.to-the-app .logo-layer { display: block; }
+/* While a part of a page flies, it is not worked out anew for every picture */
+.is-flying { will-change: transform, opacity; box-shadow: none !important; transition: none !important; }
+.is-flying,
+.is-flying * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+
 /*
  * The previews in the menu of a computer: src/components/navigation/menu-preview.tsx. The panel grows out of the word
  * the mouse rests on, glides to the next one, and shrinks back into the last.
@@ -526,10 +569,23 @@ body::before {
   to { transform: rotate(calc(var(--from, 0deg) + 360deg)); }
 }
 .star-core { animation: star-core 4s ease-in-out infinite; }
-@keyframes star-core {
-  0%, 100% { transform: scale(1); opacity: 0.95; }
-  50% { transform: scale(1.02); opacity: 1; }
+@keyframes star-core { 50% { transform: scale(1.02); } }
+/*
+ * It opens a little too close and pulls back. The page's own first script sets .intro on <html>, once per visit, and
+ * takes it off again. Without scripts the page is simply there.
+ */
+.intro .intro-page { animation: intro-page 1.5s cubic-bezier(0.16, 0.8, 0.24, 1) both; }
+.intro .intro-sky { animation: intro-sky 1.5s cubic-bezier(0.16, 0.8, 0.24, 1) both; }
+/* Glass sees nothing of the sky through a layer that fades in, and the tails need a full-size step each: too much to scale */
+.intro .intro-page * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.orbit-tail { transition: opacity 700ms ease-out; }
+.intro .orbit-tail { opacity: 0; visibility: hidden; transition: none; }
+@keyframes intro-page { from { transform: scale(1.55); opacity: 0; } 45% { opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes intro-sky { from { transform: scale(1.12); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .intro .intro-page { animation: intro-fade 300ms ease-out both !important; }
 }
+@keyframes intro-fade { from { opacity: 0; } }
 /* A purple disc of 1000px blurred by 120px, as the gradient that it comes to */
 .orbit-bloom {
   background: radial-gradient(circle, rgba(147, 51, 234, 0.1000) 0px, rgba(147, 51, 234, 0.1000) 86px, rgba(147, 51, 234, 0.0997) 172px, rgba(147, 51, 234, 0.0978) 258px, rgba(147, 51, 234, 0.0903) 344px, rgba(147, 51, 234, 0.0720) 430px, rgba(147, 51, 234, 0.0447) 516px, rgba(147, 51, 234, 0.0198) 602px, rgba(147, 51, 234, 0.0059) 688px, rgba(147, 51, 234, 0.0011) 774px, rgba(147, 51, 234, 0.0001) 860px);

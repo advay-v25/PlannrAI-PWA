@@ -1,6 +1,8 @@
 'use client';
 
-import { BootScreen } from '@/components/home/boot-screen';
+import { HomeOutline } from '@/components/home/home-outline';
+import { Handoff, useLoad } from '@/components/ui/handoff';
+import { arrived, isUnderWay, landFrom, showProblem, useJourney } from '@/lib/logo-journey';
 import { BusyLabel } from '@/components/ui/busy-label';
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
@@ -22,20 +24,31 @@ import { useUserStore } from '@/stores';
 import { NotificationScheduler } from '@/components/home/notification-scheduler';
 import { DaySweep } from '@/components/home/day-sweep';
 
+/** Home as it was last seen, for going back to it. Gone with a full page load, like everything else of an account. */
+interface LastSeen { day: string; data: any; stateData: any; briefing?: string; briefingTone?: string; priorities: string[]; proactiveSuggestion: any }
+let lastSeen: LastSeen | null = null;
+const lastOfToday = () => (lastSeen?.day === format(new Date(), 'yyyy-MM-dd') ? lastSeen : null);
+
+const landing = () => [...document.querySelectorAll('[data-land]')] as HTMLElement[];
+
 export default function HomePage() {
     const router = useRouter();
     const { profile } = useUserStore();
-    const [data, setData] = useState<any>(null);
-    const [stateData, setStateData] = useState<any>(null);
+    // The app was opened, or someone came in through the logo: Home comes out of it
+    const [isFromLogo] = useState(isUnderWay);
+    const phase = useJourney(state => state.phase);
+    const [last] = useState(lastOfToday);
+    const [data, setData] = useState<any>(last?.data ?? null);
+    const [stateData, setStateData] = useState<any>(last?.stateData ?? null);
     const [loading, setLoading] = useState(true);
-    const [briefing, setBriefing] = useState<string | undefined>(undefined);
-    const [briefingTone, setBriefingTone] = useState<string | undefined>(undefined);
-    const [priorities, setPriorities] = useState<string[]>([]);
+    const [briefing, setBriefing] = useState<string | undefined>(last?.briefing);
+    const [briefingTone, setBriefingTone] = useState<string | undefined>(last?.briefingTone);
+    const [priorities, setPriorities] = useState<string[]>(last?.priorities ?? []);
     const [generating, setGenerating] = useState(false);
 
     const briefingAttempted = useRef(false);
 
-    const [proactiveSuggestion, setProactiveSuggestion] = useState<any>(null);
+    const [proactiveSuggestion, setProactiveSuggestion] = useState<any>(last?.proactiveSuggestion ?? null);
     const [manualFeedback, setManualFeedback] = useState<string | null>(null);
 
     const isPreview = process.env.NEXT_PUBLIC_IS_PREVIEW_BUILD === 'true';
@@ -88,6 +101,24 @@ export default function HomePage() {
         window.addEventListener('focus', handleFocus);
         return () => window.removeEventListener('focus', handleFocus);
     }, []);
+
+    useEffect(() => {
+        if (data) lastSeen = { day: format(new Date(), 'yyyy-MM-dd'), data, stateData, briefing, briefingTone, priorities, proactiveSuggestion };
+    }, [data, stateData, briefing, briefingTone, priorities, proactiveSuggestion]);
+
+    const isThere = !!data;
+    const retry = () => { setLoading(true); void fetchHomeData(); };
+    const { phase: load, restart } = useLoad(isFromLogo && !isThere, isFromLogo && !isThere && !loading);
+    useEffect(() => {
+        if (!isFromLogo) return;
+        if (isThere) void landFrom(landing);
+        else if (load === 'late' || load === 'failed') {
+            showProblem({
+                text: load === 'late' ? 'Loading your day takes longer than usual.' : "Couldn't load your day.",
+                onRetry: () => { restart(); retry(); },
+            });
+        } else arrived();
+    }, [isFromLogo, isThere, load]);
 
     // Auto-fire briefing if missing and data loaded
     useEffect(() => {
@@ -157,9 +188,6 @@ export default function HomePage() {
         setManualFeedback(null);
     };
 
-    // The first load failed when there is nothing at all: an empty day would not be true
-    if (loading || !data) return <BootScreen hasFailed={!loading} onRetry={() => { setLoading(true); void fetchHomeData(); }} />;
-
     // Safe defaults if APIs fail
     const effectiveData = data || {
         schedule_blocks: [],
@@ -213,7 +241,7 @@ export default function HomePage() {
 
     const today = format(new Date(), 'yyyy-MM-dd');
 
-    return (
+    const page = () => (
         <>
             <PageBackground variant="aurora" intensity="strong" />
 
@@ -248,7 +276,7 @@ export default function HomePage() {
 
             {/* Scheduling Mode Banner (from energy check-in) */}
             {currentMode && currentMode.type && (
-                <div className={`mb-6 rounded-2xl border p-4 flex items-center justify-between max-md:mx-3.5 max-md:mt-2.5 max-md:mb-0 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-3 ${currentMode.type === 'momentum' ? 'max-md:flex-wrap max-md:gap-y-1.5' : ''} ${
+                <div data-land className={`mb-6 rounded-2xl border p-4 flex items-center justify-between max-md:mx-3.5 max-md:mt-2.5 max-md:mb-0 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-3 ${currentMode.type === 'momentum' ? 'max-md:flex-wrap max-md:gap-y-1.5' : ''} ${
                     currentMode.type === 'recovery'
                         ? 'bg-orange-500/15 border-orange-500/30 dark:bg-orange-500/10 dark:border-orange-500/20'
                         : 'bg-emerald-500/15 border-emerald-500/30 dark:bg-emerald-500/10 dark:border-emerald-500/20'
@@ -309,7 +337,7 @@ export default function HomePage() {
             )}
 
             {effectiveData.nextWeekPlanned === false && (
-                <div className="mb-6 bg-orange-500/10 border border-orange-500/20 rounded-2xl p-4 flex items-center justify-between max-md:mx-3.5 max-md:mt-2.5 max-md:mb-0 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-3">
+                <div data-land className="mb-6 bg-orange-500/10 border border-orange-500/20 rounded-2xl p-4 flex items-center justify-between max-md:mx-3.5 max-md:mt-2.5 max-md:mb-0 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-3">
                     <div className="flex items-center gap-3">
                         <span className="text-orange-400 text-xl">⚠️</span>
                         <div>
@@ -329,7 +357,7 @@ export default function HomePage() {
 
 
             {proactiveSuggestion && (
-                <div className="mb-6 bg-[var(--color-primary)]/10 border border-[var(--color-primary)]/20 rounded-2xl p-4 flex items-center justify-between gap-4 max-md:mx-3.5 max-md:mt-2.5 max-md:mb-0 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-3">
+                <div data-land className="mb-6 bg-[var(--color-primary)]/10 border border-[var(--color-primary)]/20 rounded-2xl p-4 flex items-center justify-between gap-4 max-md:mx-3.5 max-md:mt-2.5 max-md:mb-0 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-3">
                     <div className="flex items-center gap-3">
                         <span className="text-[var(--color-primary)] text-xl">✨</span>
                         <div>
@@ -372,7 +400,7 @@ export default function HomePage() {
             )}
 
             {manualFeedback && (
-                <div className="mb-6 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-4 flex flex-row items-start md:items-center justify-between gap-4 max-md:mx-3.5 max-md:mt-2.5 max-md:mb-0 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-3">
+                <div data-land className="mb-6 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-4 flex flex-row items-start md:items-center justify-between gap-4 max-md:mx-3.5 max-md:mt-2.5 max-md:mb-0 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-3">
                     <div className="flex items-start gap-3">
                         <div className="max-md:hidden p-2 bg-emerald-500/20 rounded-full mt-1">
                             <span className="text-emerald-500 text-xl">📝</span>
@@ -496,5 +524,13 @@ export default function HomePage() {
                 }
             />
         </>
+    );
+
+    if (isFromLogo && (isThere || phase !== 'idle')) return isThere ? page() : null;
+    // The first load failed when there is nothing at all: an empty day would not be true
+    return (
+        <Handoff isLoading={!isThere} hasFailed={!isThere && !loading} onRetry={retry} what="your day" skeleton={<HomeOutline />}>
+            {page}
+        </Handoff>
     );
 }

@@ -1,7 +1,7 @@
 // Removed @ts-nocheck
 'use client';
 
-import { useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -25,6 +25,7 @@ import { useDailyReview } from '@/hooks/use-daily-review';
 import { useIsPhone } from '@/hooks/use-is-phone';
 import { usePageScroll } from '@/hooks/use-page-scroll';
 import { useHasMouse } from '@/hooks/use-has-mouse';
+import { rememberAccount } from '@/lib/logo-journey';
 import { PRO_ENABLED } from '@/lib/featureFlags';
 
 /** Only for a computer, so a phone does not load it. */
@@ -37,6 +38,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     const displayName = profile?.full_name?.split(' ')[0] || profile?.full_name || 'User';
 
     const dailyReview = useDailyReview();
+    useEffect(rememberAccount, []);
 
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
     const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -96,6 +98,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 animate={{ 
                     width: isSidebarCollapsed ? 80 : 224,
                 }}
+                data-land
                 className="hidden md:flex flex-col border-r border-[var(--glass-border)] bg-[var(--color-bg-secondary)]/30 backdrop-blur-xl z-30 relative overflow-visible"
             >
                 {/* Collapse Toggle Button */}
@@ -195,7 +198,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
                     {/* The other pages have the menu */}
                     {isHome && (
-                        <nav aria-label="Pages" className="liquid-glass md:hidden fixed inset-x-3 bottom-(--home-bar-bottom) h-(--home-bar-height) max-w-md mx-auto rounded-[30px] flex items-center px-1.5 z-50">
+                        <nav data-land aria-label="Pages" className="liquid-glass md:hidden fixed inset-x-3 bottom-(--home-bar-bottom) h-(--home-bar-height) max-w-md mx-auto rounded-[30px] flex items-center px-1.5 z-50">
                             {MENU_ITEMS.bar.map(item => {
                                 const isActive = isOpenItem(item, pathname, 'bar');
                                 const isWaiting = isDailyReview(item) && dailyReview.isWaiting;

@@ -16,7 +16,8 @@ export function QuickCaptureFAB() {
     ];
 
     return (
-        <div 
+        <div
+            data-land
             className="fixed bottom-[calc(var(--home-bar-top)+12px)] right-4 md:bottom-10 md:right-10 z-[100]"
         >
             <AnimatePresence>

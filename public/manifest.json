@@ -5,7 +5,7 @@
   "id": "/",
   "start_url": "/app",
   "display": "standalone",
-  "background_color": "#0f1419",
+  "background_color": "#050508",
   "theme_color": "#0f1419",
   "orientation": "portrait-primary",
   "icons": [

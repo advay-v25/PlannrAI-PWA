@@ -1,14 +1,20 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { LogoCore } from '@/components/brand/logo-core';
 import { useIsPhone } from '@/hooks/use-is-phone';
 import { useMounted } from '@/hooks/use-mounted';
 import { motion } from 'framer-motion';
-import { Lock, Sparkles, Calendar, Activity, Target, Compass } from 'lucide-react';
+import { Lock, Calendar, Activity, Target, Compass } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /** The widest orbit on a phone. What is left over is for the icons on it, which come closer to the eye at the front. */
 const PHONE_ORBIT = 'min(100vw - 76px, 420px)';
+
+/** PlannrAI's logo, around which everything turns. */
+const Middle = ({ isStill = false }: { isStill?: boolean }) => (
+    <LogoCore className="star-core z-30 w-[140px] h-[140px] max-md:w-16 max-md:h-16 shrink-0" style={isStill ? { animationPlayState: 'paused' } : undefined} />
+);
 
 export function OrbitalScheduleEngine({ className }: { className?: string }) {
     const mounted = useMounted();
@@ -49,11 +55,10 @@ export function OrbitalScheduleEngine({ className }: { className?: string }) {
     /** A length of the laptop's drawing. On a phone every orbit stays inside the screen. */
     const length = (px: number) => (isPhone ? `calc(${PHONE_ORBIT} * ${px / rings[2].size})` : `${px}px`);
 
-    if (!mounted) return <div className={cn("relative w-full aspect-square", className)} />;
-
     return (
         <div ref={ref} className={cn("relative w-full aspect-square flex items-center justify-center pointer-events-none", className)}>
-            <div className="absolute inset-0 flex items-center justify-center" style={{ perspective: '1200px' }}>
+            {/* The server does not know how wide the screen is. The logo is there from the start. */}
+            {mounted && <div data-sky className="absolute inset-0 opacity-90 flex items-center justify-center" style={{ perspective: '1200px' }}>
                 
                 {/* Massive Ambient Nebula Bloom */}
                 <div className="orbit-bloom absolute w-[1720px] h-[1720px] shrink-0 mix-blend-screen pointer-events-none" />
@@ -70,6 +75,7 @@ export function OrbitalScheduleEngine({ className }: { className?: string }) {
                     {rings.map((ring, idx) => (
                         <div
                             key={`ring-${idx}`}
+                            data-orbit
                             className={cn("absolute rounded-full", ring.border)}
                             style={{ 
                                 width: length(ring.size),
@@ -79,7 +85,7 @@ export function OrbitalScheduleEngine({ className }: { className?: string }) {
                             }}
                         >
                             {/* Soft Comet Tail */}
-                            <div className="absolute inset-0 rounded-full border-[1.5px] border-purple-400 shadow-[0_0_15px_#a855f7]" style={{
+                            <div className="orbit-tail absolute inset-0 rounded-full border-[1.5px] border-purple-400 shadow-[0_0_15px_#a855f7]" style={{
                                 maskImage: 'conic-gradient(from 0deg, transparent 0%, transparent 60%, black 100%)',
                                 WebkitMaskImage: 'conic-gradient(from 0deg, transparent 0%, transparent 60%, black 100%)'
                             }} />
@@ -96,7 +102,8 @@ export function OrbitalScheduleEngine({ className }: { className?: string }) {
 
                         return (
                             <div 
-                                key={`node-wrapper-${i}`} 
+                                key={`node-wrapper-${i}`}
+                                data-orbit
                                 className="absolute inset-0 pointer-events-none" 
                                 style={{ transform: `rotateZ(${node.angle}deg)`, transformStyle: 'preserve-3d' }}
                             >
@@ -144,33 +151,8 @@ export function OrbitalScheduleEngine({ className }: { className?: string }) {
                     })}
 
                 </motion.div>
-                
-                {/* Deep Indigo Energy Core */}
-                <div 
-                    className="absolute rounded-full flex items-center justify-center z-30 pointer-events-none"
-                    style={{ 
-                        width: isPhone ? 64 : 140,
-                        height: isPhone ? 64 : 140,
-                    }}
-                >
-                    {/* The Indigo Star Core */}
-                    <div
-                        className="star-core absolute inset-0 rounded-full"
-                        style={{
-                            background: 'radial-gradient(circle at 40% 40%, #7c3aed 0%, #4c1d95 50%, #2e1065 100%)',
-                            boxShadow: isPhone ? '0 0 28px 8px rgba(139, 92, 246, 0.6), 0 0 70px 24px rgba(88, 28, 135, 0.45), inset 0 0 10px rgba(255, 255, 255, 0.3)' : `
-                                0 0 60px 20px rgba(139, 92, 246, 0.7),
-                                0 0 150px 60px rgba(88, 28, 135, 0.5),
-                                inset 0 0 20px rgba(255, 255, 255, 0.3)
-                            `,
-                            animationPlayState: isSeen ? 'running' : 'paused',
-                        }}
-                    />
-
-                    {/* AI Spark (PlannrAI Logo) */}
-                    <Sparkles className="w-12 h-12 max-md:w-6 max-md:h-6 text-white/90 z-40" strokeWidth={1.5} style={{ filter: 'drop-shadow(0 0 15px rgba(255,255,255,0.8))' }} />
-                </div>
-            </div>
+            </div>}
+            <Middle isStill={!isSeen} />
         </div>
     );
 }
