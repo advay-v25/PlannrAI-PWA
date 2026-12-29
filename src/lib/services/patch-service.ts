@@ -609,7 +609,10 @@ export class PatchService {
             if (!original) {
                 creates.push(sb);
             } else {
+                // Null in old rows is the same as not locked
+                const isLockChanged = !!sb.is_locked !== !!original.is_locked;
                 const hasChanged =
+                    isLockChanged ||
                     sb.start_time !== original.start_time ||
                     sb.end_time !== original.end_time ||
                     sb.date !== original.date ||
@@ -631,6 +634,7 @@ export class PatchService {
                             goal_id: sb.goal_id,
                             checklist: sb.checklist,
                             status: sb.status,
+                            ...(isLockChanged ? { is_locked: !!sb.is_locked } : {}),
                             ...(sb.meta !== original.meta ? { meta: sb.meta } : {}),
                             // Cleared together with the mark
                             ...(sb.status !== original.status && sb.actual_start_time === null

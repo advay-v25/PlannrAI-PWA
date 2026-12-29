@@ -361,7 +361,7 @@ export const apiClient = {
             updateBlock: (id: string, updates: Record<string, any>) =>
                 this.post('/api/patch/apply', {
                     source: 'manual',
-                    patch: { ops: [{ op: 'update_event', event_id: id, fields: { ...updates, is_locked: updates.is_locked ?? true } }] }
+                    patch: { ops: [{ op: 'update_event', event_id: id, fields: updates }] }
                 }),
 
             moveBlock: (id: string, newDate: string, newStart: string, newEnd: string, resolution_strategy?: string) =>
