@@ -52,7 +52,7 @@ export function CommandCenter({
     } else if (nextBlock) {
         const untilNextStr = timeUntilNext != null && !isNaN(timeUntilNext) ? ` in ${Math.round(timeUntilNext)} min` : '';
         nextEventText = `Next: ${nextBlock.title}${untilNextStr}`;
-    } else if (state === 'NO_SCHEDULE') {
+    } else if (state === 'NO_SCHEDULE' || plannedMinutes === 0) {
         nextEventText = "Your schedule is empty. Time to plan.";
     } else {
         nextEventText = "You've finished your scheduled blocks for today!";

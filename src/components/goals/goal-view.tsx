@@ -58,7 +58,7 @@ export function GoalView({ goal, onBack, onSave, onStrategy }: GoalViewProps) {
     const cycleProgress = Math.min(100, Math.round((cycleDaysElapsed / cycleTotalDays) * 100));
 
     return (
-        <div className="px-3.5 pt-3 md:px-0 md:pt-0 pb-6 md:pb-24 space-y-8 max-md:space-y-2.5 animate-in fade-in duration-500">
+        <div className="px-3.5 pt-3 md:px-8 md:pt-8 pb-6 md:pb-24 space-y-8 max-md:space-y-2.5 animate-in fade-in duration-500">
             {/* 1. Header & Navigation */}
             <header className="flex items-center justify-between gap-4 max-md:gap-2">
                 <div className="flex items-center gap-4 max-md:min-w-0 max-md:gap-2">
@@ -69,7 +69,7 @@ export function GoalView({ goal, onBack, onSave, onStrategy }: GoalViewProps) {
                         <ArrowLeft className="w-5 h-5" />
                     </button>
                     <div>
-                        <h1 className="text-3xl font-bold max-md:leading-7 max-md:line-clamp-3 max-md:break-words max-md:text-[var(--text-primary)] md:bg-clip-text md:text-transparent md:bg-gradient-to-r md:from-white md:to-white/60">
+                        <h1 className="text-3xl font-bold max-md:leading-7 max-md:line-clamp-3 max-md:break-words text-[var(--text-primary)] md:dark:bg-clip-text md:dark:text-transparent md:dark:bg-gradient-to-r md:dark:from-white md:dark:to-white/60">
                             {goal.title}
                         </h1>
                         <div className="flex items-center gap-2 text-sm max-md:text-xs text-[var(--text-tertiary)] mt-1 max-md:mt-0.5">
@@ -161,7 +161,7 @@ export function GoalView({ goal, onBack, onSave, onStrategy }: GoalViewProps) {
                     {/* Milestones / Nodes */}
                     <div className="absolute top-0 left-0 w-full flex justify-between px-1 max-md:px-0">
                         {[0, 30, 60, 90].map((dayMarker, i) => (
-                            <div key={dayMarker} className="flex flex-col items-center -ml-3 max-md:static! max-md:ml-0 max-md:w-6" style={{ left: `${(i / 3) * 100}%`, position: i > 0 && i < 3 ? 'absolute' : 'relative' }}>
+                            <div key={dayMarker} className="flex flex-col items-center -ml-3 max-md:static! max-md:ml-0 max-md:w-6" style={{ left: i < 3 ? `${(i / 3) * 100}%` : undefined, position: i > 0 && i < 3 ? 'absolute' : 'relative' }}>
                                 <div className={`w-1 h-3 mb-1 rounded-full ${cycleDaysElapsed >= dayMarker ? 'bg-[var(--color-primary)]' : 'bg-[var(--text-tertiary)]/30'}`} />
                                 <span className={`text-[10px] font-bold ${cycleDaysElapsed >= dayMarker ? 'text-[var(--text-primary)]' : 'text-[var(--text-tertiary)]'}`}>D{dayMarker}</span>
                             </div>
