@@ -352,7 +352,7 @@ export async function executeAI(userId: string, body: ExecuteRequest) {
             }
         } catch (e: any) {
             console.error(`[AI Service] [${requestId}] Schema validation failed:`, e.message, JSON.stringify((e as any).cause || e, null, 2));
-            console.error('RAW TEXT WAS:\n', rawText);
+            console.error(`[AI Service] [${requestId}] response_len=${rawText?.length ?? 0}`);
 
             const fallback = ChannelRegistry[channel].fallback(input);
 

@@ -790,7 +790,7 @@ export class PatchService {
                         console.error('[PatchService] Failed to store patch run:', error);
                     } else {
                         undoToken = run.id;
-                        console.log(`[PatchService] Undo token created: ${undoToken} with ${inversePatch.ops.length} inverse ops`);
+                        console.log(`[PatchService] Undo token created with ${inversePatch.ops.length} inverse ops`);
                     }
                 } catch (e: any) {
                     console.error('[PatchService] Undo storage failed:', e.message);
@@ -932,7 +932,7 @@ export class PatchService {
                     console.error('[PatchService] Failed to store patch run:', error);
                 } else {
                     undoToken = run.id;
-                    console.log(`[PatchService] Undo token created: ${undoToken} with ${inversePatch.ops.length} inverse ops (snapshot ${versionId || 'none'})`);
+                    console.log(`[PatchService] Undo token created with ${inversePatch.ops.length} inverse ops (snapshot ${versionId || 'none'})`);
                 }
             } catch (e: any) {
                 console.error('[PatchService] Undo storage failed:', e.message);
@@ -964,7 +964,7 @@ export class PatchService {
             .single();
 
         if (error || !run) {
-            console.error('[PatchService] Undo failed: Patch not found for token:', undoToken);
+            console.error('[PatchService] Undo failed: Patch not found for token');
             return { success: false, changes: 0 };
         }
 
@@ -1008,7 +1008,7 @@ export class PatchService {
             return { success: false, changes: 0 };
         }
 
-        console.log(`[PatchService] Undoing patch ${undoToken} with ${inverse.ops.length} inverse ops`);
+        console.log(`[PatchService] Undoing patch with ${inverse.ops.length} inverse ops`);
         let changes = snapshotChanges;
         let failed = 0;
 
