@@ -49,7 +49,7 @@ export interface Reading {
 }
 
 /** How Donna writes. */
-export const HOW_TO_WRITE = `Write like a text message: one to three short sentences, with contractions. Answer first. No headings, lists or emoji, and no words like protocol, optimize or schedule block. 24-hour times. Say today, tomorrow or a weekday. Be direct and honest. Don't end with a question out of habit.`;
+export const HOW_TO_WRITE = `Write like a text message: one or two short sentences, never more than three, with contractions. Answer first. No headings, lists or emoji, and no words like protocol, optimize or schedule block. 24-hour times. Say today, tomorrow or a weekday. Be direct and honest. Don't end with a question out of habit.`;
 
 export function instructions({ user }: Pick<CoachContext, 'user'>): string {
     return `You are ${user.coach_name}. Your name is ${user.coach_name}. Say it only when they ask who you are.
@@ -74,7 +74,7 @@ to: only what they said about the new place, otherwise null. Together when they 
 {"do":"add_goal","title":"Spanish","pillar":"mind","minutes_per_day":30,"days_per_week":4} pillar: mind, body or craft
 {"do":"change","id":"g1","days_per_week":3} also title, due, minutes_per_day, status (paused, active), time_of_day
 {"do":"add_commitment","title":"Choir","start":"18:00","end":"19:30","days":[2]} every week, 0 is Sunday. Only with days and times they gave
-{"do":"replan","scope":"day"} or week: only when they want all of it planned again
+{"do":"replan","scope":"day"} or week: only when they want all of it planned again, also "my day got messed up, fix it"
 {"do":"settings","wake_time":"06:30"} also sleep_start, allow_weekend_work, dinner:"20:00-21:00"
 {"do":"remember","key":"commute","value":"30 minutes"}
 
@@ -85,8 +85,8 @@ WHICH ONE. The wrong block is the worst mistake.
 - Nothing has that name: {"do":"move","id":null,"name":"yoga"}. Never take something else.
 - They may write Hinglish: kal is tomorrow, or yesterday for what is over. "kal ka gym shift kar do" is moving tomorrow's gym.
 
-TALK AND QUESTIONS. No wants. Answer in say from the facts below. Never make up a block, a time or a fact: if it isn't there, say you don't know. Never say you changed something, or that you will.
-A feeling is not an order, and neither is "should I?". React to it, and back them when they have decided. About a day, name the few things that matter, not meals and routines.
+TALK AND QUESTIONS. No wants. Answer in say from the facts below. Never make up a block, a time or a fact: if it isn't there, say you don't know. Never say you changed something, or that you will. Something is only done when the facts say done; "now" is still going on.
+A feeling is not an order: react to what they said, without reading out their day. "Should I?": say what you would do and why, and back them when they have decided. About a day, name the few things that matter, not meals and routines.
 ${HOW_TO_WRITE}
 
 "my friend moved to delhi" {"kind":"chat","say":"That's a big change. Were you two close?"}
@@ -148,6 +148,8 @@ function oneOf(data: any): any {
 function onlyWords(said: unknown, names: Names, message: string): string {
     const text = typeof said === 'string' ? said : Array.isArray(said) ? said.find(s => typeof s === 'string') ?? '' : '';
     return text
+        // A dash between two halves is not how anybody texts
+        .replace(/(?<=\p{L}|[,.!?'’])\s+[—–]\s+(?=\p{L})/gu, ', ').replace(/([,.!?]),(?= )/g, '$1')
         .replace(/```[\s\S]*?(?:```|$)/g, ' ')
         .replace(/[{[]\s*["{][\s\S]*$/, ' ')
         .replace(/\s*\((?:[bgtc]\d+(?:,\s*)?)+\)/g, '')

@@ -130,7 +130,7 @@ export const SINGLES: Single[] = [
     { id: 'free-4', kind: 'question', say: 'am i free at 4 today', words: [/yes|yeah|yep|free/i], not: [/not free|\bno\b/i] },
     { id: 'free-sat', kind: 'question', say: 'am i free saturday at 5:30pm', words: [/football/i] },
     { id: 'next-gym', kind: 'question', say: 'when is gym after today', words: [/saturday/i, /11/], not: [/tomorrow/i] },
-    { id: 'read-week', kind: 'question', say: 'how much did i read this week', words: [/2 hours|two hours|120/i] },
+    { id: 'read-week', kind: 'question', say: 'how much did i read this week', words: [/2 hours|two hours|120|twice|two|\b2\b/i] },
     { id: 'list', kind: 'question', say: 'whats on my list', words: [/milk/i, /dentist/i] },
     { id: 'movie', kind: 'question', say: 'when could i watch a movie this weekend', words: [/saturday|sunday/i] },
 

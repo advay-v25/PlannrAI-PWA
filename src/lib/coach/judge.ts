@@ -300,6 +300,8 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
         if (want.do === 'add') {
             const request = asAddition(want, own, message, env, blocks, changed);
             if (!request) { unsure = true; continue; }
+            const talkedOf = request.destination?.date ? null : dayTalkedAbout(want.to, own, inFull(said.about), env);
+            if (talkedOf) request.destination = { ...request.destination, date: talkedOf };
             if (request.kind === 'add') {
                 // "One hour is enough for gym", with Gym there already
                 const there = !asksForNew(text) && !request.destination?.times && blocks.find(b => b.date === (request.destination?.date ?? env.calendarDate)
@@ -414,12 +416,14 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
         const weekly = typeOf(op) === 'delete_anchor' && daysSaid(text, env).length > 0 && !EVERY_WEEK.test(text)
             && (ctx.commitments || []).find(c => c.id === op.anchor_id);
         if (weekly) notes.push(describeImmutableBlock({ ...weekly, block_type: 'anchor' }, undefined, 'cancel'));
-        return !weekly;
+        // "Today, after dinner" for chemistry: a goal of that name as well is the AI's own idea
+        return !weekly && !(typeOf(op) === 'create_goal' && reading.wants.length > 0 && !/\bgoals?\b/i.test(text));
     });
     // Hours nobody named are made up, and would block out every week
     const madeUp = ops.find(op => typeOf(op) === 'create_anchor' && !/\d|\bnoon\b/.test(`${text}\n${said.about}`));
     if (madeUp) return say(`From when to when is ${madeUp.title}, and on which days? Then I'll keep that time free every week.`, 'ask');
-    if (ops.length > 0 && unaskedFor(ops, text, ctx)) unsure = true;
+    // "My day got messed up, can you fix it" is not yet "plan it again": everything would move
+    if (ops.length > 0 && (unaskedFor(ops, text, ctx) || (ops.some(op => typeOf(op).startsWith('replan_')) && !ASKS_FOR_REPLAN.test(text)))) unsure = true;
 
     // One that is not clear is asked about, after the others are done
     if (open) requests.push(open);
@@ -449,6 +453,14 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
     return notes.length > 0 ? { ...outcome, content: `${outcome.content} ${[...new Set(notes)].join(' ')}` } : outcome;
 }
 
+/** "Am I free tomorrow evening?" "Put a movie there at 8": tomorrow, when the AI says so too, or when "there" can only be that day. */
+function dayTalkedAbout(to: Where | null, text: string, about: string, env: CoachEnv): string | null {
+    if (daysSaid(text, env).length > 0) return null;
+    const days = daysSaid(about, env).map(d => d.dates.find(date => date >= env.today)).filter((d): d is string => !!d);
+    const only = /\b(?:there|that day)\b/i.test(text) && new Set(days).size === 1 ? days[0] : null;
+    const day = to?.day && days.includes(to.day) ? to.day : only;
+    return day === env.today ? env.calendarDate : day;
+}
 const EVERY_WEEK = /\b(?:every|always|any ?more|for good|forever|commitment|no longer|from now on)\b/i;
 /** The other one of two that trade places, by the name and the day they wrote. */
 function otherOne(want: Want, text: string, blocks: any[], env: CoachEnv): any {

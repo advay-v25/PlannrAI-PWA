@@ -272,6 +272,50 @@ describe('4. small ones', () => {
     });
 });
 
+describe('6. talk', () => {
+    const DAY = [block('gym', 'Gym', WED, '16:00-17:00'), ...['2026-12-28', TUE].map((d, i) => block(`read${i}`, 'Reading', d, '20:00-21:00', { status: 'done' }))];
+    beforeEach(() => jest.setSystemTime(new Date(`${THU}T06:30:00Z`)));
+    const facts = async (text: string, data: any = { kind: 'chat', say: 'Hm.' }) => {
+        const db = setup(DAY);
+        callAI.mockResolvedValue({ success: true, data });
+        const res = await say(db, text);
+        return { sent: callAI.mock.calls[0][0].systemPrompt as string, res };
+    };
+    it('a question about the week gets all of the week', async () => {
+        expect((await facts('how much did i read this week')).sent).toContain('Monday 2026-12-28');
+        callAI.mockClear();
+        expect((await facts('how was gym')).sent).not.toContain('Monday 2026-12-28');
+    });
+    it('"put a movie there at 8" is on the day they talked about', async () => {
+        for (const day of [FRI, undefined]) {
+            const db = setup(DAY);
+            callAI.mockResolvedValue({ success: true, data: { kind: 'question', say: "You're free from 17:30." } });
+            await say(db, 'am i free tomorrow evening');
+            callAI.mockResolvedValue({ success: true, data: { kind: 'change', wants: [{ do: 'add', title: 'Movie', to: { ...(day ? { day } : {}), time: '20:00' } }] } });
+            expect((await say(db, 'ok put a movie there at 8')).text).toBe('Added Movie, 20:00 to 21:00 tomorrow.');
+        }
+    });
+    it('"my day got messed up, fix it" is asked first, and a goal nobody asked for is left out', async () => {
+        const db = setup([block('gym', 'Gym', THU, '16:00-17:00')]);
+        const before = all(db);
+        callAI.mockResolvedValue({ success: true, data: { kind: 'change', wants: [{ do: 'replan', scope: 'day' }] } });
+        expect((await say(db, 'my whole day got messed up can you fix it')).text).toBe("I'd redo the rest of today. Should I?");
+        expect(db.tables.schedule_blocks).toEqual(before);
+        callAI.mockResolvedValue({ success: true, data: { kind: 'change', wants: [{ do: 'add_goal', title: 'Chemistry' }, { do: 'add', title: 'Chemistry', to: { day: THU, time: '20:00' } }] } });
+        expect((await say(db, 'add chemistry today at 8pm')).text).toBe('Added Chemistry, 20:00 to 21:00.');
+        expect(db.tables.goals).toHaveLength(5);
+    });
+    it('no dashes between two halves', async () => {
+        expect((await facts('who won', { kind: 'question', say: "I can't see scores — only your calendar. Rough day? — what happened? 16:00 – 17:00" })).res.text)
+            .toBe("I can't see scores, only your calendar. Rough day? what happened? 16:00 – 17:00");
+    });
+    it('says what it did, also when that is not on the calendar', async () => {
+        const goal = { kind: 'change', wants: [{ do: 'change', id: 'g4', status: 'paused' }] };
+        expect((await facts('pause my gym goal', goal)).res.text).toBe('Done. I paused your Gym goal.');
+        expect((await facts('remember that my bus takes 30 min', { kind: 'change', wants: [{ do: 'remember', key: 'bus', value: '30 minutes' }] })).res.text).toBe("Got it, I'll remember that.");
+    });
+});
+
 describe('5. the reserve understands a little more', () => {
     const DAY = [block('gym', 'Gym', THU, '18:00-19:00'), block('study', 'Studying ', THU, '10:00-11:00'), block('read', 'Reading', WED, '20:00-21:00')];
     beforeEach(noon);

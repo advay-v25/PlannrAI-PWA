@@ -112,7 +112,10 @@ export function othersDone(ops: any[], goals: Array<{ id: string; title: string 
         const title = op.data?.title || op.payload?.title || op.title;
         switch (op.type || op.op) {
             case 'create_goal': return [`made ${title || 'that'} a goal`];
-            case 'update_goal': return [said(op, 'changed')];
+            case 'update_goal': {
+                const status = (op.fields || op.changes || op.payload || {}).status;
+                return [said(op, status === 'paused' ? 'paused' : status === 'active' ? 'restarted' : 'changed')];
+            }
             case 'delete_goal': return [said(op, 'deleted')];
             case 'create_anchor': return [`blocked out ${title || 'a commitment'}`];
             case 'delete_anchor': return ['removed a commitment'];

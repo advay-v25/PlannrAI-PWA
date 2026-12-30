@@ -100,8 +100,10 @@ export function buildFacts(ctx: CoachContext, message = ''): { text: string; nam
         ...atTheTimesNamed(message, ctx, blocks),
     ];
     const near = [day(today), day(shiftDate(today, 1))];
-    // Two days back, without what is there every day
-    const back = blocks.filter(b => b.date < today && b.date >= shiftDate(today, -2) && !isImmutableTarget(b));
+    // Two days back, without what is there every day. "How much did I read this week" needs all of the week
+    const monday = shiftDate(untilSunday(today).at(-1)!, -6), twoBack = shiftDate(today, -2);
+    const since = /\bweek\b/i.test(message) && monday < twoBack ? monday : twoBack;
+    const back = blocks.filter(b => b.date < today && b.date >= since && !isImmutableTarget(b));
     if (back.length) near.unshift(['Earlier', ...back.map(b => `${weekdayOf(b.date)} ${b.date} ${line(b)}`)].join('\n'));
 
     const lists: string[] = [];

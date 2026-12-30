@@ -69,7 +69,7 @@ export async function act(env: CoachEnv, ops: any[], { asked, wording, agreed }:
     }
     const result = await applyCoachPatch(env.userId, { operations: ops, asked }, env.supabase, { date: env.calendarDate, time: env.time });
     if (!result.ok) return say(result.reason === 'rejected' ? whyNot(result.broken) : result.reason === 'partial' ? HALF : BROKEN);
-    const done = result.changes.length > 0 ? describeApplied(result.changes, env.today) : wording || 'Done.';
+    const done = result.changes.length > 0 ? describeApplied(result.changes, env.today) : wording || plainly(ops, (await env.context()).goals || []);
     // What is not on the calendar or the list has to be mentioned as well
     const others = result.changes.length > 0 && othersDone(ops, []).length > 0 ? othersDone(ops, (await env.context()).goals || []) : [];
     return {
@@ -78,4 +78,11 @@ export async function act(env: CoachEnv, ops: any[], { asked, wording, agreed }:
         applied: { undo_token: result.undoToken, changes: result.changes },
         pending: null,
     };
+}
+
+/** Nothing on the calendar or the list, but something did change: a goal, a setting, something to remember. */
+function plainly(ops: any[], goals: Array<{ id: string; title: string }>): string {
+    if (ops.length > 0 && ops.every(op => (op.type || op.op) === 'update_memory')) return "Got it, I'll remember that.";
+    const others = othersDone(ops, goals);
+    return others.length > 0 ? `Done. I ${listNames(others)}.` : 'Done.';
 }
