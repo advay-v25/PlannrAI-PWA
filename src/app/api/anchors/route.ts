@@ -73,10 +73,8 @@ export const POST = secureApiRoute(
         if (error) {
             console.error("ANCHOR INSERT ERROR", {
                 message: error.message,
-                details: error.details,
                 hint: error.hint,
                 code: error.code,
-                payload,
                 user_id: context.userId
             });
 

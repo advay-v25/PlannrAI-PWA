@@ -1,3 +1,4 @@
+import { logText } from '@/lib/log-tag';
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { PatchService } from '@/lib/services/patch-service';
 import { chooseWeekMode } from '@/lib/scheduling/dry-run';
@@ -166,7 +167,7 @@ export const POST = secureApiRoute(
         }
 
         if (skipped.length > 0) {
-            console.warn(`[WeeklyReview] Skipped ${skipped.length} change(s): ${JSON.stringify(skipped)}`);
+            console.warn(`[WeeklyReview] Skipped ${skipped.length} change(s): ${logText(skipped)}`);
         }
 
         // 2. Plan the week AHEAD.
@@ -267,7 +268,7 @@ export const POST = secureApiRoute(
                     if (planSummary.blocks_skipped?.length) {
                         console.error(
                             `[WeeklyReview] the writer dropped ${planSummary.blocks_skipped.length} ` +
-                            `block(s) the planner had placed: ${JSON.stringify(planSummary.blocks_skipped)}`
+                            `block(s) the planner had placed: ${logText(planSummary.blocks_skipped)}`
                         );
                     }
                 }
@@ -275,7 +276,7 @@ export const POST = secureApiRoute(
 
             if (planError) {
                 console.error(
-                    `[WeeklyReview] plan_current_week did not complete: ${JSON.stringify({
+                    `[WeeklyReview] plan_current_week did not complete: ${logText({
                         planError,
                         calendar_changes: calendarChanges.length,
                         errors: patchResult.errors,
@@ -283,7 +284,7 @@ export const POST = secureApiRoute(
                 );
             } else {
                 console.log(
-                    `[WeeklyReview] Next week planned: ${JSON.stringify(planSummary)}`
+                    `[WeeklyReview] Next week planned: ${logText(planSummary)}`
                 );
             }
         }

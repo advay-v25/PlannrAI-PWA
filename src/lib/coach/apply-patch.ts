@@ -1,3 +1,4 @@
+import { logText } from '@/lib/log-tag';
 import { clearNeedsRescheduling } from '@/lib/bio-data';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isImmutableTarget } from '@/lib/coach/block-resolver';
@@ -20,13 +21,13 @@ export async function applyCoachPatch(userId: string, patch: any, supabase: Supa
 
     const missing = await resolveBlockIds(normalized, userId, supabase);
     if (missing.length > 0) {
-        console.warn('[Coach Apply] Blocks not found:', missing);
+        console.warn('[Coach Apply] Blocks not found:', missing.length);
         return { ok: false, reason: 'failed', errors: missing };
     }
 
     const rejected = await validateCoachOps(normalized, userId, supabase);
     if (rejected.length > 0) {
-        console.warn('[Coach Apply] Validation rejected ops:', rejected);
+        console.warn('[Coach Apply] Validation rejected ops:', logText(rejected));
         return { ok: false, reason: 'rejected', errors: rejected };
     }
 

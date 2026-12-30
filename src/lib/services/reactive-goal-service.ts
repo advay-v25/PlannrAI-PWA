@@ -4,6 +4,7 @@ import { SupabaseClient } from '@supabase/supabase-js';
 import { GoalScheduler } from '@/lib/scheduling/goal-scheduler';
 import { SchedulingProtocol, type MoodLevel } from '@/lib/scheduling/protocol';
 import { addDays, format } from 'date-fns';
+import { tagOf } from '@/lib/log-tag';
 
 export class ReactiveGoalService {
     /**
@@ -34,7 +35,7 @@ export class ReactiveGoalService {
         const mood: MoodLevel = (userState?.emotional_state as MoodLevel) || 'neutral';
         const scheduleMode = SchedulingProtocol.computeMode({ energy, mood });
 
-        console.log(`[ReactiveGoal] Goal "${goal.title}" updated. Protocol: ${scheduleMode.strategy} (energy=${energy}, mood=${mood})`);
+        console.log(`[ReactiveGoal] Goal ${tagOf(goal)} updated. Protocol: ${scheduleMode.strategy} (energy=${energy}, mood=${mood})`);
 
         // 3. Fetch Schedule Context (Next 7 days)
         const today = new Date();

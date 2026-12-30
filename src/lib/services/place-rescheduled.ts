@@ -4,6 +4,7 @@ import { NO_ROOM } from '@/lib/calendar/rescheduled';
 import { loadCalendarDays } from '@/lib/coach/free-time';
 import { mostImportantFirst, planMoves, type MissedBlock } from '@/lib/coach/reschedule-missed';
 import { addDaysIso, type WeekWriteResult } from './week-writer';
+import { tagOf } from '@/lib/log-tag';
 
 /**
  * Finds the rescheduled blocks a place around the plan that was just written, in the
@@ -32,7 +33,7 @@ export async function placeRescheduled(
             if (stays) continue;
             const changes = { ...markAfterMove(block, { date, start_time: start, end_time: end }, now), date, start_time: start, end_time: end };
             const { error } = await supabase.from('schedule_blocks').update(changes).eq('id', block.id).eq('user_id', userId);
-            if (error) console.error(`[WeekWriter] "${block.title}" stays where it is: ${error.message}`);
+            if (error) console.error(`[WeekWriter] ${tagOf(block)} stays where it is: ${error.message}`);
             else result.updated++;
         }
 

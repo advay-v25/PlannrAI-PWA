@@ -14,6 +14,7 @@ import { DEFAULT_TIMEZONE, getUserTimezone, getUserToday, nowInTimezone } from '
 import { clearedTimes, markAfterMove, markOf } from '@/lib/calendar/moved-block';
 import crypto from 'crypto';
 import { orLog } from '@/lib/or-log';
+import { tagOf } from '@/lib/log-tag';
 
 // --- Patch Op Types ---
 
@@ -1292,7 +1293,7 @@ export class PatchService {
                     .maybeSingle();
 
                 if (existing) {
-                    console.log(`[PatchService] Skipping duplicate block: "${insertData.title}" on ${insertData.date} ${insertData.start_time}-${insertData.end_time}`);
+                    console.log(`[PatchService] Skipping duplicate block: ${tagOf(insertData)} on ${insertData.date} ${insertData.start_time}-${insertData.end_time}`);
                     // Do NOT set op.event_id — inverse patch builder would otherwise delete a pre-existing block on undo
                     break;
                 }
@@ -1885,7 +1886,7 @@ export class PatchService {
                             supabase
                         );
                     } catch (e: any) {
-                        console.error(`[PatchService] Anchor "${c.title}" failed to materialise: ${e?.message || e}`);
+                        console.error(`[PatchService] Anchor ${tagOf(c)} failed to materialise: ${e?.message || e}`);
                     }
                 }
 
@@ -1947,7 +1948,7 @@ export class PatchService {
 
                 for (const n of copy.notes) console.log(`[PlanCurrentWeek] ${n}`);
                 for (const t of copy.triage) {
-                    console.log(`[PlanCurrentWeek] triage ${t.branch}: "${t.title}" ${t.date} ${t.time} — ${t.reason}`);
+                    console.log(`[PlanCurrentWeek] triage ${t.branch}: ${tagOf(t)} ${t.date} ${t.time} — ${t.reason}`);
                 }
 
                 const write = await writeWeek({
@@ -1982,7 +1983,7 @@ export class PatchService {
                     }));
                 for (const sf of shortfalls) {
                     console.warn(
-                        `[PatchService] ${sf.title} is ${sf.short_by_mins}m short next week ` +
+                        `[PatchService] ${tagOf(sf)} is ${sf.short_by_mins}m short next week ` +
                         `(${sf.placed_mins}/${sf.target_mins}m): ${sf.reason}`
                     );
                 }

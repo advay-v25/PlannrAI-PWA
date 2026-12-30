@@ -20,6 +20,7 @@ import {
     resolveAdjacencyBuffer,
     getFailureModeAdjustments,
 } from './practical-constraints';
+import { tagOf } from '@/lib/log-tag';
 
 // ── Types ────────────────────────────────────────────────────────
 
@@ -427,7 +428,7 @@ export function runSwapPass(params: {
                     const mEnd = m.start + mins;
                     if (wouldCollide(m.date, m.start, mEnd, movingBlocks)) {
                         console.warn(
-                            `[PlanWeek] "${label}" SWAP ABORTED: moving "${m.block.title}" to ` +
+                            `[PlanWeek] "${label}" SWAP ABORTED: moving ${tagOf(m.block)} to ` +
                             `${m.date} ${minutesToTime(m.start)} would collide with an existing block.`
                         );
                         aborted = true;
@@ -435,7 +436,7 @@ export function runSwapPass(params: {
                     }
                     if (newPlacements.some(p => p.date === m.date && p.start < mEnd && p.end > m.start)) {
                         console.warn(
-                            `[PlanWeek] "${label}" SWAP ABORTED: moving "${m.block.title}" to ` +
+                            `[PlanWeek] "${label}" SWAP ABORTED: moving ${tagOf(m.block)} to ` +
                             `${m.date} ${minutesToTime(m.start)} would collide with another moved block.`
                         );
                         aborted = true;
@@ -448,10 +449,10 @@ export function runSwapPass(params: {
                 for (const m of moves) {
                     const mins = blockMins(m.block);
                     console.log(
-                        `[PlanWeek] "${label}" SWAP: moving "${m.block.title}" ` +
+                        `[PlanWeek] "${label}" SWAP: moving ${tagOf(m.block)} ` +
                         `${m.block.date} ${m.block.start_time}–${m.block.end_time} → ` +
                         `${m.date} ${minutesToTime(m.start)}–${minutesToTime(m.start + mins)} ` +
-                        `to make room for "${need.title}" (${need.pillar || 'goal'}) on ${dateStr}`
+                        `to make room for ${tagOf(need)} (${need.pillar || 'goal'}) on ${dateStr}`
                     );
                     m.block.date = m.date;
                     m.block.start_time = minutesToTime(m.start);
@@ -469,8 +470,8 @@ export function runSwapPass(params: {
                         timeToMinutes(b.end_time) > win.start
                     );
                     console.warn(
-                        `[PlanWeek] "${label}" SWAP DECLINED: "${need.title}" cannot take ${dateStr} ` +
-                        `${minutesToTime(win.start)} — "${clash?.title}" ${clash?.start_time}–${clash?.end_time} is still there.`
+                        `[PlanWeek] "${label}" SWAP DECLINED: ${tagOf(need)} cannot take ${dateStr} ` +
+                        `${minutesToTime(win.start)} — ${tagOf(clash)} ${clash?.start_time}–${clash?.end_time} is still there.`
                     );
                     continue;
                 }
@@ -486,7 +487,7 @@ export function runSwapPass(params: {
                 } as TimedBlock);
                 placed += need.sessionMins;
                 console.log(
-                    `[PlanWeek] "${label}" SWAP: placed "${need.title}" ${dateStr} ` +
+                    `[PlanWeek] "${label}" SWAP: placed ${tagOf(need)} ${dateStr} ` +
                     `${minutesToTime(win.start)}–${minutesToTime(win.start + need.sessionMins)} ` +
                     `after ${moves.length} relocation(s)`
                 );
@@ -805,15 +806,15 @@ export function mergeAdjacentGoalBlocks(
 
             if (intruder) {
                 console.warn(
-                    `[PlanWeek] "${label}" MERGE DECLINED: "${current.title}" ${current.start_time}–${current.end_time} ` +
+                    `[PlanWeek] "${label}" MERGE DECLINED: ${tagOf(current)} ${current.start_time}–${current.end_time} ` +
                     `and ${next.start_time}–${next.end_time} on ${current.date} are ${gap}min apart, but ` +
-                    `"${intruder.title}" ${intruder.start_time}–${intruder.end_time} sits between them.`
+                    `${tagOf(intruder)} ${intruder.start_time}–${intruder.end_time} sits between them.`
                 );
             }
 
             if (withinBuffer && !intruder) {
                 console.warn(
-                    `[PlanWeek] "${label}" MERGE: "${current.title}" ${current.start_time}–${current.end_time} + ` +
+                    `[PlanWeek] "${label}" MERGE: ${tagOf(current)} ${current.start_time}–${current.end_time} + ` +
                     `${next.start_time}–${next.end_time} on ${current.date} (${gap}min apart, buffer ${bufferMins}min) ` +
                     `→ one ${current.start_time}–${next.end_time} block. The shape logic split a session it should not have.`
                 );
@@ -2164,7 +2165,7 @@ function generateVariant(
     // so it has to be visible when a plan comes out wrong.
     console.log(
         `[PlanWeek] "${label}" goal order: ` +
-        sortedGoals.map(g => `${g.title.trim()}(imp${g.importance || 5}${g.pillar === 'body' ? ',body' : ''})`).join(' → ')
+        sortedGoals.map(g => `${tagOf(g)}(imp${g.importance || 5}${g.pillar === 'body' ? ',body' : ''})`).join(' → ')
     );
 
     // §1a: importance-weighted weekly allocation. On a week with headroom every
@@ -2259,7 +2260,7 @@ function generateVariant(
         const allocatedMins = importanceAllocation.get(goal.id);
         if (allocatedMins !== undefined && allocatedMins < remainingWeeklyMins) {
             console.log(
-                `[PlanWeek] allocation: "${goal.title}" (importance ${goal.importance || 5}) ` +
+                `[PlanWeek] allocation: ${tagOf(goal)} (importance ${goal.importance || 5}) ` +
                 `capped ${remainingWeeklyMins}min → ${allocatedMins}min (week is over-subscribed)`
             );
             rationedMins.set(goal.id, remainingWeeklyMins - allocatedMins);
@@ -2587,7 +2588,7 @@ function generateVariant(
 
                         if (sessionMins < remainingToPlace) {
                             shortenedLog.push({
-                                goal: goal.title,
+                                goal: tagOf(goal),
                                 importance: goal.importance || 5,
                                 date: dateStr,
                                 wanted: remainingToPlace,
@@ -2602,7 +2603,7 @@ function generateVariant(
                             });
                         } else if (goal.pillar === 'body' && (dayWindDown - (start + sessionMins)) < BODY_WIND_DOWN_GAP_MINS) {
                             console.error(
-                                `[PlanWeek] BUG: body block "${goal.title}" on ${dateStr} ends ` +
+                                `[PlanWeek] BUG: body block ${tagOf(goal)} on ${dateStr} ends ` +
                                 `${dayWindDown - (start + sessionMins)}min before wind-down without the relaxation flag ` +
                                 `(pass=${pass}, gapUsed=${preWindDownGapMins}, effectiveWindDown=${effectiveDayWindDown}, dayWindDown=${dayWindDown})`
                             );
@@ -2919,7 +2920,7 @@ function generateVariant(
         } else {
             console.log(
                 `[PlanWeek] "${label}" swap pass: no relocation found for ` +
-                `${swapNeeds.map(n => n.title.trim()).join(', ')} ` +
+                `${swapNeeds.map(n => tagOf(n)).join(', ')} ` +
                 `(no window would hold them even with flexible work moved out).`
             );
         }
@@ -3124,11 +3125,11 @@ function generateVariant(
             const start = timeToMinutes(b.start_time);
             b.end_time = minutesToTime(start + c.to);
             shortenedLog.push({
-                goal: c.title, importance: c.importance, date: dateStr,
+                goal: tagOf(c), importance: c.importance, date: dateStr,
                 wanted: c.from, got: c.to,
             });
             console.warn(
-                `   ${c.title.padEnd(22)} imp=${c.importance} ${dateStr} ${c.from}m → ${c.to}m ` +
+                `   ${tagOf(c)} imp=${c.importance} ${dateStr} ${c.from}m → ${c.to}m ` +
                 `(day was ${overBy}m over; ${cuts.length} block(s) shortened today)`
             );
         }
@@ -3189,14 +3190,14 @@ function generateVariant(
         const daysCount = new Set(finalBlocks.filter(b => b.goal_id === g.id).map(b => b.date)).size;
         const daysAllowed = Math.min(7, Math.max(1, g.days_per_week || 5)); // eligibleDays is not in scope here
         const status = placed >= target ? 'MET' : `SHORT — ${topReason(g.id)}`;
-        console.log(`   ${g.title.padEnd(22)} target=${String(target).padStart(4)}m placed=${String(placed).padStart(4)}m blocks=${String(blockCount).padStart(2)} days=${daysCount}/${daysAllowed}  ${status} imp=${g.importance || 5}`);
+        console.log(`   ${tagOf(g)} target=${String(target).padStart(4)}m placed=${String(placed).padStart(4)}m blocks=${String(blockCount).padStart(2)} days=${daysCount}/${daysAllowed}  ${status} imp=${g.importance || 5}`);
 
         // §2 hard invariant: a goal with work outstanding is never placed at
         // zero. That is a bug, not an outcome — the ladder's last rung is
         // supposed to make dropping impossible.
         if (target > 0 && placed === 0) {
             console.error(
-                `[PlanWeek] INVARIANT VIOLATED: "${g.title}" has ${target}min outstanding but placed NOTHING. ` +
+                `[PlanWeek] INVARIANT VIOLATED: ${tagOf(g)} has ${target}min outstanding but placed NOTHING. ` +
                 `Days tried: ${[...(rejectionDays.get(g.id) || [])].join(', ') || 'none'}. ` +
                 `Reasons: ${topReason(g.id)}.`
             );

@@ -20,6 +20,7 @@ import { resolveDaySettings } from '@/lib/calendar/context-builder';
 import { resolvedAnchorRanges } from '@/lib/calendar/travel';
 import { isStillWanted } from '@/lib/calendar/rescheduled';
 import { placeRescheduled } from './place-rescheduled';
+import { logText, tagOf } from '@/lib/log-tag';
 
 export type WriteAction = 'plan_week' | 'weekly_review' | 'optimize_day' | 'replan' | 'manual';
 
@@ -454,7 +455,7 @@ async function writePlan(
                 // planner deliberately placed, leaving a hole in the calendar
                 // and a success message on the screen.
                 console.error(
-                    `[WeekWriter] PLANNER BUG — dropping "${b.title}" on ${b.date} ${b.start_time}: ` +
+                    `[WeekWriter] PLANNER BUG — dropping ${tagOf(b)} on ${b.date} ${b.start_time}: ` +
                         `goal ${b.goal_id} would reach ${total}min today against its ${limit}min/day limit ` +
                         `(${alreadyByDateGoal.get(key) || 0}m already on the day, ` +
                         `${batchByDateGoal.get(key) || 0}m earlier in this batch, ${mins}m in this block)`
@@ -530,7 +531,7 @@ async function writePlan(
                 ? `invalid end_time ${JSON.stringify(b.end_time)}`
                 : `end_time ${b.end_time} is not after start_time ${b.start_time}`;
         console.error(
-            `[WeekWriter] PLANNER BUG — rejecting "${b.title}" on ${b.date}: ${detail}. ` +
+            `[WeekWriter] PLANNER BUG — rejecting ${tagOf(b)} on ${b.date}: ${detail}. ` +
                 `Refusing to write it (this used to be rewritten to 23:59:59).`
         );
         result.skipped.push({
@@ -561,8 +562,8 @@ async function writePlan(
             );
             if (clash) {
                 console.error(
-                    `[WeekWriter] PLANNER BUG — rejecting "${b.title}" on ${b.date} ` +
-                        `${b.start_time}–${b.end_time}: overlaps "${clash.title}" ` +
+                    `[WeekWriter] PLANNER BUG — rejecting ${tagOf(b)} on ${b.date} ` +
+                        `${b.start_time}–${b.end_time}: overlaps ${tagOf(clash)} ` +
                         `${clash.start_time}–${clash.end_time}. Refusing to write an overlapping row.`
                 );
                 result.skipped.push({
@@ -634,11 +635,11 @@ async function writePlan(
     if (result.skipped.length > 0) {
         console.warn(
             `[WeekWriter] Skipped ${result.skipped.length} block(s): ` +
-                JSON.stringify(result.skipped.slice(0, 10))
+                logText(result.skipped.slice(0, 10))
         );
     }
     if (result.failed.length > 0) {
-        console.error(`[WeekWriter] ${result.failed.length} row(s) rejected: ${JSON.stringify(result.failed.slice(0, 5))}`);
+        console.error(`[WeekWriter] ${result.failed.length} row(s) rejected: ${logText(result.failed.slice(0, 5))}`);
     }
     console.log(
         `[WeekWriter] ${action}: +${result.added} ~${result.updated} -${result.removed} ` +

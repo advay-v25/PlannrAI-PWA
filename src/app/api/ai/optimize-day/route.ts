@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { SchedulingProtocol, type MoodLevel } from '@/lib/scheduling/protocol';
 import { isStillWanted } from '@/lib/calendar/rescheduled';
 import { timeToMin } from '@/lib/services/week-writer';
+import { tagOf } from '@/lib/log-tag';
 
 const OptimizeDayOutputSchema = z.object({
     optimizedBlocks: z.array(z.object({
@@ -307,7 +308,7 @@ OUTPUT FORMAT (JSON):
 
                     // STRICT: Max two body goals per day
                     if (isBodyGoal && bodyGoalCount >= 2) {
-                        console.log(`[Optimization] Skipping extra body goal "${b.title}"`);
+                        console.log(`[Optimization] Skipping extra body goal ${tagOf(b)}`);
                         continue;
                     }
                     if (isBodyGoal) bodyGoalCount++;

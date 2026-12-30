@@ -1,3 +1,4 @@
+import { logText } from '@/lib/log-tag';
 import { getUserToday } from '@/lib/timezone';
 import { NextRequest } from 'next/server';
 import { secureApiRoute, apiSuccess, apiError, validateRequiredFields } from '@/lib/security/api-protection';
@@ -266,7 +267,7 @@ export const PUT = secureApiRoute(
         if (error) {
             // §5: a bare "Failed to update goal" with no detail is exactly what
             // made a rejected write look like a frozen goal. Name the cause.
-            console.error(`[Goals] Update rejected: ${JSON.stringify({ id: data.id, updates, error })}`);
+            console.error(`[Goals] Update rejected: ${logText({ id: data.id, fields: Object.keys(updates), error })}`);
             return apiError(`Could not save: ${error.message}`, 400);
         }
 

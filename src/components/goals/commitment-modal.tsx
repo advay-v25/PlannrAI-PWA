@@ -87,8 +87,6 @@ export function CommitmentModal({ onClose, onSuccess }: CommitmentModalProps) {
                 days_of_week: selectedDays,
             };
 
-            console.log("Submitting Anchor:", payload);
-
             let serverSuccess = false;
             try {
                 await apiClient.anchors.create(payload);
