@@ -62,15 +62,15 @@ export function GoalView({ goal, onBack, onSave, onStrategy }: GoalViewProps) {
         <div className="px-3.5 pt-3 md:px-8 md:pt-8 pb-6 md:pb-24 space-y-8 max-md:space-y-2.5 animate-in fade-in duration-500">
             {/* 1. Header & Navigation */}
             <header className="flex items-center justify-between gap-4 max-md:gap-2">
-                <div className="flex items-center gap-4 max-md:min-w-0 max-md:gap-2">
+                <div className="flex items-center gap-4 min-w-0 max-md:gap-2">
                     <button aria-label="Back"
                         onClick={onBack}
                         className="p-2 max-md:-ml-2 max-md:shrink-0 rounded-full hover:bg-[var(--glass-bg-hover)] text-[var(--text-secondary)] transition-colors"
                     >
                         <ArrowLeft className="w-5 h-5" />
                     </button>
-                    <div>
-                        <h1 className="text-3xl font-bold max-md:leading-7 max-md:line-clamp-3 max-md:break-words text-[var(--text-primary)] md:dark:bg-clip-text md:dark:text-transparent md:dark:bg-gradient-to-r md:dark:from-white md:dark:to-white/60">
+                    <div className="min-w-0">
+                        <h1 className="text-3xl font-bold max-md:leading-7 max-md:line-clamp-3 break-words text-[var(--text-primary)] md:dark:bg-clip-text md:dark:text-transparent md:dark:bg-gradient-to-r md:dark:from-white md:dark:to-white/60">
                             {goal.title}
                         </h1>
                         <div className="flex items-center gap-2 text-sm max-md:text-xs text-[var(--text-tertiary)] mt-1 max-md:mt-0.5">

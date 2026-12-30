@@ -7,6 +7,7 @@ import { startOfDay, endOfDay, addDays, format } from 'date-fns';
 import { SchedulingProtocol, type MoodLevel, type ScheduleStrategy } from '@/lib/scheduling/protocol';
 import { DEFAULT_TIMEZONE } from '@/lib/timezone';
 import { orLog } from '@/lib/or-log';
+import { durationMinutes } from '@/lib/calendar/utils';
 
 export interface LiquidContext {
     user: {
@@ -98,9 +99,7 @@ export class ContextService {
         // 3. Process Schedule Stats
         const focusBlocks = todayBlocks.filter((b: any) => b.block_type === 'goal' || b.block_type === 'anchor' || b.pillar === 'Work');
         const totalFocusMins = focusBlocks.reduce((acc: number, b: any) => {
-            const start = parseInt(b.start_time.split(':')[0]) * 60 + parseInt(b.start_time.split(':')[1]);
-            const end = parseInt(b.end_time.split(':')[0]) * 60 + parseInt(b.end_time.split(':')[1]);
-            return acc + (end - start);
+            return acc + durationMinutes(b);
         }, 0);
 
         // 4. Process Bio-State: Use energy check-in (user_states) if available, else fall back to daily_log

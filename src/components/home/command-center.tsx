@@ -51,10 +51,10 @@ export function CommandCenter({
     let nextEventText = null;
     if (activeBlock) {
         const remainingStr = timeRemaining != null && !isNaN(timeRemaining) ? ` (${Math.round(timeRemaining)}m remaining)` : '';
-        nextEventText = `Currently: ${activeBlock.title}${remainingStr}`;
+        nextEventText = `Currently: ${activeBlock.title || 'Untitled'}${remainingStr}`;
     } else if (nextBlock) {
         const untilNextStr = timeUntilNext != null && !isNaN(timeUntilNext) ? ` in ${Math.round(timeUntilNext)} min` : '';
-        nextEventText = `Next: ${nextBlock.title}${untilNextStr}`;
+        nextEventText = `Next: ${nextBlock.title || 'Untitled'}${untilNextStr}`;
     } else if (state === 'NO_SCHEDULE' || plannedMinutes === 0) {
         nextEventText = "Your schedule is empty. Time to plan.";
     } else {
@@ -89,7 +89,7 @@ export function CommandCenter({
 
                 <div className="p-5 max-md:px-3.5 max-md:py-2.5 rounded-2xl bg-[var(--glass-bg)] border border-[var(--glass-border)] w-full mb-6 max-md:mb-0 shadow-[var(--shadow-md)] flex flex-col gap-4">
                     <div className="flex items-center justify-between max-md:gap-3">
-                        <span className="text-xl max-md:text-[15px] max-md:leading-5 max-md:line-clamp-2 font-medium text-[var(--text-primary)]">
+                        <span className="text-xl max-md:text-[15px] max-md:leading-5 max-md:line-clamp-2 min-w-0 [overflow-wrap:anywhere] font-medium text-[var(--text-primary)]">
                             {nextEventText}
                         </span>
                         {canBeMarked && (
@@ -143,7 +143,7 @@ export function CommandCenter({
                                         Up Next
                                     </span>
                                     <span className="text-sm leading-tight font-semibold text-[var(--text-primary)] truncate group-hover:text-[var(--color-primary)] transition-colors">
-                                        {nextBlock ? nextBlock.title : "No upcoming events"}
+                                        {nextBlock ? nextBlock.title || 'Untitled' : "No upcoming events"}
                                     </span>
                                 </div>
                                 {nextBlock && nextBlock.start_time && (

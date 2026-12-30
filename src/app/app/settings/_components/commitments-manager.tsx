@@ -282,8 +282,8 @@ export default function CommitmentsManager({ commitments, hasFailed, loadCommitm
                         <div className="flex items-start justify-between">
                             <div className="min-w-0 max-md:break-words">
                                 <div className="flex items-center gap-2">
-                                    <Lock className="w-3.5 h-3.5 text-amber-400" />
-                                    <h4 className="text-sm font-bold text-[var(--text-primary)] uppercase tracking-wide">{c.title}</h4>
+                                    <Lock className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+                                    <h4 className="min-w-0 [overflow-wrap:anywhere] text-sm font-bold text-[var(--text-primary)] uppercase tracking-wide">{c.title}</h4>
                                 </div>
                                 <div className="mt-1.5 space-y-0.5">
                                     <p className="text-xs text-[var(--text-tertiary)]">

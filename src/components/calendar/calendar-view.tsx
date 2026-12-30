@@ -17,6 +17,7 @@ import { useCoachName } from '@/hooks/use-coach-name';
 import { useIsPhone } from '@/hooks/use-is-phone';
 import { calendarThemeVars } from '@/lib/calendar-themes';
 import type { LoadPhase } from '@/lib/loading';
+import { durationMinutes } from '@/lib/calendar/utils';
 import { cn } from '@/lib/utils';
 
 export type CalendarViewMode = 'day' | 'week';
@@ -113,11 +114,7 @@ export function CalendarView({
     const dayStats = useMemo(() => {
         const total = viewDayBlocks.length;
         const done = viewDayBlocks.filter(b => b.status === 'done').length;
-        const hoursMins = viewDayBlocks.reduce((sum, b) => {
-            const [sh, sm] = (b.start_time || '00:00').split(':').map(Number);
-            const [eh, em] = (b.end_time || '00:00').split(':').map(Number);
-            return sum + ((eh * 60 + em) - (sh * 60 + sm));
-        }, 0);
+        const hoursMins = viewDayBlocks.reduce((sum, b) => sum + durationMinutes(b), 0);
         const hours = Math.round(hoursMins / 60 * 10) / 10;
         const pct = total > 0 ? Math.round((done / total) * 100) : 0;
         return { total, done, hours, pct };

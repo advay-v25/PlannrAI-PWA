@@ -16,6 +16,7 @@ import { blockDisplayRange } from '@/lib/calendar/travel';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { endAfter } from '@/lib/calendar/end-after';
+import { durationMinutes } from '@/lib/calendar/utils';
 
 interface BlockInspectorProps {
     block: any;
@@ -83,9 +84,7 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
     const isMissed = block.status === 'missed';
 
     // Time calculations
-    const [sh, sm] = (block.start_time || '00:00').split(':').map(Number);
-    const [eh, em] = (block.end_time || '01:00').split(':').map(Number);
-    const durationMins = (eh * 60 + em) - (sh * 60 + sm);
+    const durationMins = durationMinutes({ start_time: block.start_time || '00:00', end_time: block.end_time || '01:00' });
 
     // Related habit stacks
     const blockTitle = (block.title || block.context || '').toLowerCase();

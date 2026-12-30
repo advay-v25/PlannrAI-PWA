@@ -1,6 +1,7 @@
 import { CoachContext } from '@/lib/coach/context-builder';
 import { resolveDaySettings } from '@/lib/calendar/day-settings';
 import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
+import { durationMinutes } from '@/lib/calendar/utils';
 
 export interface ProactiveSuggestion {
     id: string;
@@ -67,8 +68,7 @@ async function checkTomorrowOverload(
     if (!settings) return null;
 
     const scheduledMinutes = blocks.reduce((total: number, block: any) => {
-        const duration = timeToMinutes(block.end_time) - timeToMinutes(block.start_time);
-        return total + duration;
+        return total + durationMinutes(block);
     }, 0);
 
     const sleepEnd = timeToMinutes(settings.sleep_end);
@@ -221,7 +221,7 @@ async function checkGoalBehind(
             .gte('date', weekStart);
 
         const completedMinutes = (blocks || []).reduce((sum: number, b: any) => {
-            return sum + (timeToMinutes(b.end_time) - timeToMinutes(b.start_time));
+            return sum + durationMinutes(b);
         }, 0);
 
         const weekProgress = dayOfWeek / 7;
