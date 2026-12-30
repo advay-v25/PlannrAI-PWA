@@ -1,4 +1,5 @@
-// `npm run check-ai`: which AI services work right now? Reads the keys from .env.local and never shows them.
+// `npm run check-ai`: which AI services work right now? With `-- --short` only the short question, one call for each model.
+// Reads the keys from .env.local and never shows them.
 import { readFileSync } from 'node:fs';
 import { checkAI } from '../src/lib/ai/check.mjs';
 
@@ -14,8 +15,9 @@ try {
 }
 
 const list = JSON.parse(readFileSync(new URL('src/lib/ai/models.json', root), 'utf8'));
-console.log('Asking every service. This takes up to a minute and uses two calls of each model.\n');
-const rows = await checkAI(list, env, { realSize: true });
+const short = process.argv.includes('--short');
+console.log(`Asking every service. This takes up to a minute and uses ${short ? 'one call' : 'two calls'} of each model.\n`);
+const rows = await checkAI(list, env, { realSize: !short });
 
 const table = [['Service', 'Model', 'Works', 'Short question', 'Real size', 'Why not'], ...rows.map(r => [
     r.service + (rows.some(o => o.service === r.service && o.key !== r.key) ? ` (${r.key})` : ''), r.model,
