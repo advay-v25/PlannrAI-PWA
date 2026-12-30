@@ -713,7 +713,9 @@ export default function WeeklyReviewPage() {
                   position: 'absolute', top: 0, left: 0, right: 0, height: '1px',
                   background: 'linear-gradient(to right, transparent, hsla(270,82%,62%,0.55) 40%, hsla(290,80%,65%,0.42) 65%, transparent)',
                 }} />
+                {/* On a light page the beam is lighter: text runs over it from white into purple, and no colour is readable on both */}
                 <svg
+                  className="opacity-50 dark:opacity-100"
                   style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
                   viewBox="0 0 1440 900"
                   preserveAspectRatio="xMidYMid slice"
@@ -744,7 +746,7 @@ export default function WeeklyReviewPage() {
                   </defs>
 
                   <path d="M 1600 -200 C 1300 20 1050 200 820 390 C 590 580 370 720 0 890 L 0 2000 L 1600 2000 Z" fill="url(#review-r1)" />
-                  <path d="M 1430 -60 C 1130 170 890 350 670 530 C 450 710 240 830 -80 2000" stroke="hsla(270,60%,5%,0.55)" strokeWidth="100" fill="none" filter="url(#review-shadow)" />
+                  <path d="M 1430 -60 C 1130 170 890 350 670 530 C 450 710 240 830 -80 2000" className="opacity-15 dark:opacity-100" stroke="hsla(270,60%,5%,0.55)" strokeWidth="100" fill="none" filter="url(#review-shadow)" />
                   <path d="M 1430 -60 C 1130 170 890 350 670 530 C 450 710 240 830 -80 2000" stroke="hsla(270,90%,78%,0.55)" strokeWidth="1.5" fill="none" />
                   <path d="M 1430 -60 C 1130 170 890 350 670 530 C 450 710 240 830 -80 2000" stroke="hsla(270,88%,65%,0.28)" strokeWidth="38" fill="none" filter="url(#review-glow)" />
 

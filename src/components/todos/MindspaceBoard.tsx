@@ -829,9 +829,10 @@ function MindspaceCard({ todo, updateTodo, deleteTodo }: any) {
                         </div>
 
                         {/* Modal Footer */}
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 max-md:gap-1.5 p-4 max-md:px-2.5 max-md:py-2 md:px-6 md:py-4 border-t border-[var(--glass-border)] dark:border-white/5 bg-[var(--color-bg-secondary)] dark:bg-[#1c1c1e]">
-                            <div className="flex md:flex-wrap items-center gap-2 md:gap-3">
-                                <div className="relative group flex items-center max-md:flex-1 max-md:min-w-0">
+                        {/* On a phone the date and the priority share a whole line, and the bin moves down to the buttons */}
+                        <div className="flex flex-col sm:flex-row max-md:grid max-md:grid-cols-[minmax(0,10fr)_minmax(0,11fr)] sm:items-center justify-between gap-4 max-md:gap-x-2 max-md:gap-y-1.5 p-4 max-md:px-2.5 max-md:py-2 md:px-6 md:py-4 border-t border-[var(--glass-border)] dark:border-white/5 bg-[var(--color-bg-secondary)] dark:bg-[#1c1c1e]">
+                            <div className="flex md:flex-wrap items-center gap-2 md:gap-3 max-md:contents">
+                                <div className="relative group flex items-center max-md:min-w-0">
                                     <div className="absolute left-3 pointer-events-none text-[var(--text-muted)] dark:text-white/40 group-hover:text-[var(--text-secondary)] dark:group-hover:text-white/60 transition-colors">
                                         <CalendarIcon className="w-4 h-4" />
                                     </div>
@@ -839,16 +840,16 @@ function MindspaceCard({ todo, updateTodo, deleteTodo }: any) {
                                         type="date"
                                         value={editDueDate}
                                         onChange={e => setEditDueDate(e.target.value)}
-                                        className="appearance-none max-md:w-full max-md:min-w-0 bg-[var(--glass-bg)] dark:bg-[#0a0a0c] border border-[var(--glass-border)] dark:border-white/10 rounded-xl px-4 py-2 pl-9 text-xs font-medium text-[var(--text-primary)] dark:text-white/80 outline-none hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/5 focus:border-[var(--color-primary)] dark:focus:border-white/20 transition-all cursor-pointer min-w-[130px] [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:opacity-0"
+                                        className="appearance-none max-md:w-full max-md:min-w-0 bg-[var(--glass-bg)] dark:bg-[#0a0a0c] border border-[var(--glass-border)] dark:border-white/10 rounded-xl px-4 max-md:pr-1 py-2 pl-9 max-md:pl-8 text-xs font-medium text-[var(--text-primary)] dark:text-white/80 outline-none hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/5 focus:border-[var(--color-primary)] dark:focus:border-white/20 transition-all cursor-pointer min-w-[130px] [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:opacity-0"
                                         title="Due Date"
                                     />
                                 </div>
-                                <div className="relative group flex items-center max-md:flex-1 max-md:min-w-0">
+                                <div className="relative group flex items-center max-md:min-w-0">
                                     <select
                                         value={editPriority}
                                         onChange={e => setEditPriority(e.target.value)}
                                         className={cn(
-                                            "appearance-none max-md:w-full bg-[var(--glass-bg)] dark:bg-[#0a0a0c] border border-[var(--glass-border)] dark:border-white/10 rounded-xl px-4 py-2 pr-9 text-xs font-medium outline-none hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/5 focus:border-[var(--color-primary)] dark:focus:border-white/20 transition-all cursor-pointer",
+                                            "appearance-none max-md:w-full bg-[var(--glass-bg)] dark:bg-[#0a0a0c] border border-[var(--glass-border)] dark:border-white/10 rounded-xl px-4 max-md:pl-2.5 py-2 pr-9 max-md:pr-7 text-xs font-medium outline-none hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/5 focus:border-[var(--color-primary)] dark:focus:border-white/20 transition-all cursor-pointer",
                                             editPriority === 'high' ? 'text-red-600 dark:text-red-400' : editPriority === 'low' ? 'text-blue-600 dark:text-blue-400' : 'text-[var(--text-primary)] dark:text-white/80'
                                         )}
                                         title="Priority"
@@ -857,20 +858,20 @@ function MindspaceCard({ todo, updateTodo, deleteTodo }: any) {
                                         <option value="medium" className="bg-[var(--color-bg-secondary)] dark:bg-[#0a0a0c] text-[var(--text-primary)] dark:text-white">Medium Priority</option>
                                         <option value="high" className="bg-[var(--color-bg-secondary)] dark:bg-[#0a0a0c] text-red-600 dark:text-red-400">High Priority</option>
                                     </select>
-                                    <div className="absolute right-3 pointer-events-none text-[var(--text-muted)] dark:text-white/40 group-hover:text-[var(--text-secondary)] dark:group-hover:text-white/60 transition-colors">
+                                    <div className="absolute right-3 max-md:right-2 pointer-events-none text-[var(--text-muted)] dark:text-white/40 group-hover:text-[var(--text-secondary)] dark:group-hover:text-white/60 transition-colors">
                                         <ChevronDown className="w-4 h-4" />
                                     </div>
                                 </div>
 
                                 <button
                                     onClick={(e) => { e.stopPropagation(); deleteTodo(todo.id); }}
-                                    className="p-2 ml-1 md:ml-2 hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 text-[var(--text-tertiary)] dark:text-white/30 rounded-xl transition-all shrink-0 border border-transparent hover:border-red-500/20"
+                                    className="p-2 ml-1 md:ml-2 max-md:ml-0 max-md:justify-self-start hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 text-[var(--text-tertiary)] dark:text-white/30 rounded-xl transition-all shrink-0 border border-transparent hover:border-red-500/20"
                                     title="Delete Note"
                                 >
                                     <Trash2 className="w-4 h-4" />
                                 </button>
                             </div>
-                            <div className="flex items-center gap-3 self-end sm:self-auto">
+                            <div className="flex items-center gap-3 self-end sm:self-auto max-md:justify-self-end">
                                 <button
                                     onClick={() => setIsModalOpen(false)}
                                     className="px-4 py-2 text-xs uppercase font-bold text-[var(--text-tertiary)] dark:text-white/50 hover:text-[var(--text-primary)] dark:hover:text-white transition-colors"
@@ -879,7 +880,7 @@ function MindspaceCard({ todo, updateTodo, deleteTodo }: any) {
                                 </button>
                                 <button
                                     onClick={saveEdit}
-                                    className="px-6 py-2 bg-[var(--lg-primary-bg)] dark:bg-white/10 hover:bg-[var(--lg-primary-bg-hover)] dark:hover:bg-white/20 text-[var(--text-primary)] dark:text-white text-xs uppercase font-bold rounded-lg transition-all shadow-[var(--lg-primary-shadow)] dark:shadow-lg border border-[var(--lg-primary-border)] dark:border-white/10"
+                                    className="px-6 py-2 whitespace-nowrap bg-[var(--lg-primary-bg)] dark:bg-white/10 hover:bg-[var(--lg-primary-bg-hover)] dark:hover:bg-white/20 text-[var(--text-primary)] dark:text-white text-xs uppercase font-bold rounded-lg transition-all shadow-[var(--lg-primary-shadow)] dark:shadow-lg border border-[var(--lg-primary-border)] dark:border-white/10"
                                 >
                                     Save Note
                                 </button>

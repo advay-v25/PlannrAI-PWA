@@ -4,6 +4,8 @@
 @custom-variant themed (.calendar-look &);
 /* A phone on its side: wide enough for the laptop's layout, but too low for its windows */
 @custom-variant short (@media (height < 32rem));
+/* The window of a small laptop, such as 1280 by 720 */
+@custom-variant low (@media (width >= 48rem) and (height < 53rem));
 
 /* As tall as what can be seen. On an iPhone 100vh is the height without the browser's bars, so more than
    that. It is only here for browsers that do not know dvh: in one rule, the later line always wins. */
@@ -1744,6 +1746,22 @@ textarea::placeholder {
 .wiping *::after {
   transition: none !important;
 }
+
+/*
+ * On a light page these are too pale to read as text. The words get a darker shade of the same colour;
+ * icons, buttons and the dark look keep theirs. The calendar with a theme picks its own.
+ */
+html:not(.dark) :is(.app-frame, .setup) :not(svg, h1 *, .calendar-look *):is(.text-\[var\(--color-primary\)\], .text-\[var\(--color-primary\)\]\/90) {
+  color: color-mix(in srgb, var(--color-primary) 72%, black);
+}
+html:not(.dark) .app-frame :not(svg, .calendar-look *):is(.text-orange-300, .text-orange-400, .text-orange-500) { color: var(--color-orange-700); }
+html:not(.dark) .app-frame :not(svg, .calendar-look *):is(.text-amber-300, .text-amber-400, .text-amber-500, .text-yellow-500) { color: var(--color-amber-700); }
+html:not(.dark) .app-frame :not(svg, .calendar-look *):is(.text-emerald-400, .text-emerald-500) { color: var(--color-emerald-700); }
+html:not(.dark) .app-frame :not(svg, .calendar-look *):is(.text-green-400, .text-green-500) { color: var(--color-green-700); }
+html:not(.dark) .app-frame :not(svg, .calendar-look *):is(.text-red-300, .text-red-400, .text-red-500, .text-\[var\(--color-error\)\]) { color: var(--color-red-700); }
+html:not(.dark) .app-frame :not(svg, .calendar-look *):is(.text-blue-300, .text-blue-400, .text-blue-500) { color: var(--color-blue-700); }
+html:not(.dark) .app-frame :not(svg, .calendar-look *):is(.text-indigo-300, .text-indigo-400) { color: var(--color-indigo-700); }
+html:not(.dark) .app-frame :not(svg, .calendar-look *):is(.text-purple-300, .text-purple-400) { color: var(--color-purple-700); }
 
 /*
  * Frosted glass that the page shines through, for what lies over it on a phone. Its text is in

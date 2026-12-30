@@ -23,7 +23,7 @@ export function LinearTimeline({ blocks, onStatusChange }: LinearTimelineProps) 
                     <Clock className="w-4 h-4 text-[var(--color-primary)]" />
                     <h3 className="text-sm font-semibold text-[var(--text-primary)] tracking-wide">Today</h3>
                 </div>
-                <Link href="/app/calendar" className="text-xs font-medium text-[var(--color-primary)] hover:underline flex items-center gap-1 transition-colors">
+                <Link href="/app/calendar" className="text-xs font-medium text-[var(--color-primary)] max-md:mr-[72px] hover:underline flex items-center gap-1 transition-colors">
                     Open Calendar <ArrowRight className="w-3 h-3" />
                 </Link>
             </div>

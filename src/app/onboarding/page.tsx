@@ -103,17 +103,17 @@ export default function OnboardingPage() {
     };
 
     return (
-        <div className="phone-sizes min-h-visible relative flex flex-col items-center justify-center p-4 overflow-hidden bg-[var(--color-bg-primary)] text-[var(--text-primary)] font-sans selection:bg-[var(--color-mind)]/20 selection:text-[var(--text-primary)]">
+        <div className="setup phone-sizes min-h-visible relative flex flex-col items-center justify-center p-4 overflow-hidden bg-[var(--color-bg-primary)] text-[var(--text-primary)] font-sans selection:bg-[var(--color-mind)]/20 selection:text-[var(--text-primary)]">
 
             {/* Premium Subtle Ambient Background */}
             <div className="absolute inset-0 hidden dark:block bg-[radial-gradient(ellipse_at_top,rgba(15,10,35,0.8)_0%,rgba(2,1,6,1)_100%)] pointer-events-none transition-colors duration-500" />
             <div className="absolute top-0 left-0 w-[500px] h-[500px] hidden dark:block bg-purple-900/10 rounded-full blur-[150px] pointer-events-none transition-colors duration-500" />
             <div className="absolute bottom-0 right-0 w-[500px] h-[500px] hidden dark:block bg-fuchsia-900/10 rounded-full blur-[150px] pointer-events-none transition-colors duration-500" />
 
-            <div className="relative z-10 w-full max-w-3xl flex flex-col items-center min-h-0 md:min-h-[700px] py-10 max-md:py-3.5">
+            <div className="relative z-10 w-full max-w-3xl flex flex-col items-center min-h-0 md:min-h-[700px] low:min-h-0 py-10 low:py-0 max-md:py-3.5">
 
                 {/* Premium Minimalist Progress Header */}
-                <div className={`w-full flex justify-center px-2 ${currentStepDef.id !== 'generate' ? 'mb-6 max-md:mb-3.5' : 'mb-16 max-md:mb-4'}`}>
+                <div className={`w-full flex justify-center px-2 ${currentStepDef.id !== 'generate' ? 'mb-6 low:mb-1 max-md:mb-3.5' : 'mb-16 max-md:mb-4'}`}>
                     <div className="flex flex-col items-center w-full max-w-md">
                         <span className="text-[10px] font-bold tracking-[0.3em] uppercase text-[var(--color-mind)]/70 dark:text-purple-300/95 mb-4">
                             Step {currentStep + 1} of {STEPS.length}
@@ -174,7 +174,7 @@ export default function OnboardingPage() {
                 </AnimatePresence>
 
                 {/* Floating Navigation */}
-                <div className="flex items-center gap-6 mt-16 w-full justify-between max-w-lg px-6 fixed bottom-8 max-md:bottom-0 max-md:mt-0 max-md:max-w-none max-md:px-3.5 max-md:pt-2 max-md:pb-[max(8px,env(safe-area-inset-bottom))] max-md:bg-[var(--color-bg-primary)]/85 lg:relative border-t border-[var(--glass-border)] pt-8 backdrop-blur-md lg:backdrop-blur-none lg:border-t-0 lg:pt-0 pb-6 lg:pb-0 z-50">
+                <div className="flex items-center gap-6 mt-16 low:mt-8 w-full justify-between max-w-lg px-6 fixed bottom-8 max-md:bottom-0 max-md:mt-0 max-md:max-w-none max-md:px-3.5 max-md:pt-2 max-md:pb-[max(8px,env(safe-area-inset-bottom))] max-md:bg-[var(--color-bg-primary)]/85 lg:relative border-t border-[var(--glass-border)] pt-8 backdrop-blur-md lg:backdrop-blur-none lg:border-t-0 lg:pt-0 pb-6 lg:pb-0 z-50">
                     <button
                         onClick={prevStep}
                         disabled={isFirstStep || isSaving}
