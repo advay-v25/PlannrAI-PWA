@@ -25,5 +25,7 @@ export function describeImmutableBlock(block: any, time?: string, verb: string =
     if ((block.block_type || '').toLowerCase() === 'anchor') {
         return `${name}, ${range}, is a fixed commitment, so I can't ${does} it.`;
     }
-    return `${time ? `At ${time} you've got ${name}` : `That's your ${name}`}, ${range}. I can't ${does} that one.`;
+    const type = (block.block_type || '').toLowerCase();
+    const where = type === 'meal' ? ' You can change meal times in Settings.' : type === 'sleep' ? ' You can change your sleep times in Settings.' : '';
+    return `${time ? `At ${time} you've got ${name}` : `That's your ${name}`}, ${range}. I can't ${does} that one.${where}`;
 }

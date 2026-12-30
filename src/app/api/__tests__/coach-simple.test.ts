@@ -84,7 +84,7 @@ describe.each([['with an AI', true], ['without an AI', false]])('00:49, %s', (_,
         const db = setup();
         if (withAI) reader(db);
         await say(db, "I'll miss studying tomorrow morning, reschedule it");
-        expect((await say(db, 'no, studying at 8')).text).toBe('Moved Studying to 08:00 tomorrow.');
+        expect((await say(db, 'no, studying at 8')).text).toBe("OK, Studying's back at 08:00 tomorrow.");
         expect(at(db, 'Studying')).toBe(`${THU} 08:00-09:00`);
     });
 
@@ -189,13 +189,13 @@ describe('no place at all this week', () => {
         const reads = callAI.getMockImplementation()!;
         callAI.mockImplementation(async (request: any) => (request.purpose === 'move' ? idea ? { success: true, data: idea } : { success: false } : reads(request)));
     };
-    const FALLBACK = "Your week's full. Want me to put Gym on Monday at 18:00?";
+    const FALLBACK = "Your week's full. Monday at 18:00 is free, want that?";
     beforeEach(() => jest.setSystemTime(new Date(`${WED}T14:00:00Z`))); // 19:30
 
     it.each<[string, any, string]>([
         ['shorter', { choice: 'shorter', parts: [{ day: THU, time: '17:00', minutes: 45 }] }, "Your week's full. Want 45 minutes of Gym at 17:00 tomorrow instead of 60?"],
         ['in two', { choice: 'split', parts: [{ day: THU, time: '17:00', minutes: 30 }, { day: FRI, time: '18:00', minutes: 30 }] }, "Your week's full. Want Gym in two parts, 30 minutes at 17:00 tomorrow and 30 minutes at 18:00 on Friday?"],
-        ['next week', { choice: 'next_week', parts: [{ day: MON, time: '17:00', minutes: 60 }] }, "Your week's full. Want me to put Gym on Monday at 17:00?"],
+        ['next week', { choice: 'next_week', parts: [{ day: MON, time: '17:00', minutes: 60 }] }, "Your week's full. Monday at 17:00 is free, want that?"],
         ['no AI', null, FALLBACK],
         ['shorter than half an hour', { choice: 'shorter', parts: [{ day: THU, time: '17:00', minutes: 15 }] }, FALLBACK],
         ['on top of something', { choice: 'shorter', parts: [{ day: THU, time: '17:15', minutes: 45 }] }, FALLBACK],

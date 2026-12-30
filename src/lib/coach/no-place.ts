@@ -8,7 +8,7 @@ import { afterOps, brokenRule, findOpen, mayGiveWay, untilSunday, type Asked, ty
 import { weekdayOf } from './facts';
 import { whatIsAt } from './free-time';
 import type { CoachRequest } from './pending';
-import { dayName, hhmm, lengthOf, listNames, minutesOf, timeAndDay } from './wording';
+import { dayName, hhmm, lengthOf, listNames, minutesOf, timeAndDay, whenLabel } from './wording';
 
 /**
  * The code found no place this week. Only then the AI may think of something: a shorter one,
@@ -43,8 +43,10 @@ export async function proposeOtherwise(env: CoachEnv, week: Week, request: Coach
     const name = (block.title || block.context || 'that').trim();
     const start = block.date > week.now.date ? block.date : week.now.date;
     const sunday = untilSunday(start).at(-1)!;
-    const full = why || "Your week's full.";
     const thisWeek = untilSunday(start), nextWeek = [1, 2, 3, 4, 5, 6, 7].map(n => shiftDate(sunday, n));
+    // A Sunday, or a day they ruled out, does not make the week full
+    const isFull = thisWeek.length > 1 && thisWeek.every(d => gapsOn(week, d, [], []).every(g => g.end - g.start < minutes));
+    const full = why || (isFull ? "Your week's full." : "There's no other room this week.");
 
     const move = (parts: Part[], instead?: any) => [
         ...(instead ? [{ type: 'delete_block', block_id: instead.id, title: instead.title }] : []),
@@ -59,6 +61,8 @@ export async function proposeOtherwise(env: CoachEnv, week: Week, request: Coach
         kind: 'ask' as const, content, question: 'confirm' as const, request: { ...request, block_id: block.id, candidates: undefined, destination: null },
         options: [{ id: 'opt_1', title: 'Do it', impact: '', plan: true, recommended: true, ledger: { ops: move(parts, instead), asked } }],
     });
+    /** "Monday at 09:15 is free, want that?" */
+    const free = (p: { date: string; start: number }) => `${whenLabel(p.date, toHHMM(p.start), env.today)} is free, want that?`;
     const place = (p: Part) => timeAndDay(p.date, toHHMM(p.start), env.today);
 
     const idea = await thinkOfOne(env, week, block, name, minutes, [...thisWeek, ...nextWeek], not);
@@ -76,15 +80,14 @@ export async function proposeOtherwise(env: CoachEnv, week: Week, request: Coach
             const off = instead ? ` ${instead.title} is lower priority and comes off.` : '';
             const said = choice === 'shorter' ? `Want ${total} minutes of ${name} at ${place(parts[0])} instead of ${minutes}?`
                 : choice === 'split' ? `Want ${name} in two parts, ${listNames(parts.map(p => `${p.minutes} minutes at ${place(p)}`))}?`
-                    : `Want me to put ${name} on ${dayName(parts[0].date, env.today)} at ${toHHMM(parts[0].start)}?`;
+                    : free(parts[0]);
             return ask(`${full} ${said}${off}`, parts, asked, instead);
         }
     }
 
     const spot = findOpen(week, block, minutes, { days: nextWeek, not });
     if (spot) {
-        const day = dayName(spot.date, env.today);
-        return ask(`${full} Want me to put ${name} ${/^[A-Z]/.test(day) ? 'on ' : ''}${day} at ${toHHMM(spot.start)}?`, [spot], { blocks: [block.id], dates: [spot.date], ...(request.minutes ? { length: true } : {}) });
+        return ask(`${full} ${free(spot)}`, [spot], { blocks: [block.id], dates: [spot.date], ...(request.minutes ? { length: true } : {}) });
     }
     return { kind: 'say' as const, content: `${full} There's no room for ${name} next week either, so I've left it where it is.` };
 }

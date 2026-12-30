@@ -159,9 +159,9 @@ describe('what Donna says about the block', () => {
     });
 
     it.each([
-        ['reschedule my sleep', "That's your Sleep, 00:00 to 07:00. I can't move that one."],
-        ['cancel my lunch', "That's your Lunch, 13:00 to 13:45. I can't cancel that one."],
-        ['reschedule what I had at 3am', "At 3am you've got Sleep, 00:00 to 07:00. I can't move that one."],
+        ['reschedule my sleep', "That's your Sleep, 00:00 to 07:00. I can't move that one. You can change your sleep times in Settings."],
+        ['cancel my lunch', "That's your Lunch, 13:00 to 13:45. I can't cancel that one. You can change meal times in Settings."],
+        ['reschedule what I had at 3am', "At 3am you've got Sleep, 00:00 to 07:00. I can't move that one. You can change your sleep times in Settings."],
         ['reschedule what I had at 4:30pm', "Decision Making, 16:00 to 17:30, is a fixed commitment, so I can't move it."],
     ])('refuses "%s" specifically', async (message, expected) => {
         expect(await reply(message)).toMatchObject({ content: expected, pending: null });

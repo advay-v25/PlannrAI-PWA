@@ -88,7 +88,7 @@ it('2,000 weeks: no rule is ever broken, and open space is taken when there is a
         const yes = outcome.options?.find(o => o.ledger.ops.length > 0);
         if (!yes) { seen.none++; expect(outcome.content).toMatch(/no room/); continue; }
         const { instead } = yes.ledger.asked;
-        if (!instead) { seen.none++; expect(outcome.content).toMatch(/^Your week's full\. Want me to put /); continue; }
+        if (!instead) { seen.none++; expect(outcome.content).toMatch(/^(?:Your week's full|There's no other room this week)\. .* is free, want that\?$/); continue; }
         seen.instead++;
         const done = await applyCoachPatch('u1', { operations: yes.ledger.ops, asked: yes.ledger.asked }, db, now);
         expect([seed, done.ok]).toEqual([seed, true]);

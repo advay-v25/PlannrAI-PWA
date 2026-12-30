@@ -81,7 +81,7 @@ to: only what they said about the new place, otherwise null. Together when they 
 WHICH ONE. The wrong block is the worst mistake.
 - By name, day, time ("my 3 o'clock") or place ("the one after lunch"). Two of one name: the day and time they wrote decide.
 - "it", "that": first what they name in the same message, then what the last messages were about.
-- "no, yoga at 8" after you took another one: the same request as before, now for the yoga that is at 8. That 8 is not a new time.
+- "no, yoga at 8" after you took a block of another name: the same request as before, now for the yoga that is at 8. That 8 is not a new time.
 - Nothing has that name: {"do":"move","id":null,"name":"yoga"}. Never take something else.
 - They may write Hinglish: kal is tomorrow, or yesterday for what is over. "kal ka gym shift kar do" is moving tomorrow's gym.
 
@@ -248,6 +248,8 @@ function toWant(raw: any, names: Names, ctx: CoachContext): Want | null {
     }
     if (!['move', 'remove', 'done', 'swap', 'replace'].includes(what)) return null;
     const target = named(raw.id, names);
+    // A commitment or a goal, where a block was meant: its name says which one
+    if (target && (target.kind === 'commitment' || target.kind === 'goal') && what !== 'remove' && what !== 'done') return { do: what as Want['do'], missing: target.title.trim(), to };
     if (target && target.kind !== 'block') return null;
     if (!target) {
         // A short name that is not there is made up. A word is what they called it

@@ -1,4 +1,4 @@
-import { hasEnded, isDestinationAt, STOPWORDS, toWords } from './block-resolver';
+import { hasEnded, isDestinationAt, isImmutableTarget, STOPWORDS, toWords } from './block-resolver';
 import { act, say, type CoachEnv, type Outcome } from './act';
 import { carryOut } from './carry-out';
 import { splitClauses } from './clauses';
@@ -15,7 +15,8 @@ import { statedLength } from './busy-window';
 import { dayName, hhmm, lengthOf, listNames, minutesOf, nameIs, timeAndDay } from './wording';
 import { toHHMM } from '@/lib/calendar/travel';
 import type { Reading, Want, Where } from './ask-ai';
-import { daysSaid, inFull, isMeant, namedIn, partsSaid, pointsAt, sameTitle, type Goes, type Look } from './which';
+import { daysSaid, fixedOne, inFull, isMeant, namedIn, partsSaid, pointsAt, sameTitle, unknownWords, type Goes, type Look } from './which';
+import { describeImmutableBlock } from './response-generator';
 
 /**
  * Holds what the AI read to what they wrote. The AI says which blocks and what they said about the
@@ -74,7 +75,7 @@ export function describePlan(ops: any[], ctx: Pick<CoachContext, 'schedule' | 'g
     const blocks = new Map(blocksIn(ctx).map(b => [b.id, b]));
     const parts = ops.flatMap(op => {
         const block = blocks.get(blockOf(op)!);
-        const title = block?.title || block?.context || op.title || op.data?.title || op.payload?.title || 'a block';
+        const title = String(block?.title || block?.context || op.title || op.data?.title || op.payload?.title || 'a block').trim();
         const to = newTimes(op);
         switch (typeOf(op)) {
             case 'move_block': {
@@ -291,7 +292,10 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
         // "I missed gym, reschedule it", read as a new gym: it is the one that is there
         if (want.do === 'add' && !asksForNew(own) && /\b(?:re-?schedul\w*|mov(?:e|ing)|postpone|shift)\b/i.test(own)) {
             const { fits, how } = pointsAt(own, {}, { blocks, clock: env, kind: 'move' });
-            if (how === 'name' && fits.length === 1 && names(title, fits[0].title || fits[0].context || '')) want = { ...want, do: 'move', block: fits[0], title: undefined };
+            if (how === 'name' && fits.length === 1 && names(title, fits[0].title || fits[0].context || '')) {
+                if (reading.wants.some(w => w !== read && w.block?.id === fits[0].id)) continue;
+                want = { ...want, do: 'move', block: fits[0], title: undefined };
+            }
         }
         if (want.do === 'add') {
             const request = asAddition(want, own, message, env, blocks, changed);
@@ -300,30 +304,69 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
                 // "One hour is enough for gym", with Gym there already
                 const there = !asksForNew(text) && !request.destination?.times && blocks.find(b => b.date === (request.destination?.date ?? env.calendarDate)
                     && b.status === 'planned' && !hasEnded(b, env) && toWords(b.title || b.context || '').join(' ') === toWords(request.title!).join(' '));
+                // "I want to study for 5 hours tomorrow", with one hour of it there: they want more of it
+                if (there && request.minutes && request.minutes > lengthOf(there.start_time, there.end_time)) {
+                    requests.push({ kind: 'move', text: own, block_id: there.id, destination: null, minutes: request.minutes, may_mean_new: false });
+                    continue;
+                }
                 if (there) { notes.push(`${nameIs((there.title || there.context).trim())} already at ${timeAndDay(there.date, there.start_time, env.today)}.`); continue; }
                 if (!request.destination && !ASKS.add.test(own)) unsure = true;
             }
             requests.push(request);
             continue;
         }
+        const verb = KIND[want.do as keyof typeof KIND];
         if (want.missing || !want.block) {
-            notes.push(`I can't find ${want.missing ?? 'that'} on your calendar.`);
-            continue;
+            const look: Look = { blocks, clock: env, kind: verb };
+            const fixed = want.missing ? fixedOne(own, {}, look, want.missing) ?? (ctx.commitments || []).filter(c => namedIn(want.missing!, [c]).length > 0).map(c => ({ ...c, block_type: 'anchor' }))[0] : null;
+            if (fixed) { notes.push(describeImmutableBlock(fixed, undefined, verb)); continue; }
+            // A second thing that they never wrote about
+            if (several && want.missing && !names(want.missing, text)) continue;
+            // It gave only a name, and there is one block they can mean by it
+            const { fits, how, elsewhere } = pointsAt(own, held(want.to, null, own, env).goes, look);
+            if (how !== 'name' || elsewhere || !fits.every(b => sameTitle(b, fits[0])) || unknownWords(own, blocks).length > 0) {
+                notes.push(`I can't find ${want.missing ?? 'that'} on your calendar.`);
+                continue;
+            }
+            want = { ...want, missing: undefined, block: fits[0] };
         }
-        const { block } = want;
+        let block = want.block!;
         // "Keep the one on Saturday though"
         if (want.do === 'remove' && KEEP.test(message) && !/\b(?:cancel|remove|skip|delete|drop)\b/i.test(message.replace(KEEP, ''))) {
             notes.push(`OK, ${title.trim()} stays${block.date === env.today ? '' : ` ${/^[A-Z]/.test(dayName(block.date, env.today)) ? 'on ' : ''}${dayName(block.date, env.today)}`}.`);
             continue;
         }
-        const { destination, minutes, goes } = want.do === 'move' ? held(want.to, block, own, env, corrects) : { destination: null, minutes: undefined, goes: {} };
+        let { destination, minutes, goes } = want.do === 'move' ? held(want.to, block, own, env, corrects) : { destination: null, minutes: undefined, goes: {} };
         const request: CoachRequest = {
-            kind: KIND[want.do], text: own, destination, minutes, ...(want.with ? { with_id: want.with.id } : {}), ...(want.title ? { title: want.title } : {}),
+            kind: verb, text: own, destination, minutes, ...(want.with ? { with_id: otherOne(want, own, blocks, env).id } : {}), ...(want.title ? { title: want.title } : {}),
             may_mean_new: want.do === 'move' && mayMeanNew(own, title),
         };
-        const look: Look = { blocks, clock: env, kind: KIND[want.do], about: inFull(`${said.about}\n${text}`), recent: changed.flatMap(c => c.block_id ?? []) };
+        const look: Look = { blocks, clock: env, kind: verb, about: inFull(`${said.about}\n${text}`), recent: changed.flatMap(c => c.block_id ?? []) };
+        // Lunch, sleep, college: she can only say that it stays
+        const stuck = want.do === 'swap' || want.do === 'replace'
+            ? [block, want.do === 'swap' ? want.with : null].find(b => b && isImmutableTarget(b) && namedIn(text, [b]).length > 0)
+            : isImmutableTarget(block) && !['name', 'place'].includes(pointsAt(own, goes, look).how) ? block : null;
+        if (stuck) {
+            const [unknown] = namedIn(own, [stuck]).length > 0 ? [] : unknownWords(own, blocks);
+            notes.push(unknown ? `I can't find ${unknown} on your calendar.` : describeImmutableBlock(namedIn(own, [stuck]).length > 0 ? fixedOne(own, goes, look, stuck.title || stuck.context) ?? stuck : stuck, undefined, verb));
+            continue;
+        }
         // "Remove reading today" "And tomorrow": the newest message says which one, the ones before only what
-        const verdict = isMeant(block, text.includes('\n') && namedIn(message, blocks).length === 0 ? message : own, goes, look);
+        let verdict = isMeant(block, text.includes('\n') && namedIn(message, blocks).length === 0 ? message : own, goes, look);
+        const fixed = verdict.ok ? null : fixedOne(own, goes, look);
+        if (fixed && ASKS[want.do === 'move' ? 'move' : 'remove'].test(own)) { notes.push(describeImmutableBlock(fixed, undefined, verb)); continue; }
+        // What they do mean is in the list already: this one the AI added by itself
+        if (!verdict.ok && several && !many && verdict.candidates.length > 0 && verdict.candidates.every(c => c.id !== block.id && reading.wants.some(w => w !== read && w.block?.id === c.id))) continue;
+        // One name, and one block that it fits: the code knows which one, whatever the AI says
+        const known = !verdict.ok && !many && !verdict.elsewhere && !verdict.unknown && verdict.candidates.length === 1 && verdict.candidates[0].id !== block.id
+            && namedIn(own, verdict.candidates).length > 0 ? verdict.candidates[0] : null;
+        if (known && again) hints.push(`${called([known], own)} That is ${reading.shortFor(known.id)}. ${reading.shortFor(block.id)} is ${title.trim()}, ${dayName(block.date, env.today)} ${hhmm(block.start_time)}.`);
+        if (known) {
+            block = known;
+            if (want.do === 'move') ({ destination, minutes, goes } = held(want.to, block, own, env, corrects));
+            Object.assign(request, { destination, minutes });
+            verdict = { ok: true };
+        }
         const covered = !verdict.ok && many && verdict.candidates.length > 0 && verdict.candidates.every(c => reading.wants.some(w => w.do === want.do && w.block?.id === c.id));
         // "Everything after 5 tomorrow": not one of them has a name here, so she says which ones she takes
         const oneOfAll = !verdict.ok && many && several && verdict.candidates.length === 0;
@@ -336,7 +379,9 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
             if (want.do === 'remove' && (!ASKS.remove.test(text) || isPart(own))) unsure = true;
             if (want.do === 'done' && isPart(own)) unsure = true;
             // "Gym was tough today"
-            if (want.do === 'move' && !destination && !minutes && !ASKS.move.test(text)) unsure = true;
+            // "No, studying at 8", when the last one she moved was wrong: that asks for the same again
+            const sameAgain = corrects && changed.some(c => c.kind === 'moved');
+            if (want.do === 'move' && !destination && !minutes && !sameAgain && !ASKS.move.test(text)) unsure = true;
             // "Add another gym" is never about the one that is there
             if (want.do === 'move' && asksForNew(own) && destination && names(title, own)) {
                 requests.push({ kind: 'add', text: own, title, destination, minutes: minutes ?? lengthOf(block.start_time, block.end_time), details: { block_type: block.block_type, goal_id: block.goal_id, pillar: block.pillar } });
@@ -358,13 +403,19 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
     }
 
     if (hints.length > 0 && again) {
-        const second = await again(`Your first answer had the wrong block. ${hints.join(' ')} Answer again.`);
+        const second = await again(`Your first answer had the wrong block. ${[...new Set(hints)].join(' ')} Answer again.`);
         if (second) return judge(env, second, asked, said, null);
     }
 
     // "I bought the milk": done, not taken off
     const ops = reading.ops.map(op => (typeOf(op) === 'delete_todo' && !ASKS.remove.test(text) && names(op.title || '', text)
-        ? { op: 'update_todo', todo_id: op.todo_id, title: op.title, fields: { is_completed: true } } : op));
+        ? { op: 'update_todo', todo_id: op.todo_id, title: op.title, fields: { is_completed: true } } : op)).filter(op => {
+        // "Cancel college tomorrow" is one day, and that would take it off every week
+        const weekly = typeOf(op) === 'delete_anchor' && daysSaid(text, env).length > 0 && !EVERY_WEEK.test(text)
+            && (ctx.commitments || []).find(c => c.id === op.anchor_id);
+        if (weekly) notes.push(describeImmutableBlock({ ...weekly, block_type: 'anchor' }, undefined, 'cancel'));
+        return !weekly;
+    });
     // Hours nobody named are made up, and would block out every week
     const madeUp = ops.find(op => typeOf(op) === 'create_anchor' && !/\d|\bnoon\b/.test(`${text}\n${said.about}`));
     if (madeUp) return say(`From when to when is ${madeUp.title}, and on which days? Then I'll keep that time free every week.`, 'ask');
@@ -375,7 +426,7 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
     if (requests.length === 0 && ops.length === 0) {
         if (notes.length > 0) {
             const all = [...new Set(notes)].join(' ');
-            return say(all.replace(/calendar\.$/, "calendar, so I haven't changed anything. What is it called?"), /already at|^OK, /.test(all) ? 'acknowledge' : 'ask');
+            return say(all.replace(/calendar\.$/, "calendar, so I haven't changed anything. What is it called?"), /already at|^OK, |I can't (?:move|cancel|replace|change) /.test(all) ? 'acknowledge' : 'ask');
         }
         if (reading.dropped > 0) return say("I can't find that on your calendar or your list, so I haven't changed anything. What is it called?", 'ask');
         return talkBack(env, reading, asked);
@@ -398,6 +449,13 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
     return notes.length > 0 ? { ...outcome, content: `${outcome.content} ${[...new Set(notes)].join(' ')}` } : outcome;
 }
 
+const EVERY_WEEK = /\b(?:every|always|any ?more|for good|forever|commitment|no longer|from now on)\b/i;
+/** The other one of two that trade places, by the name and the day they wrote. */
+function otherOne(want: Want, text: string, blocks: any[], env: CoachEnv): any {
+    if (want.do !== 'swap') return want.with;
+    const { fits, how, elsewhere } = pointsAt(text, {}, { blocks, clock: env, kind: 'swap' }, want.with);
+    return how === 'name' && !elsewhere && fits.length === 1 && sameTitle(fits[0], want.with) ? fits[0] : want.with;
+}
 const orList = (list: string[]) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} or ${list.at(-1)}`);
 /** They wrote "studying". */
 function called(candidates: any[], text: string): string {

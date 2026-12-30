@@ -89,11 +89,11 @@ export function daysSaid(text: string, clock: Clock): DaySaid[] {
         const word = m[0].toLowerCase();
         const weekday = WEEKDAYS.indexOf(word.replace(/^next\s+/, ''));
         const ahead = (weekday - new Date(`${today}T12:00:00Z`).getUTCDay() + 7) % 7;
-        const dates = word === 'tomorrow' ? [shiftDate(today, 1)] : word === 'yesterday' ? [shiftDate(today, -1)]
+        const dates = word === 'tomorrow' ? [shiftDate(today, 1)] : word === 'yesterday' ? [shiftDate(today, -1), ...(calendarDate !== today ? [today] : [])]
             : word === 'day after tomorrow' ? [shiftDate(today, 2)]
                 : word === 'kal' ? [shiftDate(today, 1), shiftDate(today, -1)] : word === 'parso' ? [shiftDate(today, 2), shiftDate(today, -2)]
                     : weekday >= 0 ? [shiftDate(today, ahead || 7), shiftDate(today, ahead - 7), ...(ahead ? [] : [today])]
-                        // After midnight "today" can be either
+                        // After midnight "today" can be either, and above "yesterday" the day that just ended
                         : [...new Set([today, calendarDate])];
         list.push({ index: m.index!, word: m[0], dates });
     }
@@ -114,6 +114,8 @@ export interface Look {
     kind: 'move' | 'cancel' | 'done' | 'replace' | 'swap';
     /** The messages before this one: what "it" can be */
     about?: string;
+    /** The message this one corrects: its day counts when this one names none */
+    before?: string;
     /** What was changed last, for when two of the same name fit equally well */
     recent?: string[];
 }
@@ -169,10 +171,16 @@ function likeliest(same: any[], text: string, goes: Goes, look: Look): { fits: a
         const begun = fits.filter(b => isOpen(b) && (over(b) || (b.date === clock.calendarDate && minutesOf(b.start_time) <= minutesOf(clock.time))));
         fits = begun.length > 0 ? lastDay(begun) : ahead.length > 0 ? ahead : behind;
     } else if (kind === 'move' && MISSED.test(text) && behind.some(b => b.status !== 'done')) {
-        fits = lastDay(behind.filter(b => b.status !== 'done'));
+        const open = behind.filter(b => b.status !== 'done'), missed = open.filter(b => b.status === 'missed');
+        fits = lastDay(missed.length > 0 && /\bmissed\b/i.test(text) ? missed : open);
     } else if (ahead.length > 0) fits = ahead;
     else fits = lastDay(behind);
 
+    if (fits.length > 1 && days.length === 0 && look.before) {
+        const said = daysSaid(look.before, clock).filter(d => !isDestinationAt(look.before!, d.index));
+        const then = fits.filter(b => said.some(d => d.dates.includes(b.date)));
+        if (then.length > 0) fits = then;
+    }
     if (fits.length > 1 && days.length === 0) {
         const today = fits.filter(b => b.date === clock.calendarDate || b.date === clock.today);
         if (today.length > 0) fits = today;
@@ -212,7 +220,10 @@ export function pointsAt(text: string, goes: Goes, look: Look, /** The one that 
 
     if (named.length > 0) {
         const same = guess && named.some(b => sameTitle(b, guess)) ? named.filter(b => sameTitle(b, guess)) : named;
-        return { ...likeliest(same, partsAbout(text, same[0]), goes, look), how: 'name', named };
+        const about = partsAbout(text, same[0]);
+        // "Swap gym and studying tomorrow": the day is for both
+        const both = look.kind === 'swap' && daysSaid(about, clock).length === 0;
+        return { ...likeliest(same, both ? text : about, goes, look), how: 'name', named };
     }
     if (NEXT.test(text)) {
         const first = movable.filter(b => b.date === clock.calendarDate && isOpen(b) && minutesOf(b.start_time) >= minutesOf(clock.time))
@@ -253,8 +264,8 @@ export function pointsAt(text: string, goes: Goes, look: Look, /** The one that 
 
 export type Verdict =
     | { ok: true }
-    /** Something else was meant. `candidates` are the ones it can be. */
-    | { ok: false; candidates: any[]; /** They wrote a word that is no block's name */ unknown?: string };
+    /** Something else was meant. `candidates` are the ones it can be. `elsewhere`: that name is there, but not then */
+    | { ok: false; candidates: any[]; elsewhere?: boolean; /** They wrote a word that is no block's name */ unknown?: string };
 
 /** Holds the AI's choice to what they wrote. */
 export function isMeant(guess: any, text: string, goes: Goes, look: Look): Verdict {
@@ -263,11 +274,23 @@ export function isMeant(guess: any, text: string, goes: Goes, look: Look): Verdi
         const [unknown] = unknownWords(text, look.blocks);
         return { ok: false, candidates: unknown ? [guess] : [], unknown };
     }
-    if (elsewhere) return { ok: false, candidates: fits };
+    if (elsewhere) return { ok: false, candidates: fits, elsewhere };
     if (how === 'name' && !named.some(b => sameTitle(b, guess))) return { ok: false, candidates: named.length > 6 ? fits : unique([...fits, ...likelyOf(named, text, goes, look)]) };
     if (fits.length === 1 && fits[0].id === guess.id) return { ok: true };
     // "It", and nothing in this message says otherwise: with one word that no block has, it may be something else
     return { ok: false, candidates: fits };
+}
+/** The meal, the night or the commitment they named, when nothing that can move is meant. `called` is the name the AI gave. */
+export function fixedOne(text: string, goes: Goes, look: Look, called?: string): any | null {
+    const fixed = look.blocks.filter(b => isImmutableTarget(b) && b.id !== goes.besideId);
+    const named = namedIn(called ?? text, fixed);
+    if (named.length === 0) return null;
+    if (called === undefined) {
+        const { how, fits } = pointsAt(text, goes, look);
+        if (fits.length > 0 && (how === 'name' || how === 'place')) return null;
+    }
+    const { fits } = likeliest(named.filter(b => sameTitle(b, named[0])), partsAbout(text, named[0]), goes, look);
+    return fits.find(b => !hasEnded(b, look.clock)) ?? fits[0] ?? named[0];
 }
 const unique = (blocks: any[]) => [...new Map(blocks.map(b => [b.id, b])).values()];
 /** For each name the likeliest one. */

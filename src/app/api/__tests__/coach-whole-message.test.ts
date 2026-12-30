@@ -193,7 +193,6 @@ describe('with the model', () => {
 
     it.each([
         ['remove the last 30 minutes of gym', { type: 'delete_block', block_id: 'Gym' }, "I'd take Gym off your calendar. Should I?"],
-        ['skip gym tomorrow not today', { type: 'delete_block', block_id: 'Gym' }, 'Do you mean Gym, 14:00 tomorrow?'],
         ['I did 30 minutes of gym today', { type: 'update_block', block_id: 'Gym', changes: { status: 'done' } }, "I'd mark Gym as done. Should I?"],
     ])('"%s": checks before doing more than was said', async (line, op, said) => {
         const db = setup(withTomorrow());

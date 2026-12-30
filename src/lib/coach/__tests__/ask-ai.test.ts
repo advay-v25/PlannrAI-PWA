@@ -129,7 +129,7 @@ describe('what is made of the answer', () => {
     });
 
     it.each([
-        [{ do: 'move', id: 'g1' }], [{ do: 'add' }], [{ do: 'swap', id: gym }], [{ do: 'replace', id: gym }],
+        [{ do: 'add' }], [{ do: 'swap', id: gym }], [{ do: 'replace', id: gym }],
         [{ do: 'explode', id: gym }], ['remove it'], [null], [{ do: 'add_commitment', title: 'College', start: '09:00' }], [{ do: 'settings', wake_time: 'early' }],
     ])('throws away %j', want => expect(read({ kind: 'change', wants: [want] })).toMatchObject({ wants: [], ops: [], dropped: 1 }));
 

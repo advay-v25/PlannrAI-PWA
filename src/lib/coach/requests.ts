@@ -2,7 +2,9 @@ import { act, HALF, say, type CoachEnv, type Outcome } from './act';
 import { findNamedBlocks, hasEnded, isImmutableTarget, resolveComingDay, resolveTargetBlock, resolveTargetDay, shiftDate, toWords } from './block-resolver';
 import { advance, ANOTHER_TIME, anotherTime } from './carry-out';
 import { splitClauses } from './clauses';
-import { parseDestination, partOf } from './destination';
+import { loadWeek, minutesIn } from './core-rules';
+import { findTimes, partOf } from './destination';
+import { whatIsAt } from './free-time';
 import { claimOption, releaseOption, type AppliedRecord } from './messages';
 import { checkOffer, targetsOf } from './offers';
 import { pendingOf, type CoachRequest, type Pending } from './pending';
@@ -11,8 +13,8 @@ import { describeImmutableBlock } from './response-generator';
 import { takeSuggestion } from './suggestions';
 import { undoableChanges, undoCoachChange } from './undo';
 import { asksAdvice, goodbye, isThanks, lengthSaid, mergeDestination, NEXT_BLOCK, readAnswer, readRequest, readTakeBack, unread, withoutName, type ReadRequest } from './understand';
-import { type ChangeRecord, minutesOf, nameIs } from './wording';
-import { BESIDE, inFull, namedIn, pointsAt, type Look } from './which';
+import { type ChangeRecord, hhmm, minutesOf, nameIs, timeAndDay } from './wording';
+import { BESIDE, daysSaid, inFull, namedIn, pointsAt, sameTitle, unknownWords, type Look } from './which';
 
 const clockOf = (env: CoachEnv) => ({ today: env.today, calendarDate: env.calendarDate });
 /** The button under a move, in words. */
@@ -21,7 +23,7 @@ const SECOND_ONE = /^(?:no[,.]?\s+|i meant\s+|please\s+)*(?:add|make|put in|i wa
 // ── Entry points ────────────────────────────────────────────────────────────
 
 /** What comes before the AI: an answer to what she asked last, undo, thanks and good night. Null when it is none of these. */
-export async function handleAnswers(env: CoachEnv, typed: string): Promise<Outcome | null> {
+export async function handleAnswers(env: CoachEnv, typed: string, /** "Should I skip gym?" was the question */ agreed = false): Promise<Outcome | null> {
     const message = await unaddressed(env, typed);
     const pending = pendingOf(env.conversation);
 
@@ -39,6 +41,8 @@ export async function handleAnswers(env: CoachEnv, typed: string): Promise<Outco
         const answer = button && !/\bones?\b/i.test(message) && readAnswer(message, clockOf(env), { options: [] });
         if (button && answer?.type === 'destination') {
             const { block_id, minutes } = button.another.request;
+            const change = last.patch_applied?.changes?.length === 1 ? last.patch_applied.changes[0] : null;
+            if (change?.kind === 'moved' && change.from && answer.destination.times && (answer.destination.bound ?? 'at') === 'at' && !lengthSaid(message)) return putAt(env, last.patch_applied!, change, answer.destination.times, answer.destination.date);
             // From where it was before that, so one Undo goes all the way back
             const token = last.patch_applied?.undo_token ?? button.another.token;
             const undone = token ? await undoCoachChange(env.supabase, env.userId, token, env.today, false) : null;
@@ -54,6 +58,9 @@ export async function handleAnswers(env: CoachEnv, typed: string): Promise<Outco
             };
         }
     }
+
+    const again = pending ? null : await sameOneAgain(env, message);
+    if (again) return again;
 
     if (SECOND_ONE.test(message.trim())) {
         const last = await lastReply(env);
@@ -88,8 +95,58 @@ export async function handleAnswers(env: CoachEnv, typed: string): Promise<Outco
         if (outcome) return outcome;
     } else if (isThanks(message) && !(await lastReply(env))?.content?.trim().endsWith('?')) {
         return say('Any time.');
+    } else if ((PLAIN_ANSWER.test(message) || ANOTHER_TIME.test(message.trim())) && !agreed && !(await lastReply(env))?.content?.trim().endsWith('?')) {
+        return say("Nothing's open right now. What should I change?");
     }
     return null;
+}
+const PLAIN_ANSWER = /^\W*(?:yes|yeah|yep|yup|no|nah|nope|do it)(?: (?:please|pls|thanks|thank you))?\W*$/i;
+
+/**
+ * "Moved Studying to 16:00 tomorrow." "No, studying at 8": it is about the one she just moved, and
+ * 8 is where it goes. One of the same name on another day is only meant when they say that day.
+ */
+async function sameOneAgain(env: CoachEnv, typed: string): Promise<Outcome | null> {
+    const message = inFull(typed);
+    if (!CORRECTS.test(message)) return null;
+    const last = await justChanged(env);
+    const [change, more] = last?.changes ?? [];
+    if (!last || !change || more || change.kind !== 'moved' || !change.block_id || !change.from) return null;
+    const said = message.replace(CORRECTS, '');
+    const times = findTimes(said);
+    if (times.length !== 1 || kindOf(said) === 'cancel') return null;
+    const blocks = await blocksOn(env, Array.from({ length: 13 }, (_, i) => shiftDate(env.today, i - 3)));
+    const named = namedIn(said, blocks);
+    if (named.length === 0 || !named.every(b => sameTitle(b, change)) || unknownWords(said, blocks).length > 0) return null;
+    const days = daysSaid(said, env);
+    if (days.some(d => named.some(b => b.id !== change.block_id && d.dates.includes(b.date)))) return null;
+    const dates = days[0]?.dates ?? [];
+    const side = said.slice(0, times[0].index).match(/\b(after|before|by)\s+(?:about\s+|around\s+)?$/i)?.[1].toLowerCase();
+    return putAt(env, last, change, times[0].readings, dates.includes(change.from.date) ? change.from.date : dates.find(d => d >= env.calendarDate),
+        side === 'after' ? 'after' : side ? 'before' : 'at');
+}
+
+/** The block she just moved, to a time they say now. What she did is taken back first, so one Undo goes all the way. */
+async function putAt(env: CoachEnv, last: { undo_token: string | null }, change: ChangeRecord, readings: string[], date?: string, bound: 'at' | 'after' | 'before' = 'at'): Promise<Outcome> {
+    const { from, to, block_id } = change, title = change.title.trim();
+    const token = last.undo_token;
+    const undone = token ? await undoCoachChange(env.supabase, env.userId, token, env.today, false) : null;
+    if (token && !undone?.ok) return say(undone!.say);
+    const undoneToken = token ?? undefined;
+    const back = undone ? `${nameIs(title)} back at ${timeAndDay(from!.date, from!.start, env.today)}.` : '';
+    // One that was missed cannot go back to when it was
+    const over = hasEnded({ date: from!.date, start_time: from!.start, end_time: from!.end }, env);
+    if (back && bound === 'at' && !over && readings.includes(hhmm(from!.start)) && (!date || date === from!.date)) return { ...say(`OK, ${back}`), undoneToken };
+
+    // A bare 8 is 08:00 or 20:00: the one that is free
+    const on = date ?? to?.date ?? from!.date;
+    const week = await loadWeek(env.supabase, env.userId, [on], { date: env.calendarDate, time: env.time });
+    const own = minutesIn({ start_time: from!.start, end_time: from!.end });
+    const minutes = to ? minutesIn({ start_time: to.start, end_time: to.end }) : own;
+    const free = readings.filter(r => (on > env.calendarDate || r > env.time) && minutesOf(r) + minutes <= 1440
+        && !whatIsAt(week.calendar, on, minutesOf(r), minutesOf(r) + minutes, [block_id!]));
+    const outcome = await advance(env, { kind: 'move', text: '', block_id, ...(minutes !== own ? { minutes } : {}), destination: { times: free.length === 1 && bound === 'at' ? free : readings, bound, date: on }, may_mean_new: false }, []);
+    return { ...outcome, undoneToken, content: outcome.mode === 'executed' || over ? outcome.content : `${back} ${outcome.content}`.trim() };
 }
 
 /** The button "Another time", tapped or written. */
@@ -107,8 +164,8 @@ export async function takeAnother(env: CoachEnv, message: LastReply, option: any
 
 // ── When no AI answers ──────────────────────────────────────────────────────
 
-/** The reserve: what the code can read by itself, held to the same checks. Null when it does not understand. */
-export async function handleWithoutAI(env: CoachEnv, typed: string, history: Array<{ role: string; content: string }>): Promise<Outcome | null> {
+/** What the code can read by itself, held to the same checks. Null when it does not understand. `reserve.ts` tries once more after it. */
+export async function readByRules(env: CoachEnv, typed: string, history: Array<{ role: string; content: string }>): Promise<Outcome | null> {
     const message = inFull(await unaddressed(env, typed));
     const pending = pendingOf(env.conversation);
     return await pointedOut(env, message, history) ?? await readAndStart(env, message, pending);
@@ -144,12 +201,8 @@ async function pointedOut(env: CoachEnv, message: string, history: Array<{ role:
     if (corrected !== null) {
         const before = kindOf(last!);
         if (!before || namedIn(corrected, blocks).length === 0) return null;
-        const look: Look = { blocks, clock: env, kind: before };
+        const look: Look = { blocks, clock: env, kind: before, before: inFull(last!) };
         const { fits, elsewhere } = pointsAt(corrected, {}, look);
-        // "Moved Studying to 12:00." "No, studying at 8": it is the right one, and 8 is where it goes
-        const moved = elsewhere && before === 'move' ? (await justChanged(env))?.changes : null;
-        const destination = moved?.length === 1 && fits.some(b => b.id === moved[0].block_id) ? parseDestination(corrected, clockOf(env), true) : null;
-        if (destination?.times) return advance(env, { kind: 'move', text: corrected, block_id: moved![0].block_id, destination }, []);
         if (elsewhere || fits.length === 0) return null;
         const undone = await putBackWrongOne(env, fits.map(b => b.id));
         const request: CoachRequest = { kind: before, text: corrected, ...(fits.length === 1 ? { block_id: fits[0].id } : { candidates: fits.slice(0, 5).map(b => b.id) }) };

@@ -35,9 +35,9 @@ export function withoutAI(message: string, ctx: Pick<CoachContext, 'schedule' | 
         const things = on(date).filter(b => !EVERY_DAY.includes(b.block_type)
             && ['planned', 'in_progress'].includes(b.status) && !hasEnded(b, clock));
         if (things.length === 0) return left || date === current.date ? 'Nothing else today.' : null;
-        return `${listNames(things.map(b => `${b.title || b.context} at ${hhmm(b.start_time)}`))}.`;
+        return `${listNames(things.map(b => `${(b.title || b.context).trim()} at ${hhmm(b.start_time)}`))}.`;
     }
     if (!ASKS_NEXT.test(text)) return null;
     const next = on(current.date).find(b => b.status === 'planned' && minutesOf(b.start_time) > minutesOf(current.time));
-    return next ? `${next.title || next.context} at ${hhmm(next.start_time)}.` : "Nothing else today, you're done.";
+    return next ? `${(next.title || next.context).trim()} at ${hhmm(next.start_time)}.` : "Nothing else today, you're done.";
 }

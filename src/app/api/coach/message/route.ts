@@ -11,7 +11,8 @@ import { withOfferState } from '@/lib/coach/offers';
 import { judge } from '@/lib/coach/judge';
 import { NO_AI, NO_AI_INTENT, withoutAI } from '@/lib/coach/no-ai';
 import { pendingOf, saveMetadata } from '@/lib/coach/pending';
-import { handleAnswers, handleWithoutAI } from '@/lib/coach/requests';
+import { handleAnswers } from '@/lib/coach/requests';
+import { handleWithoutAI } from '@/lib/coach/reserve';
 import { inFull } from '@/lib/coach/which';
 import { nowInTimezone } from '@/lib/timezone';
 
@@ -206,7 +207,12 @@ async function reply(context: SecureApiContext, body: any): Promise<NextResponse
         };
 
         if (await stopped()) return stop();
-        const handled = await handleAnswers(env, message);
+        /** "Should I skip gym then?" "Better to rest." "Yes" */
+        const last = (role: string) => conversationHistory.filter(m => m.role === role).at(-1)?.content ?? '';
+        // "ok" and "great" can also mean that they have heard it
+        const agreed = JUST_YES.test(message.trim()) && !/^(?:ok|great|perfect)/i.test(message.trim()) && !pendingOf(conversation) && conversationHistory.at(-1)?.role === 'assistant'
+            ? agreedAdvice(last('user'), last('assistant')) : null;
+        const handled = await handleAnswers(env, message, !!agreed);
         if (handled) return respond(handled, 'request');
 
         const ctx = await env.context();
@@ -237,12 +243,6 @@ async function reply(context: SecureApiContext, body: any): Promise<NextResponse
         const asked = answers && before && !before.suggestion ? before.asked : [];
         /** The user's own words about this request: only what is in them counts as asked for. */
         const said = saidAbout(message, conversationHistory, answers, asked.length);
-        /** "Should I skip gym then?" "Better to rest." "Yes" */
-        const last = (role: string) => conversationHistory.filter(m => m.role === role).at(-1)?.content ?? '';
-        // "ok" and "great" can also mean that they have heard it
-        const agreed = JUST_YES.test(message.trim()) && !/^(?:ok|great|perfect)/i.test(message.trim()) && !before && conversationHistory.at(-1)?.role === 'assistant'
-            ? agreedAdvice(last('user'), last('assistant')) : null;
-
         const outcome = await judge(env, reading, asked, {
             message, text: said, agreed, about: conversationHistory.slice(-2).map(m => m.content).join('\n'),
         }, hint => askAI(message, conversationHistory, ctx, hint));
