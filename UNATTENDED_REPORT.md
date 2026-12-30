@@ -24,9 +24,9 @@ Finished. Nothing has been pushed, merged or deployed, and the live database was
 
 - **On a phone, asking Donna is now the only way to add a block (Prompt 86).** Tried with a made-up backend and no AI:
   - Works without the AI, in a tenth of a second: "add gym tomorrow at 8pm for an hour", "add dentist on Sunday at 11am", "put painting on Friday morning" (she picks 09:00). If the time is taken, as with "add gym tomorrow at 5pm for an hour" in the test, she names what is there and offers another time to tap.
-  - **"Put reading on Friday morning" moves a Reading that is already planned** instead of adding a second one. In the test, today's went to next Friday. She says "Done. Reading's at 09:00 on Fri 1 Jan." and there is an Undo, but she does not say that it was moved.
+  - "Put reading on Friday morning" moves a Reading that is already planned. Since Prompt 93 she says so, with the old place, and offers **Add a second one instead** (section 23).
   - "Add gym tomorrow", without a time, goes on the to-do list and not into the calendar. She says so.
-  - Freer sentences need the AI: "I need some time for my essay this weekend", "can you find a slot for painting tomorrow?". With no AI you see "I didn't quite understand that. Could you rephrase?" and nothing is added. It does not say that the AI is the problem, or that a day and a time would work.
+  - Freer sentences need the AI: "I need some time for my essay this weekend", "can you find a slot for painting tomorrow?". Since Prompt 93 she says when no AI can be reached, and what still works.
   - Without a connection nothing can be added on a phone. Is this enough, or should there be one quiet way to add a block by hand?
 - **Two deletes were not limited to the signed-in user in the code.** Removing a commitment (`api/anchors`) and deleting a block through `calendar-engine.ts`. Only the database's row-level security stood in the way. Both are fixed on `chore/unattended-sweep`. The first migration turns row-level security on for `schedule_blocks`; please check in Supabase that it is still on.
 - **Planning the week again removes blocks you ticked off today.** Earlier days are kept. An existing test says this is intended (it also covers future days, where a tick makes no sense), so I left it. Should today's finished blocks stay?
@@ -807,3 +807,36 @@ Prompt 92, 30 Dec 2026. Each point was shown to be real before it was repaired.
 ### Good to know
 
 After publishing, the first opening on each phone may show the old version once more. After that it is always the new one.
+
+## 23. Donna says what she did, and when she cannot think
+
+Prompt 93, 30 Dec 2026.
+
+### New
+
+- **A move is called a move**, with the old place: "Done. I moved Reading from today 17:00 to Friday, 09:00." On the same day: "Done. I moved Gym from 14:00 to 19:00 today." This is so for every move, also after tapping a time.
+- **Add a second one instead** is under the answer when the words could also mean a new one ("put", or a free sentence that the AI read as a move). It puts the first back and adds the new one, with one Undo for both. It can also be typed. It goes away when the move is undone, and it refuses when something else took the old place.
+- **"Add" and "another" never move**, also not when the AI suggests it. "Put another reading on Friday" adds as well.
+- **No AI**: she says "I can't think freely right now. Give me a name, a day and a time and I can still add it, for example: add gym tomorrow at 8pm for an hour." Under it is **Send again**, also after a reload. If she had asked something, that question stays open.
+- When an AI answered and did not understand, the old sentence stays.
+- A fault on the server no longer shows its own text in the chat. It is only in the log.
+
+### The code was different from the prompt
+
+- **"Put reading on Friday" only moved when today was a Friday**, or when there was a Reading on that Friday already. On other days it quietly added a second one. Now the day it is makes no difference: with exactly one Reading ahead in the coming week it moves, and offers the second one. With several, or with a length ("for an hour"), it adds as before.
+- **"Schedule reading on Friday" always adds**, and never moved. That was left, so it has no button.
+- "Put reading on Friday at 9am" gave up when something else was at 9. Now she says what is there and offers another time.
+
+### Changed tests
+
+- 18 expected sentences in `coach-ask-or-act.test.ts` had the old wording ("Done. Gym's at 19:00 today."). Only the wording was changed.
+
+### What was checked
+
+- `npm test`: 1556 passed (32 new). `tsc --noEmit`: clean. Production build: ok, in a copy.
+- 50 browser checks with a made-up backend at 390 and 1280: the five sentences, the button, Undo after it, reloads, and no AI. All pass.
+
+### Good to know
+
+- An AI that sends back something broken counts as "did not understand" when it reads the message. In the later steps the code only hears that all of them failed, so there it counts as "no AI".
+- On a Friday, "put reading on Friday" moves today's Reading to next Friday, also when there are more in the week. That was so before; now she says it.
