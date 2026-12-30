@@ -1203,3 +1203,78 @@ Prompt 102, 31 Dec 2026. Commits: `5e197f1` and `2c0be4a` (1), `547b049` (2), `4
 `npm test`: 2040 passed. `tsc --noEmit`: clean. Production build in a copy: ok, after section 5 and at the end. In the browser with a made-up backend: Settings 52 checks at 1280 and 390, the goal cards in light and dark, the preview of a week at 1280 and 390.
 
 Pictures in `prompt-queue/reference/check/`: `102-settings-1280.png`, `102-settings-390.png`, `102-goals.png`.
+
+## 33. Donna, simple
+
+Prompt 103, 31 Dec 2026. Commits: `27f3519` (sections 1 to 4), `40098a7`, `2123a8f`, `44e41ab`, `562fb60` (sections 2, 5, 6 and 7). Sections 1 to 4 are one commit, because none of them works without the others.
+
+### How it works now
+
+- **The AI says what is meant.** Every request goes to it, about 1,850 tokens by our estimate (2,100 to 2,500 as the services count). It names the block and only what was said about the new place.
+- **The code holds that to the message** (`which.ts`, `judge.ts`): the name, the day, the time, "the one after lunch", "it". If it does not fit, the AI is asked once more, and then the user.
+- **The code decides where it goes** (`core-rules.ts`): open space first, then instead of one block of lower priority, and only then an idea of the AI (`no-place.ts`).
+- **One gate** compares the calendar before and after. Every change from the chat, a button or a chip passes it.
+- A move is done at once, with Undo and "Another time". Nothing is pushed along any more.
+- Gone: the list of three times, the question about a locked block in the way, and the old code for both.
+
+### Why no AI answered at 00:49
+
+There is no log of that moment, so the cause is not proven. What was found:
+
+1. **Most likely: the free calls were used up.** Prompt 99 made about 650 real calls that evening. OpenRouter allows 50 a day and was empty, Cerebras has no credit, and Groq allows only 100 calls a day for each of the two models measured. More than half of both was gone tonight.
+2. **A fault of ours, repaired.** When the AI answered in a form the app did not know, the app threw it away and asked the next service, up to six, and then said that no AI could be reached. One message in the exam did exactly that.
+3. **Another one, repaired.** A service that was slow three times was left out for a minute, also when nobody else was left. It is tried anyway now.
+
+Not the cause, as far as the code shows: the limits for one person (one count for each message) and old model names (there are none in his settings). The live counter was not looked at.
+
+### Which service reads best
+
+The same 30 messages, one model at a time. "Right" is the right block, or a question where that is allowed.
+
+| Model | Read | Right | Wrong block | Half within | Nine of ten within |
+|---|---|---|---|---|---|
+| Google `gemini-3.1-flash-lite` | 30 | 30 | 0 | 0.9 s | 1.2 s |
+| Nvidia `qwen4-35b-a3b` | 28 | 28 | 0 | 0.7 s | 3.2 s |
+| Groq `gpt-oss-20b` | 21 | 19 | 0 | 0.3 s | 0.6 s |
+| Google `gemini-3.5-flash-lite` | 10 | 10 | 0 | 1.1 s | 5.1 s |
+
+- Google's first model needed corrections in our code: at first 23 of 28 were right and one block was wrong. The others were measured after most of these corrections, so they had an easier start.
+- Nvidia gave no answer twice. Groq was stopped because less than half of its day was left. The large Groq model was not measured for the same reason.
+- `gemini-3.5-flash-lite` got only 10 messages, to save calls.
+- The order is now: Google 3.1, Nvidia, Groq large, Google 3.5, Groq small, Cerebras, OpenRouter.
+
+### The exam
+
+| | Asked | Right | Wrong changes |
+|---|---|---|---|
+| New messages (right block, full weeks) | 44 | 44 | 0 |
+| New conversations | 6 | 6 | 0 |
+| Old messages | 28 | 28 | 0 |
+| Old conversations | 6 | 6 | 0 |
+| **The same exam without any AI** | 37 answered | 35 | 0 |
+
+- **These are the numbers after repairs.** On the way there were three changes nobody had asked for: a project cancelled instead of moved, Gym moved instead of "that", and an essay at 15:30 instead of in the morning. All three are repaired.
+- **Not asked: 39 old messages and 9 old conversations**, mostly talk and questions about the calendar. The 250 calls were used up. The instructions for talk are shorter than before, so this is the part to look at next: `npm run coach-exam` goes on where it stopped.
+- At the end all saved answers were run through the final code again. Two could not be repeated without a new call ("gym at 6 instead" and the conversation about the study group). They were right before.
+- Without AI she also asks "which one" for "my evening revision", and about 90 of the messages and conversations get "I can't reach the AI just now".
+- **Questions changed**, because she no longer gives a list of times: the conversation "move gym", "the second one" is now "another time". "Move gym to 4:45 and reading to 9pm" now does the reading and offers another time for gym, and never moves the locked guitar. "3 baje" may also be answered with a question.
+
+### Tests
+
+- 2,000 random weeks with one request each: no rule broken, and open space taken whenever there was some. 300 more with "Another time", and 2,000 random changes against the gate. The rules are written a second time in the test. It takes about two seconds.
+- The weeks found a mistake: a block until 23:59 lost a minute when it moved.
+- Aarav's messages at 00:49, with and without "move assignments to 9:45", with and without AI.
+- `npm test`: 2052 passed. `tsc --noEmit`: clean. Production build in a copy: ok.
+- In the browser at 1280 and 390, with real AI and once with every AI off: his conversation, "Another time" three times, Undo, a yes to a lower priority. Pictures `103-….png` in `prompt-queue/reference/check/`.
+
+### Choices made, to know about
+
+- "Ok thanks" to "21:00 is free, want that?" counts as a yes.
+- "Reschedule what I missed" has no limit of two a day any more: the nearest day with room comes first. Sport shares a day only when no other day has room, also with the switch for one sport block.
+- The three buttons propose at most three blocks and take nothing off by themselves.
+- "I won't make it to …" moves a block. Only words like cancel or skip take it off.
+- "Friday morning" starts looking at 09:00, not at the time closest to the usual one.
+- "Move that", when her last answer named several blocks, asks which one.
+- The first plan after sign-up relied on blocks being pushed along. Of two that overlap only one is saved now, fixed ones first.
+- `npm run check-ai` now sends 2,000 tokens for its larger question, like a real message.
+- Real calls tonight: 250, all with made-up people.
