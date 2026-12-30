@@ -214,6 +214,48 @@ describe('what the user wrote counts for more than what the model made of it', (
         expect(at(db, 'Movie there')).toEqual([]);
     });
 
+    it('a day that has to be fixed is not emptied', async () => {
+        const db = setup();
+        ai(db, { ops: [{ type: 'delete_block', block_id: 'gym' }, { type: 'delete_block', block_id: 'reading' }] });
+        expect(text(await send(db, 'my whole day got messed up can you fix it'))).toBe("I'd redo the rest of today. Should I?");
+        expect(db.tables.schedule_blocks).toHaveLength(3);
+    });
+
+    it('"maybe skip gym then?" is a question, and "yes cancel it" after a removal agrees with it', async () => {
+        const db = setup();
+        ai(db, { ops: [{ type: 'delete_block', block_id: 'gym' }] });
+        expect(text(await send(db, 'maybe skip gym then?'))).toBe("I'd take Gym off your calendar. Should I?");
+        await send(db, 'yes');
+        expect(at(db, 'Gym')).toEqual([]);
+        expect(text(await send(db, 'yes cancel it'))).toBe("Gym's off already.");
+        expect(at(db, 'Gym')).toEqual([]);
+    });
+
+    it('a short answer to a question in talk belongs to what they said before', async () => {
+        const db = setup();
+        ai(db, { kind: 'chat', say: 'How long, and today or tomorrow?' }, { ops: [add('Chemistry', TODAY, '18:00', '19:00')] });
+        await send(db, 'i need to study chemistry');
+        await send(db, 'today, after gym');
+        expect(at(db, 'Chemistry')).toEqual([`${TODAY} 18:00-19:00`]);
+    });
+
+    it('what they did is ticked off, and what they no longer need is taken off', async () => {
+        let db = setup();
+        ai(db, { ops: [{ type: 'delete_todo', todo_id: 'milk' }] });
+        await send(db, 'i bought the milk');
+        expect(db.tables.todos).toMatchObject([{ id: 'milk', is_completed: true }]);
+        db = setup();
+        ai(db, { ops: [{ type: 'delete_todo', todo_id: 'milk' }] });
+        await send(db, 'i dont need the milk thing on my list anymore');
+        expect(db.tables.todos).toEqual([]);
+    });
+
+    it('a commitment with hours nobody named is not made up', async () => {
+        const db = setup();
+        ai(db, { say: 'Got it.', ops: [{ op: 'create_anchor', title: 'College', payload: { title: 'College', start_time: '09:00', end_time: '15:00', days_of_week: [1] } }] });
+        expect(text(await send(db, 'i go back to college on monday'))).toMatch(/^From when to when is College/);
+    });
+
     it('"the thing" asks between everything that is still to come', async () => {
         expect(text(await send(setup(), 'move the thing'))).toBe('Which one, Gym at 17:00 or Reading at 20:00?');
     });

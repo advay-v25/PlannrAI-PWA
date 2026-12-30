@@ -78,7 +78,7 @@ export const POST = secureApiRoute(async (context: SecureApiContext, body: any) 
     } finally {
         if (answering.get(id) === mine) answering.delete(id);
     }
-}, { requireAuth: true, rateLimit: 'aiCoach', auditAction: 'coach_message' });
+}, { requireAuth: true, rateLimit: 'aiCoach' });
 
 async function reply(context: SecureApiContext, body: any): Promise<NextResponse> {
         const startTime = Date.now();
@@ -245,7 +245,8 @@ async function reply(context: SecureApiContext, body: any): Promise<NextResponse
         if (await stopped()) return stop();
 
         // A question asked earlier counts, unless this is about something else
-        const answers = reading.answers || (!!before?.asked.includes('open') && !NEW_REQUEST.test(message) && message.trim().split(/\s+/).length <= 6);
+        const asksBack = conversationHistory.at(-1)?.role === 'assistant' && conversationHistory.at(-1)!.content.trim().endsWith('?');
+        const answers = reading.answers || ((asksBack || !!before?.asked.includes('open')) && !NEW_REQUEST.test(message) && message.trim().split(/\s+/).length <= 6);
         const asked = answers && before && !before.suggestion ? before.asked : [];
         /** The user's own words about this request: only what is in them counts as asked for. */
         const said = saidAbout(message, conversationHistory, answers, asked.length);

@@ -59,7 +59,7 @@ const PRONOUN = /^(?:it|that|this|them|that one|this one)\b/i;
 
 /** "Should I skip gym?" wants an opinion. Nothing may change because of it. */
 export const asksAdvice = (text: string) =>
-    /\b(?:should|shall) (?:i|we)\b|\b(?:is it (?:ok|okay|alright|fine|worth|better|bad|a (?:good|bad) idea)|would it be|do you think|what if)\b/i.test(text);
+    /\b(?:should|shall) (?:i|we)\b|\b(?:is it (?:ok|okay|alright|fine|worth|better|bad|a (?:good|bad) idea)|would it be|do you think|what if)\b|^\W*(?:maybe|perhaps)\b[^?]*\?\s*$/i.test(text);
 
 export interface ReadRequest extends CoachRequest {
     /** "it", "that": whatever was talked about last */

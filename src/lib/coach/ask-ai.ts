@@ -72,7 +72,7 @@ ${actOrAskRules(left)}
 Answer with one JSON object and nothing else:
 {"kind":"change","say":"...","ops":[],"options":[],"answers":false}
 kind: chat (talk, feelings, thanks, jokes), question (they want to know something), change (calendar, list, goals or settings), unclear (you can't tell what they mean: ask one short question with their own word in it).
-ops: what to do now. options: one to three times to choose from, each {"title":"Today at 18:30","ops":[...]}. Leave both empty unless something should change, and never say it is done without an op for it.
+ops: what to do now. options: one to three times to choose from, each {"title":"Today at 18:30","ops":[...]}. Leave both empty unless something should change, and never say it is done, or that you will do it, without an op for it.
 answers: true if this answers your last question.
 
 Ops. Names like b3 are in the facts; copy them, and never put them in say:
@@ -83,7 +83,7 @@ Ops. Names like b3 are in the facts; copy them, and never put them in say:
 {"do":"add_task","title":"Buy milk","due":"2026-05-20"} when there is no time
 {"do":"add_goal","title":"Spanish","pillar":"mind","minutes_per_day":30,"days_per_week":4} pillar: mind, body or craft
 {"do":"change","id":"g1","days_per_week":3} also title, due, minutes_per_day, status (paused, active), time_of_day
-{"do":"add_commitment","title":"College","start":"09:00","end":"15:00","days":[1,3,5]} every week, 0 is Sunday
+{"do":"add_commitment","title":"Choir","start":"18:00","end":"19:30","days":[2]} every week, 0 is Sunday. Only with days and times they gave
 {"do":"replan","scope":"day"} or week: when it went wrong and they want it fixed
 {"do":"settings","wake_time":"06:30"} also sleep_start, allow_weekend_work, dinner:"20:00-21:00"
 {"do":"remember","key":"commute","value":"30 minutes"}

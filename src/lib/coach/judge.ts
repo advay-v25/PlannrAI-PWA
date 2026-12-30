@@ -32,6 +32,7 @@ const newTimes = (op: any) => {
 };
 
 const ASKS_FOR_REPLAN = /\b(?:re-?plan|redo|re-?generate|rebuild|re-?organi[sz]e|re-?arrange|plan|start over)\b.*\b(?:day|today|week|schedule|calendar|morning|afternoon|evening|everything)\b/i;
+const TO_REPAIR = /\b(?:day|today|schedule|calendar|afternoon|evening|everything)\b.*\b(?:fix|sort)\b|\b(?:fix|sort out)\b.*\b(?:day|today|schedule|calendar|afternoon|evening|everything)\b/i;
 
 /** The days a request names, without the ones it rules out: "tomorrow, not today". */
 function daysNamed(said: string, today?: string): string[] {
@@ -47,7 +48,7 @@ function daysNamed(said: string, today?: string): string[] {
 const COMMON = new Set([...STOPWORDS, 'morning', 'afternoon', 'evening', 'night', 'session', 'daily', 'weekly', 'and', 'your', 'you', 'time']);
 /** Naming something is not asking for it to change: "gym was tough" asks for nothing. */
 const ASKS = {
-    remove: /\b(?:cancel|delete|remove|drop|skip|scrap|clear|get rid|take\b.*\b(?:off|out)|replace|swap|instead|free up|call off|ditch)/i,
+    remove: /\b(?:cancel|delete|remove|drop|skip|scrap|clear|get rid|take\b.*\b(?:off|out)|replace|swap|instead|free up|call off|ditch|(?:don['’]?t|do not|no longer) need|any ?more\b)/i,
     move: /\b(?:moved?|moving|remove|take|prefer|rather|nicer|(?<!\b(?:was|felt|went|is)\s)better|re-?schedule|shift|push|postpone|delay|bring|change|put|swap|switch|replace|make|fit|find|place|later|earlier|sooner|instead|miss|missed|catch up|make up|didn['’]?t|did not|couldn['’]?t|can['’]?t|extend|longer|short|shorter|shorten|cut|reduce|trim|start|end|finish|until|back|forward|tomorrow|schedule|split|do)\b/i,
     add: /\b(?:add|schedule|put|book|plan|block|create|set|make|find|fit|need|want|remind|pencil|start|include|squeeze|give me|new|split|do|have|got|break|at \d)\b/i,
 };
@@ -198,9 +199,14 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
     const plain = reading.say;
     const talk = kind === 'chat' || kind === 'question';
     const meant = kind === 'unclear' ? [] : talk ? reading.ops.filter(fitsTalk) : reading.ops;
-    const wanted = meant.map(op => asSaid(op, said, meant.length === 1, env, ctx));
+    // "my day got messed up, fix it" asks for a day that works, not for an empty one
+    const emptied = meant.length > 1 && meant.every(op => typeOf(op) === 'delete_block') && (TO_REPAIR.test(said) || ASKS_FOR_REPLAN.test(said)) && !ASKS.remove.test(said);
+    const wanted = emptied ? [{ op: 'replan_day', payload: { mode: 'balanced' } }] : meant.map(op => asSaid(op, said, meant.length === 1, env, ctx));
     const isThere = (op: any) => typeOf(op) === 'create_block' && blocksIn(ctx).find(b => b.date === op.payload?.date
         && hhmm(b.start_time) === op.payload.start_time && (b.title || '').toLowerCase() === op.payload.title?.toLowerCase());
+    // Hours nobody named are made up, and would block out every week
+    const madeUp = wanted.find(op => typeOf(op) === 'create_anchor' && !/\d|\bnoon\b/.test(`${said}\n${about}`));
+    if (madeUp) return say(`From when to when is ${madeUp.title}, and on which days? Then I'll keep that time free every week.`, 'ask');
     const ops = asNew(wanted.filter(op => !isThere(op)), said, ctx);
     const double = wanted.map(isThere).find(Boolean);
     if (double && ops.length === 0) return say(`${nameIs(double.title)} already at ${timeAndDay(double.date, double.start_time, env.today)}.`);
@@ -268,6 +274,10 @@ const CORRECTS = /\b(?:i meant?|no|not|wait|sorry|instead|rather)\b/i;
 function asSaid(raw: any, said: string, alone: boolean, env: CoachEnv, ctx: CoachContext): any {
     const newest = said.split('\n').at(-1)!;
     let op = raw;
+    // "i called the dentist": it is done, and nobody asked to throw it away
+    if (typeOf(op) === 'delete_todo' && !ASKS.remove.test(said) && names(op.title || '', said)) {
+        return { op: 'update_todo', todo_id: op.todo_id, title: op.title, fields: { is_completed: true } };
+    }
     // "no i meant saturday" about what was just added moves it, and does not add another
     if (typeOf(op) === 'create_block' && alone && CORRECTS.test(newest) && !asksForNew(newest)) {
         const same = blocksIn(ctx).filter(b => (b.title || '').toLowerCase() === op.payload.title.toLowerCase());

@@ -20,7 +20,7 @@ import {
 import { suggestImprovement, takeSuggestion } from './suggestions';
 import { undoableChanges, undoCoachChange } from './undo';
 import { asksForLater, isThanks, lengthSaid, mergeDestination, NEXT_BLOCK, nextDay, readAnswer, readRequest, readTakeBack, unread, withoutName, type ReadRequest } from './understand';
-import { describeApplied, hhmm, lengthOf, listNames, othersDone, minutesOf, nameIs, timeAndDay, dayName, whenLabel } from './wording';
+import { type ChangeRecord, describeApplied, hhmm, lengthOf, listNames, othersDone, minutesOf, nameIs, timeAndDay, dayName, whenLabel } from './wording';
 import { toHHMM } from '@/lib/calendar/travel';
 
 export interface CoachEnv {
@@ -85,7 +85,13 @@ export async function handleMessage(env: CoachEnv, typed: string): Promise<Outco
     const takeBack = readTakeBack(message);
     if (takeBack === 'cancel' && pending) return say('OK, leaving it.');
     // "yes, cancel it" with nothing to take back is about what they were talking about, and that takes the model
-    if (takeBack === 'cancel' && !(await justChanged(env))) return null;
+    if (takeBack === 'cancel') {
+        const last = await justChanged(env);
+        if (!last) return null;
+        // It is off already, and they agree: that is not "put it back"
+        const agrees = /^\W*(?:yes|yeah|yep|yup|ya|sure|ok|okay)\b/i.test(message);
+        if (agrees && last.changes?.length && last.changes.every(c => c.kind === 'removed')) return say(`${nameIs(last.changes[0].title)} off already.`);
+    }
     if (takeBack) return undoLatest(env, message);
 
     if (pending) {
@@ -129,9 +135,9 @@ async function lastReply(env: CoachEnv): Promise<LastReply | undefined> {
 }
 
 /** Was Donna's last message a change that still stands? Only then does "cancel that" mean it. */
-async function justChanged(env: CoachEnv): Promise<boolean> {
+async function justChanged(env: CoachEnv): Promise<{ changes?: ChangeRecord[] } | null> {
     const applied = (await lastReply(env))?.patch_applied;
-    return !!applied?.undo_token && !applied.undone;
+    return applied?.undo_token && !applied.undone ? applied : null;
 }
 
 /** What "undo the gym one" names, without the words that are only about undoing. */
