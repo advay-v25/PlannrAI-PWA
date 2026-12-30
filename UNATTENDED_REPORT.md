@@ -726,3 +726,40 @@ Prompt 90, 30 Dec 2026.
 ### Try this
 
 Open the front page in a private window. It zooms out. Press Get Started, sign in, and watch the logo: it should never leave the screen until Home has come out of it. Do it again while signed in, once with the button at the bottom. On your iPhone, once it is published, remove the PlannrAI icon and add it again.
+
+## 21. Things on the screen
+
+Prompt 91, 30 Dec 2026. Almost everything on the list was real. What was already gone, or not a mistake, is said below.
+
+### Repaired
+
+- **Buttons pressed twice**: a shared button stays off while it is busy.
+- **Locked** on a block is saved, in both directions, and other changes leave the lock alone. Also found: on a day that is already over a goal's limit, a block could not be locked or renamed at all. The limits now count only when a block moves.
+- **Light mode**: the banners on Home, "Weekly Review Notes", and texts on the calendar, goals and Settings that only had a colour for dark mode.
+- **In each other's way**: the review card stays above "Unsaved changes"; the end-of-day window leaves room for the iPhone's line.
+- **Names for screen readers**: about 50 buttons with only an icon, the switches in Settings, "Recur weekly", "Locked" and the fold button. A test finds new ones without a name.
+- **An old day** opens in the calendar on that date. Without blocks the old screen stays.
+- **A wrong address, or a page that breaks**, gets its own page. Try again loads the page anew. The login page had an error page that showed the technical message; that is gone.
+- **Deleting**: goals and chats ask in the app's own dialog. Notes and commitments go at once, with Undo for a few seconds.
+- **Near midnight**: Home and the weekly review used the server's day, which was wrong at night in India. West of London the calendar's week missed its Sunday. Also found: a changed due date of a note was never saved.
+- **Small ones**: a goal of more than 180 minutes shows its minutes; the month picker is solid; switched-off commitments do not count on Goals; **Undo** after moving a block. Also found: the month opened behind the blocks, and a click beside it did not always close it.
+
+### Already right
+
+- Changing only the days of a long goal kept its minutes. Only the slider was wrong.
+- The due date line in `MindspaceBoard.tsx` near 740: the date is stored without a time, so it cannot shift.
+
+### Left, and why
+
+- Still under 4.5 to 1 in light mode: the brand's orange texts and buttons (about 3 to 1), the approved block colours, red danger texts, and the rest of Home ("Coming Soon", the numbers of the pillars). These are design choices.
+- Some date sums on the server are only wrong if the server itself stands west of London. The published one runs on London time.
+- `api/next-move` uses the server's hour for morning and afternoon. The part that shows it is not used.
+- `home/summary` still lists switched-off commitments under `anchors`.
+- `lib/context-service.ts` is not used by anything.
+
+### What was checked
+
+- `npm test`: 1430 passed (70 new). `tsc --noEmit`: clean. Production build: ok, in a copy.
+- Browser with a made-up backend: 35 checks at 1280 wide and 31 at 390, all pass. Home, Review and Settings in light mode were looked at.
+- Dates at 00:30 and 23:30 in Asia/Kolkata and America/Los_Angeles, with the server on three different clocks.
+- Changed test: the upper limit of a goal's minutes in `target.test.ts`, from 180 to 1000, for a goal of 999 minutes.
