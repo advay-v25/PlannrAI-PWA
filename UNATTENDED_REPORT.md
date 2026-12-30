@@ -1160,3 +1160,46 @@ Prompt 101, 30 Dec 2026. Commits: `4911cf2` (section 1), `15bcde4` (sections 2 a
 Tests: new cases in `coach-one-answer`, `ask-ai` and `no-ai`. One line of `ask-ai` was changed, because free time is written differently. In the browser: 48 checks at 1280 and 390, dark and light. Real AI: 10 calls, 3 of 3 messages and 2 of 2 conversations right. The new "yes" itself was tested with a made-up AI only.
 
 `npm test`: 1931 passed, with the old and with the new packages. `tsc --noEmit`: clean. Production build with the new packages: ok, in a copy.
+
+## 32. What Aarav decided
+
+Prompt 102, 31 Dec 2026. Commits: `5e197f1` and `2c0be4a` (1), `547b049` (2), `4a0d97e` (3), `207be22` (4), `f47c89b` (5), `36a1aaf` (6), `76bd868` (7), `7c9d1f9` (8), `fe0fae8` and `44860e3` (9). Sections 1 and 9 have two, because looking in the browser found a mistake in each.
+
+### What is different
+
+1. **Planning starts now.** What was before now, is ticked or is running stays. A block not ticked today: a sport one still holds the day, the others can be planned again. Meals and routines whose time has passed are not caught up. A plan for today with no time left is refused, with the reason. The preview shows what stays and what is new, and opens at the first new day. Blocks waiting for a new place get it after the plan, so the preview does not show them.
+2. **Donna asks before she moves a locked block**, and names it. "whatever" is not a yes. If there is no room for the locked block, she says so and changes nothing.
+3. **"Ask before changing" is gone.** The column in the database stays.
+4. **Settings are saved at once.** "Saved" or "Not saved" is next to the title. A refused value goes back, with the reason. What could not be sent waits, also on another page, but not over a reload.
+5. **Two sport blocks a day** is a switch, off for everybody. Separate days come first, even with a shorter session.
+6. **Habit stacks are gone** from the code. Tables, types, export and account deletion stay.
+7. **`test-delete-auth.js` is gone.**
+8. **The privacy page** says what is sent, to whom, and what a free plan may do with it.
+9. **Goal cards in light mode:** words now have a contrast of 7.8 or more on a plain card (green and yellow had 1.9 to 2.4). On the darkest spot measured, where the backdrop shines through, the shades still reach 4.5. Purple words are a little deeper too, for the same reason.
+
+### Where the code disagreed with the prompt
+
+- **Section 2:** "removing a locked block still asks, as now" was not so for one that was named: "cancel guitar" was done at once. It asks now.
+- **Section 5:** `week-orchestrator.ts` is used only by two old scripts and was left alone. Also found and repaired: "I'm behind" and "reduce" could put two sport blocks on one day, a push to tomorrow was not checked, and a swap could go over the days a goal wants.
+- **Section 8, the text of the prompt was changed in these places:**
+  - "first name" became "name": the prompts for the daily insight and for splitting up a goal get the full name. The chat gets the first name.
+  - Added: energy, mood and stress, what was completed or missed and the reason given, and that the next service is asked when one does not answer.
+  - The week is planned without AI, so "to plan your week" became "to plan a day, to sum up your day or week, or to suggest steps".
+  - **The email address:** no code was found that sends it. The page adds "unless you write them in a message yourself".
+
+### Left
+
+- **Privacy page, section 7.2**, not changed because the prompt said so: it says that providers work under "strict confidentiality agreements" and only to deliver the service. It names Supabase, but a reader may take it to include the AI services, for which 3.3 now says something else. Worth a look together with Google's rules.
+- **Dark mode**, not changed, as asked: white words on a chosen button have 2.5 on green and 2.0 on yellow, and purple minutes have 3.0.
+- A paused goal still has pale grey minutes in light mode.
+- The page about Pro still names "Dynamic Habit Stacks". It belongs to the decision about the "Coming Soon" card.
+- On a phone, "Saved" is out of sight once you scroll down in Settings.
+- Donna cannot change the switch for two sport blocks. Turning it does not plan anew by itself.
+- Not checked: onboarding late on a Sunday, when few or no blocks may come out. In the browser: that the previews in the menu send nothing (by the code, they do not).
+- The five new questions for the exam have not been asked. Donna was tested with made-up answers only.
+
+### Tests
+
+`npm test`: 2040 passed. `tsc --noEmit`: clean. Production build in a copy: ok, after section 5 and at the end. In the browser with a made-up backend: Settings 52 checks at 1280 and 390, the goal cards in light and dark, the preview of a week at 1280 and 390.
+
+Pictures in `prompt-queue/reference/check/`: `102-settings-1280.png`, `102-settings-390.png`, `102-goals.png`.
