@@ -14,14 +14,15 @@ const ONE_MORE = String.raw`(?:another|one more|an? (?:second|extra|additional))
 export const NEW_ONE = new RegExp(`^${ONE_MORE}`, 'i');
 const ALWAYS_NEW = new RegExp(String.raw`\badd\b|\b${ONE_MORE}`, 'i');
 
-const names = (title: string, said: string) => {
+export const names = (title: string, said: string) => {
     const words = toWords(said);
     return toWords(title).some(w => w.length > 2 && words.includes(w));
 };
 
 /** Were these words about a block of this name, without saying whether it is the one that is there? */
 export const mayMeanNew = (said: string, title: string) => EITHER.test(said) && !MOVES.test(said) && names(title, said);
-export const asksForNew = (said: string) => ALWAYS_NEW.test(said) && !MOVES.test(said);
+/** "Add gym later today" is an addition: with "add", only a word that asks for a move itself says otherwise. */
+export const asksForNew = (said: string) => ALWAYS_NEW.test(said) && !MOVES.test(said.replace(/\b(?:earlier|later|instead)\b/gi, ''));
 
 /** What has to be known of a block to put it back, and to make one like it. */
 export type FirstOne = Pick<Record<string, any>, 'id' | 'title' | 'context' | 'date' | 'start_time' | 'end_time' | 'status' | 'block_type' | 'goal_id' | 'pillar'>;

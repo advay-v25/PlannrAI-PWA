@@ -10,7 +10,7 @@ import { decideNextStep, type Question } from './next-step';
 import { targetsOf } from './offers';
 import type { CoachRequest } from './pending';
 import { act, advance, say, type CoachEnv, type Outcome } from './requests';
-import { alike, asksForNew, mayMeanNew } from './second-one';
+import { alike, asksForNew, mayMeanNew, names } from './second-one';
 import { hhmm, listNames, minutesOf, timeAndDay } from './wording';
 import { toHHMM } from '@/lib/calendar/travel';
 import type { CoachResponse, ProposedOption } from '@/types/coach-v4';
@@ -225,7 +225,8 @@ function asNew(ops: any[], said: string, ctx: CoachContext): any[] {
         const to = newTimes(op);
         const date = to.date || (block && block.date);
         // The same start is a change of its length: "add 30 min to gym"
-        if (!block || !to.start || !to.end || (date === block.date && hhmm(to.start) === hhmm(block.start_time))) return op;
+        // A block nobody mentioned is not wanted twice: moving that one has to be asked
+        if (!block || !names(block.title || block.context || '', said) || !to.start || !to.end || (date === block.date && hhmm(to.start) === hhmm(block.start_time))) return op;
         return { type: 'create_block', data: alike(block, { date, start: to.start, end: to.end }) };
     });
 }

@@ -84,7 +84,7 @@ it.each(['add reading on Friday at 9am', 'schedule reading on Friday at 9am', 'a
     expect(offered(res)).toEqual([]);
 });
 
-it.each(['add reading Friday 9 please, I feel like it', 'I want another reading on Friday, 9 or so'])('"%s" adds, also when the model moves', async line => {
+it.each(['add reading Friday 9 please, I feel like it', 'I want another reading on Friday, 9 or so', 'add reading later this week, Friday 9 if you can'])('"%s" adds, also when the model moves', async line => {
     const db = setup();
     callAI.mockImplementation(async ({ systemPrompt }: any) => ({
         success: true, data: /intent classifier/.test(systemPrompt)
@@ -93,6 +93,29 @@ it.each(['add reading Friday 9 please, I feel like it', 'I want another reading 
     }));
     await talk(db, line);
     expect(places(db)).toContain(`${TODAY} 17:00-17:45`);
+});
+
+it('Prompt 94: a block nobody mentioned is not copied, and moving it is asked', async () => {
+    const db = setup([block('Dinner', '18:30', '19:15', { date: FRIDAY, block_type: 'flex', goal_id: null })]);
+    callAI.mockImplementation(async ({ systemPrompt }: any) => ({
+        success: true, data: /intent classifier/.test(systemPrompt)
+            ? { primary_intent: 'add_block', confidence: 1, entities: {}, requires_clarification: false }
+            : { dialogue_response: 'Done.', execution_mode: 'AUTO_EXECUTE', executed_ledger: { ops: [
+                { type: 'move_block', block_id: 'Dinner', new_date: FRIDAY, new_start: '19:30', new_end: '20:15' },
+                { type: 'create_block', data: { title: 'Gym', date: FRIDAY, start_time: '17:00', end_time: '18:00' } },
+            ] } },
+    }));
+    expect(text(await talk(db, 'I want another gym on Friday, 6 or so'))).toMatch(/move Dinner.*Should I\?$/);
+    expect(places(db, 'Dinner')).toEqual([`${FRIDAY} 18:30-19:15`]);
+    await talk(db, 'yes');
+    expect(places(db, 'Dinner')).toEqual([`${FRIDAY} 19:30-20:15`]);
+});
+
+it('Prompt 94: half a time does not end up in the name', async () => {
+    const db = setup([]);
+    await talk(db, 'add another gym on Friday, maybe 5 or so, whatever fits with my evening');
+    expect(callAI).toHaveBeenCalled();
+    expect(db.tables.schedule_blocks).toEqual([]);
 });
 
 describe('the button', () => {

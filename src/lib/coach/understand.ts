@@ -148,6 +148,8 @@ function readAddition(clause: string, base: Pick<ReadRequest, 'text' | 'object' 
     if (base.refersBack || /^(?:more|another|\d)/i.test(said) || /\bto (?:my |the )?(?:gym|reading|study)\b/i.test(said)) return null;
 
     const title = tidyTitle(WHEN.reduce((rest, pattern) => rest.replace(pattern, ' '), blankDates(said, clock).replace(toList, ' ')).replace(/[.!?]+$/, ''));
+    // Left over from a time that was only half read: "Friday, 6 or so"
+    if (/\s,|\bor so\b/i.test(title)) return null;
     if (!title || /^(?:day|week|schedule|something|time)$/i.test(title) || title.length > 80) return null;
 
     const destination = parseDestination(said, clock, true);
