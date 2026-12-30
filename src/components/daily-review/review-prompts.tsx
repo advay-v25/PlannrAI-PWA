@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Activity, X } from 'lucide-react';
+import { ReviewRow } from '@/components/daily-review/review-row';
 import { isReviewPage } from '@/components/daily-review/review-tabs';
 import { MondayReviewPrompt } from '@/components/weekly-review/monday-prompt';
 import type { useDailyReview } from '@/hooks/use-daily-review';
@@ -19,23 +20,24 @@ export function ReviewPrompts({ daily }: { daily: ReturnType<typeof useDailyRevi
     const router = useRouter();
     const isOnReview = isReviewPage(pathname);
     const isDaily = daily.isWaiting && !daily.isPutOff && !isOnReview;
-    const isBusy = useIsBusy(isDaily);
+    const isInChat = pathname === '/app/coach';
+    const isBusy = useIsBusy(isDaily && !isInChat);
     // Until it has moved away, so the two do not cross
     const [isOnScreen, setIsOnScreen] = useState(false);
     const place = cn(
         'fixed z-[60] left-3.5 right-3.5 md:left-auto md:right-6 md:w-[420px] transition-[bottom] duration-300',
-        // Home has its add button in that corner, and on a phone a bar under it. The coach has its text field there.
+        // Home has its add button in that corner, and on a phone a bar under it
         pathname === '/app' ? 'bottom-[calc(var(--home-bar-top)+80px)] md:bottom-28'
-            : pathname === '/app/coach' ? 'bottom-[calc(env(safe-area-inset-bottom)+5rem)] md:bottom-20'
-                // Settings can have "Unsaved changes" there
-                : 'bottom-[calc(env(safe-area-inset-bottom)+1rem+var(--unsaved-bar,0px))] md:bottom-[calc(1.5rem+var(--unsaved-bar,0px))]',
+            // Settings can have "Unsaved changes" there
+            : 'bottom-[calc(env(safe-area-inset-bottom)+1rem+var(--unsaved-bar,0px))] md:bottom-[calc(1.5rem+var(--unsaved-bar,0px))]',
     );
 
     return (
         <>
-            <MondayReviewPrompt isHeld={!daily.isKnown || isDaily || isOnScreen || isOnReview} place={place} />
+            <MondayReviewPrompt isHeld={!daily.isKnown || isDaily || isOnScreen || isOnReview} place={place} isInChat={isInChat} />
+            {isInChat && isDaily && <ReviewRow title="Your review of yesterday is ready" line={daily.line ?? ''} action="Open review" onOpen={() => router.push('/app/daily-review')} onClose={daily.putOff} />}
             <AnimatePresence onExitComplete={() => setIsOnScreen(false)}>
-                {isDaily && !isBusy && (
+                {isDaily && !isInChat && !isBusy && (
                     <motion.div
                         key="daily-prompt"
                         role="dialog"

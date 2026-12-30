@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Activity, X } from 'lucide-react';
+import { ReviewRow } from '@/components/daily-review/review-row';
 import { apiClient } from '@/lib/api-client';
 import { logReviewWindow, prettyLongDate, type ReviewWindow } from '@/lib/weekly-review/window';
 
@@ -40,7 +41,7 @@ interface StatusLite {
 }
 
 /** `isHeld`: something else goes first. ReviewPrompts decides that, and the place on the page. */
-export function MondayReviewPrompt({ isHeld, place }: { isHeld: boolean; place: string }) {
+export function MondayReviewPrompt({ isHeld, place, isInChat }: { isHeld: boolean; place: string; isInChat: boolean }) {
     const pathname = usePathname();
     const router = useRouter();
     const [status, setStatus] = useState<StatusLite | null>(null);
@@ -88,8 +89,18 @@ export function MondayReviewPrompt({ isHeld, place }: { isHeld: boolean; place: 
     };
 
     return (
+        <>
+        {isInChat && show && status && (
+            <ReviewRow
+                title="It's Monday — time for your weekly review"
+                line={`Look back at the week of ${prettyLongDate(status.window.last_monday)}, then plan this one. Open today only.`}
+                action="Start"
+                onOpen={start}
+                onClose={dismiss}
+            />
+        )}
         <AnimatePresence>
-            {show && status && (
+            {show && status && !isInChat && (
                 <motion.div
                     key="monday-prompt"
                     role="dialog"
@@ -142,5 +153,6 @@ export function MondayReviewPrompt({ isHeld, place }: { isHeld: boolean; place: 
                 </motion.div>
             )}
         </AnimatePresence>
+        </>
     );
 }

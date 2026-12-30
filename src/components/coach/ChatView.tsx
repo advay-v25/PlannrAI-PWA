@@ -77,6 +77,8 @@ export interface ChatViewProps {
     now: number;
     /** Next to the chat: the themes. */
     panel?: ReactNode;
+    /** Where a review that is due asks to be opened. The preview has none. */
+    reviewPlace?: (place: HTMLDivElement | null) => void;
 
     restart: () => void;
     loadAgain: () => void;
@@ -112,7 +114,7 @@ export interface ChatViewProps {
 
 /** How the coach looks, given the chat. It loads and sends nothing itself: `CoachChat` does, and the preview in the menu has no chat. */
 export function ChatView({
-    theme, pictureUrl, panel, canStop,
+    theme, pictureUrl, panel, reviewPlace, canStop,
     entries, isPhone, isThere, isEmpty, phase, nudge, showChats, showThemes, hasNewBelow, isSlow, isTyping, isPast, hasMore, isLoadingHistory, isLoadingChats, chatsFailed, chats, today, conversationId, error, prompts, input, firstName, now,
     restart, loadAgain, onScroll, showEarlier, toBottom, open, deleteChat, choose, handleUndo, retryMessage, sendMessage, actOnProactive, dismissProactive, quick, clearError, backToToday, submit, setInput, onKeyDown, stop, toggleThemes, toggleChats, closeChats,
     column, thread, foot, textarea, themeButton, chatsButton,
@@ -181,6 +183,8 @@ export function ChatView({
                         <h1 className="ml-1.5 flex-1 min-w-0 truncate text-[15px] font-semibold text-[var(--text-primary)]">{coachName}</h1>
                         {themeAndChats}
                     </header>}
+
+                    {reviewPlace && <div ref={reviewPlace} className={cn('shrink-0', isBehindChats)} />}
 
                     {showChats && (
                         <div
