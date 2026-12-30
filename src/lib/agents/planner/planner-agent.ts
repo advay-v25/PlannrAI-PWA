@@ -6,7 +6,7 @@ export class PlannerAgent extends BaseAgent<string, PlannerOutput> {
     name = "Planner Agent";
 
     async run(userMessage: string, context: AgentContext): Promise<PlannerOutput> {
-        this.log("Analyzing intent...", { userMessage });
+        this.log("Analyzing intent...", { length: userMessage.length });
 
         const prompt = `
         User Message: "${userMessage}"

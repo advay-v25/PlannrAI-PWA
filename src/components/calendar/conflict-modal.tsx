@@ -1,5 +1,6 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { ShieldAlert, Check, X, ArrowRight } from 'lucide-react';
+import { useEscape } from '@/hooks/use-escape';
 import { cn } from '@/lib/utils';
 import { LiquidGlassButton } from '@/components/ui/liquid-glass-button';
 import type { ConflictError } from '@/hooks/use-calendar';
@@ -20,6 +21,7 @@ interface ConflictModalProps {
 }
 
 export function ConflictModal({ error, onClose, onConfirmOption }: ConflictModalProps) {
+    useEscape(onClose, !!error?.conflict);
     if (!error || !error.conflict) return null;
 
     // The backend `resolve-conflict` API returns an array of `CalendarOption`.
@@ -53,7 +55,7 @@ export function ConflictModal({ error, onClose, onConfirmOption }: ConflictModal
                                 Choose how to proceed.
                             </p>
                         </div>
-                        <button onClick={onClose} className="p-1 rounded-lg hover:bg-[var(--glass-bg)] dark:hover:bg-white/5 text-[var(--text-tertiary)] dark:text-white/40">
+                        <button aria-label="Close" onClick={onClose} className="p-1 rounded-lg hover:bg-[var(--glass-bg)] dark:hover:bg-white/5 text-[var(--text-tertiary)] dark:text-white/40">
                             <X className="w-5 h-5" />
                         </button>
                     </div>

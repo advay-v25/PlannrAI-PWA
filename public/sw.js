@@ -1,10 +1,14 @@
 // PlannrAI Consolidated Service Worker
 // Handles caching for offline PWA support AND Web Push notifications
 
-const CACHE_NAME = 'plannrai-offline-cache-v4';
+// A new name throws the old store away on every phone
+const CACHE_NAME = 'plannrai-offline-cache-v6';
 
-// Assets to precache on install
+const OFFLINE_PAGE = '/offline.html';
+
+// Always there, also after signing out: nothing of anyone is in them
 const PRECACHE_ASSETS = [
+    OFFLINE_PAGE,
     '/manifest.json',
     '/icons/icon-192.png',
     '/icons/icon-512.png',
@@ -33,56 +37,92 @@ self.addEventListener('activate', (event) => {
     );
 });
 
-// Intercept fetch requests for caching
-self.addEventListener('fetch', (event) => {
-    const url = new URL(event.request.url);
+// ── What may be stored ────────────────────────────────────────────────────────
 
-    // Bypass caching for API endpoints and WebSockets
-    if (
-        url.pathname.startsWith('/api/') || 
-        url.pathname.startsWith('/_next/webpack-hmr') ||
-        event.request.method !== 'GET'
-    ) {
-        return;
-    }
+/** Pages of one person, and the ones on the way to them. */
+const PRIVATE = /^\/(app|auth|onboarding|login|reset-password|set-password|api)(\/|$)/;
+/** An address that lets someone in. */
+const SECRETS = ['code', 'token', 'token_hash', 'access_token', 'refresh_token'];
 
-    // Network-first for HTML pages (navigation)
-    if (event.request.mode === 'navigate') {
-        event.respondWith(
-            fetch(event.request).then((networkResponse) => {
-                const responseToCache = networkResponse.clone();
-                caches.open(CACHE_NAME).then((cache) => {
-                    cache.put(event.request, responseToCache);
-                });
-                return networkResponse;
-            }).catch(() => {
-                return caches.match(event.request).then((cachedResponse) => {
-                    return cachedResponse;
-                });
+function isPrivate(url) {
+    return PRIVATE.test(url.pathname) || SECRETS.some((name) => url.searchParams.has(name));
+}
+
+/** What Next.js fetches to go to another page. From the store, that would be the page of an old version. */
+function isPagePart(request, url) {
+    return url.searchParams.has('_rsc') || request.headers.has('RSC') || request.headers.has('Next-Router-Prefetch');
+}
+
+/** Only a complete answer, from our own site, and not one that was sent on to another page. */
+function isGood(response) {
+    return response.status === 200 && response.type === 'basic' && !response.redirected;
+}
+
+/** From the network, and into the store if it may. */
+async function fetchAndStore(event) {
+    const response = await fetch(event.request);
+    if (isGood(response)) {
+        const copy = response.clone();
+        event.waitUntil(
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {
+                // No room: it works without
             })
         );
+    }
+    return response;
+}
+
+async function page(event, mayStore) {
+    try {
+        return await (mayStore ? fetchAndStore(event) : fetch(event.request));
+    } catch {
+        const stored = mayStore && (await caches.match(event.request));
+        return stored || (await caches.match(OFFLINE_PAGE)) || Response.error();
+    }
+}
+
+async function file(event, mayChange) {
+    const stored = await caches.match(event.request);
+    if (!stored) return fetchAndStore(event).catch(() => Response.error());
+    // Shown at once, and the next time it is the newest
+    if (mayChange) event.waitUntil(fetchAndStore(event).catch(() => undefined));
+    return stored;
+}
+
+self.addEventListener('fetch', (event) => {
+    const { request } = event;
+    const url = new URL(request.url);
+
+    // Everything that is not answered here goes to the network as if there were no service worker
+    if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+    if (isPagePart(request, url)) return;
+
+    if (request.mode === 'navigate') {
+        event.respondWith(page(event, !isPrivate(url)));
         return;
     }
 
-    // Cache-first for other assets
-    event.respondWith(
-        caches.match(event.request).then((cachedResponse) => {
-            if (cachedResponse) {
-                return cachedResponse;
-            }
+    if (isPrivate(url) || request.headers.has('range')) return;
 
-            return fetch(event.request).then((networkResponse) => {
-                // Cache dynamic assets (like Next.js chunks) on the fly
-                if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
-                    const responseToCache = networkResponse.clone();
-                    caches.open(CACHE_NAME).then((cache) => {
-                        cache.put(event.request, responseToCache);
-                    });
-                }
-                return networkResponse;
-            }).catch(() => {
-                // Asset not cached and network failed
-            });
+    // A new version gives these files new names, so what is stored is always right
+    if (url.pathname.startsWith('/_next/static/')) {
+        event.respondWith(file(event, false));
+    } else if (!url.pathname.startsWith('/_next/') && /\.\w+$/.test(url.pathname)) {
+        event.respondWith(file(event, true));
+    }
+});
+
+// Someone signs out: only what is always there stays (src/lib/stored-pages.ts)
+self.addEventListener('message', (event) => {
+    if (event.data?.type !== 'signed-out') return;
+    event.waitUntil(
+        caches.open(CACHE_NAME).then(async (cache) => {
+            const stored = await cache.keys();
+            await Promise.all(
+                stored
+                    .filter((request) => !PRECACHE_ASSETS.includes(new URL(request.url).pathname))
+                    .map((request) => cache.delete(request))
+            );
         })
     );
 });
@@ -122,19 +162,33 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();
 
-    const url = event.notification.data?.url || '/app';
-
     if (event.action === 'dismiss') return;
 
-    event.waitUntil(
-        self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
-            // If already open, focus
-            const existing = clients.find(c => c.url.includes('/app'));
-            if (existing) {
-                return existing.focus();
-            }
-            // Open new window
-            return self.clients.openWindow(url);
-        })
-    );
+    event.waitUntil(openPage(event.notification.data?.url));
 });
+
+/** To the page the notification is about, in the app if it is open. Never to another site. */
+async function openPage(url) {
+    const home = new URL('/app', self.location.origin);
+    let target = home;
+    try {
+        target = new URL(url || '/app', self.location.origin);
+    } catch {
+        // Not an address
+    }
+    if (target.origin !== self.location.origin) target = home;
+
+    const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const existing = clients.find((c) => /^\/app(\/|$)/.test(new URL(c.url).pathname));
+    if (!existing) return self.clients.openWindow(target.href);
+
+    await existing.focus();
+    // Already there: opening it again would only lose what someone is doing
+    if (new URL(existing.url).pathname === target.pathname && !target.search) return existing;
+    try {
+        return await existing.navigate(target.href);
+    } catch {
+        // A window that this service worker does not control yet stays where it is
+        return existing;
+    }
+}

@@ -20,6 +20,7 @@
  */
 
 import type { WeekCapacity } from '@/lib/scheduling/capacity';
+import { tagOf } from '@/lib/log-tag';
 
 /**
  * There is exactly one thing a proposal can be: the same hours, arranged
@@ -437,14 +438,14 @@ export function vetProposals(proposals: ProposedChange[]): ProposedChange[] {
 
         if (typeof before !== 'number' || typeof after !== 'number') {
             console.error(
-                `[Proposals] DROPPED "${p.title}" (${p.change_type}) — no weekly totals to check. ` +
+                `[Proposals] DROPPED ${tagOf(p)} (${p.change_type}) — no weekly totals to check. ` +
                     `Every proposal must state what it does to the hours.`
             );
             continue;
         }
         if (after < before) {
             console.error(
-                `[Proposals] INVARIANT VIOLATED — dropped "${p.title}" (${p.change_type}): ` +
+                `[Proposals] INVARIANT VIOLATED — dropped ${tagOf(p)} (${p.change_type}): ` +
                     `${before}m/week → ${after}m/week. The weekly review may never reduce a goal's hours.`
             );
             continue;
@@ -454,7 +455,7 @@ export function vetProposals(proposals: ProposedChange[]): ProposedChange[] {
             const sum = p.new_day_minutes.reduce((a, b) => a + b, 0);
             if (sum !== after) {
                 console.error(
-                    `[Proposals] DROPPED "${p.title}" — per-day minutes sum to ${sum}m but the ` +
+                    `[Proposals] DROPPED ${tagOf(p)} — per-day minutes sum to ${sum}m but the ` +
                         `proposal claims ${after}m.`
                 );
                 continue;
@@ -466,7 +467,7 @@ export function vetProposals(proposals: ProposedChange[]): ProposedChange[] {
             continue;
         }
         console.warn(
-            `[Proposals] Dropping ${p.change_type} for "${p.title}" — ` +
+            `[Proposals] Dropping ${p.change_type} for ${tagOf(p)} — ` +
                 `${p.evidence.missed_minutes}m short but no day where a block went unfinished.`
         );
     }

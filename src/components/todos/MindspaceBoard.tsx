@@ -1,5 +1,6 @@
 'use client';
 
+import { useEscape } from '@/hooks/use-escape';
 import { useAboveKeyboard } from '@/hooks/use-above-keyboard';
 import { useIsPhone } from '@/hooks/use-is-phone';
 import { useMounted } from '@/hooks/use-mounted';
@@ -13,7 +14,7 @@ import { Loader2, Plus, Trash2, CheckCircle2, Circle, Archive, GripHorizontal, C
 import { Handoff } from '@/components/ui/handoff';
 import { Blank } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
-import { format, formatDistanceToNow, startOfWeek, endOfWeek, isWithinInterval, subDays } from 'date-fns';
+import { format, formatDistanceToNow, startOfWeek, endOfWeek, isWithinInterval, parseISO, subDays } from 'date-fns';
 import { RichTextEditor } from './RichTextEditor';
 import { WeeklyStatsBar } from './WeeklyStatsBar';
 import { DndContext, DragOverlay, PointerSensor, TouchSensor, useSensor, useSensors, defaultDropAnimationSideEffects, type DragStartEvent, type DragEndEvent } from '@dnd-kit/core';
@@ -22,6 +23,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { useDroppable } from '@dnd-kit/core';
 import { SLOW_SCROLL } from '@/lib/drag-scroll';
 import { inColumnUnder } from '@/lib/note-column';
+import { toast } from 'sonner';
 import { byPlace, colorOf, moveNote } from '@/lib/note-order';
 
 const DEFAULT_LABELS = {
@@ -55,11 +57,12 @@ function readLabels(): typeof DEFAULT_LABELS {
         const stored = localStorage.getItem('plannrai_mindspace_labels') || localStorage.getItem('plannrai_color_labels');
         parsed = stored && JSON.parse(stored);
     } catch { }
-    if (!parsed) return DEFAULT_LABELS;
+    if (!parsed || typeof parsed !== 'object') return DEFAULT_LABELS;
 
-    // Clean up old emojis that might be stuck in local storage
+    // Clean up old emojis that might be stuck in local storage. What is not a name cannot be drawn.
     Object.keys(parsed).forEach(key => {
-        if (typeof parsed[key] === 'string') {
+        if (typeof parsed[key] !== 'string') delete parsed[key];
+        else {
             parsed[key] = parsed[key].replace('📝', '').replace('💡', '').replace('🔥', '').replace('💼', '').replace('🏠', '').trim();
         }
     });
@@ -87,7 +90,7 @@ function useColorLabels() {
 /** Only the browser can clean it. On the server there is no more than the skeleton, which has none. */
 const cleanHtml = (html: string) => (DOMPurify.isSupported ? DOMPurify.sanitize(html) : '');
 
-type Todos = Pick<ReturnType<typeof useTodos>, 'todos' | 'addTodo' | 'updateTodo' | 'deleteTodo' | 'reorderTodos'>;
+type Todos = Pick<ReturnType<typeof useTodos>, 'todos' | 'addTodo' | 'updateTodo' | 'deleteTodo' | 'deleteTodoWithUndo' | 'reorderTodos'>;
 
 const nothing = async () => {};
 /** Nobody sees these: only their shape. */
@@ -95,10 +98,16 @@ const STAND_IN: Todos = {
     todos: ([['teal', 4], ['purple', 2], ['orange', 1], ['blue', 2], ['pink', 1]] as const).flatMap(([color, count]) => Array.from({ length: count }, (_, i) => ({
         id: `${color}-${i}`, title: i % 2 ? 'Ask about trains' : 'Repeat chapter 4', description: `[color:${color}] `, is_completed: false, created_at: '2026-01-05T09:00:00Z', order_index: i,
     }))),
-    addTodo: nothing, updateTodo: nothing, deleteTodo: nothing, reorderTodos: nothing,
+    addTodo: nothing, updateTodo: nothing, deleteTodo: nothing, deleteTodoWithUndo: nothing, reorderTodos: nothing,
 };
 
+/** The board as it is, on which nothing can be done. */
+export const StillBoard = ({ todos }: Pick<Todos, 'todos'>) => <Board {...STAND_IN} todos={todos} />;
+
 export const BoardSkeleton = () => <Blank className="h-full"><Board {...STAND_IN} /></Blank>;
+
+/** When a note went into the vault. Older ones only know the day, or nothing. */
+const archivedAt = (note: TodoItem) => note.description?.match(/\[archived_at:([^\]]+)\]/)?.[1] ?? note.created_at ?? '';
 
 export function MindspaceBoard() {
     const { isLoading, hasFailed, loadTodos, ...todos } = useTodos();
@@ -117,7 +126,7 @@ export function MindspaceBoard() {
     );
 }
 
-function Board({ todos, addTodo, updateTodo, deleteTodo, reorderTodos }: Todos) {
+function Board({ todos, addTodo, updateTodo, deleteTodo, deleteTodoWithUndo, reorderTodos }: Todos) {
     const { labels, updateLabel } = useColorLabels();
     
     // Quick Add State
@@ -128,18 +137,25 @@ function Board({ todos, addTodo, updateTodo, deleteTodo, reorderTodos }: Todos) 
     const [dueDate, setDueDate] = useState<string>('');
     const [priority, setPriority] = useState<'low' | 'medium' | 'high'>('medium');
     
+    const [isAdding, setIsAdding] = useState(false);
     const handleAdd = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (isAdding) return;
         const plainTextDesc = description.replace(/<[^>]*>?/gm, '').trim();
         if (!title.trim() && !plainTextDesc) return;
         
         const finalDescription = `[color:${selectedColor}] ${description}`;
-        await addTodo(
-            title || 'Untitled', 
-            finalDescription.trim(), 
-            dueDate || undefined,
-            priority
-        );
+        setIsAdding(true);
+        try {
+            await addTodo(title || 'Untitled', finalDescription.trim(), dueDate || undefined, priority);
+        } catch (error) {
+            // What was written stays where it is
+            console.error('Failed to add note:', error);
+            toast.error('Your note is not saved yet. Try again.');
+            return;
+        } finally {
+            setIsAdding(false);
+        }
         setTitle('');
         setDescription('');
         setIsExpanded(false);
@@ -149,6 +165,7 @@ function Board({ todos, addTodo, updateTodo, deleteTodo, reorderTodos }: Todos) 
     };
 
     const [showArchived, setShowArchived] = useState(false);
+    useEscape(() => setShowArchived(false), showArchived);
 
     // Parse and group todos
     const activeTodos = useMemo(() => {
@@ -156,7 +173,7 @@ function Board({ todos, addTodo, updateTodo, deleteTodo, reorderTodos }: Todos) 
         return active.sort((a,b) => (a.order_index || 0) - (b.order_index || 0));
     }, [todos]);
 
-    const archivedTodos = useMemo(() => todos.filter(t => t.description?.includes('[archived:true]')).sort((a,b) => (b.created_at || '').localeCompare(a.created_at || '')), [todos]);
+    const archivedTodos = useMemo(() => todos.filter(t => t.description?.includes('[archived:true]')).sort((a, b) => archivedAt(b).localeCompare(archivedAt(a))), [todos]);
 
     // Enforce 5 archived limit & auto-clear 7-day old completed items
     const vaultPurgeRun = useRef(false);
@@ -319,7 +336,7 @@ function Board({ todos, addTodo, updateTodo, deleteTodo, reorderTodos }: Todos) 
             const desc = todo.description || '';
             const completedMatch = desc.match(/\[completed:([^\]]+)\]/);
             if (completedMatch && completedMatch[1]) {
-                const completedDate = new Date(completedMatch[1]);
+                const completedDate = parseISO(completedMatch[1]);
                 if (isWithinInterval(completedDate, { start, end })) {
                     completedCount++;
                 }
@@ -348,6 +365,7 @@ function Board({ todos, addTodo, updateTodo, deleteTodo, reorderTodos }: Todos) 
                                 value={title}
                                 onChange={e => setTitle(e.target.value)}
                                 onFocus={() => setIsExpanded(true)}
+                                maxLength={200}
                                 placeholder={isExpanded ? "Title" : "What's on your mind?"}
                                 className={cn(
                                     "w-full bg-transparent text-[var(--text-primary)] focus:outline-none placeholder:text-[var(--text-muted)] px-6 max-md:shrink-0 max-md:h-[42px] max-md:px-4 max-md:py-0",
@@ -432,7 +450,7 @@ function Board({ todos, addTodo, updateTodo, deleteTodo, reorderTodos }: Todos) 
                                                 </button>
                                                 <button 
                                                     type="submit"
-                                                    disabled={!title.trim() && !description.replace(/<[^>]*>?/gm, '').trim() && !description.includes('<table>') && !description.includes('<ul>') && !description.includes('<ol>')}
+                                                    disabled={isAdding || !title.trim() && !description.replace(/<[^>]*>?/gm, '').trim() && !description.includes('<table>') && !description.includes('<ul>') && !description.includes('<ol>')}
                                                     className="px-6 py-2 bg-[var(--text-primary)] text-[var(--color-bg-primary)] text-xs font-bold rounded-full disabled:opacity-30 hover:opacity-90 transition-all"
                                                 >
                                                     Save
@@ -528,7 +546,7 @@ function Board({ todos, addTodo, updateTodo, deleteTodo, reorderTodos }: Todos) 
                                     todos={col.todos}
                                     onUpdateLabel={updateLabel}
                                     updateTodo={updateTodo}
-                                    deleteTodo={deleteTodo}
+                                    deleteTodo={deleteTodoWithUndo}
                                 />
                             ))}
                         </div>
@@ -574,7 +592,7 @@ function Board({ todos, addTodo, updateTodo, deleteTodo, reorderTodos }: Todos) 
                                     </h3>
                                     <p className="text-xs text-[var(--text-secondary)] dark:text-white/40 max-md:dark:text-white/60 mt-1">Stored ideas and completed tasks (Max 5)</p>
                                 </div>
-                                <button onClick={() => setShowArchived(false)} className="p-2 hover:bg-[var(--glass-bg)] dark:hover:bg-white/10 rounded-full text-[var(--text-tertiary)] dark:text-white/50 hover:text-[var(--text-primary)] dark:hover:text-white transition-colors">
+                                <button aria-label="Close" onClick={() => setShowArchived(false)} className="p-2 hover:bg-[var(--glass-bg)] dark:hover:bg-white/10 rounded-full text-[var(--text-tertiary)] dark:text-white/50 hover:text-[var(--text-primary)] dark:hover:text-white transition-colors">
                                     <Plus className="w-5 h-5 rotate-45" />
                                 </button>
                             </div>
@@ -604,7 +622,7 @@ function Board({ todos, addTodo, updateTodo, deleteTodo, reorderTodos }: Todos) 
                                                     <RotateCcw className="w-4 h-4" />
                                                 </button>
                                                 <button 
-                                                    onClick={() => deleteTodo(todo.id)}
+                                                    onClick={() => deleteTodoWithUndo(todo.id)}
                                                     className="p-2 bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white rounded-lg opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all shrink-0"
                                                     title="Delete note"
                                                 >
@@ -707,7 +725,7 @@ function MindspaceCard({ todo, updateTodo, deleteTodo }: any) {
     const [editTitle, setEditTitle] = useState(todo.title || '');
     const [editDesc, setEditDesc] = useState('');
     const [editPriority, setEditPriority] = useState(todo.priority || 'medium');
-    const [editDueDate, setEditDueDate] = useState(todo.due_date ? todo.due_date.split('T')[0] : '');
+    const [editDueDate, setEditDueDate] = useState(todo.due_date?.slice(0, 10) ?? '');
     
     const rawDescription = todo.description || '';
     const isPinned = rawDescription.includes('[pinned:true]');
@@ -737,7 +755,7 @@ function MindspaceCard({ todo, updateTodo, deleteTodo }: any) {
         setEditTitle(todo.title || '');
         setEditDesc(displayDescription);
         setEditPriority(todo.priority || 'medium');
-        setEditDueDate(todo.due_date ? new Date(todo.due_date).toISOString().split('T')[0] : '');
+        setEditDueDate(todo.due_date?.slice(0, 10) ?? '');
         setIsModalOpen(true);
     };
 
@@ -746,18 +764,11 @@ function MindspaceCard({ todo, updateTodo, deleteTodo }: any) {
         let finalDesc = `[color:${displayColor}] ${editDesc}`;
         if (isPinned) finalDesc += ' [pinned:true]';
         
-        let formattedDate = null;
-        if (editDueDate) {
-            try {
-                formattedDate = new Date(editDueDate).toISOString();
-            } catch (e) {}
-        }
-
         updateTodo(todo.id, { 
             title: editTitle.trim() || 'Untitled',
             description: finalDesc,
             priority: editPriority,
-            due_date: formattedDate
+            dueDate: editDueDate || null
         });
         setIsModalOpen(false);
     };
@@ -789,6 +800,7 @@ function MindspaceCard({ todo, updateTodo, deleteTodo }: any) {
                                 value={editTitle}
                                 onChange={e => setEditTitle(e.target.value)}
                                 className="font-bold text-xl md:text-2xl text-[var(--text-primary)] bg-transparent border-none outline-none flex-1 max-md:min-w-0 placeholder:text-[var(--text-muted)]"
+                                maxLength={200}
                                 placeholder="Note title"
                             />
                             <div className="flex items-center gap-2 shrink-0 ml-4">
@@ -818,9 +830,10 @@ function MindspaceCard({ todo, updateTodo, deleteTodo }: any) {
                         </div>
 
                         {/* Modal Footer */}
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 max-md:gap-1.5 p-4 max-md:px-2.5 max-md:py-2 md:px-6 md:py-4 border-t border-[var(--glass-border)] dark:border-white/5 bg-[var(--color-bg-secondary)] dark:bg-[#1c1c1e]">
-                            <div className="flex md:flex-wrap items-center gap-2 md:gap-3">
-                                <div className="relative group flex items-center max-md:flex-1 max-md:min-w-0">
+                        {/* On a phone the date and the priority share a whole line, and the bin moves down to the buttons */}
+                        <div className="flex flex-col sm:flex-row max-md:grid max-md:grid-cols-[minmax(0,10fr)_minmax(0,11fr)] sm:items-center justify-between gap-4 max-md:gap-x-2 max-md:gap-y-1.5 p-4 max-md:px-2.5 max-md:py-2 md:px-6 md:py-4 border-t border-[var(--glass-border)] dark:border-white/5 bg-[var(--color-bg-secondary)] dark:bg-[#1c1c1e]">
+                            <div className="flex md:flex-wrap items-center gap-2 md:gap-3 max-md:contents">
+                                <div className="relative group flex items-center max-md:min-w-0">
                                     <div className="absolute left-3 pointer-events-none text-[var(--text-muted)] dark:text-white/40 group-hover:text-[var(--text-secondary)] dark:group-hover:text-white/60 transition-colors">
                                         <CalendarIcon className="w-4 h-4" />
                                     </div>
@@ -828,16 +841,16 @@ function MindspaceCard({ todo, updateTodo, deleteTodo }: any) {
                                         type="date"
                                         value={editDueDate}
                                         onChange={e => setEditDueDate(e.target.value)}
-                                        className="appearance-none max-md:w-full max-md:min-w-0 bg-[var(--glass-bg)] dark:bg-[#0a0a0c] border border-[var(--glass-border)] dark:border-white/10 rounded-xl px-4 py-2 pl-9 text-xs font-medium text-[var(--text-primary)] dark:text-white/80 outline-none hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/5 focus:border-[var(--color-primary)] dark:focus:border-white/20 transition-all cursor-pointer min-w-[130px] [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:opacity-0"
+                                        className="appearance-none max-md:w-full max-md:min-w-0 bg-[var(--glass-bg)] dark:bg-[#0a0a0c] border border-[var(--glass-border)] dark:border-white/10 rounded-xl px-4 max-md:pr-1 py-2 pl-9 max-md:pl-8 text-xs font-medium text-[var(--text-primary)] dark:text-white/80 outline-none hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/5 focus:border-[var(--color-primary)] dark:focus:border-white/20 transition-all cursor-pointer min-w-[130px] [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:opacity-0"
                                         title="Due Date"
                                     />
                                 </div>
-                                <div className="relative group flex items-center max-md:flex-1 max-md:min-w-0">
+                                <div className="relative group flex items-center max-md:min-w-0">
                                     <select
                                         value={editPriority}
                                         onChange={e => setEditPriority(e.target.value)}
                                         className={cn(
-                                            "appearance-none max-md:w-full bg-[var(--glass-bg)] dark:bg-[#0a0a0c] border border-[var(--glass-border)] dark:border-white/10 rounded-xl px-4 py-2 pr-9 text-xs font-medium outline-none hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/5 focus:border-[var(--color-primary)] dark:focus:border-white/20 transition-all cursor-pointer",
+                                            "appearance-none max-md:w-full bg-[var(--glass-bg)] dark:bg-[#0a0a0c] border border-[var(--glass-border)] dark:border-white/10 rounded-xl px-4 max-md:pl-2.5 py-2 pr-9 max-md:pr-7 text-xs font-medium outline-none hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/5 focus:border-[var(--color-primary)] dark:focus:border-white/20 transition-all cursor-pointer",
                                             editPriority === 'high' ? 'text-red-600 dark:text-red-400' : editPriority === 'low' ? 'text-blue-600 dark:text-blue-400' : 'text-[var(--text-primary)] dark:text-white/80'
                                         )}
                                         title="Priority"
@@ -846,20 +859,20 @@ function MindspaceCard({ todo, updateTodo, deleteTodo }: any) {
                                         <option value="medium" className="bg-[var(--color-bg-secondary)] dark:bg-[#0a0a0c] text-[var(--text-primary)] dark:text-white">Medium Priority</option>
                                         <option value="high" className="bg-[var(--color-bg-secondary)] dark:bg-[#0a0a0c] text-red-600 dark:text-red-400">High Priority</option>
                                     </select>
-                                    <div className="absolute right-3 pointer-events-none text-[var(--text-muted)] dark:text-white/40 group-hover:text-[var(--text-secondary)] dark:group-hover:text-white/60 transition-colors">
+                                    <div className="absolute right-3 max-md:right-2 pointer-events-none text-[var(--text-muted)] dark:text-white/40 group-hover:text-[var(--text-secondary)] dark:group-hover:text-white/60 transition-colors">
                                         <ChevronDown className="w-4 h-4" />
                                     </div>
                                 </div>
 
                                 <button
                                     onClick={(e) => { e.stopPropagation(); deleteTodo(todo.id); }}
-                                    className="p-2 ml-1 md:ml-2 hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 text-[var(--text-tertiary)] dark:text-white/30 rounded-xl transition-all shrink-0 border border-transparent hover:border-red-500/20"
+                                    className="p-2 ml-1 md:ml-2 max-md:ml-0 max-md:justify-self-start hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 text-[var(--text-tertiary)] dark:text-white/30 rounded-xl transition-all shrink-0 border border-transparent hover:border-red-500/20"
                                     title="Delete Note"
                                 >
                                     <Trash2 className="w-4 h-4" />
                                 </button>
                             </div>
-                            <div className="flex items-center gap-3 self-end sm:self-auto">
+                            <div className="flex items-center gap-3 self-end sm:self-auto max-md:justify-self-end">
                                 <button
                                     onClick={() => setIsModalOpen(false)}
                                     className="px-4 py-2 text-xs uppercase font-bold text-[var(--text-tertiary)] dark:text-white/50 hover:text-[var(--text-primary)] dark:hover:text-white transition-colors"
@@ -868,7 +881,7 @@ function MindspaceCard({ todo, updateTodo, deleteTodo }: any) {
                                 </button>
                                 <button
                                     onClick={saveEdit}
-                                    className="px-6 py-2 bg-[var(--lg-primary-bg)] dark:bg-white/10 hover:bg-[var(--lg-primary-bg-hover)] dark:hover:bg-white/20 text-[var(--text-primary)] dark:text-white text-xs uppercase font-bold rounded-lg transition-all shadow-[var(--lg-primary-shadow)] dark:shadow-lg border border-[var(--lg-primary-border)] dark:border-white/10"
+                                    className="px-6 py-2 whitespace-nowrap bg-[var(--lg-primary-bg)] dark:bg-white/10 hover:bg-[var(--lg-primary-bg-hover)] dark:hover:bg-white/20 text-[var(--text-primary)] dark:text-white text-xs uppercase font-bold rounded-lg transition-all shadow-[var(--lg-primary-shadow)] dark:shadow-lg border border-[var(--lg-primary-border)] dark:border-white/10"
                                 >
                                     Save Note
                                 </button>
@@ -911,7 +924,7 @@ function MindspaceCard({ todo, updateTodo, deleteTodo }: any) {
                             {todo.title || 'Untitled'}
                         </h4>
                     </div>
-                    <button
+                    <button aria-label={isPinned ? 'Unpin note' : 'Pin note'}
                         onClick={togglePin}
                         className={cn(
                             "p-1.5 max-md:p-2 rounded-full transition-colors shrink-0 -mt-1 -mr-1 max-md:-mt-2 max-md:-mr-2",
@@ -936,8 +949,8 @@ function MindspaceCard({ todo, updateTodo, deleteTodo }: any) {
                         <button
                             onClick={(e) => {
                                 e.stopPropagation();
-                                const todayStr = format(new Date(), 'yyyy-MM-dd');
-                                const newDesc = (todo.description || '') + ` [archived:true] [completed:${todayStr}] [archived_at:${todayStr}]`;
+                                const now = new Date();
+                                const newDesc = (todo.description || '') + ` [archived:true] [completed:${format(now, 'yyyy-MM-dd')}] [archived_at:${now.toISOString()}]`;
                                 updateTodo(todo.id, { isCompleted: true, description: newDesc.trim() });
                             }}
                             className="p-1.5 max-md:w-11 max-md:h-9 max-md:flex max-md:items-center max-md:justify-center hover:text-green-600 dark:hover:text-green-400 hover:bg-green-500/10 rounded-md transition-colors text-[var(--text-tertiary)] dark:text-white/30 max-md:dark:text-white/60"

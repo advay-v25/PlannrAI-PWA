@@ -12,6 +12,7 @@ import {
     ChevronRight,
     Loader2
 } from 'lucide-react';
+import { useEscape } from '@/hooks/use-escape';
 import { GlassCard } from '@/components/ui/glass-card';
 import { GlassButton } from '@/components/ui/glass-button';
 import { GlassInput } from '@/components/ui/glass-input';
@@ -29,6 +30,7 @@ interface HabitStackWizardProps {
 type Step = 'input' | 'processing' | 'review' | 'success';
 
 export function HabitStackWizard({ isOpen, onClose, onSuccess }: HabitStackWizardProps) {
+    useEscape(onClose, isOpen);
     const { addStack } = useHabitStacksStore();
     const { showToast } = useToast();
 
@@ -152,7 +154,7 @@ export function HabitStackWizard({ isOpen, onClose, onSuccess }: HabitStackWizar
                         <Layers className="w-5 h-5 text-[var(--color-primary)]" />
                         Stack Designer
                     </h2>
-                    <button onClick={onClose} className="p-2 hover:bg-white/10 rounded-full transition-colors">
+                    <button aria-label="Close" onClick={onClose} className="p-2 hover:bg-white/10 rounded-full transition-colors">
                         <X className="w-5 h-5" />
                     </button>
                 </div>

@@ -357,3 +357,91 @@ describe('18: trying again', () => {
         expect((await send()).response.dialogue_response).toBe(text(first));
     });
 });
+
+describe('Prompt 96: found by a second pair of eyes', () => {
+    const send = (db: any, line: string, id: string) =>
+        (message as any)({ supabase: db, user: { id: 'u1' } }, { message: line, message_id: id }).then((r: any) => r.json());
+    const ID = '11111111-1111-4111-8111-111111111111';
+
+    it('"yes" after a time that was taken is about the new time', async () => {
+        const db = setup();
+        const res = await talk(db, 'move gym');
+        const saved = db.tables.coach_messages.find((m: any) => m.id === res.message_id);
+        const option = saved.options.find((o: any) => /tomorrow/i.test(o.title));
+        const [start] = JSON.stringify(option.ledger).match(/\d\d:\d\d/)!;
+        const end = `${String(+start.slice(0, 2) + 1).padStart(2, '0')}:00`;
+        db.tables.schedule_blocks.push(block('Dentist', start, end, { date: TOMORROW, goal_id: null }));
+        const tapped = await (await (apply as any)({ supabase: db, user: { id: 'u1' } }, { message_id: saved.id, option_id: option.id })).json();
+        expect(tapped).toMatchObject({ success: false, reason: 'taken' });
+        jest.setSystemTime(Date.now() + 1000);
+        await talk(db, 'yes');
+        expect(row(db, 'Gym')).toMatchObject({ date: TOMORROW });
+        expect(row(db, 'Gym').start_time.slice(0, 5)).not.toBe(start);
+    });
+
+    it('Stop while she is reading the calendar changes nothing', async () => {
+        const db = setup();
+        const from = db.from;
+        let reads = 0;
+        // The message is taken back the second time the calendar is looked at, after the first check
+        db.from = (table: string) => {
+            if (table === 'schedule_blocks' && ++reads === 2) db.tables.coach_messages.splice(0);
+            return from(table);
+        };
+        expect(await send(db, 'move gym to 17:00', ID)).toMatchObject({ stopped: true });
+        expect(at(db, 'Gym')).toBe(`${TODAY} 14:00-15:00`);
+        expect(db.tables.coach_messages).toEqual([]);
+    });
+
+    it('"Try again" while the first try is still at work does it once', async () => {
+        const db = setup();
+        model(db, does({ type: 'create_todo', data: { title: 'Buy strings' } }), 'add_block');
+        const answers = callAI.getMockImplementation()!;
+        callAI.mockImplementation(async (a: any) => { await new Promise(r => setTimeout(r, 30)); return answers(a); });
+        const first = send(db, 'I keep forgetting strings, note that down', ID);
+        await new Promise(r => setTimeout(r, 20));
+        const [one, two] = await Promise.all([first, send(db, 'I keep forgetting strings, note that down', ID)]);
+        expect(two).toEqual(one);
+        expect(db.tables.todos).toHaveLength(1);
+        expect(db.tables.coach_messages).toHaveLength(2);
+    });
+
+    it.each([
+        ['add movie from 21:00 to 00:00'], ['add movie from 9pm to midnight'], ['add movie from 9pm to 1am'],
+    ])('%s lasts until midnight', async line => {
+        const db = setup([]);
+        await talk(db, line);
+        expect(at(db, 'Movie')).toBe(`${TODAY} 21:00-23:59`);
+    });
+
+    it('a second time in the middle of the day is not midnight', async () => {
+        const db = setup([]);
+        await talk(db, 'add lunch from 13:00 to 2');
+        expect(at(db, 'Lunch')).toBe(`${TODAY} 13:00-14:00`);
+    });
+
+    it('a goal that changes along is mentioned', async () => {
+        const db = setup();
+        model(db, does(
+            { type: 'update_goal', goal_id: 'gym', changes: { days_per_week: 2 } },
+            { type: 'move_block', block_id: 'Gym', new_date: TOMORROW, new_start: '16:00', new_end: '17:00' }));
+        const said = text(await talk(db, 'make my gym goal lighter and move gym to tomorrow 16:00, yes really'));
+        expect(said).toMatch(/gym goal/i);
+    });
+
+    it('finishing something on top of another block pushes nothing', async () => {
+        const db = setup([block('Gym', '10:00', '11:30'), block('Reading', '11:00', '12:00'), block('College', '11:15', '12:00', { block_type: 'anchor', goal_id: null })]);
+        expect((await run(db, { type: 'update_block', block_id: 'Gym', changes: { status: 'done' } })).ok).toBe(true);
+        expect(row(db, 'Gym').status).toBe('done');
+        expect(at(db, 'Reading')).toBe(`${TODAY} 11:00-12:00`);
+    });
+
+    it('Undo leaves a block that was pushed along and has moved since', async () => {
+        const db = setup([block('Gym', '14:00', '15:00'), block('Reading', '16:00', '17:00')]);
+        const { undoToken } = await run(db, { type: 'move_block', block_id: 'Gym', new_date: TODAY, new_start: '16:00', new_end: '17:00' });
+        expect(at(db, 'Reading')).toBe(`${TODAY} 17:00-18:00`);
+        Object.assign(row(db, 'Reading'), { date: '2026-12-26', start_time: '10:00:00', end_time: '11:00:00' });
+        expect((await undoRun(db, undoToken)).conflict).toMatch('Reading has moved again');
+        expect(at(db, 'Reading')).toBe('2026-12-26 10:00-11:00');
+    });
+});

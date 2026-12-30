@@ -3,6 +3,7 @@ import { isAboutPart, withoutReasons } from './clauses';
 import { findDates, leavesItToDonna, parseDestination } from './destination';
 import { asksAdvice } from './understand';
 import { toWords } from './block-resolver';
+import { endsInTheNight } from './busy-window';
 import type { CoachContext } from './context-builder';
 import { loadCalendarDays, nearestFree, whatIsAt } from './free-time';
 import { CoachIntent } from './intent-classifier';
@@ -10,6 +11,7 @@ import { decideNextStep, type Question } from './next-step';
 import { targetsOf } from './offers';
 import type { CoachRequest } from './pending';
 import { act, advance, say, type CoachEnv, type Outcome } from './requests';
+import { alike, asksForNew, mayMeanNew, names } from './second-one';
 import { hhmm, listNames, minutesOf, timeAndDay } from './wording';
 import { toHHMM } from '@/lib/calendar/travel';
 import type { CoachResponse, ProposedOption } from '@/types/coach-v4';
@@ -153,11 +155,15 @@ export function describePlan(ops: any[], ctx: Pick<CoachContext, 'schedule' | 'g
             case 'delete_goal': return [`delete your ${(ctx.goals || []).find(g => g.id === op.goal_id)?.title || ''} goal`.replace('  ', ' ')];
             case 'create_anchor': return [`block out ${title}`];
             case 'delete_anchor': return ['remove that commitment'];
+            case 'create_todo': return [`add ${title} to your list`];
+            case 'update_todo': return [(op.changes || op.fields)?.is_completed ? `tick off ${title}` : `change ${title} on your list`];
             case 'delete_todo': return [`take ${title} off your list`];
+            case 'update_memory': return ['remember something about you'];
+            case 'create_habit_stack': return ['add a habit stack'];
             case 'update_settings': return ['change your settings'];
             case 'update_habit_stack': return ['change a habit stack'];
             case 'delete_habit_stack': return ['delete a habit stack'];
-            default: return [];
+            default: return ['change something else'];
         }
     });
     const cost = pushed.length > 0 ? ` That pushes ${listNames(pushed)} later.` : '';
@@ -178,14 +184,20 @@ export async function judge(
 ): Promise<Outcome | null> {
     const ctx = await env.context();
     const plain = (response.dialogue_response || '').trim();
-    const ops = response.execution_mode === 'AUTO_EXECUTE' ? response.executed_ledger?.ops || [] : [];
-    const options = (response.proposed_options || []).filter(o => o.ledger?.ops?.length).slice(0, 3);
+    const ops = asNew(response.execution_mode === 'AUTO_EXECUTE' ? response.executed_ledger?.ops || [] : [], said, ctx);
+    const options = (response.proposed_options || []).filter(o => o.ledger?.ops?.length).slice(0, 3)
+        .map(o => ({ ...o, ledger: { ...o.ledger, ops: asNew(o.ledger.ops, said, ctx) } }));
 
     if (ops.length > 0) return weighAndAct(env, ops, plain, asked, said, ctx);
     if (options.length === 1) return weighAndAct(env, options[0].ledger.ops, plain, asked, said, ctx, options[0]);
 
     if (options.length > 1) {
         const usable = await onlyFree(env, options);
+        if (usable.length === 0) {
+            // Every time she had is taken: look for others, or say so
+            const request = asRequest(options[0].ledger.ops[0], said);
+            return request ? advance(env, { ...request, destination: null }, asked) : say("Those times are all taken, so I've left everything as it is.");
+        }
         const next = decideNextStep({
             target: 'clear', destination: 'given', slot: 'free', unasked: false, destructive: false, modelAsks: true,
         }, asked);
@@ -213,6 +225,22 @@ export async function judge(
     return say(plain, plain.endsWith('?') ? 'ask' : 'acknowledge');
 }
 
+const blocksIn = (ctx: Pick<CoachContext, 'schedule'>) => [...(ctx.schedule.this_week || []), ...(ctx.schedule.tomorrow || []), ...(ctx.schedule.today || [])] as any[];
+
+/** "Add" and "another" never move what is there, also when the model thinks so. */
+function asNew(ops: any[], said: string, ctx: CoachContext): any[] {
+    if (!asksForNew(said)) return ops;
+    return ops.map(op => {
+        const block = ['move_block', 'update_block'].includes(typeOf(op)) && blocksIn(ctx).find(b => b.id === blockOf(op));
+        const to = newTimes(op);
+        const date = to.date || (block && block.date);
+        // The same start is a change of its length: "add 30 min to gym"
+        // A block nobody mentioned is not wanted twice: moving that one has to be asked
+        if (!block || !names(block.title || block.context || '', said) || !to.start || !to.end || (date === block.date && hhmm(to.start) === hhmm(block.start_time))) return op;
+        return { type: 'create_block', data: alike(block, { date, start: to.start, end: to.end }) };
+    });
+}
+
 async function weighAndAct(
     env: CoachEnv, ops: any[], plain: string, asked: Question[], said: string, ctx: CoachContext, option?: ProposedOption
 ): Promise<Outcome> {
@@ -226,7 +254,9 @@ async function weighAndAct(
         if (request) {
             const chosen = request.kind !== 'move' || saysWhen(ops[0], said, env, ctx) || leavesItToDonna(said);
             // The time is the model's own idea: the user has not said when
-            return advance(env, chosen ? request : { ...request, destination: null }, asked);
+            const title = request.kind === 'move' && blocksIn(ctx).find(b => b.id === request.block_id);
+            const known = { ...request, may_mean_new: !!title && mayMeanNew(said, title.title || title.context || '') };
+            return advance(env, chosen ? known : { ...known, destination: null }, asked);
         }
         const replan = ops.map(typeOf).find(t => t.startsWith('replan_'));
         return act(env, ops, replan ? `Done. I've redone ${replan === 'replan_week' ? 'your week' : 'the rest of today'}.` : plain);
@@ -280,6 +310,12 @@ async function inTheWay(env: CoachEnv, ops: any[], ctx: CoachContext): Promise<s
     return [...new Set(titles)];
 }
 
+/** How long that is. An end in the night means until midnight: a block ends on the day it starts. */
+function minutesTo(start: string, end: string): number {
+    const from = minutesOf(start), to = minutesOf(end);
+    return to > from ? to - from : endsInTheNight(from, to) ? 1440 - from : 0;
+}
+
 /** A single move or addition with a time, in the engine's terms. */
 function asRequest(op: any, text: string): CoachRequest | null {
     const type = typeOf(op);
@@ -288,14 +324,14 @@ function asRequest(op: any, text: string): CoachRequest | null {
         if (!blockOf(op) || !start || !end) return null;
         return {
             kind: 'move', text: '', block_id: blockOf(op), destination: { date, times: [hhmm(start)], bound: 'at' },
-            minutes: minutesOf(end) > minutesOf(start) ? minutesOf(end) - minutesOf(start) : undefined,
+            minutes: minutesTo(start, end) || undefined,
         };
     }
     if (type === 'create_block') {
         const data = op.data || op.payload || op.event || {};
         if (!data.title || !data.date || !data.start_time) return null;
         const { title, date, start_time, end_time, ...details } = data;
-        const minutes = minutesOf(end_time) - minutesOf(start_time);
+        const minutes = end_time ? minutesTo(start_time, end_time) : 0;
         return {
             kind: 'add', text, title, details, minutes: minutes > 0 ? minutes : undefined,
             destination: { date, times: [hhmm(start_time)], bound: 'at' },

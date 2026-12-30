@@ -18,6 +18,8 @@ export interface CoachRequest {
     /** "you pick" */
     leftToDonna?: boolean;
     minutes?: number;
+    /** The words that asked for a move could also mean a new block. Only set when `text` does not have them. */
+    may_mean_new?: boolean;
     /** Anything else a new block should carry (goal, checklist). */
     details?: Record<string, unknown>;
 }
@@ -48,6 +50,16 @@ export async function saveMetadata(
         .eq('id', conversation.id)
         .eq('user_id', userId);
     if (error) console.error('[Coach] Could not save what Donna is waiting for:', error.message);
+}
+
+/** The time was taken when it was tapped, so Donna asked something new: "yes" is about that, and not about the old options. */
+export async function askedAgain(supabase: SupabaseClient, userId: string, message: { id: string; conversation_id: string }, newId: string | null) {
+    const { data } = await supabase
+        .from('coach_conversations').select('id, metadata').eq('id', message.conversation_id).eq('user_id', userId).maybeSingle();
+    if (!data || (!newId && data.metadata?.pending?.message_id !== message.id)) return;
+    await saveMetadata(supabase, userId, { ...data, metadata: data.metadata ?? {} } as DayConversation, {
+        pending: newId && { request: null, asked: ['taken'], message_id: newId },
+    });
 }
 
 /** Forgets the question if it was the one this message asked: it was answered with a tap. */

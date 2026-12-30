@@ -1,6 +1,9 @@
 'use client';
 
 import { useEffect } from 'react';
+import { forgetAhead } from '@/lib/ahead';
+import { clearPageCopies } from '@/lib/page-copies';
+import { clearStoredPages } from '@/lib/stored-pages';
 import { createClient } from '@/lib/supabase/client';
 
 /**
@@ -22,6 +25,9 @@ let checking = false;
 export function leaveFor(path: '/app' | '/login') {
     if (leavingFor) return;
     leavingFor = path;
+    clearPageCopies();
+    forgetAhead();
+    clearStoredPages();
     // Not reload(): the address may hold a ?prompt= that would then run for the other person
     window.location.replace(path);
 }

@@ -64,7 +64,7 @@ export function SortableTodoItem({
             <div className="ml-6 flex items-start justify-between gap-3">
                 <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                        <button
+                        <button aria-label={todo.is_completed ? 'Mark as not done' : 'Mark as done'}
                             onClick={() => onToggle(todo.id, !todo.is_completed)}
                             className="flex-shrink-0 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
                         >

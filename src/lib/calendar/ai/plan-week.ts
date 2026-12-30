@@ -9,6 +9,8 @@ import { plannedMeals } from '@/lib/calendar/day-settings';
 import { addDays, format, parseISO } from 'date-fns';
 import { describeCapacity } from '@/lib/scheduling/capacity';
 import { fitMorningRoutine, mergeIntervals as unionIntervals, occupiedRanges, resolvedAnchorRanges } from '@/lib/calendar/travel';
+import { isForGoal, isLocked } from '@/lib/calendar/locked';
+import { LOCKED_REASON } from '@/lib/calendar/no-room';
 import {
     computeDayPhases,
     type DayPhase,
@@ -20,6 +22,7 @@ import {
     resolveAdjacencyBuffer,
     getFailureModeAdjustments,
 } from './practical-constraints';
+import { tagOf } from '@/lib/log-tag';
 
 // ── Types ────────────────────────────────────────────────────────
 
@@ -33,6 +36,8 @@ export interface GoalPlacement {
     days_allowed: number;
     already_met?: boolean;
     skipped_reason?: string;
+    /** Without the locked blocks it would have had more room. */
+    held_up_by_locks?: boolean;
 }
 
 export interface WeekPlanVariant {
@@ -427,7 +432,7 @@ export function runSwapPass(params: {
                     const mEnd = m.start + mins;
                     if (wouldCollide(m.date, m.start, mEnd, movingBlocks)) {
                         console.warn(
-                            `[PlanWeek] "${label}" SWAP ABORTED: moving "${m.block.title}" to ` +
+                            `[PlanWeek] "${label}" SWAP ABORTED: moving ${tagOf(m.block)} to ` +
                             `${m.date} ${minutesToTime(m.start)} would collide with an existing block.`
                         );
                         aborted = true;
@@ -435,7 +440,7 @@ export function runSwapPass(params: {
                     }
                     if (newPlacements.some(p => p.date === m.date && p.start < mEnd && p.end > m.start)) {
                         console.warn(
-                            `[PlanWeek] "${label}" SWAP ABORTED: moving "${m.block.title}" to ` +
+                            `[PlanWeek] "${label}" SWAP ABORTED: moving ${tagOf(m.block)} to ` +
                             `${m.date} ${minutesToTime(m.start)} would collide with another moved block.`
                         );
                         aborted = true;
@@ -448,10 +453,10 @@ export function runSwapPass(params: {
                 for (const m of moves) {
                     const mins = blockMins(m.block);
                     console.log(
-                        `[PlanWeek] "${label}" SWAP: moving "${m.block.title}" ` +
+                        `[PlanWeek] "${label}" SWAP: moving ${tagOf(m.block)} ` +
                         `${m.block.date} ${m.block.start_time}–${m.block.end_time} → ` +
                         `${m.date} ${minutesToTime(m.start)}–${minutesToTime(m.start + mins)} ` +
-                        `to make room for "${need.title}" (${need.pillar || 'goal'}) on ${dateStr}`
+                        `to make room for ${tagOf(need)} (${need.pillar || 'goal'}) on ${dateStr}`
                     );
                     m.block.date = m.date;
                     m.block.start_time = minutesToTime(m.start);
@@ -469,8 +474,8 @@ export function runSwapPass(params: {
                         timeToMinutes(b.end_time) > win.start
                     );
                     console.warn(
-                        `[PlanWeek] "${label}" SWAP DECLINED: "${need.title}" cannot take ${dateStr} ` +
-                        `${minutesToTime(win.start)} — "${clash?.title}" ${clash?.start_time}–${clash?.end_time} is still there.`
+                        `[PlanWeek] "${label}" SWAP DECLINED: ${tagOf(need)} cannot take ${dateStr} ` +
+                        `${minutesToTime(win.start)} — ${tagOf(clash)} ${clash?.start_time}–${clash?.end_time} is still there.`
                     );
                     continue;
                 }
@@ -486,7 +491,7 @@ export function runSwapPass(params: {
                 } as TimedBlock);
                 placed += need.sessionMins;
                 console.log(
-                    `[PlanWeek] "${label}" SWAP: placed "${need.title}" ${dateStr} ` +
+                    `[PlanWeek] "${label}" SWAP: placed ${tagOf(need)} ${dateStr} ` +
                     `${minutesToTime(win.start)}–${minutesToTime(win.start + need.sessionMins)} ` +
                     `after ${moves.length} relocation(s)`
                 );
@@ -762,7 +767,9 @@ export function concentrateShortfall(
 export function mergeAdjacentGoalBlocks(
     blocks: TimedBlock[],
     bufferMins: number,
-    label: string
+    label: string,
+    /** What is on the day without being part of the plan: commitments and locked blocks. */
+    standing: TimedBlock[] = []
 ): { blocks: TimedBlock[]; merges: number } {
     const goalBlocks = blocks.filter(b => b.block_type === 'goal' && b.goal_id);
     const others = blocks.filter(b => !(b.block_type === 'goal' && b.goal_id));
@@ -796,7 +803,7 @@ export function mergeAdjacentGoalBlocks(
             const gapStart = timeToMinutes(current.end_time);
             const gapEnd = timeToMinutes(next.start_time);
             const intruder = withinBuffer && gap > 0
-                ? blocks.find(b =>
+                ? [...blocks, ...standing].find(b =>
                     b !== current && b !== next &&
                     b.date === current.date &&
                     timeToMinutes(b.start_time) < gapEnd &&
@@ -805,15 +812,15 @@ export function mergeAdjacentGoalBlocks(
 
             if (intruder) {
                 console.warn(
-                    `[PlanWeek] "${label}" MERGE DECLINED: "${current.title}" ${current.start_time}–${current.end_time} ` +
+                    `[PlanWeek] "${label}" MERGE DECLINED: ${tagOf(current)} ${current.start_time}–${current.end_time} ` +
                     `and ${next.start_time}–${next.end_time} on ${current.date} are ${gap}min apart, but ` +
-                    `"${intruder.title}" ${intruder.start_time}–${intruder.end_time} sits between them.`
+                    `${tagOf(intruder)} ${intruder.start_time}–${intruder.end_time} sits between them.`
                 );
             }
 
             if (withinBuffer && !intruder) {
                 console.warn(
-                    `[PlanWeek] "${label}" MERGE: "${current.title}" ${current.start_time}–${current.end_time} + ` +
+                    `[PlanWeek] "${label}" MERGE: ${tagOf(current)} ${current.start_time}–${current.end_time} + ` +
                     `${next.start_time}–${next.end_time} on ${current.date} (${gap}min apart, buffer ${bufferMins}min) ` +
                     `→ one ${current.start_time}–${next.end_time} block. The shape logic split a session it should not have.`
                 );
@@ -1248,6 +1255,13 @@ function computeRemainingWeeklyMins(
         );
     }
 
+    // What is locked stays, so its time is not planned again. When it is done, the progress has it already.
+    const lockedMins = (counts: (b: CalendarContext['schedule']['target_week'][number]) => boolean) => ctx.schedule.target_week
+        .filter(b => isLocked(b) && isForGoal(b, goal) && counts(b))
+        .reduce((sum, b) => sum + lengthOf(b), 0);
+    const isInProgress = (b: { status?: string; goal_id?: string }) => !!b.goal_id && (b.status === 'done' || b.status === 'completed');
+    remainingMins = Math.max(0, remainingMins - lockedMins(b => !isInProgress(b)));
+
     if (!replanFromDate) return remainingMins;
     const targetMins = (goal.days_per_week || 5) * (goal.minutes_per_day || 60);
     const minsBeforeReplan = ctx.schedule.target_week
@@ -1256,7 +1270,16 @@ function computeRemainingWeeklyMins(
             const duration = timeToMinutes(b.end_time) - timeToMinutes(b.start_time);
             return sum + Math.max(0, duration);
         }, 0);
-    return Math.min(remainingMins, Math.max(0, targetMins - minsBeforeReplan));
+    // Before that day, the ones that carry the goal are in the sum above
+    const lockedBesides = lockedMins(b => b.date >= replanFromDate || !b.goal_id);
+    return Math.min(remainingMins, Math.max(0, targetMins - minsBeforeReplan - lockedBesides));
+}
+
+/** Minutes of a block. One that ends "before" it starts runs into the night. */
+function lengthOf(b: { start_time: string; end_time: string }): number {
+    const start = timeToMinutes(b.start_time);
+    const end = timeToMinutes(b.end_time);
+    return (end <= start ? 1440 : end) - start;
 }
 
 /**
@@ -1593,19 +1616,8 @@ export async function generateWeekPlan(
     // resolver) since their real position can shift; baseExclusions now holds
     // ONLY anchors and existing/fixed blocks (Tier 1 — truly immovable).
 
-    // NEW: Load existing schedule blocks (fixed or done) into exclusion zones to prevent overwrites
-    const exclusionsByDate = new Map<string, HardZone[]>();
-    const fixedByDate = new Map<string, typeof context.schedule.target_week>();
-    for (const block of context.schedule.target_week) {
-        if (block.status === 'done' || block.is_fixed || block.commitment_id) {
-            if (!fixedByDate.has(block.date)) fixedByDate.set(block.date, []);
-            fixedByDate.get(block.date)!.push(block);
-        }
-    }
-    // Anchor blocks carry their travel in meta — resolved per day, then unioned.
-    for (const [date, dayBlocks] of fixedByDate) {
-        exclusionsByDate.set(date, unionIntervals(occupiedRanges(dayBlocks, travelEdges)));
-    }
+    // Locked blocks stay where they are, so the plan goes around them.
+    const locks = readLocks(context, weekStartDate, commitmentsByDay, travelEdges);
 
     // Generate Variants: 2-option matrix per mode (6 total). Reduced from the
     // earlier 8-option matrix — fewer, more practically-trustworthy choices
@@ -1619,9 +1631,11 @@ export async function generateWeekPlan(
     // the same slot. If every variant is invalid there is nothing safe to show,
     // so the failure surfaces instead of being hidden.
     const rejected: string[] = [];
-    const tryPush = (build: () => WeekPlanVariant) => {
+    const tryPush = (build: (locks: WeekLocks) => WeekPlanVariant) => {
         try {
-            variants.push(build());
+            const variant = build(locks);
+            if (locks.zones.size > 0) nameLocksAsReason(variant, () => build({ ...locks, zones: new Map(), quiet: true }));
+            variants.push(variant);
         } catch (e) {
             if (e instanceof VariantValidationError) {
                 console.error(`[PlanWeek] DROPPED variant "${e.variantLabel}": ${e.defects.join('; ')}`);
@@ -1634,14 +1648,14 @@ export async function generateWeekPlan(
 
     if (mode === 'balanced') {
         // BALANCED MODE: Consistency & Rhythm
-        tryPush(() => generateVariant(context, weekStartDate, allowWeekend, wakeMins, windDownMins, bioTemplates, commitmentsByDay, 'balanced', 'Standard Balanced', 'Evenly distributed tasks throughout the week to maintain consistent rhythm and ultradian rhythm.', 'Consistency builds momentum.', false, false, protocolConfig, undefined, replanFromDate));
+        tryPush(locks => generateVariant(locks, context, weekStartDate, allowWeekend, wakeMins, windDownMins, bioTemplates, commitmentsByDay, 'balanced', 'Standard Balanced', 'Evenly distributed tasks throughout the week to maintain consistent rhythm and ultradian rhythm.', 'Consistency builds momentum.', false, false, protocolConfig, undefined, replanFromDate));
         // Energy-Synced: energy-phase affinity is the PRIMARY window sort key
         // (not just a tiebreaker) — goals actively chase their chronotype-
         // matched peak/rebound window instead of following a flat time rule.
-        tryPush(() => generateVariant(context, weekStartDate, allowWeekend, wakeMins, windDownMins, bioTemplates, commitmentsByDay, 'balanced', 'Energy-Synced', 'Tasks are matched to your personal energy phases (chronotype-aware) instead of a fixed time-of-day rule — demanding work lands when you are naturally sharpest.', 'Work with your energy, not against it.', false, false, protocolConfig, undefined, replanFromDate, true));
+        tryPush(locks => generateVariant(locks, context, weekStartDate, allowWeekend, wakeMins, windDownMins, bioTemplates, commitmentsByDay, 'balanced', 'Energy-Synced', 'Tasks are matched to your personal energy phases (chronotype-aware) instead of a fixed time-of-day rule — demanding work lands when you are naturally sharpest.', 'Work with your energy, not against it.', false, false, protocolConfig, undefined, replanFromDate, true));
     } else if (mode === 'momentum') {
         // MOMENTUM MODE: Output Maximization
-        tryPush(() => generateVariant(context, weekStartDate, allowWeekend, wakeMins, windDownMins, bioTemplates, commitmentsByDay, 'momentum', 'Peak Hour Blitz', 'Zero buffers, hard goals clustered at chronotype peak (usually 9am-12pm). High intensity, high output.', 'Attack your peak energy.', false, false, protocolConfig, 'morning', replanFromDate));
+        tryPush(locks => generateVariant(locks, context, weekStartDate, allowWeekend, wakeMins, windDownMins, bioTemplates, commitmentsByDay, 'momentum', 'Peak Hour Blitz', 'Zero buffers, hard goals clustered at chronotype peak (usually 9am-12pm). High intensity, high output.', 'Attack your peak energy.', false, false, protocolConfig, 'morning', replanFromDate));
         // NOTE: previously hardcoded `false` here, permanently locking this
         // variant out of weekends regardless of the user's real Weekend Work
         // setting or how much was left unfulfilled. `timeFocus:'weekday'`'s
@@ -1650,17 +1664,17 @@ export async function generateWeekPlan(
         // emerges naturally as the first preference — weekends now remain
         // available as real overflow capacity instead of being categorically
         // excluded.
-        tryPush(() => generateVariant(context, weekStartDate, allowWeekend, wakeMins, windDownMins, bioTemplates, commitmentsByDay, 'momentum', 'Weekday Sprint', 'Compress hard goals Mon-Thu with back-to-back blocks and minimal buffers; Fri-Sun are lighter unless needed to fully cover your goals.', 'Sprint mode: full throttle Mon-Thu.', false, false, protocolConfig, 'weekday', replanFromDate));
+        tryPush(locks => generateVariant(locks, context, weekStartDate, allowWeekend, wakeMins, windDownMins, bioTemplates, commitmentsByDay, 'momentum', 'Weekday Sprint', 'Compress hard goals Mon-Thu with back-to-back blocks and minimal buffers; Fri-Sun are lighter unless needed to fully cover your goals.', 'Sprint mode: full throttle Mon-Thu.', false, false, protocolConfig, 'weekday', replanFromDate));
     } else if (mode === 'recovery') {
         // RECOVERY MODE: Sustainable Pace
-        tryPush(() => generateVariant(context, weekStartDate, allowWeekend, wakeMins, windDownMins, bioTemplates, commitmentsByDay, 'recovery', 'Spaced Mindfulness', '120-min gaps between sessions for mental reset and genuine recovery. Max 2 blocks/day.', 'Slow and steady wins.', false, false, protocolConfig, undefined, replanFromDate));
+        tryPush(locks => generateVariant(locks, context, weekStartDate, allowWeekend, wakeMins, windDownMins, bioTemplates, commitmentsByDay, 'recovery', 'Spaced Mindfulness', '120-min gaps between sessions for mental reset and genuine recovery. Max 2 blocks/day.', 'Slow and steady wins.', false, false, protocolConfig, undefined, replanFromDate));
         if (allowWeekend) {
-            tryPush(() => generateVariant(context, weekStartDate, allowWeekend, wakeMins, windDownMins, bioTemplates, commitmentsByDay, 'recovery', 'Weekend Shift', 'Concentrate goals Fri-Sun to protect weekday lightness. 60-min buffers for gentle spacing.', 'Protect your weekdays.', false, false, protocolConfig, 'weekend', replanFromDate));
+            tryPush(locks => generateVariant(locks, context, weekStartDate, allowWeekend, wakeMins, windDownMins, bioTemplates, commitmentsByDay, 'recovery', 'Weekend Shift', 'Concentrate goals Fri-Sun to protect weekday lightness. 60-min buffers for gentle spacing.', 'Protect your weekdays.', false, false, protocolConfig, 'weekend', replanFromDate));
         } else {
             // Weekends are off entirely, so a weekend-shift identity makes no
             // sense — fall back to an afternoon-leaning, ultra-spaced variant
             // that still gives a genuinely different second choice.
-            tryPush(() => generateVariant(context, weekStartDate, false, wakeMins, windDownMins, bioTemplates, commitmentsByDay, 'recovery', 'Gentle Afternoon', 'Ultra-light: 1-2 blocks/day max, afternoon preferred, generous spacing. Maximum whitespace.', 'Rest is productive.', true, false, protocolConfig, 'afternoon', replanFromDate));
+            tryPush(locks => generateVariant(locks, context, weekStartDate, false, wakeMins, windDownMins, bioTemplates, commitmentsByDay, 'recovery', 'Gentle Afternoon', 'Ultra-light: 1-2 blocks/day max, afternoon preferred, generous spacing. Maximum whitespace.', 'Rest is productive.', true, false, protocolConfig, 'afternoon', replanFromDate));
         }
     }
 
@@ -1674,7 +1688,127 @@ export async function generateWeekPlan(
     return variants;
 }
 
+interface WeekLocks {
+    /** By weekday (1 = Monday), the time that locked blocks take. */
+    zones: Map<number, ExclusionZone[]>;
+    /** By date, all locked blocks. */
+    byDate: Map<string, CalendarContext['schedule']['target_week']>;
+    /** The ones that are time for a goal. They count for its limits, and are never part of the plan. */
+    held: PlanBlock[];
+    /** Planning only to compare. Says nothing in the log. */
+    quiet?: boolean;
+}
+
+function readLocks(
+    ctx: CalendarContext, weekStart: string, commitmentsByDay: Map<number, ExclusionZone[]>,
+    edges: { wakeTime: string; sleepStart: string }
+): WeekLocks {
+    const locks: WeekLocks = { zones: new Map(), byDate: new Map(), held: [] };
+    for (let day = 1; day <= 7; day++) {
+        const date = format(addDays(parseISO(weekStart), day - 1), 'yyyy-MM-dd');
+        const locked = (ctx.schedule.target_week || []).filter(b => b.date === date && isLocked(b));
+        if (locked.length === 0) continue;
+        locks.byDate.set(date, locked);
+
+        const commitments = commitmentsByDay.get(day) || [];
+        const zones = occupiedRanges(locked, edges)
+            .map(({ start, end }, i) => ({ start, end: end <= start ? 1440 : end, title: locked[i].title, type: 'existing_block' }))
+            // The block of a commitment is there as the commitment already
+            .filter(z => !commitments.some(c => c.start <= z.start && c.end >= z.end));
+        if (zones.length > 0) locks.zones.set(day, unionIntervals<ExclusionZone>(zones, (a, b) => ({ ...a, title: `${a.title} + ${b.title}` })));
+
+        for (const b of locked) {
+            const goal = ctx.goals.find(g => isForGoal(b, g));
+            if (!goal && b.block_type !== 'goal') continue;
+            locks.held.push({
+                date, title: b.title, block_type: 'goal',
+                start_time: b.start_time.slice(0, 5),
+                end_time: timeToMinutes(b.end_time) <= timeToMinutes(b.start_time) ? '23:59' : b.end_time.slice(0, 5),
+                goal_id: goal?.id ?? b.goal_id, pillar: goal?.pillar ?? b.pillar,
+                energy_demand: (goal?.energy_demand || 'medium').toLowerCase(),
+            });
+        }
+    }
+    return locks;
+}
+
+/** Would a goal that is short have had more time without the locked blocks? Then that is why. */
+function nameLocksAsReason(variant: WeekPlanVariant, buildWithout: () => WeekPlanVariant): void {
+    const shortIn = (v: WeekPlanVariant, id: string) => {
+        const p = v.stats.goal_placements?.find(g => g.goal_id === id);
+        return p ? Math.max(0, p.target_mins - p.placed_mins) : 0;
+    };
+    const short = (variant.stats.goal_placements || []).filter(p => shortIn(variant, p.goal_id) > 0);
+    if (short.length === 0) return;
+    let without: WeekPlanVariant;
+    try {
+        without = buildWithout();
+    } catch (e) {
+        if (e instanceof VariantValidationError) return;
+        throw e;
+    }
+    for (const p of short) {
+        if (shortIn(without, p.goal_id) >= shortIn(variant, p.goal_id)) continue;
+        p.held_up_by_locks = true;
+        p.skipped_reason = LOCKED_REASON;
+        variant.stats.unscheduled_minutes[p.title] ??= shortIn(variant, p.goal_id);
+        variant.stats.unscheduled_reasons = { ...variant.stats.unscheduled_reasons, [p.title]: [LOCKED_REASON] };
+    }
+}
+
+export interface GoalShortfall {
+    goal_id: string; title: string; target_mins: number; placed_mins: number
+    short_by_mins: number; reason: string; held_up_by_locks: boolean
+}
+
+/** The goals a plan could not give all their time, and why. */
+export function shortfallsOf(variant: WeekPlanVariant | undefined): GoalShortfall[] {
+    return (variant?.stats.goal_placements || [])
+        .filter(p => !p.already_met && p.placed_mins < p.target_mins)
+        .map(p => ({
+            goal_id: p.goal_id,
+            title: p.title,
+            target_mins: p.target_mins,
+            placed_mins: p.placed_mins,
+            short_by_mins: p.target_mins - p.placed_mins,
+            reason: p.skipped_reason || 'no window could hold it',
+            held_up_by_locks: !!p.held_up_by_locks,
+        }));
+}
+
+const SILENT = { ...console, log: () => {}, warn: () => {}, error: () => {} };
+
+/** A stretch of sleep or winding down without the locked blocks in it. It gets shorter, and does not move into the day. */
+function aroundLocks(tmpl: { start: string; end: string }, zones: Array<{ start: number; end: number }>) {
+    const start = timeToMinutes(tmpl.start);
+    const end = timeToMinutes(tmpl.end);
+    if (!zones.some(z => z.start < end && z.end > start)) return [tmpl];
+    const pieces: Array<{ start: number; end: number }> = [];
+    let cursor = start;
+    for (const z of [...zones].sort((a, b) => a.start - b.start)) {
+        if (z.start > cursor) pieces.push({ start: cursor, end: Math.min(z.start, end) });
+        cursor = Math.max(cursor, z.end);
+    }
+    if (cursor < end) pieces.push({ start: cursor, end });
+    return pieces.filter(p => p.end - p.start >= MIN_BLOCK_MINS)
+        .map(p => ({ ...tmpl, start: minutesToTime(p.start), end: minutesToTime(p.end) }));
+}
+
+/** Is this meal, routine or night there already, as a locked block? */
+function isLockedAlready(
+    tmpl: { title: string; block_type: string; start: string; end: string },
+    locked: CalendarContext['schedule']['target_week']
+): boolean {
+    return locked.some(b => {
+        if (b.block_type !== tmpl.block_type) return false;
+        if (tmpl.block_type !== 'sleep' && tmpl.block_type !== 'wind_down') return b.title === tmpl.title;
+        const start = timeToMinutes(b.start_time);
+        return start < timeToMinutes(tmpl.end) && start + lengthOf(b) > timeToMinutes(tmpl.start);
+    });
+}
+
 function generateVariant(
+    locks: WeekLocks,
     ctx: CalendarContext,
     weekStart: string,
     allowWeekend: boolean,
@@ -1693,7 +1827,10 @@ function generateVariant(
     replanFromDate?: string,
     energySyncPrimary: boolean = false
 ): WeekPlanVariant {
+    const console = locks.quiet ? SILENT : globalThis.console;
     const blocks: PlanBlock[] = [];
+    /** What is on the week for the goals: the plan so far, and what is locked. */
+    const withHeld = () => (locks.held.length > 0 ? [...blocks, ...locks.held] : blocks);
     const unscheduled_minutes: Record<string, number> = {};
 
     // Track workload per day to intelligently distribute goals
@@ -1704,6 +1841,13 @@ function generateVariant(
     // is a total-per-day ceiling, not per-goal or per-pillar.
     const goalBlockCountPerDay = new Map<number, number>();
     for (let i = 1; i <= 7; i++) goalBlockCountPerDay.set(i, 0);
+    // A locked block for a goal takes one of the places of its day
+    const heldMinsPerDay = new Map<number, number>();
+    for (const b of locks.held) {
+        const day = ((parseISO(b.date).getDay() + 6) % 7) + 1;
+        heldMinsPerDay.set(day, (heldMinsPerDay.get(day) || 0) + blockMins(b as TimedBlock));
+        recordGoalBlockPlacement(day, blockMins(b as TimedBlock), goalBlockCountPerDay, workloadPerDay);
+    }
 
     // 1. Materialize bio blocks per day (Tier 2), resolving each against that
     // day's Tier-1 anchors with the minimal-shift rule. Processed in
@@ -1727,11 +1871,18 @@ function generateVariant(
             // Anchor zones already carry ±15min of their own separation (see
             // commitmentsByDay). Existing blocks do not.
             .map(x => ({ start: x.start, end: x.end, prePadded: x.type === 'anchor' }));
+        const lockedZones = locks.zones.get(dayNum) || [];
+        const lockedToday = locks.byDate.get(date) || [];
+        // The locked ones have no padding of their own, so a meal keeps its buffer to them
+        hardZoneSeed.push(...lockedZones.map(z => ({ start: z.start, end: z.end, prePadded: false })));
 
         const dayHardZones: HardZone[] = [...hardZoneSeed];
         const resolvedForDay: Array<{ tmpl: any; start: number; end: number }> = [];
 
-        for (const tmpl of bioTemplates) {
+        const templates = bioTemplates
+            .filter(tmpl => !isLockedAlready(tmpl, lockedToday))
+            .flatMap(tmpl => (tmpl.block_type === 'sleep' || tmpl.block_type === 'wind_down' ? aroundLocks(tmpl, lockedZones) : [tmpl]));
+        for (const tmpl of templates) {
             const tmplStart = timeToMinutes(tmpl.start);
             const tmplEnd = timeToMinutes(tmpl.end);
             // Sleep/Wind-Down midnight-wraparound pieces may touch 00:00/23:59;
@@ -1753,6 +1904,7 @@ function generateVariant(
                     ...(baseExclusions.get(dayNum) || [])
                         .filter(x => x.type === 'anchor' || x.type === 'existing_block')
                         .map(x => ({ start: x.rawStart ?? x.start, end: x.rawEnd ?? x.end })),
+                    ...lockedZones,
                     ...dayHardZones.slice(hardZoneSeed.length),
                 ];
                 resolved = fitMorningRoutine(tmplStart, tmplEnd - tmplStart, routineZones, maxBound);
@@ -1806,6 +1958,18 @@ function generateVariant(
     for (const [d, ex] of baseExclusions.entries()) {
         exclusions.set(d, ex.map(e => ({ ...e })));
     }
+    // The same room after a locked block as after one of the plan
+    const bufferAfterLock = strategyId === 'momentum' ? 0 : bioBufferMins;
+    for (const [d, zones] of locks.zones) {
+        exclusions.get(d)?.push(...zones.map(z => ({ ...z, end: z.end + bufferAfterLock })));
+    }
+    /** What is there without being part of the plan, for the steps that look at blocks only. */
+    const standing: TimedBlock[] = [...exclusions].flatMap(([d, zones]) => zones
+        .filter(z => z.type === 'anchor' || z.type === 'existing_block')
+        .map(z => ({
+            date: format(addDays(parseISO(weekStart), d - 1), 'yyyy-MM-dd'), title: z.title, block_type: 'anchor',
+            start_time: minutesToTime(Math.max(0, z.start)), end_time: minutesToTime(Math.min(1439, z.end)),
+        })));
     // Add Tier-2 bio blocks from their REAL resolved positions (not stale
     // template positions) so goal placement sees exactly what's on the
     // rendered calendar.
@@ -1857,7 +2021,7 @@ function generateVariant(
      * another window, another day, or the swap pass, never by trimming.
      */
     const gateAllowsShortening = (isoDay: number, neededMins: number): boolean => {
-        const placed = workloadPerDay.get(isoDay) || 0;
+        const placed = (workloadPerDay.get(isoDay) || 0) - (heldMinsPerDay.get(isoDay) || 0);
         const freeLeft = (dayFreeBaseline.get(isoDay) || 0) - placed;
         return freeLeft < neededMins;
     };
@@ -1876,7 +2040,7 @@ function generateVariant(
         goalTitle: string, dateStr: string, isoDay: number, needMins: number, action: string
     ): void => {
         const elsewhere = windowsAcrossWeekFor(needMins);
-        const freeLeft = (dayFreeBaseline.get(isoDay) || 0) - (workloadPerDay.get(isoDay) || 0);
+        const freeLeft = (dayFreeBaseline.get(isoDay) || 0) - (workloadPerDay.get(isoDay) || 0) + (heldMinsPerDay.get(isoDay) || 0);
         if (elsewhere.length > 0) {
             console.error(
                 `[PlanWeek] SEARCH FAILURE: "${goalTitle}" (${needMins}min) on ${dateStr} — ` +
@@ -2097,7 +2261,8 @@ function generateVariant(
     // a mid-week replan shrank the first goal's remaining work.
     const bodyGoalDayQuota = new Map<string, Set<number>>();
     {
-        const eligibleDays = allowWeekend ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5];
+        const heldBodyDays = locks.held.filter(b => b.pillar === 'body').map(b => ((parseISO(b.date).getDay() + 6) % 7) + 1);
+        const eligibleDays = (allowWeekend ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5]).filter(day => !heldBodyDays.includes(day));
         const bodyGoals = sortedGoals
             .filter(g => g.pillar === 'body')
             .map(g => ({
@@ -2164,14 +2329,16 @@ function generateVariant(
     // so it has to be visible when a plan comes out wrong.
     console.log(
         `[PlanWeek] "${label}" goal order: ` +
-        sortedGoals.map(g => `${g.title.trim()}(imp${g.importance || 5}${g.pillar === 'body' ? ',body' : ''})`).join(' → ')
+        sortedGoals.map(g => `${tagOf(g)}(imp${g.importance || 5}${g.pillar === 'body' ? ',body' : ''})`).join(' → ')
     );
 
     // §1a: importance-weighted weekly allocation. On a week with headroom every
     // goal is allocated its full need and this changes nothing; on an
     // over-subscribed week it decides who absorbs the shortfall, with a
     // MIN_BLOCK_MINS floor per goal so none is starved to zero.
-    const weeklyCapacityMins = Math.round((ctx.capacity?.weekly_available_hours || 0) * 60);
+    const lockedMinsAwake = [...locks.zones].reduce((sum, [day, zones]) => sum + zones.reduce(
+        (s, z) => s + Math.max(0, Math.min(z.end, dayWindDownFor(day)) - Math.max(z.start, wakeMins)), 0), 0);
+    const weeklyCapacityMins = Math.max(0, Math.round((ctx.capacity?.weekly_available_hours || 0) * 60) - lockedMinsAwake);
     const allocationInputs = sortedGoals.map(g => ({
         id: g.id,
         importance: g.importance || 5,
@@ -2259,7 +2426,7 @@ function generateVariant(
         const allocatedMins = importanceAllocation.get(goal.id);
         if (allocatedMins !== undefined && allocatedMins < remainingWeeklyMins) {
             console.log(
-                `[PlanWeek] allocation: "${goal.title}" (importance ${goal.importance || 5}) ` +
+                `[PlanWeek] allocation: ${tagOf(goal)} (importance ${goal.importance || 5}) ` +
                 `capped ${remainingWeeklyMins}min → ${allocatedMins}min (week is over-subscribed)`
             );
             rationedMins.set(goal.id, remainingWeeklyMins - allocatedMins);
@@ -2382,7 +2549,7 @@ function generateVariant(
                         goalBlockCountPerDay,
                         workloadPerDay,
                         daysUsedByThisGoal: new Set(
-                            blocks.filter(b => b.goal_id === goal.id)
+                            withHeld().filter(b => b.goal_id === goal.id)
                                 .map(b => ((parseISO(b.date).getDay() + 6) % 7) + 1)
                         ),
                         forceLightWeekend,
@@ -2396,13 +2563,13 @@ function generateVariant(
                 const dateStr = format(addDays(parseISO(weekStart), isoDay - 1), 'yyyy-MM-dd');
                 if (replanFromDate && dateStr < replanFromDate) continue;
 
-                const blocksThisDayForGoal = blocks.filter(b => b.date === dateStr && b.goal_id === goal.id);
+                const blocksThisDayForGoal = withHeld().filter(b => b.date === dateStr && b.goal_id === goal.id);
                 const scheduledToday = blocksThisDayForGoal.reduce((sum, b) => sum + (timeToMinutes(b.end_time) - timeToMinutes(b.start_time)), 0);
 
                 // Body goals: no more than 1 block per day for this goal, AND max 1 body block globally across all goals
                 if (goal.pillar === 'body') {
                     if (blocksThisDayForGoal.length > 0) { reject(goal.id, dateStr, 'body: already has its one block today'); continue; }
-                    const otherBodyBlocks = blocks.filter(b => b.date === dateStr && b.pillar === 'body' && b.goal_id !== goal.id);
+                    const otherBodyBlocks = withHeld().filter(b => b.date === dateStr && b.pillar === 'body' && b.goal_id !== goal.id);
                     if (otherBodyBlocks.length > 0) { reject(goal.id, dateStr, `body: another body block already holds today ("${otherBodyBlocks[0].title}")`); continue; }
                     // A body goal may not spread beyond its own stated cadence.
                     // "One body block per day globally" means every extra day a
@@ -2411,7 +2578,7 @@ function generateVariant(
                     // make up minutes it had lost to shortening, which left
                     // Sports with no eligible day at all and placed it at zero.
                     const daysUsedByGoal = new Set(
-                        blocks.filter(b => b.goal_id === goal.id).map(b => b.date)
+                        withHeld().filter(b => b.goal_id === goal.id).map(b => b.date)
                     ).size;
                     if (daysUsedByGoal >= Math.max(1, goal.days_per_week || 5)) { reject(goal.id, dateStr, `days_per_week cap reached (${daysUsedByGoal}/${goal.days_per_week})`); continue; }
                     // With 2+ competing body goals, "1 body block per day globally"
@@ -2462,7 +2629,7 @@ function generateVariant(
                 // has blocks elsewhere in the week. Without this the final pass
                 // relaxed it every time, which turned a documented exception
                 // back into the routine outcome it was meant to replace.
-                const goalHasNothingYet = !blocks.some(b => b.goal_id === goal.id);
+                const goalHasNothingYet = !withHeld().some(b => b.goal_id === goal.id);
                 const { gapMins: preWindDownGapMins, bodyGapRelaxed } = resolvePreWindDownGapMins({
                     pillar: goal.pillar,
                     goalEnergy,
@@ -2569,7 +2736,7 @@ function generateVariant(
                         } else {
                             buffer = resolveAdjacencyBuffer(
                                 strategyId, buffer,
-                                findPrevAdjacentBlock(dateStr, win.start, blocks, dayExclusions),
+                                findPrevAdjacentBlock(dateStr, win.start, withHeld(), dayExclusions),
                                 goalEnergy, goal.pillar
                             ) + failureAdjustments.bufferFloorBonus;
                         }
@@ -2587,7 +2754,7 @@ function generateVariant(
 
                         if (sessionMins < remainingToPlace) {
                             shortenedLog.push({
-                                goal: goal.title,
+                                goal: tagOf(goal),
                                 importance: goal.importance || 5,
                                 date: dateStr,
                                 wanted: remainingToPlace,
@@ -2602,7 +2769,7 @@ function generateVariant(
                             });
                         } else if (goal.pillar === 'body' && (dayWindDown - (start + sessionMins)) < BODY_WIND_DOWN_GAP_MINS) {
                             console.error(
-                                `[PlanWeek] BUG: body block "${goal.title}" on ${dateStr} ends ` +
+                                `[PlanWeek] BUG: body block ${tagOf(goal)} on ${dateStr} ends ` +
                                 `${dayWindDown - (start + sessionMins)}min before wind-down without the relaxation flag ` +
                                 `(pass=${pass}, gapUsed=${preWindDownGapMins}, effectiveWindDown=${effectiveDayWindDown}, dayWindDown=${dayWindDown})`
                             );
@@ -2683,7 +2850,7 @@ function generateVariant(
                             if (!dayCapNow.hasBlockRoom || dayCapNow.minutesHeadroom <= 0) break;
                         }
 
-                        const sessionState = getDaySessionState(dateStr, blocks, winStart);
+                        const sessionState = getDaySessionState(dateStr, withHeld(), winStart);
 
                         // §1: the goal's own minutes_per_day IS the session length.
                         //
@@ -2767,7 +2934,7 @@ function generateVariant(
                         } else {
                             buffer = resolveAdjacencyBuffer(
                                 strategyId, buffer,
-                                findPrevAdjacentBlock(dateStr, winStart, blocks, dayExclusions),
+                                findPrevAdjacentBlock(dateStr, winStart, withHeld(), dayExclusions),
                                 goalEnergy, goal.pillar
                             ) + failureAdjustments.bufferFloorBonus;
                         }
@@ -2842,6 +3009,8 @@ function generateVariant(
     for (const isoDay of [1, 2, 3, 4, 5, 6, 7]) {
         if (!allowWeekend && isoDay >= 6) continue;
         const dateStr = format(addDays(parseISO(weekStart), isoDay - 1), 'yyyy-MM-dd');
+        // A plan from a certain day on puts nothing on the days before it
+        if (replanFromDate && dateStr < replanFromDate) continue;
         const isWeekendDay = isoDay >= 6;
         const dayWindDown = (isWeekendDay && weekendIntensity === 'light')
             ? Math.min(LIGHT_WEEKEND_CUTOFF, windDownMins)
@@ -2862,7 +3031,7 @@ function generateVariant(
             dates: [...swapDayBounds.keys()].filter(d =>
                 // one body block per day, and never a second block for the same
                 // goal on a day it already occupies
-                !blocks.some(b =>
+                !withHeld().some(b =>
                     b.date === d && b.block_type === 'goal' &&
                     (b.goal_id === g.id || (g.pillar === 'body' && b.pillar === 'body'))
                 )
@@ -2873,10 +3042,13 @@ function generateVariant(
     if (swapNeeds.length > 0) {
         const swapBuffer = protocolConfig?.bufferMinutes
             ?? getBufferMinutes(strategyId, timeFocus, (ctx.user as any).default_buffer_duration);
+        // It changes the list it gets, so what is not part of the plan is taken out again
+        const inTheWeek = [...blocks, ...standing] as TimedBlock[];
         const { relocations, placed } = runSwapPass({
-            blocks, label, needs: swapNeeds,
+            blocks: inTheWeek, label, needs: swapNeeds,
             dayBounds: swapDayBounds, bodyUpperBound: swapBodyUpper, bufferMins: swapBuffer,
         });
+        blocks.splice(0, blocks.length, ...inTheWeek.filter(b => !standing.includes(b)) as PlanBlock[]);
         if (relocations > 0) {
             console.log(`[PlanWeek] "${label}" swap pass: ${relocations} relocation(s), ${placed}min placed.`);
 
@@ -2919,7 +3091,7 @@ function generateVariant(
         } else {
             console.log(
                 `[PlanWeek] "${label}" swap pass: no relocation found for ` +
-                `${swapNeeds.map(n => n.title.trim()).join(', ')} ` +
+                `${swapNeeds.map(n => tagOf(n)).join(', ')} ` +
                 `(no window would hold them even with flexible work moved out).`
             );
         }
@@ -2981,11 +3153,11 @@ function generateVariant(
 
                     const goalEnergy = ((goal.energy_demand || 'medium').toLowerCase()) as 'low' | 'medium' | 'high';
                     const targetMinsPerDay = goal.minutes_per_day || 60;
-                    const blocksThisDayForGoal = blocks.filter(b => b.date === dateStr && b.goal_id === goal.id);
+                    const blocksThisDayForGoal = withHeld().filter(b => b.date === dateStr && b.goal_id === goal.id);
 
                     if (goal.pillar === 'body') {
                         if (blocksThisDayForGoal.length > 0) continue;
-                        const otherBodyBlocks = blocks.filter(b => b.date === dateStr && b.pillar === 'body' && b.goal_id !== goal.id);
+                        const otherBodyBlocks = withHeld().filter(b => b.date === dateStr && b.pillar === 'body' && b.goal_id !== goal.id);
                         if (otherBodyBlocks.length > 0) continue;
                         const bodyLane = bodyGoalDayQuota.get(goal.id);
                         if (bodyLane && !bodyLane.has(isoDay)) continue;
@@ -3012,7 +3184,7 @@ function generateVariant(
                     // that still has nothing at all. Topping up a goal that
                     // already placed elsewhere is never worth a block against
                     // wind-down.
-                    const topUpHasNothingYet = !blocks.some(b => b.goal_id === goal.id);
+                    const topUpHasNothingYet = !withHeld().some(b => b.goal_id === goal.id);
                     const { gapMins: topUpGapMins, bodyGapRelaxed: topUpBodyRelaxed } = resolvePreWindDownGapMins({
                         pillar: goal.pillar,
                         goalEnergy,
@@ -3124,11 +3296,11 @@ function generateVariant(
             const start = timeToMinutes(b.start_time);
             b.end_time = minutesToTime(start + c.to);
             shortenedLog.push({
-                goal: c.title, importance: c.importance, date: dateStr,
+                goal: tagOf(c), importance: c.importance, date: dateStr,
                 wanted: c.from, got: c.to,
             });
             console.warn(
-                `   ${c.title.padEnd(22)} imp=${c.importance} ${dateStr} ${c.from}m → ${c.to}m ` +
+                `   ${tagOf(c)} imp=${c.importance} ${dateStr} ${c.from}m → ${c.to}m ` +
                 `(day was ${overBy}m over; ${cuts.length} block(s) shortened today)`
             );
         }
@@ -3142,7 +3314,7 @@ function generateVariant(
     // be known while blocks are still being placed one at a time.
     const mergeBuffer = protocolConfig?.bufferMinutes
         ?? getBufferMinutes(strategyId, timeFocus, (ctx.user as any).default_buffer_duration);
-    const { blocks: mergedBlocks, merges } = mergeAdjacentGoalBlocks(blocks, mergeBuffer, label);
+    const { blocks: mergedBlocks, merges } = mergeAdjacentGoalBlocks(blocks, mergeBuffer, label, standing);
     if (merges > 0) {
         console.warn(`[PlanWeek] "${label}" merge pass joined ${merges} same-goal block pair(s).`);
     }
@@ -3189,14 +3361,14 @@ function generateVariant(
         const daysCount = new Set(finalBlocks.filter(b => b.goal_id === g.id).map(b => b.date)).size;
         const daysAllowed = Math.min(7, Math.max(1, g.days_per_week || 5)); // eligibleDays is not in scope here
         const status = placed >= target ? 'MET' : `SHORT — ${topReason(g.id)}`;
-        console.log(`   ${g.title.padEnd(22)} target=${String(target).padStart(4)}m placed=${String(placed).padStart(4)}m blocks=${String(blockCount).padStart(2)} days=${daysCount}/${daysAllowed}  ${status} imp=${g.importance || 5}`);
+        console.log(`   ${tagOf(g)} target=${String(target).padStart(4)}m placed=${String(placed).padStart(4)}m blocks=${String(blockCount).padStart(2)} days=${daysCount}/${daysAllowed}  ${status} imp=${g.importance || 5}`);
 
         // §2 hard invariant: a goal with work outstanding is never placed at
         // zero. That is a bug, not an outcome — the ladder's last rung is
         // supposed to make dropping impossible.
         if (target > 0 && placed === 0) {
             console.error(
-                `[PlanWeek] INVARIANT VIOLATED: "${g.title}" has ${target}min outstanding but placed NOTHING. ` +
+                `[PlanWeek] INVARIANT VIOLATED: ${tagOf(g)} has ${target}min outstanding but placed NOTHING. ` +
                 `Days tried: ${[...(rejectionDays.get(g.id) || [])].join(', ') || 'none'}. ` +
                 `Reasons: ${topReason(g.id)}.`
             );
@@ -3262,8 +3434,8 @@ function generateVariant(
     for (const isoDay of [1, 2, 3, 4, 5, 6, 7]) {
         const dateStr = format(addDays(parseISO(weekStart), isoDay - 1), 'yyyy-MM-dd');
         const bounds = swapDayBounds.get(dateStr);
-        if (!bounds) { console.log(`   ${dateStr}  (not scheduled — weekends off)`); continue; }
-        const gaps = freeIntervalsOn(finalBlocks as TimedBlock[], dateStr, bounds.lower, bounds.upper);
+        if (!bounds) { console.log(`   ${dateStr}  (not scheduled)`); continue; }
+        const gaps = freeIntervalsOn([...finalBlocks, ...standing] as TimedBlock[], dateStr, bounds.lower, bounds.upper);
         const freeMins = gaps.reduce((s, g) => s + (g.end - g.start), 0);
         weekFreeMins += freeMins;
         const notable = gaps.filter(g => (g.end - g.start) >= 30)

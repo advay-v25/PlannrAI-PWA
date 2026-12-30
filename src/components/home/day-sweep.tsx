@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Check, RotateCcw, X, SkipForward } from 'lucide-react';
+import { useEscape } from '@/hooks/use-escape';
 import { apiClient } from '@/lib/api-client';
 import { getCelebrationMessage } from '@/lib/celebration';
 
@@ -62,6 +63,7 @@ export function DaySweep({
 
     const remaining = (unmarked?.blocks || []).filter((b) => !marked[b.id]);
     const isOpen = !!unmarked && !dismissed && unmarked.blocks.length > 0;
+    useEscape(() => setDismissed(true), isOpen);
 
     const mark = async (block: UnmarkedBlock, status: SweepStatus) => {
         if (pending[block.id]) return;
@@ -181,7 +183,7 @@ export function DaySweep({
                             })}
                         </div>
 
-                        <footer className="p-4 border-t border-[var(--glass-border)] flex items-center justify-between gap-3">
+                        <footer className="p-4 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-[var(--glass-border)] flex items-center justify-between gap-3">
                             <span className="text-xs text-[var(--text-tertiary)]">{closingLine}</span>
                             <button
                                 onClick={() => setDismissed(true)}

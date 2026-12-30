@@ -1,5 +1,6 @@
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { findDayConversation, getCoachDay } from '@/lib/coach/day-conversation';
+import { NO_AI_INTENT } from '@/lib/coach/no-ai';
 import { z } from 'zod';
 
 const PAGE = 50;
@@ -39,7 +40,7 @@ export const GET = secureApiRoute(async (context) => {
     // Newest first to get the latest page, then back into reading order
     let query = supabase
         .from('coach_messages')
-        .select('id, role, content, mode, options, selected_option_id, patch_applied, created_at')
+        .select('id, role, content, mode, options, selected_option_id, patch_applied, intent, created_at')
         .eq('conversation_id', conversation.id)
         .order('created_at', { ascending: false })
         .limit(PAGE + 1);
@@ -56,8 +57,9 @@ export const GET = secureApiRoute(async (context) => {
         // Chats from before there was one per day have no day of their own
         day: conversation.metadata?.day ?? null,
         has_more: (data || []).length > PAGE,
-        messages: (data || []).slice(0, PAGE).reverse().map(({ patch_applied, ...message }: any) => ({
+        messages: (data || []).slice(0, PAGE).reverse().map(({ patch_applied, intent, ...message }: any) => ({
             ...message,
+            unreachable: intent === NO_AI_INTENT,
             choice: patch_applied?.choice ?? null,
             undo_token: patch_applied?.undone ? null : patch_applied?.undo_token ?? null,
         })),

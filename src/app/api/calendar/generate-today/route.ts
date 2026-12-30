@@ -13,6 +13,7 @@ import { format } from 'date-fns';
 import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
 import { plannedMeals, type Meal } from '@/lib/calendar/day-settings';
 import { fitMorningRoutine, mergeIntervals, resolvedAnchorRanges, toHHMM, type DayEdges } from '@/lib/calendar/travel';
+import { tagOf } from '@/lib/log-tag';
 
 /**
  * One day's commitments with their travel-inclusive ranges (no buffer),
@@ -429,7 +430,7 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
 
                     // Max two body goals per day rule
                     if (isBodyGoal && bodyGoalCount >= 2) {
-                        console.log(`[GenerateToday] Skipping extra body goal "${b.title}"`);
+                        console.log(`[GenerateToday] Skipping extra body goal ${tagOf(b)}`);
                         continue;
                     }
 
@@ -545,7 +546,7 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
 
                     if (hasRoutine && timeToMinutes(b.end_time) > wakeMin && timeToMinutes(b.start_time) < effWakeMin) {
                         if (!['anchor', 'routine', 'sleep'].includes(b.block_type)) continue;
-                        console.error(`[Schedule] ⚠️ CONFLICT: Block "${b.title}" overlaps with Morning Routine. Preserving both.`);
+                        console.error(`[Schedule] ⚠️ CONFLICT: Block ${tagOf(b)} overlaps with Morning Routine. Preserving both.`);
                     }
                     rest.push(b);
                 }
@@ -580,7 +581,7 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
                     // Morning Routine is treated as a commitment zone for other reasons, but don't drop blocks that overlap it
                     if (zone.title === 'Morning Routine') continue;
                     if (bStart < zone.end && bEnd > zone.start) {
-                        console.log(`[GenerateToday] Removing block "${b.title}" (${b.start_time}-${b.end_time}) — overlaps commitment zone "${zone.title}"`);
+                        console.log(`[GenerateToday] Removing block ${tagOf(b)} (${b.start_time}-${b.end_time}) — overlaps commitment zone ${tagOf(zone)}`);
                         return false;
                     }
                 }

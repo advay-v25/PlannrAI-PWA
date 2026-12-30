@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useEscape } from '@/hooks/use-escape';
 import { Handoff, LoadProblem } from '@/components/ui/handoff';
 import { Blank } from '@/components/ui/skeleton';
 import { LiquidGlassButton } from '@/components/ui/liquid-glass-button';
@@ -40,7 +41,7 @@ const ModeCard = ({ mode, icon: Icon, title, desc, selectedMode, onSelect }: any
             }`}
     >
         <div className="flex items-center gap-3 mb-2">
-            <div className={`p-2 rounded-lg ${selectedMode === mode ? 'bg-[var(--color-primary)] text-white' : 'bg-[var(--glass-bg)] dark:bg-white/10 text-[var(--text-tertiary)]'}`}>
+            <div className={`p-2 rounded-lg ${selectedMode === mode ? 'bg-[var(--color-primary-fill)] text-white' : 'bg-[var(--glass-bg)] dark:bg-white/10 text-[var(--text-tertiary)]'}`}>
                 <Icon className="w-5 h-5" />
             </div>
             <span className="font-bold capitalize">{title}</span>
@@ -50,6 +51,7 @@ const ModeCard = ({ mode, icon: Icon, title, desc, selectedMode, onSelect }: any
 );
 
 export function DayOptimizerModal({ date, onClose, onApply, optimizeDay }: DayOptimizerProps) {
+    useEscape(onClose);
     const [step, setStep] = useState<'mode' | 'analyzing' | 'review'>('mode');
     const [selectedMode, setSelectedMode] = useState<'balanced' | 'momentum' | 'recovery'>('balanced');
     const [result, setResult] = useState<any>(null);
@@ -120,7 +122,7 @@ export function DayOptimizerModal({ date, onClose, onApply, optimizeDay }: DayOp
                                 <p className="text-xs text-[var(--text-tertiary)]">AI Performance Coach</p>
                             </div>
                         </div>
-                        <button onClick={onClose} className="p-2 hover:bg-[var(--glass-bg)] dark:hover:bg-white/10 rounded-lg">
+                        <button aria-label="Close" onClick={onClose} className="p-2 hover:bg-[var(--glass-bg)] dark:hover:bg-white/10 rounded-lg">
                             <X className="w-5 h-5 text-[var(--text-tertiary)]" />
                         </button>
                     </div>

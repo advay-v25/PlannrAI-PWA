@@ -69,6 +69,7 @@ export function calendarThemeVars(theme: CalendarTheme | null, mode: ChatMode): 
         '--cal-chosen-text': meText,
         '--cal-grid': dark ? 'rgba(255,255,255,.17)' : 'rgba(0,0,0,.14)',
         '--cal-today': dark ? 'rgba(255,255,255,.05)' : 'rgba(255,255,255,.18)',
+        '--cal-night': `color-mix(in srgb, ${dark ? them : me} ${dark ? 30 : 15}%, transparent)`,
         '--cal-now': strong,
         '--cal-tick': dark ? '#34d399' : '#059669',
         '--cal-mind': titles.mind,

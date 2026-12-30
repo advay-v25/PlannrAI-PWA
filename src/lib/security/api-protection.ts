@@ -180,14 +180,14 @@ export function secureApiRoute(
                 const csrfHeader = request.headers.get('x-csrf-token');
                 const csrfCookie = request.cookies.get('csrf_token')?.value;
                 if (!csrfHeader || !csrfCookie || csrfHeader !== csrfCookie) {
-                    console.warn(`[CSRF FAILURE] Header: "${csrfHeader}", Cookie: "${csrfCookie}"`);
+                    console.warn(`[CSRF FAILURE] Header: ${csrfHeader ? 'yes' : 'no'}, Cookie: ${csrfCookie ? 'yes' : 'no'}`);
                     await logSuspiciousActivity(user?.id, 'CSRF validation failed', request, { endpoint: request.url });
                     return apiError('Invalid or missing CSRF token', 403, 'CSRF_FAILED');
                 }
             }
 
             // 3. Parse request body
-            let body: unknown = null;
+            let body: unknown = {};
 
             if (request.method !== 'GET' && request.method !== 'HEAD') {
                 const contentLength = Number(request.headers.get('content-length') || 0);
@@ -200,8 +200,10 @@ export function secureApiRoute(
                         body = JSON.parse(text);
                     }
                 } catch {
-                    return apiError('Invalid JSON body');
+                    return apiError('Invalid JSON body', 400);
                 }
+                // Every handler takes fields out of it, and there are none in null or in 5
+                if (body === null || typeof body !== 'object') return apiError('Invalid JSON body', 400);
             }
 
             // 4. Create secure context

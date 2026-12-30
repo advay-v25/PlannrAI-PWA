@@ -1,9 +1,10 @@
+import { logText } from '@/lib/log-tag';
 import { clearNeedsRescheduling } from '@/lib/bio-data';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isImmutableTarget } from '@/lib/coach/block-resolver';
 import { PatchService } from '@/lib/services/patch-service';
 import { getUserToday } from '@/lib/timezone';
-import { noRoomNote } from '@/lib/calendar/rescheduled';
+import { heldUpNote, noRoomNote } from '@/lib/calendar/no-room';
 import type { ChangeRecord } from './wording';
 
 export type ApplyResult =
@@ -20,13 +21,13 @@ export async function applyCoachPatch(userId: string, patch: any, supabase: Supa
 
     const missing = await resolveBlockIds(normalized, userId, supabase);
     if (missing.length > 0) {
-        console.warn('[Coach Apply] Blocks not found:', missing);
+        console.warn('[Coach Apply] Blocks not found:', missing.length);
         return { ok: false, reason: 'failed', errors: missing };
     }
 
     const rejected = await validateCoachOps(normalized, userId, supabase);
     if (rejected.length > 0) {
-        console.warn('[Coach Apply] Validation rejected ops:', rejected);
+        console.warn('[Coach Apply] Validation rejected ops:', logText(rejected));
         return { ok: false, reason: 'rejected', errors: rejected };
     }
 
@@ -50,7 +51,10 @@ export async function applyCoachPatch(userId: string, patch: any, supabase: Supa
             .filter(Boolean),
         applied: result.changes,
         errors: result.errors || [],
-        note: noRoomNote((result.op_results || []).flatMap((r: any) => r.data?.blocks_skipped || [])),
+        note: [
+            noRoomNote((result.op_results || []).flatMap((r: any) => r.data?.blocks_skipped || [])),
+            heldUpNote((result.op_results || []).flatMap((r: any) => r.data?.goal_shortfalls || [])),
+        ].filter(Boolean).join(' ') || null,
     };
 }
 
@@ -368,7 +372,9 @@ async function validateCoachOps(patch: any, userId: string, supabase: any): Prom
         }
         if (op.op === 'update_event' || op.op === 'update') {
             const blockData = op.event_id ? blockDataMap[op.event_id] : null;
-            if (blockData) {
+            // Only a mark or a name: it stays where it is, so nothing new can be in its way
+            const isElsewhere = ['date', 'start_time', 'end_time'].some(key => op.fields?.[key] && !String(blockData?.[key]).startsWith(op.fields[key]));
+            if (blockData && isElsewhere) {
                 const date = op.fields?.date || blockData.date;
                 const start = op.fields?.start_time || blockData.start_time;
                 const end = op.fields?.end_time || blockData.end_time;

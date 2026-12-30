@@ -1,5 +1,6 @@
 'use client';
 
+import { useEscape } from '@/hooks/use-escape';
 import { BusyLabel } from '@/components/ui/busy-label';
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
@@ -11,7 +12,8 @@ import { LiquidGlassButton } from '@/components/ui/liquid-glass-button';
 import { GlassInput } from '@/components/ui/glass-input'; // Ensure this exists or use html input
 import { PriorityBlocks } from '@/components/goals/priority-blocks';
 import { ValueSlider } from '@/components/ui/value-slider';
-import { DAYS, daysSpoken, MINUTES, minutesSpoken, nearestStep } from '@/lib/motion/slider';
+import { minutesRange } from '@/lib/goals/target';
+import { DAYS, daysSpoken, minutesSpoken, nearestStep } from '@/lib/motion/slider';
 import { useToast } from '@/components/ui/toast';
 import {
     Brain, Dumbbell, Briefcase, // Pillars
@@ -32,6 +34,7 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
     onSave?: (goal: Record<string, unknown>) => void,
     initialValues?: Partial<any>
 }) {
+    useEscape(onClose);
     const supabase = createClient();
     const { addGoal } = useGoalsStore();
     const { showToast } = useToast();
@@ -39,7 +42,7 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
     // Form State
     const [title, setTitle] = useState(initialValues?.title || '');
     const [category, setCategory] = useState<GoalCategory>(initialValues?.category || 'mind');
-    const [minutes, setMinutes] = useState(nearestStep(initialValues?.minutes_per_day || 30, MINUTES));
+    const [minutes, setMinutes] = useState<number>(initialValues?.minutes_per_day || 30);
     const [daysPerWeek, setDaysPerWeek] = useState(nearestStep(initialValues?.days_per_week || 7, DAYS));
     const pillarColor = PILLARS.find(p => p.id === category)?.color;
     const [importance, setImportance] = useState<GoalImportance>(initialValues?.importance || 'medium');
@@ -51,7 +54,10 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     // Debounce for AI suggestions
+    const isExisting = !!initialValues?.id;
     useEffect(() => {
+        // Its pillar and energy were chosen: the words in its name do not change them
+        if (isExisting) return;
         const fetchSuggestions = async () => {
             if (title.length < 3) return;
             setLoadingSuggestions(true);
@@ -81,7 +87,7 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
 
         const timer = setTimeout(fetchSuggestions, 1000);
         return () => clearTimeout(timer);
-    }, [title]);
+    }, [title, isExisting]);
 
     const handleSubmit = async () => {
         if (!title.trim() || isSubmitting) return;
@@ -95,7 +101,8 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
             weekly_target_minutes: minutes * daysPerWeek,
             importance,
             energy_demand: energy,
-            status: 'active',
+            // Editing one that is paused does not start it again
+            ...(!isExisting && { status: 'active' }),
             // This used to be stashed under `constraints.preferred_time`,
             // a key the scheduler never reads — the AI planner only reads
             // `preferred_windows.time_of_day` (via context-builder.ts),
@@ -143,7 +150,7 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
             >
                 <div className="flex justify-between items-center mb-6 max-md:mb-3">
                     <h2 className="text-xl font-bold">Invest Your Time</h2>
-                    <button onClick={onClose}><X className="w-5 h-5 opacity-50 hover:opacity-100" /></button>
+                    <button aria-label="Close" onClick={onClose}><X className="w-5 h-5 opacity-50 hover:opacity-100" /></button>
                 </div>
 
                 <div className="space-y-6 max-md:space-y-3.5">
@@ -186,7 +193,7 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
                                         type="button"
                                         aria-pressed={importance === imp}
                                         onClick={() => setImportance(imp)}
-                                        className={`flex-1 rounded-xl py-2 max-md:py-2.5 flex flex-col max-md:flex-row items-center justify-center gap-2 text-[10px] sm:text-xs font-semibold capitalize transition-all ${importance === imp ? 'bg-[var(--color-primary)] text-white dark:bg-white dark:text-black shadow-md' : 'bg-[var(--glass-bg)] text-[var(--text-secondary)] hover:bg-[var(--glass-bg-hover)] hover:text-[var(--text-primary)]'}`}
+                                        className={`flex-1 rounded-xl py-2 max-md:py-2.5 flex flex-col max-md:flex-row items-center justify-center gap-2 text-[10px] sm:text-xs font-semibold capitalize transition-all ${importance === imp ? 'bg-[var(--color-primary-fill)] text-white dark:bg-white dark:text-black shadow-md' : 'bg-[var(--glass-bg)] text-[var(--text-secondary)] hover:bg-[var(--glass-bg-hover)] hover:text-[var(--text-primary)]'}`}
                                     >
                                         <PriorityBlocks importance={imp} color="currentColor" size="choice" />
                                         {imp}
@@ -207,7 +214,7 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
                                         key={t}
                                         onClick={() => setPreferredTime(t)}
                                         className={`flex-1 py-2 rounded-xl text-xs font-semibold capitalize transition-all ${preferredTime === t
-                                            ? 'bg-[var(--color-primary)] text-white dark:bg-white dark:text-black shadow-md'
+                                            ? 'bg-[var(--color-primary-fill)] text-white dark:bg-white dark:text-black shadow-md'
                                             : 'bg-[var(--glass-bg-subtle)] text-[var(--text-secondary)] hover:bg-[var(--glass-bg-hover)] hover:text-[var(--text-primary)]'}`}
                                     >
                                         {t}
@@ -226,7 +233,7 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
                                     <span className="font-mono text-sm font-bold">{minutes}m</span>
                                 </div>
                                 <ValueSlider
-                                    range={MINUTES}
+                                    range={minutesRange({ minutes_per_day: initialValues?.minutes_per_day || 30 })}
                                     value={minutes}
                                     onChange={setMinutes}
                                     label="Minutes a day"
@@ -266,7 +273,7 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
                                     <button
                                         key={e}
                                         onClick={() => setEnergy(e)}
-                                        className={`px-4 py-1.5 rounded-md text-xs font-semibold capitalize transition-all ${energy === e ? 'bg-[var(--color-primary)] text-white dark:bg-white dark:text-black shadow-md' : 'text-[var(--text-tertiary)] hover:text-[var(--text-primary)]'}`}
+                                        className={`px-4 py-1.5 rounded-md text-xs font-semibold capitalize transition-all ${energy === e ? 'bg-[var(--color-primary-fill)] text-white dark:bg-white dark:text-black shadow-md' : 'text-[var(--text-tertiary)] hover:text-[var(--text-primary)]'}`}
                                     >
                                         {e}
                                     </button>
@@ -276,7 +283,7 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
                     </div>
 
                     <button
-                        className="w-full py-4 max-md:py-3 text-base font-bold rounded-xl bg-[var(--color-primary)] text-white dark:bg-white dark:text-black hover:bg-[var(--color-primary-hover)] dark:hover:bg-gray-100 transition-all shadow-lg hover:shadow-xl hover:-translate-y-0.5 disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:shadow-lg flex items-center justify-center gap-2"
+                        className="w-full py-4 max-md:py-3 text-base font-bold rounded-xl bg-[var(--color-primary-fill)] text-white dark:bg-white dark:text-black hover:bg-[var(--color-primary-fill-hover)] dark:hover:bg-gray-100 transition-all shadow-lg hover:shadow-xl hover:-translate-y-0.5 disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:shadow-lg flex items-center justify-center gap-2"
                         onClick={handleSubmit}
                         disabled={!title || isSubmitting}
                     >

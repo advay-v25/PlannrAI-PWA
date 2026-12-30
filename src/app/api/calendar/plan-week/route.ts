@@ -1,7 +1,8 @@
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { z } from 'zod';
 import { buildCalendarContext } from '@/lib/calendar/context-builder';
-import { generateWeekPlan } from '@/lib/calendar/ai/plan-week';
+import { generateWeekPlan, shortfallsOf } from '@/lib/calendar/ai/plan-week';
+import { shortLine } from '@/lib/calendar/no-room';
 import { format, startOfWeek, addDays } from 'date-fns';
 import { SchedulingProtocol } from '@/lib/scheduling/protocol';
 import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
@@ -133,16 +134,7 @@ export const POST = secureApiRoute(
             // §5: the same per-goal shortfall the weekly review reports. A week
             // that genuinely cannot hold the goals must say so, not hand back a
             // calendar with silent gaps.
-            const shortfalls = (variants[0]?.stats.goal_placements || [])
-                .filter((p) => !p.already_met && p.placed_mins < p.target_mins)
-                .map((p) => ({
-                    goal_id: p.goal_id,
-                    title: p.title,
-                    target_mins: p.target_mins,
-                    placed_mins: p.placed_mins,
-                    short_by_mins: p.target_mins - p.placed_mins,
-                    reason: p.skipped_reason || 'no window could hold it',
-                }));
+            const shortfalls = shortfallsOf(variants[0]);
 
             // §4: deferred goals are a DECISION, not a shortfall. They must
             // not appear in goal_shortfalls or warnings — a working recovery
@@ -159,9 +151,7 @@ export const POST = secureApiRoute(
                     ...(calendarCtx.capacity.is_overcommitted
                         ? ['You are overcommitted — consider reducing some goal targets.']
                         : []),
-                    ...shortfalls.map(
-                        (s) => `${s.title} is ${s.short_by_mins} min short this week (${s.reason}).`
-                    ),
+                    ...shortfalls.map((s) => shortLine(s.title, s.short_by_mins, [s.reason])),
                 ],
             });
 

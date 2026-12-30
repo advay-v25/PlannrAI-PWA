@@ -1,7 +1,8 @@
 const post = jest.fn(), get = jest.fn(), error = jest.fn();
+jest.mock('@/hooks/use-come-back', () => ({ useComeBack: () => {} }));
 jest.mock('@/lib/api-client', () => ({ apiClient: { post: (...a: any[]) => post(...a), get: (...a: any[]) => get(...a) } }));
 jest.mock('@/lib/events', () => ({ dispatchAppEvent: jest.fn() }));
-jest.mock('sonner', () => ({ toast: Object.assign(jest.fn(), { error: (...a: any[]) => error(...a) }) }));
+jest.mock('sonner', () => ({ toast: Object.assign(jest.fn(), { error: (...a: any[]) => error(...a), dismiss: () => {} }) }));
 
 /** Just enough of React to call the hook again after its state changed. */
 let slots: any[] = [], at = 0;
@@ -12,7 +13,9 @@ jest.mock('react', () => ({
         if (!(i in slots)) slots[i] = typeof first === 'function' ? first() : first;
         return [slots[i], (next: any) => { slots[i] = typeof next === 'function' ? next(slots[i]) : next; }];
     },
-    useCallback: (f: any) => f, useEffect: () => {},
+    useCallback: (f: any) => f, useRef: (first: any) => { const i = at++; return slots[i] ??= { current: first }; },
+    // Only the one that follows the notes
+    useEffect: (f: any, deps: any[]) => { if (Array.isArray(deps[0])) f(); },
 }));
 
 import { useTodos, type TodoItem } from '../use-todos';

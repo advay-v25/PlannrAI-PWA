@@ -11,6 +11,8 @@ export const GET = secureApiRoute(
     async (context) => {
         const supabase = await createClient();
         const { userId } = context;
+        /** Only looking: for a preview in the menu, which changes nothing. */
+        const isPeek = !!context.request?.nextUrl?.searchParams.has('peek');
 
         // 1. Fetch Profile
         const { data: profile, error: profileError } = await supabase
@@ -33,32 +35,36 @@ export const GET = secureApiRoute(
 
         // 3. Auto-Bootstrap if missing
         if (!preferences && (prefError?.code === 'PGRST116' || !prefError)) { // PGRST116 is "Row not found"
-            console.log("Bootstrapping preferences for user", userId);
             // What is saved here counts before the profile, so a new row has to say what already counted
             const now = resolveDaySettings(profile, null);
-            const { data: newPrefs, error: insertError } = await supabase
-                .from('profile_preferences')
-                .insert({
-                    user_id: userId,
-                    ...DEFAULT_PREFERENCES,
-                    sleep_start: now.sleep_start,
-                    wake_time: now.sleep_end,
-                    wind_down_min: now.wind_down_mins,
-                    morning_routine_min: now.morning_routine_mins,
-                    meal_windows: now.meal_windows,
-                    // The table takes no other values than these
-                    ...([2, 3].includes(now.meals_per_day) && { meals_per_day: now.meals_per_day }),
-                    ...([5, 10, 15].includes(now.default_buffer_duration) && { buffer_min: now.default_buffer_duration }),
-                    ...(['off', 'light', 'normal'].includes(now.weekend_intensity) && { weekend_intensity: now.weekend_intensity }),
-                })
-                .select()
-                .single();
+            const first = {
+                user_id: userId,
+                ...DEFAULT_PREFERENCES,
+                sleep_start: now.sleep_start,
+                wake_time: now.sleep_end,
+                wind_down_min: now.wind_down_mins,
+                morning_routine_min: now.morning_routine_mins,
+                meal_windows: now.meal_windows,
+                // The table takes no other values than these
+                ...([2, 3].includes(now.meals_per_day) && { meals_per_day: now.meals_per_day }),
+                ...([5, 10, 15].includes(now.default_buffer_duration) && { buffer_min: now.default_buffer_duration }),
+                ...(['off', 'light', 'normal'].includes(now.weekend_intensity) && { weekend_intensity: now.weekend_intensity }),
+            };
+            if (isPeek) preferences = first;
+            else {
+                console.log("Bootstrapping preferences for user", userId);
+                const { data: newPrefs, error: insertError } = await supabase
+                    .from('profile_preferences')
+                    .insert(first)
+                    .select()
+                    .single();
 
-            if (insertError) {
-                console.error("Failed to bootstrap preferences", insertError);
-                return apiError('Failed to initialize settings', 500);
+                if (insertError) {
+                    console.error("Failed to bootstrap preferences", insertError);
+                    return apiError('Failed to initialize settings', 500);
+                }
+                preferences = newPrefs;
             }
-            preferences = newPrefs;
         } else if (prefError) {
             console.error("Error fetching preferences", prefError);
             return apiError('Failed to fetch settings', 500);

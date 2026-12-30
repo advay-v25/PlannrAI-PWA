@@ -44,16 +44,17 @@ export function SciFiEarthBackground() {
       />
       
       {/* Hyper-realistic Deep Space Nebula Background */}
-      <motion.div 
-        className="absolute inset-0 w-full h-full pointer-events-none opacity-80"
+      <div className="intro-sky absolute inset-0">
+      <div
+        data-sky
+        className="space-drift absolute -top-32 -left-32 right-0 bottom-0 pointer-events-none opacity-80"
         style={{
           backgroundImage: 'url(/assets/space-nebula-bg.png)',
           backgroundSize: '1024px 1024px',
-          willChange: 'background-position'
+          backgroundPosition: '128px 128px',
         }}
-        animate={{ backgroundPosition: ['0px 0px', '1024px 1024px'] }}
-        transition={{ repeat: Infinity, duration: 240, ease: 'linear' }}
       />
+      </div>
       
       {/* Majestic Light Beam with Scroll Fade */}
       <motion.div 

@@ -8,7 +8,7 @@ export function Step1Identity() {
     const { data, updateData } = useOnboardingStore();
 
     return (
-        <div className="flex flex-col items-center justify-center space-y-10 max-md:space-y-3.5 text-center w-full max-w-lg mx-auto pb-10 max-md:pb-20">
+        <div className="flex flex-col items-center justify-center space-y-10 low:space-y-6 max-md:space-y-3.5 text-center w-full max-w-lg mx-auto pb-10 low:pb-1 max-md:pb-20">
             <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -24,7 +24,7 @@ export function Step1Identity() {
                     </p>
                 </div>
                 
-                <div className="bg-[var(--glass-bg)] border border-[var(--glass-border)] rounded-2xl p-6 max-md:p-3.5 mt-8 max-md:mt-3.5 text-sm text-left text-[var(--text-primary)]/50 w-full max-w-md mx-auto space-y-3 backdrop-blur-md shadow-lg">
+                <div className="bg-[var(--glass-bg)] border border-[var(--glass-border)] rounded-2xl p-6 low:p-5 max-md:p-3.5 mt-8 low:mt-5 max-md:mt-3.5 text-sm text-left text-[var(--text-primary)]/50 w-full max-w-md mx-auto space-y-3 backdrop-blur-md shadow-lg">
                     <p className="font-bold text-[var(--text-primary)] tracking-wide uppercase text-xs mb-4">In the next 3 mins, we will:</p>
                     <div className="flex items-center gap-3 font-medium">
                         <span className="bg-green-500/20 text-green-400 p-1 rounded-full"><svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg></span>

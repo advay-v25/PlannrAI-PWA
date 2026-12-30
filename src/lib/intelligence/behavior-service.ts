@@ -68,7 +68,8 @@ export class BehaviorService {
                     cognitive_load_score: Math.min(10, (stats.cognitive_load_score || 0) + 4),
                     dominant_mode: 'recovery'
                 })
-                .eq('id', stats.id), 'the load for today');
+                .eq('id', stats.id)
+                .eq('user_id', userId), 'the load for today');
         } else {
             await orLog(client
                 .from('daily_stats')

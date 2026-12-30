@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Edge test</title>
+<!-- Only for finding out what Safari shows behind the clock and behind its buttons (Prompt 87). No app, no data, linked from nowhere. -->
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { font: 16px/1.4 -apple-system, system-ui, sans-serif; color: #fff; }
+  :root { --bright: linear-gradient(180deg, #ff2d55 0%, #ff9500 22%, #ffe600 45%, #34c759 65%, #00c7be 82%, #af52de 100%); }
+
+  /* The box in which the list scrolls, as in the calendar */
+  #box { position: relative; display: flex; flex-direction: column; overflow: hidden; width: 100%; }
+  #list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 16px 24px; }
+  #list p { margin: 0 0 10px; padding: 14px; border-radius: 12px; background: rgba(0, 0, 0, .55); }
+  #head { padding: calc(env(safe-area-inset-top) + 8px) 16px 10px; }
+  #ask { margin: 0 0 8px; font-weight: 600; text-shadow: 0 1px 3px #000; }
+  #row { display: flex; align-items: center; gap: 14px; }
+  #number { font-size: 84px; line-height: 1; font-weight: 800; text-shadow: 0 2px 8px #000; }
+  #what { flex: 1; font-size: 13px; text-shadow: 0 1px 3px #000; }
+  button { min-height: 48px; padding: 0 22px; border: 0; border-radius: 14px; font: inherit; font-weight: 700; font-size: 18px; color: #000; background: #fff; }
+  #values { margin: 8px 0 0; font: 11px/1.45 ui-monospace, Menlo, monospace; padding: 6px 8px; border-radius: 8px; background: rgba(0, 0, 0, .6); white-space: pre-wrap; }
+  input { width: 100%; margin-top: 8px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; font: inherit; }
+
+  /* 1: 100dvh, the gradient on <html> */
+  .v1 { background: var(--bright) fixed; }
+  .v1 #box { height: 100dvh; }
+  /* 2: 100lvh, the gradient on a pinned layer */
+  .v2 #box { height: 100lvh; }
+  .v2 #layer { position: fixed; inset: 0; z-index: -1; background: var(--bright); }
+  /* 3: 100svh, on a normal layer that is larger than the screen */
+  .v3, .v3 body { overflow: hidden; }
+  .v3 body { position: relative; height: 100svh; overflow: visible; }
+  .v3 #box { height: 100svh; }
+  .v3 #layer { position: absolute; inset: -120px 0; z-index: -1; background: var(--bright); }
+  /* 4: as 1, with a bar pinned to the top */
+  .v4 { background: var(--bright) fixed; }
+  .v4 #box { height: 100dvh; }
+  .v4 #head { position: sticky; top: 0; background: #14213d; }
+  /* 5: 100lvh, a pinned layer that ends before both edges, and a pinned bar */
+  .v5 body { background: #af52de; }
+  .v5 #box { height: 100lvh; }
+  .v5 #layer { position: fixed; inset: 16px 0; z-index: -1; background: var(--bright); }
+  .v5 #head { position: sticky; top: 0; background: #14213d; }
+  /* 6: a document a little taller than the screen, held in place. Nothing is pinned. */
+  .v6 body { position: relative; height: calc(100lvh + 2px); background: var(--bright); overscroll-behavior: none; }
+  .v6 { overscroll-behavior: none; }
+  .v6 #box { height: 100svh; }
+</style>
+</head>
+<body>
+<div id="layer" aria-hidden="true"></div>
+<div id="box">
+  <div id="head">
+    <p id="ask">Look behind the clock and behind Safari's buttons. Which numbers show colours there, and which are plain?</p>
+    <div id="row"><div id="number">1</div><div id="what"></div><button id="next" type="button">Next</button></div>
+    <div id="values"></div>
+    <input type="text" placeholder="Tap here to try the keyboard" autocomplete="off" aria-label="Try the keyboard">
+  </div>
+  <div id="list"></div>
+</div>
+<script>
+(function () {
+  var WHAT = [
+    'Box 100dvh, gradient on the page, nothing pinned',
+    'Box 100lvh, gradient on a pinned layer',
+    'Box 100svh, gradient on a normal layer larger than the screen',
+    'Like 1, with a bar pinned to the top',
+    'Like 2, but the layer ends 16px before the edges, with a bar',
+    'Page a little taller than the screen, held in place'
+  ];
+  var root = document.documentElement, at = 0;
+  var el = function (id) { return document.getElementById(id); };
+  for (var i = 1; i <= 40; i++) { var p = document.createElement('p'); p.textContent = 'Line ' + i; el('list').appendChild(p); }
+
+  // The sizes as the browser works them out
+  var measure = document.createElement('div');
+  measure.style.cssText = 'position:absolute;visibility:hidden;width:0;top:0;pointer-events:none';
+  el('box').appendChild(measure);
+  function size(css) { measure.style.height = css; return Math.round(measure.getBoundingClientRect().height * 10) / 10; }
+
+  function values() {
+    var seen = window.visualViewport;
+    el('values').textContent =
+      'innerHeight ' + innerHeight + '  visual ' + (seen ? Math.round(seen.height) + ' at ' + Math.round(seen.offsetTop) : 'none') + '  scrolled ' + Math.round(scrollY) +
+      '\n100dvh ' + size('100dvh') + '  svh ' + size('100svh') + '  lvh ' + size('100lvh') +
+      '\ninsets: top ' + size('env(safe-area-inset-top)') + '  right ' + size('env(safe-area-inset-right)') +
+      '  bottom ' + size('env(safe-area-inset-bottom)') + '  left ' + size('env(safe-area-inset-left)') +
+      (navigator.standalone ? '\nfrom the home screen' : '');
+  }
+  function hold() { if (at === 5 && document.activeElement.tagName !== 'INPUT' && scrollY !== 1) scrollTo(0, 1); }
+  function show() {
+    root.className = 'v' + (at + 1);
+    el('number').textContent = at + 1;
+    el('what').textContent = WHAT[at];
+    scrollTo(0, 0);
+    el('list').scrollTop = 0;
+    hold();
+    values();
+  }
+  el('next').onclick = function () { at = (at + 1) % WHAT.length; show(); };
+  addEventListener('resize', values);
+  addEventListener('scroll', function () { hold(); values(); });
+  if (window.visualViewport) { visualViewport.addEventListener('resize', values); visualViewport.addEventListener('scroll', values); }
+  show();
+})();
+</script>
+</body>
+</html>

@@ -22,7 +22,7 @@ const isCalm = () => window.matchMedia('(prefers-reduced-motion: reduce)').match
  * The pages in the sidebar. One pill behind them marks the open one and travels to the next. It is
  * three parts that only move: its two round ends, and a middle between them that gets longer.
  */
-export function SidebarNav({ pathname, page, isCollapsed }: { pathname: string | null; page: ChosenPage; isCollapsed: boolean }) {
+export function SidebarNav({ pathname, page, isCollapsed, hasPreviews }: { pathname: string | null; page: ChosenPage; isCollapsed: boolean; hasPreviews: boolean }) {
     const marked = ITEMS.find(item => isOpenItem(item, page.marked, 'sidebar'))?.href ?? null;
     // Settings has its own card under the list: the pill goes down there, and comes back from there
     const isBelow = !marked && page.marked === SETTINGS;
@@ -145,7 +145,8 @@ export function SidebarNav({ pathname, page, isCollapsed }: { pathname: string |
                         ref={(el: HTMLAnchorElement | null) => { if (el) links.current.set(item.href, el); else links.current.delete(item.href); }}
                         href={item.href}
                         page={page}
-                        title={isCollapsed ? item.label : undefined}
+                        aria-label={isCollapsed ? item.label : undefined}
+                        title={isCollapsed && (!hasPreviews || isOpenItem(item, pathname, 'sidebar')) ? item.label : undefined}
                         aria-current={isOpenItem(item, pathname, 'sidebar') ? 'page' : undefined}
                         className={cn(
                             "relative flex items-center gap-3 px-4 py-3.5 rounded-xl transition-colors group overflow-hidden whitespace-nowrap",

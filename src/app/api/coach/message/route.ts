@@ -12,6 +12,7 @@ import { getCoachDay, getOrCreateDayConversation } from '@/lib/coach/day-convers
 import { findReply, saveCoachMessage, stillExists, touchConversation } from '@/lib/coach/messages';
 import { withOfferState } from '@/lib/coach/offers';
 import { judge } from '@/lib/coach/judge';
+import { NO_AI, NO_AI_INTENT } from '@/lib/coach/no-ai';
 import { MAX_QUESTIONS } from '@/lib/coach/next-step';
 import { pendingOf, saveMetadata } from '@/lib/coach/pending';
 import { handleMessage, say, type CoachEnv, type Outcome } from '@/lib/coach/requests';
@@ -30,8 +31,30 @@ interface MessageRequest {
     clientTimezone?: string; // Browser timezone (e.g. "Asia/Kolkata") — used as fallback if profile.timezone is null
 }
 
-export const POST = secureApiRoute(
-    async (context: SecureApiContext, body: any) => {
+/** What is being answered now, by message. */
+const answering = new Map<string, Promise<NextResponse>>();
+
+/** "Try again" can come while the first try is still at work here. Then both get its answer, and it happens once. */
+export const POST = secureApiRoute(async (context: SecureApiContext, body: any) => {
+    const id = body?.message_id && `${context.user?.id} ${body.message_id}`;
+    if (!id) return reply(context, body);
+    const running = answering.get(id);
+    if (running) {
+        const first = await running;
+        // It failed, so this is a new try
+        if (first.ok) return first.clone() as NextResponse;
+        if (answering.has(id)) return (await answering.get(id)!).clone() as NextResponse;
+    }
+    const mine = reply(context, body);
+    answering.set(id, mine);
+    try {
+        return (await mine).clone() as NextResponse;
+    } finally {
+        if (answering.get(id) === mine) answering.delete(id);
+    }
+}, { requireAuth: true, rateLimit: 'aiCoach', auditAction: 'coach_message' });
+
+async function reply(context: SecureApiContext, body: any): Promise<NextResponse> {
         const startTime = Date.now();
 
         try {
@@ -103,6 +126,7 @@ export const POST = secureApiRoute(
         };
         // Stop deletes the message. Whatever was asked for is then no longer wanted.
         const stopped = async () => !!userMessageId && !(await stillExists(supabase, userMessageId));
+        env.stopped = stopped;
         const stop = () => {
             console.log('[Coach] Stopped by the user; nothing was changed or saved');
             return NextResponse.json({ success: false, stopped: true, error: 'Stopped' }, { status: 409 });
@@ -110,13 +134,15 @@ export const POST = secureApiRoute(
 
         /** Saves Donna's reply and what she waits for next. */
         const respond = async (outcome: Outcome, intent: string, contextual: string[] = []) => {
+            if (!outcome.applied && !outcome.undoneToken && await stopped()) return stop();
             const options = outcome.options?.length ? await withOfferState(supabase, user.id, outcome.options) : null;
             const saved = await saveCoachMessage(supabase, {
                 conversation_id: conversationId, user_id: user.id, role: 'assistant',
                 content: outcome.content, intent, mode: outcome.mode, options, applied: outcome.applied,
             });
-            // A question about the options leaves them open: "is tomorrow better?"
-            const stillOpen = !outcome.pending && !outcome.applied && !!pendingOf(conversation) && asksAboutOption(message);
+            const unreachable = intent === NO_AI_INTENT;
+            // A question about the options leaves them open: "is tomorrow better?" So does an answer no AI could read.
+            const stillOpen = !outcome.pending && !outcome.applied && !!pendingOf(conversation) && (unreachable || asksAboutOption(message));
             if (!stillOpen && (outcome.pending || pendingOf(conversation))) {
                 await saveMetadata(supabase, user.id, conversation, {
                     pending: outcome.pending && { ...outcome.pending, message_id: options ? saved?.id ?? null : null },
@@ -133,6 +159,7 @@ export const POST = secureApiRoute(
                 undo_token: outcome.applied?.undo_token ?? null,
                 changed: !!outcome.applied || !!outcome.undoneToken,
                 undone_token: outcome.undoneToken ?? null,
+                unreachable,
                 response: {
                     dialogue_response: outcome.content,
                     execution_mode: options ? 'PROPOSE_OPTIONS' : 'AUTO_EXECUTE',
@@ -218,35 +245,22 @@ export const POST = secureApiRoute(
 
         let response = await generate();
         if (await stopped()) return stop();
+        if (response.ai_unreachable) return respond(say(NO_AI), NO_AI_INTENT);
         let outcome = await judge(env, response, message, intent, asked, said);
         if (!outcome) {
             // It asked again with no questions left. Once more, told so plainly.
             fullCoachContext.questions_left = 0;
             response = await generate();
             if (await stopped()) return stop();
+            if (response.ai_unreachable) return respond(say(NO_AI), NO_AI_INTENT);
             outcome = await judge(env, response, message, intent, asked, said)
                 ?? say("I can't tell what you want changed, so I've left everything as it is.");
         }
         return respond(outcome, intent, response.contextual_options);
 
     } catch (error) {
+        // The chat shows `error`, so what went wrong stays in the log
         console.error('[Coach] Message error:', error);
-        
-        let errorMessage = 'Failed to process message. Please try again.';
-        let errorDetails = undefined;
-        
-        if (error instanceof Error) {
-            errorMessage = error.message;
-            errorDetails = error.stack;
-            console.error('[Coach] Stack trace:', error.stack);
-        } else {
-            console.error('[Coach] Unknown error object:', JSON.stringify(error, null, 2));
-        }
-
-        return NextResponse.json({
-            success: false,
-            error: errorMessage,
-            details: errorDetails
-        }, { status: 500 });
+        return NextResponse.json({ success: false, error: 'Something went wrong on my side. Try that again?' }, { status: 500 });
     }
-}, { requireAuth: true, rateLimit: 'aiCoach', auditAction: 'coach_message' });
+}

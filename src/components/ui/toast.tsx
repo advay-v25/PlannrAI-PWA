@@ -16,7 +16,7 @@ interface Toast {
 
 interface ToastContextValue {
     toasts: Toast[];
-    showToast: (message: string, type?: ToastType, duration?: number, action?: ReactNode) => void;
+    showToast: (message: string, type?: ToastType, duration?: number, action?: ReactNode) => string;
     showSuccess: (message: string, undoAction?: () => void) => void;
     showError: (message: string, retryAction?: () => void) => void;
     dismissToast: (id: string) => void;
@@ -60,16 +60,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 setToasts(prev => prev.filter(t => t.id !== id));
             }, duration);
         }
+        return id;
     }, []);
 
     const showSuccess = useCallback((message: string, undoAction?: () => void) => {
-        showToast(message, 'success', 4000,
+        const id = showToast(message, 'success', undoAction ? 6000 : 4000,
             undoAction ? (
                 <button
-                    onClick={undoAction}
+                    // Gone with the press, so that it cannot be undone twice
+                    onClick={() => { setToasts(prev => prev.filter(t => t.id !== id)); undoAction(); }}
                     className="text-xs font-bold underline hover:opacity-80"
                 >
-                    UNDO
+                    Undo
                 </button>
             ) : undefined
         );
@@ -139,7 +141,7 @@ function ToastContainer({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id
                                     {toast.action}
                                 </div>
                             )}
-                            <button
+                            <button aria-label="Dismiss"
                                 onClick={() => onDismiss(toast.id)}
                                 className="p-1 rounded-full transition-colors flex-shrink-0 hover:bg-[var(--glass-bg)]"
                             >

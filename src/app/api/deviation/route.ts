@@ -163,7 +163,7 @@ export const POST = secureApiRoute(
     async (context, body) => {
         const validation = validateRequiredFields(body, ['block_id', 'reason']);
         if (!validation.valid) {
-            return apiError(`Missing required fields: ${validation.missing.join(', ')}`);
+            return apiError(`Missing required fields: ${validation.missing.join(', ')}`, 400);
         }
 
         const { block_id, reason, energy_level, use_ai = true } = body as {
@@ -262,10 +262,15 @@ Energy level today: ${energy_level || 'unknown'}/5
         }
 
         // Update block status
-        await supabase
+        const { error: markError } = await supabase
             .from('schedule_blocks')
             .update({ status: 'missed' })
-            .eq('id', block_id);
+            .eq('id', block_id)
+            .eq('user_id', context.userId);
+        if (markError) {
+            console.error('Failed to mark the block as missed:', markError.message);
+            return apiError('The reason was saved, but the block was not marked as missed', 500);
+        }
 
         return apiSuccess({
             classification,

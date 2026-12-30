@@ -7,9 +7,9 @@ export const maxDuration = 60;
 
 
 const requestSchema = z.object({
-    goal: z.string().min(3),
+    goal: z.string().min(3).max(500),
     minutes: z.number().min(5).max(180),
-    level: z.string().optional(),
+    level: z.string().max(50).optional(),
     goalId: z.string().optional(),
 });
 

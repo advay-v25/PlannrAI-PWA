@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { addDays, startOfDay, addMinutes, format, parseISO, isSameDay } from 'date-fns';
 import { ScheduleBlock, Profile } from '@/types/database';
+import { tagOf } from '@/lib/log-tag';
 
 interface OptimizationContext {
     lockedBlocks: ScheduleBlock[];
@@ -85,7 +86,7 @@ export class OptimiseWeekService {
                     optimizedCount++;
                 } else {
                     // Could not fit! Mark as unscheduled? or leave colliding?
-                    console.warn(`Could not optimize block ${flexBlock.title}`);
+                    console.warn(`Could not optimize block ${tagOf(flexBlock)}`);
                 }
             }
         }

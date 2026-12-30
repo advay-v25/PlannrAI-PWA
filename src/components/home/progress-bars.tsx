@@ -39,8 +39,8 @@ export function ProgressBars({ daily, weekly }: ProgressBarsProps) {
                 </div>
                 <div className="h-2 max-md:h-1.5 w-full bg-[var(--glass-border)] rounded-full overflow-hidden">
                     <motion.div
-                        initial={{ width: 0 }}
-                        animate={{ width: `${dailyPercent}%` }}
+                        initial={{ x: '-100%' }}
+                        animate={{ x: `${dailyPercent - 100}%` }}
                         transition={{ duration: 1, delay: 0.2, ease: "easeOut" }}
                         className="h-full bg-[var(--color-primary)] rounded-full shadow-[0_0_10px_var(--color-primary-glow)]"
                     />
@@ -68,8 +68,8 @@ export function ProgressBars({ daily, weekly }: ProgressBarsProps) {
                 </div>
                 <div className="h-2 max-md:h-1.5 w-full bg-[var(--glass-border)] rounded-full overflow-hidden">
                     <motion.div
-                        initial={{ width: 0 }}
-                        animate={{ width: `${weeklyPercent}%` }}
+                        initial={{ x: '-100%' }}
+                        animate={{ x: `${weeklyPercent - 100}%` }}
                         transition={{ duration: 1, delay: 0.4, ease: "easeOut" }}
                         className="h-full bg-[var(--color-mind)] rounded-full shadow-[0_0_10px_var(--color-mind-glow)]"
                     />

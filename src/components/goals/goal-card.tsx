@@ -20,8 +20,8 @@ import { PriorityBlocks, PriorityMark } from '@/components/goals/priority-blocks
 import { ValueSlider } from '@/components/ui/value-slider';
 import { PRO_ENABLED } from '@/lib/featureFlags';
 import { importanceOf } from '@/lib/goals/importance';
-import { targetOf, targetUpdate, type Target as GoalTarget } from '@/lib/goals/target';
-import { DAYS, daysSpoken, MINUTES, minutesSpoken } from '@/lib/motion/slider';
+import { minutesRange, targetOf, targetUpdate, type Target as GoalTarget } from '@/lib/goals/target';
+import { DAYS, daysSpoken, minutesSpoken } from '@/lib/motion/slider';
 import { weekPercent, type GoalThisWeek } from '@/lib/goals/week-percent';
 import type { Goal } from '@/types/database';
 
@@ -129,10 +129,10 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
                                             <div className="flex-1 h-2 max-md:h-1.5 bg-[var(--glass-bg)] rounded-full overflow-hidden relative shadow-inner">
                                                 {pct > 0 && (
                                                     <motion.div
-                                                        initial={{ width: 0 }}
-                                                        animate={{ width: `${pct}%` }}
+                                                        initial={{ x: '-100%' }}
+                                                        animate={{ x: `${Math.min(pct, 100) - 100}%` }}
                                                         transition={{ duration: 1, ease: "easeOut" }}
-                                                        className="absolute top-0 left-0 h-full rounded-full"
+                                                        className="absolute inset-0 rounded-full"
                                                         style={{
                                                             backgroundColor: activeColor,
                                                             boxShadow: isPaused ? undefined : `0 0 10px ${pillarColor}80`
@@ -245,7 +245,7 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
                                             </span>
                                         </div>
                                         <ValueSlider
-                                            range={MINUTES}
+                                            range={minutesRange(goal)}
                                             value={target.minutes}
                                             onChange={minutes => move({ minutes })}
                                             onCommit={minutes => saveTarget({ minutes })}

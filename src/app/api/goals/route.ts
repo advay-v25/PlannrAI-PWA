@@ -1,3 +1,4 @@
+import { logText } from '@/lib/log-tag';
 import { getUserToday } from '@/lib/timezone';
 import { NextRequest } from 'next/server';
 import { secureApiRoute, apiSuccess, apiError, validateRequiredFields } from '@/lib/security/api-protection';
@@ -36,7 +37,7 @@ export const GET = secureApiRoute(
                 return query.order('sort_order', { ascending: true }).order('created_at', { ascending: false });
             })(),
             // 2. Anchors (Commitments)
-            supabase.from('commitments').select('days_of_week, start_time, end_time, travel_time_before, travel_time_after').eq('user_id', context.userId),
+            supabase.from('commitments').select('days_of_week, start_time, end_time, travel_time_before, travel_time_after').eq('user_id', context.userId).eq('is_active', true),
             // 3. What the planner builds a day from: Settings, then the profile
             supabase.from('profiles').select('*').eq('id', context.userId).maybeSingle(),
             supabase.from('profile_preferences').select('*').eq('user_id', context.userId).maybeSingle(),
@@ -149,14 +150,11 @@ export const POST = secureApiRoute(
         }
 
         // Get sort order for new goal
-        const { data: lastGoal } = await supabase
-            .from('goals')
-            .select('sort_order')
-            .eq('user_id', context.userId)
-            .eq('parent_id', parent_id || null)
+        const siblings = supabase.from('goals').select('sort_order').eq('user_id', context.userId);
+        const { data: lastGoal } = await (parent_id ? siblings.eq('parent_id', parent_id) : siblings.is('parent_id', null))
             .order('sort_order', { ascending: false })
             .limit(1)
-            .single();
+            .maybeSingle();
 
         const sort_order = (lastGoal?.sort_order ?? -1) + 1;
 
@@ -250,7 +248,7 @@ export const PUT = secureApiRoute(
         if (data.ai_strategy !== undefined) updates.ai_strategy = data.ai_strategy;
 
         if (Object.keys(updates).length === 0) {
-            return apiError('No valid updates provided');
+            return apiError('No valid updates provided', 400);
         }
 
         const supabase = await createClient();
@@ -266,7 +264,7 @@ export const PUT = secureApiRoute(
         if (error) {
             // §5: a bare "Failed to update goal" with no detail is exactly what
             // made a rejected write look like a frozen goal. Name the cause.
-            console.error(`[Goals] Update rejected: ${JSON.stringify({ id: data.id, updates, error })}`);
+            console.error(`[Goals] Update rejected: ${logText({ id: data.id, fields: Object.keys(updates), error })}`);
             return apiError(`Could not save: ${error.message}`, 400);
         }
 
@@ -283,7 +281,7 @@ export const PUT = secureApiRoute(
                 .eq('user_id', context.userId)
                 .eq('goal_id', data.id)
                 .gte('date', today)
-                .neq('status', 'done')
+                .in('status', ['planned', 'in_progress'])
                 .select('id');
             if (clearError) {
                 console.error(`[Goals] Could not clear blocks of goal ${data.id}: ${clearError.message}`);
@@ -343,7 +341,7 @@ export const DELETE = secureApiRoute(
             .eq('user_id', context.userId)
             .in('goal_id', allGoalIds)
             .gte('date', today)
-            .neq('status', 'done');
+            .in('status', ['planned', 'in_progress']);
 
         if (blockDeleteError) {
             console.error(`[Goals DELETE] Failed to delete future blocks for goal ${id}:`, blockDeleteError.message);

@@ -28,30 +28,30 @@ export function AgendaView({ blocks, onBlockClick, onStatusChange, onDelete }: A
 
     const getPillarText = (block: ScheduleBlock & { goal?: Goal }) => {
         const type = block.block_type;
-        if (type === 'goal' || type === 'flex') return 'text-[#B9954C] dark:text-[#D6BB80]';
+        if (type === 'goal' || type === 'flex') return 'text-[#886B31] dark:text-[#D6BB80]';
         if (type === 'routine') return 'text-[#9782B5] dark:text-[#BBA9D6]';
-        if (type === 'meal') return 'text-[#B97F6E] dark:text-[#D6A797]';
-        if (type === 'sleep' || type === 'wind_down' || type === 'anchor') return 'text-[#6E7889] dark:text-[#9AA4B5]';
-        if (type === 'break' || type === 'buffer') return 'text-[#8F8C84] dark:text-[#8B8B96]';
+        if (type === 'meal') return 'text-[#A25D49] dark:text-[#D6A797]';
+        if (type === 'sleep' || type === 'wind_down' || type === 'anchor') return 'text-[#667081] dark:text-[#9AA4B5]';
+        if (type === 'break' || type === 'buffer') return 'text-[#726F67] dark:text-[#8B8B96]';
         const pillar = block.pillar?.toLowerCase() || block.goal?.pillar?.toLowerCase();
-        if (pillar === 'mind') return 'text-[#7C6FC0] dark:text-[#A99CE0]';
-        if (pillar === 'body') return 'text-[#5F9377] dark:text-[#8FBFA3]';
-        if (pillar === 'craft') return 'text-[#B9954C] dark:text-[#D6BB80]';
-        return 'text-[#7C6FC0] dark:text-[#A99CE0]';
+        if (pillar === 'mind') return 'text-[#7162BF] dark:text-[#A99CE0]';
+        if (pillar === 'body') return 'text-[#4B7960] dark:text-[#8FBFA3]';
+        if (pillar === 'craft') return 'text-[#886B31] dark:text-[#D6BB80]';
+        return 'text-[#7162BF] dark:text-[#A99CE0]';
     };
 
     const getPillarBg = (block: ScheduleBlock & { goal?: Goal }) => {
         const type = block.block_type;
-        if (type === 'goal' || type === 'flex') return 'bg-[#B9954C] dark:bg-[#D6BB80]';
+        if (type === 'goal' || type === 'flex') return 'bg-[#886B31] dark:bg-[#D6BB80]';
         if (type === 'routine') return 'bg-[#9782B5] dark:bg-[#BBA9D6]';
-        if (type === 'meal') return 'bg-[#B97F6E] dark:bg-[#D6A797]';
-        if (type === 'sleep' || type === 'wind_down' || type === 'anchor') return 'bg-[#6E7889] dark:bg-[#9AA4B5]';
-        if (type === 'break' || type === 'buffer') return 'bg-[#8F8C84] dark:bg-[#8B8B96]';
+        if (type === 'meal') return 'bg-[#A25D49] dark:bg-[#D6A797]';
+        if (type === 'sleep' || type === 'wind_down' || type === 'anchor') return 'bg-[#667081] dark:bg-[#9AA4B5]';
+        if (type === 'break' || type === 'buffer') return 'bg-[#726F67] dark:bg-[#8B8B96]';
         const pillar = block.pillar?.toLowerCase() || block.goal?.pillar?.toLowerCase();
-        if (pillar === 'mind') return 'bg-[#7C6FC0] dark:bg-[#A99CE0]';
-        if (pillar === 'body') return 'bg-[#5F9377] dark:bg-[#8FBFA3]';
-        if (pillar === 'craft') return 'bg-[#B9954C] dark:bg-[#D6BB80]';
-        return 'bg-[#7C6FC0] dark:text-[#A99CE0]';
+        if (pillar === 'mind') return 'bg-[#7162BF] dark:bg-[#A99CE0]';
+        if (pillar === 'body') return 'bg-[#4B7960] dark:bg-[#8FBFA3]';
+        if (pillar === 'craft') return 'bg-[#886B31] dark:bg-[#D6BB80]';
+        return 'bg-[#7162BF] dark:text-[#A99CE0]';
     };
 
     return (
@@ -77,10 +77,10 @@ export function AgendaView({ blocks, onBlockClick, onStatusChange, onDelete }: A
                             <div className="flex items-center gap-4">
                                 {/* Time Column */}
                                 <div className="flex flex-col items-end min-w-[60px]">
-                                    <span className="text-sm font-bold font-mono text-[#8F8C84] dark:text-[#8B8B96]">
+                                    <span className="text-sm font-bold font-mono text-[#726F67] dark:text-[#8B8B96]">
                                         {format(new Date(block.start_time), 'HH:mm')}
                                     </span>
-                                    <span className="text-xs font-mono text-[#8F8C84] dark:text-[#8B8B96]">
+                                    <span className="text-xs font-mono text-[#726F67] dark:text-[#8B8B96]">
                                         {format(new Date(block.end_time), 'HH:mm')}
                                     </span>
                                 </div>
@@ -97,7 +97,7 @@ export function AgendaView({ blocks, onBlockClick, onStatusChange, onDelete }: A
 
                                     <div className="flex items-center gap-2 mt-1">
                                         {block.goal && (
-                                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#B9954C]/10 text-[#B9954C] dark:text-[#D6BB80] border border-[#B9954C]/20 uppercase tracking-wider">
+                                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#886B31]/10 text-[#886B31] dark:text-[#D6BB80] border border-[#886B31]/20 uppercase tracking-wider">
                                                 {block.goal.title}
                                             </span>
                                         )}

@@ -1,6 +1,10 @@
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { useGoalsStore, useUserStore } from '@/stores'; // Assuming these exist
+import { asking, freshAhead, keepAhead } from '@/lib/ahead';
 import { apiClient } from '@/lib/api-client';
+import { useComeBack } from '@/hooks/use-come-back';
+import { lateAnswers } from '@/lib/late-answers';
+import { confirmFirst } from '@/components/ui/confirm-dialog';
 import { useToast } from '@/components/ui/toast';
 import type { Goal } from '@/types/database';
 import type { GoalThisWeek } from '@/lib/goals/week-percent';
@@ -21,9 +25,13 @@ export function useGoalsManager() {
     const { profile } = useUserStore();
     const { showToast } = useToast();
     const [isSyncing, setIsSyncing] = useState(false);
-    const [capacity, setCapacity] = useState<GoalCapacity | null>(null);
+    const [ahead] = useState(() => freshAhead('goals'));
+    const [capacity, setCapacity] = useState<GoalCapacity | null>(ahead?.capacity ?? null);
     /** They have arrived once, even if there are none. */
-    const [hasLoaded, setHasLoaded] = useState(false);
+    const [hasLoaded, setHasLoaded] = useState(!!ahead);
+    useLayoutEffect(() => { if (ahead) setGoals(ahead.goals); }, [ahead, setGoals]);
+    const reload = useRef(() => {});
+    const [late] = useState(() => lateAnswers(() => reload.current()));
     /** §4: a load failure, kept apart from "you have no goals". */
     const [loadError, setLoadError] = useState<
         { message: string; rateLimited: boolean; retryAfter: number } | null
@@ -41,7 +49,7 @@ export function useGoalsManager() {
         // 2. API Call
         setIsSyncing(true);
         try {
-            const res = await apiClient.put<{ goal: Goal, scheduleChanged: boolean }>('/api/goals', { id, ...updates });
+            const res = await late.change(apiClient.put<{ goal: Goal, scheduleChanged: boolean }>('/api/goals', { id, ...updates }));
             // Refresh to get updated capacity if schedule changed or goal updated
             fetchGoals();
             dispatchAppEvent({ type: 'calendar-refresh' });
@@ -71,12 +79,12 @@ export function useGoalsManager() {
     };
 
     const handleDeleteGoal = async (id: string) => {
-        if (!confirm('Are you sure you want to delete this goal? This action cannot be undone.')) return;
+        if (!await confirmFirst({ title: 'Delete this goal?', text: "Its blocks that are not done yet go too. This can't be undone.", action: 'Delete' })) return;
 
         removeGoal(id);
 
         try {
-            await apiClient.delete('/api/goals', { id });
+            await late.change(apiClient.delete('/api/goals', { id }));
             showToast('🗑️ Goal deleted. Calendar updated.', 'info');
             fetchGoals(); // Refresh capacity
             dispatchAppEvent({ type: 'calendar-refresh' });
@@ -85,7 +93,8 @@ export function useGoalsManager() {
             });
         } catch (error) {
             console.error('Failed to delete goal:', error);
-            showToast('Failed to delete goal on server.', 'error');
+            showToast('Could not delete the goal. It is still there.', 'error');
+            fetchGoals(); // It was taken off the page before it was asked
         }
     };
 
@@ -125,16 +134,24 @@ export function useGoalsManager() {
      * that must never appear: the obvious response is to recreate goals that
      * already exist.
      */
-    const fetchGoals = useCallback(async () => {
-        setLoading(true);
-        setLoadError(null);
+    const fetchGoals = useCallback(async (isQuiet?: unknown) => {
+        if (isQuiet !== true) {
+            setLoading(true);
+            setLoadError(null);
+        }
+        const counts = late.ask();
         try {
+            const asked = asking('goals');
             const data = await apiClient.get<{ goals: Goal[], capacity: GoalCapacity }>('/api/goals');
+            if (!counts()) return;
+            if (data?.goals) keepAhead('goals', { goals: data.goals, capacity: data.capacity ?? null }, asked);
             if (data?.goals) setGoals(data.goals);
             if (data?.capacity) setCapacity(data.capacity);
             setHasLoaded(true);
         } catch (error: any) {
+            if (!counts()) return;
             console.error('Failed to fetch goals:', error);
+            if (isQuiet === true) return;
             const rateLimited = error?.status === 429;
             const retryAfter = Number(error?.details?.retryAfter) || 0;
             setLoadError({
@@ -153,6 +170,8 @@ export function useGoalsManager() {
         }
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+    useEffect(() => { reload.current = () => void fetchGoals(); }, [fetchGoals]);
+    useComeBack(() => { if (hasLoaded) void fetchGoals(true); });
 
     return {
         goals,

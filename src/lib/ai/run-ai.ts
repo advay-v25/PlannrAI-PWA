@@ -89,7 +89,7 @@ ${input}
         });
 
         try {
-            console.log(`[AI Raw Response] [${requestId || 'no-id'}] Request: ${input.slice(0, 50)}... \nResponse:`, text);
+            console.log(`[AI Raw Response] [${requestId || 'no-id'}] request_len=${input.length} response_len=${text.length}`);
 
             const parsed = safeJsonParse(text);
             const validated = AIResponseSchema.parse(parsed);
@@ -105,7 +105,7 @@ ${input}
 
             // Retry with strict corrective instruction (max 2 retries)
             if (attempt >= 2) {
-                console.error("AI Schema Validation Failed Final Attempt:", text);
+                console.error(`AI Schema Validation Failed Final Attempt: response_len=${text.length}`);
                 throw new Error(`AI failed schema validation: ${err.message}`);
             }
 

@@ -18,8 +18,13 @@ import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
 import { markAfterMove } from '@/lib/calendar/moved-block';
 import { resolveDaySettings } from '@/lib/calendar/context-builder';
 import { resolvedAnchorRanges } from '@/lib/calendar/travel';
+import { RELEASED_STATUSES } from '@/lib/calendar/released';
 import { isStillWanted } from '@/lib/calendar/rescheduled';
+import { isForGoal, isLocked } from '@/lib/calendar/locked';
+import { NO_ROOM_CODES, type SkipCode } from '@/lib/calendar/no-room';
+import { findOtherPlaces, isBody, type OnTheDay, type PlannedGoal } from './another-place';
 import { placeRescheduled } from './place-rescheduled';
+import { logText, tagOf } from '@/lib/log-tag';
 
 export type WriteAction = 'plan_week' | 'weekly_review' | 'optimize_day' | 'replan' | 'manual';
 
@@ -54,7 +59,10 @@ export interface SkippedBlock {
     title: string;
     date: string;
     start_time: string;
+    /** For the log. */
     reason: string;
+    /** For everything that has to know what kind of reason it is. */
+    code: SkipCode;
 }
 
 export interface WeekWriteResult {
@@ -152,16 +160,28 @@ export function addDaysIso(date: string, days: number): string {
     return d.toISOString().split('T')[0];
 }
 
+/** What the plan left behind, next to what was there before, so that undoing it can tell what was changed since. */
+async function remember({ userId, supabase }: WriteWeekOptions, result: WeekWriteResult) {
+    if (!result.version_id) return result;
+    const { data: version } = await supabase.from('schedule_versions').select('patch_json').eq('id', result.version_id).eq('user_id', userId).maybeSingle();
+    const range = version?.patch_json?.range;
+    if (!range) return result;
+    const { data, error } = await supabase.from('schedule_blocks').select('*').eq('user_id', userId).gte('date', range.start).lte('date', range.end);
+    const failed = error ?? (await supabase.from('schedule_versions').update({ snapshot_after: data }).eq('id', result.version_id).eq('user_id', userId)).error;
+    if (failed) console.warn('[WeekWriter] Could not remember the new calendar for Undo:', failed.message);
+    return result;
+}
+
 export async function writeWeek(opts: WriteWeekOptions): Promise<WeekWriteResult> {
     const range = opts.setAside?.range ?? opts.clearRange;
-    if (!range) return writePlan(opts, [], null);
+    if (!range) return remember(opts, await writePlan(opts, [], null));
 
     const { data: owner } = await opts.supabase.from('profiles').select('timezone').eq('id', opts.userId).maybeSingle();
     const now = nowInTimezone(owner?.timezone || DEFAULT_TIMEZONE);
     const aside = [...(opts.setAside?.blocks ?? [])];
     const result = await writePlan(opts, aside, now);
     if (aside.length > 0) await placeRescheduled(opts.supabase, opts.userId, aside, range, now, result);
-    return result;
+    return remember(opts, result);
 }
 
 /**
@@ -367,9 +387,38 @@ async function writePlan(
 
     if (add.length === 0) return result;
 
+    /** The first day that is not over. */
+    const today = clock?.date ?? markCutoffDate;
+    /** Goals and meals that had no room where the plan put them. They get another place in 6d, if there is one. */
+    const homeless = new Map<BlockDraft, SkippedBlock>();
+    const skip = (b: BlockDraft, code: SkipCode, reason: string): false => {
+        const isLoss = NO_ROOM_CODES.includes(code);
+        const entry: SkippedBlock = {
+            title: b.title, date: b.date, start_time: b.start_time, reason,
+            code: !isLoss ? code : b.date < today ? 'over' : ['sleep', 'wind_down', 'routine'].includes(b.block_type) ? 'night' : code,
+        };
+        result.skipped.push(entry);
+        if (entry.code === code && isLoss && (b.block_type === 'meal' || (b.goal_id && b.block_type === 'goal'))) homeless.set(b, entry);
+        return false;
+    };
+
     // ── 5. Commitment-overlap filter ─────────────────────────────────
     let candidates = add;
     const targetDates = [...new Set(add.map((b) => b.date).filter(Boolean))];
+
+    // What stays on these days. Also on days that are not cleared, or a block for one day would land on what is there
+    const others = targetDates.filter(date => !clearRange || date < clearRange.start || date > clearRange.end);
+    const { data: standing, error: standingErr } = others.length > 0
+        ? await supabase.from('schedule_blocks').select('*').eq('user_id', userId).in('date', others)
+        : { data: [], error: null };
+    if (standingErr) console.error(`[WeekWriter] Could not read what is on these days: ${standingErr.message}`);
+    /** Locked, but missed or cancelled: it is still there, and its time is free again. */
+    const hasLetGo = (b: any) => b.is_locked && b.date >= today && RELEASED_STATUSES.includes(b.status);
+    const survivors = [...inRangeRows, ...(standing || []).filter((b: any) => !RELEASED_STATUSES.includes(b.status))]
+        .filter((b: any) => !clearedIds.has(b.id) && !remove.includes(b.id) && !aside.some(a => a.id === b.id) && !hasLetGo(b)
+            && b.start_time && b.end_time);
+    const lockedAt = (b: BlockDraft) => survivors.some((s: any) => isLocked(s) && s.date === b.date);
+    let goals: PlannedGoal[] = [];
 
     if (filterCommitmentOverlaps && targetDates.length > 0) {
         const [{ data: cmts }, { data: profile }, { data: prefs }] = await Promise.all([
@@ -402,11 +451,8 @@ async function writePlan(
             const dow = new Date(`${b.date}T12:00:00`).getDay();
             for (const { commitment: c, range } of occupiedByDow[dow]) {
                 if (bStart < range.end && bEnd > range.start) {
-                    result.skipped.push({
-                        title: b.title, date: b.date, start_time: b.start_time,
-                        reason: `overlaps commitment "${c.title}" (${c.start_time}-${c.end_time}${range.before || range.after ? ', plus travel' : ''})`,
-                    });
-                    return false;
+                    return skip(b, 'commitment',
+                        `overlaps commitment "${c.title}" (${c.start_time}-${c.end_time}${range.before || range.after ? ', plus travel' : ''})`);
                 }
             }
             return true;
@@ -417,22 +463,43 @@ async function writePlan(
     if (enforceGoalDailyLimits && targetDates.length > 0) {
         const { data: userGoals } = await supabase
             .from('goals')
-            .select('id, title, minutes_per_day')
+            .select('id, title, minutes_per_day, days_per_week, pillar, importance, priority')
             .eq('user_id', userId)
             .eq('status', 'active');
 
+        goals = userGoals || [];
         const limits = new Map<string, number>();
-        for (const g of userGoals || []) limits.set(g.id, g.minutes_per_day || 60);
+        for (const g of goals) limits.set(g.id, g.minutes_per_day || 60);
+
+        // A block that was locked after the plan was made is time for its goal too. Without
+        // this the goal would be in the week twice: there, and where the plan has it.
+        for (const goal of clearRange ? goals : []) {
+            const mine = survivors.filter((b: any) => isForGoal(b, goal));
+            const locked = mine.filter(isLocked);
+            if (locked.length === 0) continue;
+            const total = (blocks: any[]) => blocks.reduce((sum, b) => sum + Math.max(0, timeToMin(b.end_time) - timeToMin(b.start_time)), 0);
+            const planned = candidates.filter(b => b.goal_id === goal.id && b.date >= today);
+            const target = (goal.minutes_per_day || 60) * (goal.days_per_week || 5);
+            let tooMuch = Math.min(total(locked), total(mine) + total(planned) - target);
+            const onALockedDay = (b: BlockDraft) => locked.some((l: any) => l.date === b.date);
+            const inOrder = planned.sort((a, b) => Number(onALockedDay(b)) - Number(onALockedDay(a)) || b.date.localeCompare(a.date));
+            for (const b of inOrder) {
+                if (total([b]) > tooMuch) continue;
+                tooMuch -= total([b]);
+                skip(b, 'there', 'a locked block has this time for the goal already');
+                candidates = candidates.filter(c => c !== b);
+            }
+        }
 
         const alreadyByDateGoal = new Map<string, number>();
         const { data: existing } = await supabase
             .from('schedule_blocks')
-            .select('id, date, goal_id, start_time, end_time')
+            .select('id, date, goal_id, start_time, end_time, status, is_locked')
             .eq('user_id', userId)
             .in('date', targetDates)
             .not('goal_id', 'is', null);
         for (const eb of existing || []) {
-            if (aside.some(b => b.id === eb.id)) continue;
+            if (aside.some(b => b.id === eb.id) || hasLetGo(eb)) continue;
             const key = `${eb.date}|${eb.goal_id}`;
             alreadyByDateGoal.set(
                 key,
@@ -440,8 +507,21 @@ async function writePlan(
             );
         }
 
+        // Put on the calendar by hand and locked: tied to its goal by name only
+        for (const b of survivors) {
+            const goal = !b.goal_id && isLocked(b) && goals.find(g => isForGoal(b, g));
+            if (!goal) continue;
+            const key = `${b.date}|${goal.id}`;
+            alreadyByDateGoal.set(key, (alreadyByDateGoal.get(key) || 0) + Math.max(0, timeToMin(b.end_time) - timeToMin(b.start_time)));
+        }
+
         const batchByDateGoal = new Map<string, number>();
         candidates = candidates.filter((b) => {
+            // The planner keeps to this itself, but not for what was locked since
+            if (b.date >= today && isBody(b, goals)) {
+                const other = survivors.find((s: any) => s.date === b.date && isLocked(s) && isBody(s, goals));
+                if (other) return skip(b, 'body_day', `"${other.title}" is locked on this day, and one body block a day is the limit`);
+            }
             if (!b.goal_id || !limits.has(b.goal_id)) return true;
             const key = `${b.date}|${b.goal_id}`;
             const limit = limits.get(b.goal_id)!;
@@ -453,17 +533,13 @@ async function writePlan(
                 // filtering — it means the writer is silently deleting work the
                 // planner deliberately placed, leaving a hole in the calendar
                 // and a success message on the screen.
-                console.error(
-                    `[WeekWriter] PLANNER BUG — dropping "${b.title}" on ${b.date} ${b.start_time}: ` +
+                if (!lockedAt(b)) console.error(
+                    `[WeekWriter] PLANNER BUG — dropping ${tagOf(b)} on ${b.date} ${b.start_time}: ` +
                         `goal ${b.goal_id} would reach ${total}min today against its ${limit}min/day limit ` +
                         `(${alreadyByDateGoal.get(key) || 0}m already on the day, ` +
                         `${batchByDateGoal.get(key) || 0}m earlier in this batch, ${mins}m in this block)`
                 );
-                result.skipped.push({
-                    title: b.title, date: b.date, start_time: b.start_time,
-                    reason: `would put ${total}min on this goal today (limit ${limit}min/day)`,
-                });
-                return false;
+                return skip(b, 'daily_limit', `would put ${total}min on this goal today (limit ${limit}min/day)`);
             }
             batchByDateGoal.set(key, (batchByDateGoal.get(key) || 0) + mins);
             return true;
@@ -484,11 +560,7 @@ async function writePlan(
                     overlaps(b.start_time, b.end_time, m.start_time, m.end_time)
             );
             if (!twin) return true;
-            result.skipped.push({
-                title: b.title, date: b.date, start_time: b.start_time,
-                reason: `already exists and is marked "${twin.status}" — keeping the existing block`,
-            });
-            return false;
+            return skip(b, 'there', `already exists and is marked "${twin.status}" — keeping the existing block`);
         });
     }
 
@@ -530,14 +602,10 @@ async function writePlan(
                 ? `invalid end_time ${JSON.stringify(b.end_time)}`
                 : `end_time ${b.end_time} is not after start_time ${b.start_time}`;
         console.error(
-            `[WeekWriter] PLANNER BUG — rejecting "${b.title}" on ${b.date}: ${detail}. ` +
+            `[WeekWriter] PLANNER BUG — rejecting ${tagOf(b)} on ${b.date}: ${detail}. ` +
                 `Refusing to write it (this used to be rewritten to 23:59:59).`
         );
-        result.skipped.push({
-            title: b.title, date: b.date, start_time: b.start_time,
-            reason: `malformed block: ${detail}`,
-        });
-        return false;
+        return skip(b, 'malformed', `malformed block: ${detail}`);
     });
 
     // ── 6c. §1: reject overlapping rows ──────────────────────────────
@@ -549,31 +617,39 @@ async function writePlan(
     // survived the clear step (anchors, past completions), since those are
     // still on the day.
     {
-        const survivors = inRangeRows
-            .filter((b: any) => !clearedIds.has(b.id) && !aside.some(a => a.id === b.id) && b.start_time && b.end_time)
-            .map((b: any) => ({
-                date: b.date, start_time: b.start_time, end_time: b.end_time, title: b.title,
-            }));
-        const accepted: Array<{ date: string; start_time: string; end_time: string; title: string }> = [...survivors];
+        const accepted: Array<OnTheDay & { is_locked?: boolean | null; status?: string | null }> = [...survivors];
         candidates = candidates.filter((b) => {
             const clash = accepted.find(
                 (a) => a.date === b.date && overlaps(b.start_time, b.end_time, a.start_time, a.end_time)
             );
             if (clash) {
-                console.error(
-                    `[WeekWriter] PLANNER BUG — rejecting "${b.title}" on ${b.date} ` +
-                        `${b.start_time}–${b.end_time}: overlaps "${clash.title}" ` +
+                if (!isLocked(clash)) console.error(
+                    `[WeekWriter] PLANNER BUG — rejecting ${tagOf(b)} on ${b.date} ` +
+                        `${b.start_time}–${b.end_time}: overlaps ${tagOf(clash)} ` +
                         `${clash.start_time}–${clash.end_time}. Refusing to write an overlapping row.`
                 );
-                result.skipped.push({
-                    title: b.title, date: b.date, start_time: b.start_time,
-                    reason: `overlaps "${clash.title}" (${clash.start_time}–${clash.end_time})`,
-                });
-                return false;
+                return skip(b, 'overlap', `overlaps "${clash.title}" (${clash.start_time}–${clash.end_time})`);
             }
-            accepted.push({ date: b.date, start_time: b.start_time, end_time: b.end_time, title: b.title });
+            accepted.push(b);
             return true;
         });
+
+        // ── 6d. Another place for a goal or a meal ───────────────────
+        //
+        // The calendar can have changed since the plan was made: a block was locked, or a
+        // commitment was added. Only what fits nowhere in the days of the plan is left out.
+        const range = opts.setAside?.range ?? clearRange;
+        if (homeless.size > 0 && range && clock && !UNRESTRICTED_ACTIONS.has(action)) {
+            const days: string[] = [];
+            for (let day = range.start; day <= range.end; day = addDaysIso(day, 1)) days.push(day);
+            const weekends = add.some(b => b.block_type === 'goal' && [0, 6].includes(new Date(`${b.date}T12:00:00Z`).getUTCDay()));
+            const found = await findOtherPlaces(supabase, userId, [...homeless.keys()], accepted, { goals, days, now: clock, weekends });
+            for (const [block, placed] of found) {
+                candidates.push(placed);
+                result.skipped.splice(result.skipped.indexOf(homeless.get(block)!), 1);
+            }
+            if (found.size > 0) console.log(`[WeekWriter] Found another place for ${found.size} of ${homeless.size} block(s)`);
+        }
     }
 
     // ── 7. Insert, in chunks, falling back to per-row ────────────────
@@ -634,11 +710,11 @@ async function writePlan(
     if (result.skipped.length > 0) {
         console.warn(
             `[WeekWriter] Skipped ${result.skipped.length} block(s): ` +
-                JSON.stringify(result.skipped.slice(0, 10))
+                logText(result.skipped.slice(0, 10))
         );
     }
     if (result.failed.length > 0) {
-        console.error(`[WeekWriter] ${result.failed.length} row(s) rejected: ${JSON.stringify(result.failed.slice(0, 5))}`);
+        console.error(`[WeekWriter] ${result.failed.length} row(s) rejected: ${logText(result.failed.slice(0, 5))}`);
     }
     console.log(
         `[WeekWriter] ${action}: +${result.added} ~${result.updated} -${result.removed} ` +

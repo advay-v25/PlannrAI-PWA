@@ -5,12 +5,14 @@ import { z } from 'zod';
 import { getUserToday } from '@/lib/timezone';
 import { parseISO } from 'date-fns';
 import { normalizeTravelMins } from '@/lib/calendar/travel';
+import { isTimezone } from '@/lib/valid';
 
 const TWO_MEALS = ['breakfast_lunch', 'lunch_dinner', 'breakfast_dinner'];
 
 const onboardingSchema = z.object({
     full_name: z.string().min(1, 'Name is required'),
-    timezone: z.string().optional(),
+    // One this server does not know is left out: the account then keeps the default
+    timezone: z.string().optional().transform(zone => (isTimezone(zone) ? zone : undefined)),
     sleep_start: z.string().min(1, 'Sleep start is required'),
     sleep_end: z.string().min(1, 'Sleep end is required'),
     wind_down_mins: z.number().optional().default(30),

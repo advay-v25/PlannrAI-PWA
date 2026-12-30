@@ -20,7 +20,7 @@ interface ConflictInfo {
 export const POST = secureApiRoute(
     async (context, body) => {
         const validation = validateRequiredFields(body, ['dates', 'start_time', 'end_time']);
-        if (!validation.valid) return apiError('Missing required fields');
+        if (!validation.valid) return apiError('Missing required fields', 400);
 
         const { dates, start_time, end_time } = body as {
             dates: string[];
@@ -29,7 +29,7 @@ export const POST = secureApiRoute(
         };
 
         if (!Array.isArray(dates) || dates.length === 0) {
-            return apiError('Dates must be a non-empty array');
+            return apiError('Dates must be a non-empty array', 400);
         }
 
         const supabase = await createClient();

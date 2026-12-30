@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client';
 import { GlassCard } from '@/components/ui/glass-card';
 import { GlassButton } from '@/components/ui/glass-button';
 import { GlassInput } from '@/components/ui/glass-input';
+import { safeNext } from '@/lib/security/safe-next';
 import { Lock, CheckCircle2, ChevronRight } from 'lucide-react';
 
 function SetPasswordContent() {
@@ -17,7 +18,9 @@ function SetPasswordContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const supabase = createClient();
-    const nextPath = searchParams.get('next') ?? '/onboarding';
+    const goOn = () => {
+        window.location.href = safeNext(searchParams.get('next'), window.location.origin, '/onboarding');
+    };
 
     useEffect(() => {
         // Verify that the user is actually authenticated
@@ -56,7 +59,7 @@ function SetPasswordContent() {
             setStatus({ type: 'success', message: 'Password set successfully!' });
             
             setTimeout(() => {
-                window.location.href = nextPath;
+                goOn();
             }, 1000);
         } catch (err: any) {
             console.error('[Update Password Error]:', err);
@@ -67,7 +70,7 @@ function SetPasswordContent() {
     };
 
     const handleSkip = () => {
-        window.location.href = nextPath;
+        goOn();
     };
 
     return (

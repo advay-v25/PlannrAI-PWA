@@ -69,7 +69,7 @@ export function RoutineCard({ recommendation, onSchedule }: RoutineCardProps) {
                             <span className="capitalize">{r.intensity} Intensity</span>
                         </div>
                     </div>
-                    <button className="p-1 rounded-lg hover:bg-white/10 text-[var(--text-tertiary)]">
+                    <button aria-label="Details" aria-expanded={isExpanded} className="p-1 rounded-lg hover:bg-white/10 text-[var(--text-tertiary)]">
                         {isExpanded ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
                     </button>
                 </div>

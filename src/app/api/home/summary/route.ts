@@ -1,15 +1,24 @@
 
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
-import { startOfWeek, endOfWeek, format } from 'date-fns';
+import { startOfWeek, endOfWeek, format, parseISO } from 'date-fns';
 import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
+import { isComplete, isEligible } from '@/lib/chain/chain-service';
+import { durationMinutes } from '@/lib/chain/week-stats';
+import { weekPercent } from '@/lib/goals/week-percent';
+import { isDate } from '@/lib/valid';
+
+/** What makes up a day by itself, and nobody can be late with. */
+const FIXED = ['sleep', 'meal', 'routine', 'wind_down', 'buffer', 'anchor'];
 
 export const GET = secureApiRoute(
     async (context) => {
         const { userId, supabase } = context;
         const { searchParams } = new URL(context.request.url);
-        const date = searchParams.get('date') || nowInTimezone(DEFAULT_TIMEZONE).date;
+        const asked = searchParams.get('date');
+        if (asked && !isDate(asked)) return apiError('Invalid date', 400);
+        const date = asked || nowInTimezone(DEFAULT_TIMEZONE).date;
         
-        const todayDateObj = new Date(date);
+        const todayDateObj = parseISO(date);
         const weekStartStr = format(startOfWeek(todayDateObj, { weekStartsOn: 1 }), 'yyyy-MM-dd');
         const weekEndStr = format(endOfWeek(todayDateObj, { weekStartsOn: 1 }), 'yyyy-MM-dd');
 
@@ -34,7 +43,7 @@ export const GET = secureApiRoute(
         };
 
         const results = await Promise.all([
-            safeQuery(() => supabase.from('profiles').select('*, bio_data').eq('id', userId).single(), null),
+            safeQuery(() => supabase.from('profiles').select('*').eq('id', userId).single(), null),
             safeQuery(() => supabase.from('user_states')
                 .select('*')
                 .eq('user_id', userId)
@@ -70,8 +79,7 @@ export const GET = secureApiRoute(
                 .eq('status', 'pending')
                 .order('order_index', { ascending: true })
                 .limit(1)
-                .maybeSingle(), null),
-            safeQuery(() => supabase.from('milestones').select('goal_id, status, goals!inner(user_id)').eq('goals.user_id', userId), [])
+                .maybeSingle(), null)
         ]);
 
         const profile = results[0];
@@ -84,7 +92,6 @@ export const GET = secureApiRoute(
         const weeklyBlocks = results[7];
         const nextWeekBlocks = results[8];
         const topTask = results[9];
-        const milestones = results[10];
 
         if (!profile) return apiError('Profile not found', 404);
 
@@ -108,7 +115,7 @@ export const GET = secureApiRoute(
             if (duration < 0) duration += 1440; // Handle crossing midnight if needed
 
             plannedMin += duration;
-            if (b.status === 'done') completedMin += duration;
+            if (isComplete(b)) completedMin += duration;
         });
 
         // Weekly metrics
@@ -121,7 +128,7 @@ export const GET = secureApiRoute(
             if (duration < 0) duration += 1440;
 
             wPlanned += duration;
-            if (b.status === 'done') wCompleted += duration;
+            if (isComplete(b)) wCompleted += duration;
         });
 
         const freeMin = 1440 - plannedMin; // Crude approx
@@ -148,15 +155,15 @@ export const GET = secureApiRoute(
             }
         }
 
-        // Calculate overdue count (blocks that ended before now and are not done/missed)
+        // Calculate overdue count (blocks that ended before now and still wait for an answer)
         // Suppress on day one (created_at starts with today's date)
         const isDayOne = profile.created_at?.startsWith(date);
         let overdueCount = 0;
         if (!isDayOne) {
             overdueCount = validBlocks.filter((b: any) => 
-                b.end_time < currentTimeStr && 
-                b.status !== 'done' && 
-                b.status !== 'missed'
+                b.end_time < currentTimeStr &&
+                !FIXED.includes(b.block_type) &&
+                ['planned', 'in_progress'].includes(b.status || 'planned')
             ).length;
         }
 
@@ -165,7 +172,7 @@ export const GET = secureApiRoute(
 
         if (userState?.energy_level && userState.energy_level < 3) {
             insight = { text: "Energy is low. Prioritize the essentials.", type: "caution" };
-        } else if (plannedMin > 300) {
+        } else if (validBlocks.filter((b: any) => !FIXED.includes(b.block_type)).reduce((sum: number, b: any) => sum + durationMinutes(b), 0) > 300) {
             insight = { text: "Heavy load today. Pace yourself.", type: "info" };
         }
 
@@ -176,11 +183,11 @@ export const GET = secureApiRoute(
         const processedGoals = (goals || [])
             .filter((g: any) => todaysGoalIds.has(g.id))
             .map((g: any) => {
-                const goalMilestones = milestones?.filter((m: any) => m.goal_id === g.id) || [];
-                const total = goalMilestones.length;
-                const completed = goalMilestones.filter((m: any) => m.status === 'completed').length;
-                const progress = total > 0 ? Math.round((completed / total) * 100) : 0;
-                return { ...g, progress };
+                // The same bar as on the goals page
+                const minutes_this_week = (weeklyBlocks as any[])
+                    .filter(b => b.goal_id === g.id && isEligible(b) && isComplete(b))
+                    .reduce((sum, b) => sum + durationMinutes(b), 0);
+                return { ...g, progress: weekPercent({ ...g, minutes_this_week }) ?? 0 };
             })
             .sort((a: any, b: any) => {
                 const timeA = a.minutes_per_day || 0;
@@ -207,13 +214,14 @@ export const GET = secureApiRoute(
             meals: (blocks || []).filter((b: any) => b.block_type === 'meal'),
             habit_stacks: habitStacks || [],
             goals: processedGoals,
+            has_goals: (goals || []).some((g: any) => !g.is_paused && (g.status || 'active') === 'active'),
             top_task: topTask,
             next_up: nextUpBlock ? { ...nextUpBlock, reason: nextUpReason } : null,
             metrics: {
                 planned_min: Math.round(plannedMin),
                 completed_min: Math.round(completedMin),
                 planned_items: validBlocks.length,
-                completed_items: validBlocks.filter((b: any) => b.status === 'done').length,
+                completed_items: validBlocks.filter(isComplete).length,
                 free_min: Math.round(freeMin),
                 overdue_count: overdueCount
             },
@@ -221,7 +229,7 @@ export const GET = secureApiRoute(
                 planned_min: Math.round(wPlanned),
                 completed_min: Math.round(wCompleted),
                 planned_items: ((weeklyBlocks || []) as any[]).filter((b: any) => validTypes.includes(b.block_type)).length,
-                completed_items: ((weeklyBlocks || []) as any[]).filter((b: any) => validTypes.includes(b.block_type) && b.status === 'done').length
+                completed_items: ((weeklyBlocks || []) as any[]).filter((b: any) => validTypes.includes(b.block_type) && isComplete(b)).length
             },
             nextWeekPlanned: nextWeekBlocks && nextWeekBlocks.length > 0,
             ai_profile: (profile as any)?.bio_data?.ai_profile || null,

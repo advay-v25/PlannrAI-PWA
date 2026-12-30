@@ -7,12 +7,14 @@ import { cn } from '@/lib/utils';
 
 interface DashboardCardsProps {
     goals: Array<{ id: string; title: string; progress?: number; minutes_per_day?: number; importance?: string }>;
+    /** There are goals, also when none of them is planned today. */
+    hasGoals?: boolean;
     insight?: string;
     topTask?: { id: string; title: string } | null;
     isPreview?: boolean;
 }
 
-export function DashboardCards({ goals, insight, topTask, isPreview = false }: DashboardCardsProps) {
+export function DashboardCards({ goals, hasGoals, insight, topTask, isPreview = false }: DashboardCardsProps) {
     // Fill with sample data if empty for visual completeness
     const displayGoals = goals && goals.length > 0 
         ? goals.slice(0, 3) 
@@ -89,7 +91,7 @@ export function DashboardCards({ goals, insight, topTask, isPreview = false }: D
                             ))}
                         </div>
                     ) : (
-                        <p className="text-sm text-[var(--text-secondary)] italic">No active goals yet. Add some to track progress.</p>
+                        <p className="text-sm text-[var(--text-secondary)] italic">{hasGoals ? 'None of your goals is planned today.' : 'No active goals yet. Add some to track progress.'}</p>
                     )}
                 </GlassCard>
             </Link>

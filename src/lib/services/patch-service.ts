@@ -1,8 +1,9 @@
+import { RELEASED_STATUSES } from '@/lib/calendar/released';
 import { SupabaseClient } from '@supabase/supabase-js';
 import sanitizeHtml from 'sanitize-html';
 import { CalendarEngine } from '@/lib/calendar/calendar-engine';
 import { buildCalendarContext } from '@/lib/calendar/context-builder';
-import { generateWeekPlan } from '@/lib/calendar/ai/plan-week';
+import { generateWeekPlan, shortfallsOf } from '@/lib/calendar/ai/plan-week';
 import { isStillWanted, metaWhenRescheduled } from '@/lib/calendar/rescheduled';
 import { writeWeek } from './week-writer';
 import { copyWeekForward, BIO_TYPES } from './week-copy';
@@ -14,6 +15,7 @@ import { DEFAULT_TIMEZONE, getUserTimezone, getUserToday, nowInTimezone } from '
 import { clearedTimes, markAfterMove, markOf } from '@/lib/calendar/moved-block';
 import crypto from 'crypto';
 import { orLog } from '@/lib/or-log';
+import { tagOf } from '@/lib/log-tag';
 
 // --- Patch Op Types ---
 
@@ -100,12 +102,21 @@ export interface PatchResult {
 const SETTINGS_KEY = 'settings';
 const memoryKey = (op: PatchOp): string | undefined => op.key || op.payload?.key;
 const pick = (row: Record<string, any>, keys: string[]) => Object.fromEntries(keys.map(k => [k, row[k]]));
-/** These gave up their time, so something else may take it. */
-const RELEASED_STATUSES = ['missed', 'skipped', 'cancelled'];
+
+/** Blocks that had to make way for a patch without being named in it, and where they are now. */
+const pushedBy = (patch: Patch, updates: Array<{ id: string; fields: Record<string, any> }>) => updates
+    .filter(u => !patch.ops.some(op => op.event_id === u.id))
+    .map(u => ({ event_id: u.id, date: u.fields.date as string, start_time: u.fields.start_time as string }));
 
 // --- Unified Patch Service ---
 
 export class PatchService {
+
+    /** A new title or a lock takes no more time than there was: nothing to check, also on a day that is too full already. */
+    private static staysInPlace(block: any, to: { date: string; start_time: string; end_time: string }): boolean {
+        return block.date === to.date
+            && this.timeToMin(block.start_time) === this.timeToMin(to.start_time) && this.timeToMin(block.end_time) === this.timeToMin(to.end_time);
+    }
 
     private static async validateGoalConstraints(userId: string, goalId: string | null, date: string, newBlockMins: number, excludeBlockId: string | null, supabase: SupabaseClient, source: string = 'ai') {
         if (!goalId) return;
@@ -173,6 +184,12 @@ export class PatchService {
         return (h || 0) * 60 + (m || 0);
     }
 
+    /** Another time on the same day, as long as before: that puts no more of a goal on it. */
+    private static isOnlyLater(was: any, to: { date: string; start_time: string; end_time: string }): boolean {
+        const length = (b: any) => this.timeToMin(b.end_time) - this.timeToMin(b.start_time);
+        return was.date === to.date && length(was) === length(to);
+    }
+
     private static minToTime(m: number): string {
         const h = Math.floor(m / 60);
         const mm = m % 60;
@@ -228,7 +245,7 @@ export class PatchService {
                 const newETime = this.minToTime(cascadedEnd);
                 
                 const mark = markAfterMove(block, { date, start_time: newSTime, end_time: newETime }, await this.userNow(userId, supabase));
-                const { error } = await supabase.from('schedule_blocks').update({ start_time: newSTime, end_time: newETime, ...mark }).eq('id', block.id);
+                const { error } = await supabase.from('schedule_blocks').update({ start_time: newSTime, end_time: newETime, ...mark }).eq('id', block.id).eq('user_id', userId);
                 if (error) throw new Error(`Cascade update failed: ${error.message}`);
                 
                 // Recursively cascade any new overlaps caused by THIS block
@@ -481,7 +498,8 @@ export class PatchService {
                 }
 
                 // Validate goal constraints for updates
-                if (block.goal_id) {
+                const staysThere = this.staysInPlace(block, { date, start_time: sTime, end_time: eTime });
+                if (block.goal_id && !staysThere) {
                     const newBlockMins = Math.max(0, this.timeToMin(eTime) - this.timeToMin(sTime));
                     try {
                         await this.validateGoalConstraints(userId, block.goal_id, date, newBlockMins, id, supabase, source);
@@ -490,11 +508,13 @@ export class PatchService {
                     }
                 }
 
+                // Planned again after it was missed, it takes its time again. Any other mark takes nothing.
+                const takesTime = !staysThere || (RELEASED_STATUSES.includes(block.status) && ['planned', 'in_progress'].includes(fields.status));
+                if (takesTime) modifiedBlockIds.add(block.id);
                 place(block, date, sTime, eTime, fields.status !== undefined);
                 Object.assign(block, fields, { start_time: sTime, end_time: eTime, date });
-                modifiedBlockIds.add(block.id);
 
-                if (source === 'coach') {
+                if (source === 'coach' && takesTime) {
                     try {
                         simulateCascade(id, sTime, eTime, date);
                     } catch (cascadeErr: any) {
@@ -529,7 +549,7 @@ export class PatchService {
 
                 const cascadeDate = date || block.date;
 
-                if (block.goal_id) {
+                if (block.goal_id && !this.isOnlyLater(block, { date: cascadeDate, start_time: sTime, end_time: eTime })) {
                     const newBlockMins = Math.max(0, this.timeToMin(eTime) - this.timeToMin(sTime));
                     try {
                         await this.validateGoalConstraints(userId, block.goal_id, cascadeDate, newBlockMins, id, supabase, source);
@@ -609,7 +629,10 @@ export class PatchService {
             if (!original) {
                 creates.push(sb);
             } else {
+                // Null in old rows is the same as not locked
+                const isLockChanged = !!sb.is_locked !== !!original.is_locked;
                 const hasChanged =
+                    isLockChanged ||
                     sb.start_time !== original.start_time ||
                     sb.end_time !== original.end_time ||
                     sb.date !== original.date ||
@@ -631,6 +654,7 @@ export class PatchService {
                             goal_id: sb.goal_id,
                             checklist: sb.checklist,
                             status: sb.status,
+                            ...(isLockChanged ? { is_locked: !!sb.is_locked } : {}),
                             ...(sb.meta !== original.meta ? { meta: sb.meta } : {}),
                             // Cleared together with the mark
                             ...(sb.status !== original.status && sb.actual_start_time === null
@@ -765,7 +789,8 @@ export class PatchService {
                         .from('patch_runs')
                         .insert({
                             user_id: userId,
-                            patch: patch as any,
+                            // Also where blocks ended up that had to make way, so that undoing it can tell if they moved since
+                            patch: { ...patch, pushed: pushedBy(patch, updates) } as any,
                             inverse_patch: inversePatch as any,
                             applied: true,
                             source,
@@ -778,7 +803,7 @@ export class PatchService {
                         console.error('[PatchService] Failed to store patch run:', error);
                     } else {
                         undoToken = run.id;
-                        console.log(`[PatchService] Undo token created: ${undoToken} with ${inversePatch.ops.length} inverse ops`);
+                        console.log(`[PatchService] Undo token created with ${inversePatch.ops.length} inverse ops`);
                     }
                 } catch (e: any) {
                     console.error('[PatchService] Undo storage failed:', e.message);
@@ -920,7 +945,7 @@ export class PatchService {
                     console.error('[PatchService] Failed to store patch run:', error);
                 } else {
                     undoToken = run.id;
-                    console.log(`[PatchService] Undo token created: ${undoToken} with ${inversePatch.ops.length} inverse ops (snapshot ${versionId || 'none'})`);
+                    console.log(`[PatchService] Undo token created with ${inversePatch.ops.length} inverse ops (snapshot ${versionId || 'none'})`);
                 }
             } catch (e: any) {
                 console.error('[PatchService] Undo storage failed:', e.message);
@@ -952,7 +977,7 @@ export class PatchService {
             .single();
 
         if (error || !run) {
-            console.error('[PatchService] Undo failed: Patch not found for token:', undoToken);
+            console.error('[PatchService] Undo failed: Patch not found for token');
             return { success: false, changes: 0 };
         }
 
@@ -989,14 +1014,14 @@ export class PatchService {
 
         if (!inverse || !inverse.ops || inverse.ops.length === 0) {
             if (snapshotChanges > 0) {
-                await orLog(supabase.from('patch_runs').update({ applied: false }).eq('id', undoToken), 'that a change was undone');
+                await orLog(supabase.from('patch_runs').update({ applied: false }).eq('id', undoToken).eq('user_id', userId), 'that a change was undone');
                 return { success: true, changes: snapshotChanges };
             }
             console.error('[PatchService] Undo failed: No inverse operations available');
             return { success: false, changes: 0 };
         }
 
-        console.log(`[PatchService] Undoing patch ${undoToken} with ${inverse.ops.length} inverse ops`);
+        console.log(`[PatchService] Undoing patch with ${inverse.ops.length} inverse ops`);
         let changes = snapshotChanges;
         let failed = 0;
 
@@ -1018,7 +1043,8 @@ export class PatchService {
         await orLog(supabase
             .from('patch_runs')
             .update({ applied: false })
-            .eq('id', undoToken), 'that a change was undone');
+            .eq('id', undoToken)
+            .eq('user_id', userId), 'that a change was undone');
 
         console.log(`[PatchService] Undo complete: ${changes} ops reverted`);
         return { success: true, changes, ...(failed > 0 ? { partial: true } : {}) };
@@ -1041,8 +1067,9 @@ export class PatchService {
         }
 
         const idsOf = (list: PatchOp[]) => list.map(o => o.event_id || o.event?.id).filter(Boolean) as string[];
+        const pushed: ReturnType<typeof pushedBy> = (run.patch as any)?.pushed || [];
         const newerIds = new Set((newerRuns || []).flatMap((r: any) => idsOf(r.patch?.ops || [])));
-        const ids = [...new Set([...idsOf(ops), ...newerIds])];
+        const ids = [...new Set([...idsOf(ops), ...newerIds, ...pushed.map(p => p.event_id)])];
         if (ids.length === 0) return null;
         const { data: rows, error: readError } = await supabase
             .from('schedule_blocks').select('id, title, date, start_time, end_time, status').eq('user_id', userId).in('id', ids);
@@ -1075,6 +1102,12 @@ export class PatchService {
             }
             if (left.end && short(left.end) !== short(block.end_time)) {
                 return `${block.title} has a different length now, so I've left it as it is.`;
+            }
+        }
+        for (const was of pushed) {
+            const block = current.get(was.event_id);
+            if (block && (block.date !== was.date || short(block.start_time) !== short(was.start_time))) {
+                return `${block.title} has moved again since then, so I've left it where it is.`;
             }
         }
         for (const op of inverseOps) {
@@ -1279,7 +1312,7 @@ export class PatchService {
                     .maybeSingle();
 
                 if (existing) {
-                    console.log(`[PatchService] Skipping duplicate block: "${insertData.title}" on ${insertData.date} ${insertData.start_time}-${insertData.end_time}`);
+                    console.log(`[PatchService] Skipping duplicate block: ${tagOf(insertData)} on ${insertData.date} ${insertData.start_time}-${insertData.end_time}`);
                     // Do NOT set op.event_id — inverse patch builder would otherwise delete a pre-existing block on undo
                     break;
                 }
@@ -1339,8 +1372,8 @@ export class PatchService {
                     fields.end_time = eTime;
                 }
 
-                if (existing.goal_id) {
-                    const newDate = fields.date || existing.date;
+                const newDate = fields.date || existing.date;
+                if (existing.goal_id && !this.staysInPlace(existing, { date: newDate, start_time: sTime, end_time: eTime })) {
                     const newBlockMins = Math.max(0, timeToMin(eTime) - timeToMin(sTime));
                     await this.validateGoalConstraints(userId, existing.goal_id, newDate, newBlockMins, id, supabase, source);
                 }
@@ -1372,7 +1405,7 @@ export class PatchService {
                     .eq('user_id', userId);
                 if (error) throw new Error(`Update failed: ${error.message}`);
                 
-                if (source === 'coach') {
+                if (source === 'coach' && !this.staysInPlace(existing, { date: newDate, start_time: sTime, end_time: eTime })) {
                     const cascadeDate = fields.date || existing.date;
                     await this.cascadeOverlaps(userId, cascadeDate, id, sTime, eTime, supabase);
                 }
@@ -1441,7 +1474,7 @@ export class PatchService {
                     Object.assign(updateData, markAfterMove(moveTarget, to, await this.userNow(userId, supabase)));
                 }
 
-                if (moveTarget.goal_id) {
+                if (moveTarget.goal_id && !this.isOnlyLater(moveTarget, { date: op.date || moveTarget.date, start_time: sTime, end_time: eTime })) {
                     const newDate = op.date || moveTarget.date;
                     const newBlockMins = Math.max(0, timeToMin(eTime) - timeToMin(sTime));
                     await this.validateGoalConstraints(userId, moveTarget.goal_id, newDate, newBlockMins, id, supabase, source);
@@ -1809,6 +1842,7 @@ export class PatchService {
                     blocks_cleared: write.removed,
                     blocks_skipped: write.skipped,
                     blocks_failed: write.failed,
+                    goal_shortfalls: shortfallsOf(newPlan),
                 };
             }
 
@@ -1872,7 +1906,7 @@ export class PatchService {
                             supabase
                         );
                     } catch (e: any) {
-                        console.error(`[PatchService] Anchor "${c.title}" failed to materialise: ${e?.message || e}`);
+                        console.error(`[PatchService] Anchor ${tagOf(c)} failed to materialise: ${e?.message || e}`);
                     }
                 }
 
@@ -1934,7 +1968,7 @@ export class PatchService {
 
                 for (const n of copy.notes) console.log(`[PlanCurrentWeek] ${n}`);
                 for (const t of copy.triage) {
-                    console.log(`[PlanCurrentWeek] triage ${t.branch}: "${t.title}" ${t.date} ${t.time} — ${t.reason}`);
+                    console.log(`[PlanCurrentWeek] triage ${t.branch}: ${tagOf(t)} ${t.date} ${t.time} — ${t.reason}`);
                 }
 
                 const write = await writeWeek({
@@ -1957,19 +1991,10 @@ export class PatchService {
                 // §5: sometimes the week genuinely cannot hold the goals. Say
                 // which goal, how many minutes and why, rather than handing over
                 // a calendar with silent gaps.
-                const shortfalls = (path === 'full_generation' ? (generated.stats.goal_placements || []) : [])
-                    .filter((p) => !p.already_met && p.placed_mins < p.target_mins)
-                    .map((p) => ({
-                        goal_id: p.goal_id,
-                        title: p.title,
-                        target_mins: p.target_mins,
-                        placed_mins: p.placed_mins,
-                        short_by_mins: p.target_mins - p.placed_mins,
-                        reason: p.skipped_reason || 'no window could hold it',
-                    }));
+                const shortfalls = path === 'full_generation' ? shortfallsOf(generated) : [];
                 for (const sf of shortfalls) {
                     console.warn(
-                        `[PatchService] ${sf.title} is ${sf.short_by_mins}m short next week ` +
+                        `[PatchService] ${tagOf(sf)} is ${sf.short_by_mins}m short next week ` +
                         `(${sf.placed_mins}/${sf.target_mins}m): ${sf.reason}`
                     );
                 }

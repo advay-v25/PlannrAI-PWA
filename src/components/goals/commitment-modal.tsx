@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { motion } from 'framer-motion';
+import { useEscape } from '@/hooks/use-escape';
 import { createClient } from '@/lib/supabase/client';
 import { GlassButton } from '@/components/ui/glass-button';
 import { GlassInput } from '@/components/ui/glass-input';
@@ -32,6 +33,7 @@ interface CommitmentModalProps {
 }
 
 export function CommitmentModal({ onClose, onSuccess }: CommitmentModalProps) {
+    useEscape(onClose);
     const supabase = createClient();
     const { showToast } = useToast();
     const [title, setTitle] = useState('');
@@ -84,8 +86,6 @@ export function CommitmentModal({ onClose, onSuccess }: CommitmentModalProps) {
                 end_time: safeEnd,
                 days_of_week: selectedDays,
             };
-
-            console.log("Submitting Anchor:", payload);
 
             let serverSuccess = false;
             try {
@@ -142,7 +142,7 @@ export function CommitmentModal({ onClose, onSuccess }: CommitmentModalProps) {
                         <Anchor className="w-5 h-5 text-[var(--color-primary)]" />
                         <h2 className="text-xl font-bold">New Anchor</h2>
                     </div>
-                    <button onClick={onClose} className="p-2 rounded-lg hover:bg-[var(--glass-bg)] dark:hover:bg-white/10 transition-colors">
+                    <button aria-label="Close" onClick={onClose} className="p-2 rounded-lg hover:bg-[var(--glass-bg)] dark:hover:bg-white/10 transition-colors">
                         <X className="w-5 h-5 opacity-50 hover:opacity-100" />
                     </button>
                 </div>
@@ -204,7 +204,7 @@ export function CommitmentModal({ onClose, onSuccess }: CommitmentModalProps) {
                                         key={day.id}
                                         onClick={() => toggleDay(day.id)}
                                         className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold transition-all ${isSelected
-                                            ? 'bg-[var(--color-primary)] text-white shadow-lg shadow-[var(--color-primary)]/20'
+                                            ? 'bg-[var(--color-primary-fill)] text-white shadow-lg shadow-[var(--color-primary)]/20'
                                             : 'bg-[var(--glass-bg)] text-[var(--text-tertiary)] hover:bg-[var(--glass-bg-hover)]'
                                             }`}
                                     >

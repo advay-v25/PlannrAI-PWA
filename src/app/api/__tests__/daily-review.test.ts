@@ -53,6 +53,21 @@ describe('GET /api/daily-review', () => {
         expect((await call(GET, tables, `?date=${THU}`)).data.review.date).toBe(WED);
     });
 
+    it('still says what was missed after that was moved to another day', async () => {
+        const meta = { rescheduled_from: WED, rescheduled_first: { date: WED, start_time: '09:00:00', end_time: '10:00:00' } };
+        const read = { goal_id: 'read', pillar: 'mind', title: 'Reading' };
+        const tables = setup([block(WED, 'done', read), block('2026-12-25', 'planned', { meta })]);
+        const { review } = (await call(GET, tables)).data;
+        expect(review.wins).toEqual(['Reading, 1h']);
+        expect(review.losses).toEqual([{ title: 'Gym', minutes: 60, importance: 'high', pillar: 'body', movedTo: '2026-12-25' }]);
+        expect((await call(status, tables)).data.line).toBe('Wednesday: 1 of 1 done. The rest was moved to another day.');
+        // Missed there too, and moved once more: it was missed on both days
+        const again = setup([block('2026-12-26', 'planned', { meta: { ...meta, rescheduled_from: WED, rescheduled_first: { ...meta.rescheduled_first, date: TUE } } })]);
+        for (const day of [TUE, WED]) expect((await call(GET, again, `?date=${day}`)).data.review).toMatchObject({ empty: false, losses: [{ movedTo: '2026-12-26' }] });
+        // Put back on its own day it was not moved
+        expect((await call(GET, setup([block(WED, 'done', { meta })]))).data.review.losses).toEqual([]);
+    });
+
     it('does not touch the stored streak', async () => {
         const tables: Record<string, Row[]> = { ...setup([block(WED, 'done')]), chain_state: [{ user_id: 'u1', current_streak: 9 }] };
         await call(GET, tables);

@@ -19,9 +19,10 @@ import { GoalStrategyWizard } from '@/components/goals/goal-strategy-wizard';
 import { Blank } from '@/components/ui/skeleton';
 import { STAND_IN_GOAL } from './goals-skeleton';
 import type { Goal } from '@/types/database';
+import { weekPercent, type GoalThisWeek } from '@/lib/goals/week-percent';
 
 interface GoalViewProps {
-    goal: Goal;
+    goal: GoalThisWeek;
     onBack: () => void;
     onSave: (changes: Partial<Goal>) => Promise<void>;
     onStrategy: (strategy: Goal['ai_strategy']) => void;
@@ -41,35 +42,35 @@ export function GoalView({ goal, onBack, onSave, onStrategy }: GoalViewProps) {
     const hoursInvested = Math.floor(totalMinutes / 60);
     const minsInvested = totalMinutes % 60;
     
-    // Simple mock for adherence/rhythm based on streak for MVP
-    const rhythm = Math.min(100, Math.round(((goal.current_streak_days || 0) / 7) * 100)) || 0;
+    // As on its card in the list
+    const rhythm = weekPercent(goal) ?? 0;
     
     const currentPhase = goal.ai_strategy ? "Active Protocol" : "Calibration Phase";
     const energyDemand = goal.energy_demand || "Moderate";
     const weeklyTarget = goal.weekly_target_minutes || 180;
 
     // Cycle Progess
-    const cycleStart = goal.cycle_start_date ? new Date(goal.cycle_start_date) : new Date();
-    const cycleEnd = goal.cycle_end_date ? new Date(goal.cycle_end_date) : new Date(new Date().setDate(new Date().getDate() + 90));
+    const cycleStart = new Date(goal.cycle_start_date ?? goal.created_at ?? Date.now());
+    const cycleEnd = goal.cycle_end_date ? new Date(goal.cycle_end_date) : new Date(cycleStart.getTime() + 90 * 24 * 60 * 60 * 1000);
     const now = new Date();
 
     const cycleTotalDays = Math.max(1, Math.floor((cycleEnd.getTime() - cycleStart.getTime()) / (1000 * 60 * 60 * 24)));
-    const cycleDaysElapsed = Math.max(0, Math.floor((now.getTime() - cycleStart.getTime()) / (1000 * 60 * 60 * 24)));
+    const cycleDaysElapsed = Math.min(cycleTotalDays, Math.max(0, Math.floor((now.getTime() - cycleStart.getTime()) / (1000 * 60 * 60 * 24))));
     const cycleProgress = Math.min(100, Math.round((cycleDaysElapsed / cycleTotalDays) * 100));
 
     return (
-        <div className="px-3.5 pt-3 md:px-0 md:pt-0 pb-6 md:pb-24 space-y-8 max-md:space-y-2.5 animate-in fade-in duration-500">
+        <div className="px-3.5 pt-3 md:px-8 md:pt-8 pb-6 md:pb-24 space-y-8 max-md:space-y-2.5 animate-in fade-in duration-500">
             {/* 1. Header & Navigation */}
             <header className="flex items-center justify-between gap-4 max-md:gap-2">
-                <div className="flex items-center gap-4 max-md:min-w-0 max-md:gap-2">
-                    <button
+                <div className="flex items-center gap-4 min-w-0 max-md:gap-2">
+                    <button aria-label="Back"
                         onClick={onBack}
                         className="p-2 max-md:-ml-2 max-md:shrink-0 rounded-full hover:bg-[var(--glass-bg-hover)] text-[var(--text-secondary)] transition-colors"
                     >
                         <ArrowLeft className="w-5 h-5" />
                     </button>
-                    <div>
-                        <h1 className="text-3xl font-bold max-md:leading-7 max-md:line-clamp-3 max-md:break-words max-md:text-[var(--text-primary)] md:bg-clip-text md:text-transparent md:bg-gradient-to-r md:from-white md:to-white/60">
+                    <div className="min-w-0">
+                        <h1 className="text-3xl font-bold max-md:leading-7 max-md:line-clamp-3 break-words text-[var(--text-primary)] md:dark:bg-clip-text md:dark:text-transparent md:dark:bg-gradient-to-r md:dark:from-white md:dark:to-white/60">
                             {goal.title}
                         </h1>
                         <div className="flex items-center gap-2 text-sm max-md:text-xs text-[var(--text-tertiary)] mt-1 max-md:mt-0.5">
@@ -122,7 +123,7 @@ export function GoalView({ goal, onBack, onSave, onStrategy }: GoalViewProps) {
                         <Target className="w-6 h-6 max-md:w-4 max-md:h-4 text-indigo-400" />
                     </div>
                     <span className="text-[10px] uppercase font-bold text-[var(--text-tertiary)] tracking-wider">Focus Phase</span>
-                    <span className="text-sm font-bold mt-2 max-md:mt-0 max-md:leading-6 text-white/90 max-md:text-[var(--text-primary)]">{currentPhase}</span>
+                    <span className="text-sm font-bold mt-2 max-md:mt-0 max-md:leading-6 text-[var(--text-primary)] md:dark:text-white/90">{currentPhase}</span>
                 </GlassCard>
 
                 {/* Energy Alignment */}
@@ -131,7 +132,7 @@ export function GoalView({ goal, onBack, onSave, onStrategy }: GoalViewProps) {
                         <Zap className="w-6 h-6 max-md:w-4 max-md:h-4 text-orange-400" />
                     </div>
                     <span className="text-[10px] uppercase font-bold text-[var(--text-tertiary)] tracking-wider">Energy Demand</span>
-                    <span className="text-sm font-bold mt-2 max-md:mt-0 max-md:leading-6 text-white/90 max-md:text-[var(--text-primary)] capitalize">{energyDemand}</span>
+                    <span className="text-sm font-bold mt-2 max-md:mt-0 max-md:leading-6 text-[var(--text-primary)] md:dark:text-white/90 capitalize">{energyDemand}</span>
                 </GlassCard>
             </div>
 
@@ -161,7 +162,7 @@ export function GoalView({ goal, onBack, onSave, onStrategy }: GoalViewProps) {
                     {/* Milestones / Nodes */}
                     <div className="absolute top-0 left-0 w-full flex justify-between px-1 max-md:px-0">
                         {[0, 30, 60, 90].map((dayMarker, i) => (
-                            <div key={dayMarker} className="flex flex-col items-center -ml-3 max-md:static! max-md:ml-0 max-md:w-6" style={{ left: `${(i / 3) * 100}%`, position: i > 0 && i < 3 ? 'absolute' : 'relative' }}>
+                            <div key={dayMarker} className="flex flex-col items-center -ml-3 max-md:static! max-md:ml-0 max-md:w-6" style={{ left: i < 3 ? `${(i / 3) * 100}%` : undefined, position: i > 0 && i < 3 ? 'absolute' : 'relative' }}>
                                 <div className={`w-1 h-3 mb-1 rounded-full ${cycleDaysElapsed >= dayMarker ? 'bg-[var(--color-primary)]' : 'bg-[var(--text-tertiary)]/30'}`} />
                                 <span className={`text-[10px] font-bold ${cycleDaysElapsed >= dayMarker ? 'text-[var(--text-primary)]' : 'text-[var(--text-tertiary)]'}`}>D{dayMarker}</span>
                             </div>
@@ -176,7 +177,7 @@ export function GoalView({ goal, onBack, onSave, onStrategy }: GoalViewProps) {
                     <div className="space-y-2">
                         <div className="flex items-center gap-2">
                             <Sparkles className="w-5 h-5 text-purple-400" />
-                            <h2 className="text-lg font-bold text-purple-100 max-md:text-purple-900 max-md:dark:text-purple-100">AI Expert Strategy</h2>
+                            <h2 className="text-lg font-bold text-purple-900 dark:text-purple-100">AI Expert Strategy</h2>
                         </div>
                         <p className="text-sm text-[var(--text-tertiary)] max-w-xl">
                             {goal.ai_strategy ? "We've mapped a path based on your energy patterns." : "Unlock the intelligence engine to generate a specialized path for this cycle."}

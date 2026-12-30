@@ -86,6 +86,7 @@ export default function AIControls({ preferences, onChange }: Props) {
                             <p className="text-xs text-[var(--text-tertiary)]">Require confirmation for schedule edits</p>
                         </div>
                         <Switch
+                            aria-label="Ask before changing"
                             checked={preferences.ask_before_changes}
                             onCheckedChange={(c: boolean) => onChange({ ask_before_changes: c })}
                         />
@@ -103,6 +104,7 @@ export default function AIControls({ preferences, onChange }: Props) {
                     <div className="flex items-center justify-between">
                         <Label>Low Energy Mode</Label>
                         <Switch
+                            aria-label="Low energy mode"
                             checked={preferences.low_energy_mode}
                             onCheckedChange={(c) => onChange({ low_energy_mode: c })}
                         />
@@ -110,6 +112,7 @@ export default function AIControls({ preferences, onChange }: Props) {
                     <div className="flex items-center justify-between">
                         <Label>Overwhelm Mode</Label>
                         <Switch
+                            aria-label="Overwhelm mode"
                             checked={preferences.overwhelm_mode}
                             onCheckedChange={(c) => onChange({ overwhelm_mode: c })}
                         />

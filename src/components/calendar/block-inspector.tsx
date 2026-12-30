@@ -14,6 +14,9 @@ import { LiquidGlassButton } from '@/components/ui/liquid-glass-button';
 import { apiClient } from '@/lib/api-client';
 import { blockDisplayRange } from '@/lib/calendar/travel';
 import { format } from 'date-fns';
+import { toast } from 'sonner';
+import { endAfter } from '@/lib/calendar/end-after';
+import { durationMinutes } from '@/lib/calendar/utils';
 
 interface BlockInspectorProps {
     block: any;
@@ -81,9 +84,7 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
     const isMissed = block.status === 'missed';
 
     // Time calculations
-    const [sh, sm] = (block.start_time || '00:00').split(':').map(Number);
-    const [eh, em] = (block.end_time || '01:00').split(':').map(Number);
-    const durationMins = (eh * 60 + em) - (sh * 60 + sm);
+    const durationMins = durationMinutes({ start_time: block.start_time || '00:00', end_time: block.end_time || '01:00' });
 
     // Related habit stacks
     const blockTitle = (block.title || block.context || '').toLowerCase();
@@ -115,6 +116,10 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
         setIsEditingTime(true);
     };
     const saveTimeEdit = () => {
+        if (editEnd <= editStart) {
+            toast.error('The end has to be after the start.');
+            return;
+        }
         onAction('update', { start_time: editStart, end_time: editEnd });
         setIsEditingTime(false);
     };
@@ -159,7 +164,7 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
                         <span className={cn("text-[10px] font-bold uppercase tracking-widest", blockMeta.color, "themed:text-[var(--text-secondary)]")}>
                             {blockMeta.label}
                         </span>
-                        {isDone && <span className="text-[10px] bg-emerald-500/20 text-emerald-400 themed:text-[var(--text-primary)] px-1.5 py-0.5 rounded font-bold">DONE</span>}
+                        {isDone && <span className="text-[10px] bg-emerald-500/20 text-emerald-800 dark:text-emerald-400 themed:text-[var(--text-primary)] px-1.5 py-0.5 rounded font-bold">DONE</span>}
                         {isMissed && <span className="text-[10px] bg-red-500/20 text-red-400 themed:text-[var(--text-primary)] px-1.5 py-0.5 rounded font-bold">MISSED</span>}
                     </div>
 
@@ -174,7 +179,7 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
                                     text-base font-bold focus:outline-none focus:border-[var(--color-primary)]"
                                 autoFocus
                             />
-                            <button onClick={saveTitleEdit} className="p-1.5 rounded-lg bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] text-[var(--text-primary)]">
+                            <button aria-label="Save title" onClick={saveTitleEdit} className="p-1.5 rounded-lg bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] text-[var(--text-primary)]">
                                 <Save className="w-4 h-4" />
                             </button>
                         </div>
@@ -184,7 +189,7 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
                                 {block.title || block.context || 'Untitled Block'}
                             </h2>
                             {!isReadOnly && (
-                                <button onClick={startEditingTitle}
+                                <button aria-label="Edit title" onClick={startEditingTitle}
                                     className="opacity-100 md:opacity-0 md:group-hover:opacity-100 p-1 rounded hover:bg-[var(--glass-bg)] transition-all shrink-0">
                                     <Pencil className="w-3.5 h-3.5 text-[var(--text-tertiary)]" />
                                 </button>
@@ -208,7 +213,7 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
                     )}
                 </div>
 
-                <button onClick={onClose}
+                <button aria-label="Close" onClick={onClose}
                     className="p-1.5 rounded-lg bg-[var(--glass-bg)] border border-[var(--glass-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--glass-bg-hover)] transition-colors shrink-0 ml-2">
                     <X className="w-4 h-4" />
                 </button>
@@ -235,7 +240,7 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
 
                         {isEditingTime && !isReadOnly ? (
                             <div className="flex items-center gap-2">
-                                <input type="time" value={editStart} onChange={e => setEditStart(e.target.value)}
+                                <input type="time" value={editStart} onChange={e => { setEditEnd(endAfter(editStart, editEnd, e.target.value)); setEditStart(e.target.value); }}
                                     className="flex-1 px-3 py-2 rounded-lg bg-[var(--glass-bg)] border border-[var(--glass-border)] text-sm text-[var(--text-primary)] [color-scheme:dark] focus:outline-none focus:ring-1 focus:ring-purple-500/30" />
                                 <span className="text-[var(--text-tertiary)] text-sm">→</span>
                                 <input type="time" value={editEnd} onChange={e => setEditEnd(e.target.value)}
@@ -412,6 +417,8 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
                         </LiquidGlassButton>
                     </div>
                 )}
+
+                {(isAnchor || ['meal', 'sleep'].includes(block.block_type)) && <p className="md:hidden text-center text-xs text-[var(--text-tertiary)]">This one is fixed, so it can&apos;t be dragged.</p>}
 
                 {/* Lock Action */}
                 {!isAnchor && (

@@ -1,6 +1,8 @@
 'use client';
 
-import { BootScreen } from '@/components/home/boot-screen';
+import { HomeOutline } from '@/components/home/home-outline';
+import { Handoff, useLoad } from '@/components/ui/handoff';
+import { arrived, isUnderWay, landFrom, showProblem, useJourney } from '@/lib/logo-journey';
 import { BusyLabel } from '@/components/ui/busy-label';
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
@@ -11,6 +13,7 @@ import { LinearTimeline } from '@/components/home/linear-timeline';
 import { ProgressBars } from '@/components/home/progress-bars';
 import { PillarBalance } from '@/components/home/pillar-balance';
 import { EnergyCheckin } from '@/components/home/energy-checkin';
+import { useNewDay } from '@/hooks/use-new-day';
 import { useScheduleSync } from '@/hooks/use-schedule-sync';
 import { apiClient } from '@/lib/api-client';
 import { format } from 'date-fns';
@@ -22,20 +25,31 @@ import { useUserStore } from '@/stores';
 import { NotificationScheduler } from '@/components/home/notification-scheduler';
 import { DaySweep } from '@/components/home/day-sweep';
 
+/** Home as it was last seen, for going back to it. Gone with a full page load, like everything else of an account. */
+interface LastSeen { day: string; data: any; stateData: any; briefing?: string; briefingTone?: string; priorities: string[]; proactiveSuggestion: any }
+let lastSeen: LastSeen | null = null;
+const lastOfToday = () => (lastSeen?.day === format(new Date(), 'yyyy-MM-dd') ? lastSeen : null);
+
+const landing = () => [...document.querySelectorAll('[data-land]')] as HTMLElement[];
+
 export default function HomePage() {
     const router = useRouter();
     const { profile } = useUserStore();
-    const [data, setData] = useState<any>(null);
-    const [stateData, setStateData] = useState<any>(null);
+    // The app was opened, or someone came in through the logo: Home comes out of it
+    const [isFromLogo] = useState(isUnderWay);
+    const phase = useJourney(state => state.phase);
+    const [last] = useState(lastOfToday);
+    const [data, setData] = useState<any>(last?.data ?? null);
+    const [stateData, setStateData] = useState<any>(last?.stateData ?? null);
     const [loading, setLoading] = useState(true);
-    const [briefing, setBriefing] = useState<string | undefined>(undefined);
-    const [briefingTone, setBriefingTone] = useState<string | undefined>(undefined);
-    const [priorities, setPriorities] = useState<string[]>([]);
+    const [briefing, setBriefing] = useState<string | undefined>(last?.briefing);
+    const [briefingTone, setBriefingTone] = useState<string | undefined>(last?.briefingTone);
+    const [priorities, setPriorities] = useState<string[]>(last?.priorities ?? []);
     const [generating, setGenerating] = useState(false);
 
     const briefingAttempted = useRef(false);
 
-    const [proactiveSuggestion, setProactiveSuggestion] = useState<any>(null);
+    const [proactiveSuggestion, setProactiveSuggestion] = useState<any>(last?.proactiveSuggestion ?? null);
     const [manualFeedback, setManualFeedback] = useState<string | null>(null);
 
     const isPreview = process.env.NEXT_PUBLIC_IS_PREVIEW_BUILD === 'true';
@@ -47,7 +61,6 @@ export default function HomePage() {
 
     const fetchHomeData = async () => {
         try {
-            const { format } = await import('date-fns');
             const today = format(new Date(), 'yyyy-MM-dd');
             const timestamp = Date.now();
             const [summaryData, stateData, proactiveData] = await Promise.all([
@@ -63,9 +76,8 @@ export default function HomePage() {
             if (stateData) {
                 setStateData(stateData);
             }
-            if (proactiveData && proactiveData.has_suggestion) {
-                setProactiveSuggestion(proactiveData.suggestion);
-            }
+            // What was dealt with goes away. No answer is no reason to.
+            if (proactiveData) setProactiveSuggestion(proactiveData.has_suggestion ? proactiveData.suggestion : null);
 
 
         } catch (e) {
@@ -88,6 +100,26 @@ export default function HomePage() {
         window.addEventListener('focus', handleFocus);
         return () => window.removeEventListener('focus', handleFocus);
     }, []);
+
+    useEffect(() => {
+        if (data) lastSeen = { day: format(new Date(), 'yyyy-MM-dd'), data, stateData, briefing, briefingTone, priorities, proactiveSuggestion };
+    }, [data, stateData, briefing, briefingTone, priorities, proactiveSuggestion]);
+
+    useNewDay(() => { void fetchHomeData(); }, true);
+
+    const isThere = !!data;
+    const retry = () => { setLoading(true); void fetchHomeData(); };
+    const { phase: load, restart } = useLoad(isFromLogo && !isThere, isFromLogo && !isThere && !loading);
+    useEffect(() => {
+        if (!isFromLogo) return;
+        if (isThere) void landFrom(landing);
+        else if (load === 'late' || load === 'failed') {
+            showProblem({
+                text: load === 'late' ? 'Loading your day takes longer than usual.' : "Couldn't load your day.",
+                onRetry: () => { restart(); retry(); },
+            });
+        } else arrived();
+    }, [isFromLogo, isThere, load]);
 
     // Auto-fire briefing if missing and data loaded
     useEffect(() => {
@@ -157,9 +189,6 @@ export default function HomePage() {
         setManualFeedback(null);
     };
 
-    // The first load failed when there is nothing at all: an empty day would not be true
-    if (loading || !data) return <BootScreen hasFailed={!loading} onRetry={() => { setLoading(true); void fetchHomeData(); }} />;
-
     // Safe defaults if APIs fail
     const effectiveData = data || {
         schedule_blocks: [],
@@ -196,14 +225,14 @@ export default function HomePage() {
             <div className="hidden md:flex items-center gap-4">
                 <div className="text-right">
                     <div className="text-xs font-bold text-[var(--text-secondary)]">
-                        {Math.round(effectiveData.metrics.completed_min / 60)}<span className="lowercase">h</span> {Math.round(effectiveData.metrics.completed_min % 60)}<span className="lowercase">m</span> <span className="uppercase">DONE</span>
+                        {Math.floor(effectiveData.metrics.completed_min / 60)}<span className="lowercase">h</span> {Math.round(effectiveData.metrics.completed_min % 60)}<span className="lowercase">m</span> <span className="uppercase">DONE</span>
                     </div>
                     <div className="text-[10px] text-[var(--text-tertiary)] tracking-widest">
-                        {Math.round(effectiveData.metrics.planned_min / 60)}<span className="lowercase">h</span> {Math.round(effectiveData.metrics.planned_min % 60)}<span className="lowercase">m</span> <span className="uppercase">PLANNED</span>
+                        {Math.floor(effectiveData.metrics.planned_min / 60)}<span className="lowercase">h</span> {Math.round(effectiveData.metrics.planned_min % 60)}<span className="lowercase">m</span> <span className="uppercase">PLANNED</span>
                     </div>
                 </div>
                 <Link href="/app/settings">
-                    <button className="p-2 rounded-full bg-[var(--glass-bg)] hover:bg-[var(--glass-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors">
+                    <button aria-label="Settings" className="p-2 rounded-full bg-[var(--glass-bg)] hover:bg-[var(--glass-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors">
                         <Settings className="w-5 h-5" />
                     </button>
                 </Link>
@@ -213,12 +242,12 @@ export default function HomePage() {
 
     const today = format(new Date(), 'yyyy-MM-dd');
 
-    return (
+    const page = () => (
         <>
             <PageBackground variant="aurora" intensity="strong" />
 
             {/* Geometric accent layer */}
-            <div aria-hidden style={{ position: 'fixed', inset: 0, zIndex: -1, pointerEvents: 'none', overflow: 'hidden' }}>
+            <div aria-hidden className="page-ribbons" style={{ position: 'fixed', inset: 0, zIndex: -1, pointerEvents: 'none', overflow: 'hidden' }}>
               {/* Top shimmer accent line */}
               <div style={{
                 position: 'absolute', top: 0, left: 0, right: 0, height: '1px',
@@ -248,7 +277,7 @@ export default function HomePage() {
 
             {/* Scheduling Mode Banner (from energy check-in) */}
             {currentMode && currentMode.type && (
-                <div className={`mb-6 rounded-2xl border p-4 flex items-center justify-between max-md:mx-3.5 max-md:mt-2.5 max-md:mb-0 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-3 ${currentMode.type === 'momentum' ? 'max-md:flex-wrap max-md:gap-y-1.5' : ''} ${
+                <div data-land className={`mb-6 rounded-2xl border p-4 flex items-center justify-between max-md:mx-3.5 max-md:mt-2.5 max-md:mb-0 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-3 ${currentMode.type === 'momentum' ? 'max-md:flex-wrap max-md:gap-y-1.5' : ''} ${
                     currentMode.type === 'recovery'
                         ? 'bg-orange-500/15 border-orange-500/30 dark:bg-orange-500/10 dark:border-orange-500/20'
                         : 'bg-emerald-500/15 border-emerald-500/30 dark:bg-emerald-500/10 dark:border-emerald-500/20'
@@ -261,10 +290,10 @@ export default function HomePage() {
                         )}
                         <div>
                             <h4 className={`font-bold text-sm ${
-                                currentMode.type === 'recovery' ? 'text-orange-700 dark:text-orange-400' : 'text-emerald-700 dark:text-emerald-400'
+                                currentMode.type === 'recovery' ? 'text-orange-800 dark:text-orange-400' : 'text-emerald-800 dark:text-emerald-400'
                             }`}>{currentMode.label}</h4>
                             <p className={`text-xs mt-0.5 ${
-                                currentMode.type === 'recovery' ? 'text-orange-600 dark:text-orange-400/70' : 'text-emerald-600 dark:text-emerald-400/70'
+                                currentMode.type === 'recovery' ? 'text-orange-800 dark:text-orange-400/70' : 'text-emerald-800 dark:text-emerald-400/70'
                             }`}>{currentMode.message}</p>
                         </div>
                     </div>
@@ -298,8 +327,8 @@ export default function HomePage() {
                             disabled={isReoptimizing}
                             className={`px-4 py-2 text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 ${
                                 currentMode.type === 'recovery'
-                                    ? 'bg-orange-500/20 text-orange-400 hover:bg-orange-500/30'
-                                    : 'bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30'
+                                    ? 'bg-orange-500/20 text-orange-800 dark:text-orange-400 hover:bg-orange-500/30'
+                                    : 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-400 hover:bg-emerald-500/30'
                             }`}
                         >
                             <BusyLabel isBusy={isReoptimizing} busy="Optimizing…"><RefreshCw className="h-3 w-3" /> {currentMode.actionLabel}</BusyLabel>
@@ -309,17 +338,17 @@ export default function HomePage() {
             )}
 
             {effectiveData.nextWeekPlanned === false && (
-                <div className="mb-6 bg-orange-500/10 border border-orange-500/20 rounded-2xl p-4 flex items-center justify-between max-md:mx-3.5 max-md:mt-2.5 max-md:mb-0 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-3">
+                <div data-land className="mb-6 bg-orange-500/10 border border-orange-500/20 rounded-2xl p-4 flex items-center justify-between max-md:mx-3.5 max-md:mt-2.5 max-md:mb-0 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-3">
                     <div className="flex items-center gap-3">
                         <span className="text-orange-400 text-xl">⚠️</span>
                         <div>
-                            <h4 className="text-orange-400 max-md:text-orange-800 max-md:dark:text-orange-400 font-bold text-sm">Next Week Not Planned</h4>
-                            <p className="text-orange-400/70 max-md:text-orange-800 max-md:dark:text-orange-300 text-xs max-md:text-[11px] max-md:leading-4">Your calendar is empty for next week.</p>
+                            <h4 className="text-orange-800 dark:text-orange-400 font-bold text-sm">Next Week Not Planned</h4>
+                            <p className="text-orange-800 dark:text-orange-400/70 max-md:dark:text-orange-300 text-xs max-md:text-[11px] max-md:leading-4">Your calendar is empty for next week.</p>
                         </div>
                     </div>
                     <button
                         onClick={() => router.push('/app/calendar')}
-                        className="shrink-0 px-4 py-2 bg-orange-500/20 text-orange-400 max-md:text-orange-800 max-md:dark:text-orange-400 text-xs font-bold rounded-lg hover:bg-orange-500/30 transition-colors"
+                        className="shrink-0 px-4 py-2 bg-orange-500/20 text-orange-800 dark:text-orange-400 text-xs font-bold rounded-lg hover:bg-orange-500/30 transition-colors"
                     >
                         Plan Now
                     </button>
@@ -329,12 +358,12 @@ export default function HomePage() {
 
 
             {proactiveSuggestion && (
-                <div className="mb-6 bg-[var(--color-primary)]/10 border border-[var(--color-primary)]/20 rounded-2xl p-4 flex items-center justify-between gap-4 max-md:mx-3.5 max-md:mt-2.5 max-md:mb-0 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-3">
+                <div data-land className="mb-6 bg-[var(--color-primary)]/10 border border-[var(--color-primary)]/20 rounded-2xl p-4 flex items-center justify-between gap-4 max-md:mx-3.5 max-md:mt-2.5 max-md:mb-0 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-3">
                     <div className="flex items-center gap-3">
                         <span className="text-[var(--color-primary)] text-xl">✨</span>
                         <div>
-                            <h4 className="text-[var(--color-primary)] font-bold text-sm">{proactiveSuggestion.title}</h4>
-                            <p className="text-[var(--color-primary)]/70 text-xs">{proactiveSuggestion.message}</p>
+                            <h4 className="text-orange-800 dark:text-[var(--color-primary)] font-bold text-sm">{proactiveSuggestion.title}</h4>
+                            <p className="text-orange-800 dark:text-[var(--color-primary)]/70 text-xs">{proactiveSuggestion.message}</p>
                         </div>
                     </div>
                     <div className="shrink-0 flex items-center gap-2">
@@ -372,14 +401,14 @@ export default function HomePage() {
             )}
 
             {manualFeedback && (
-                <div className="mb-6 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-4 flex flex-row items-start md:items-center justify-between gap-4 max-md:mx-3.5 max-md:mt-2.5 max-md:mb-0 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-3">
+                <div data-land className="mb-6 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-4 flex flex-row items-start md:items-center justify-between gap-4 max-md:mx-3.5 max-md:mt-2.5 max-md:mb-0 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-3">
                     <div className="flex items-start gap-3">
                         <div className="max-md:hidden p-2 bg-emerald-500/20 rounded-full mt-1">
                             <span className="text-emerald-500 text-xl">📝</span>
                         </div>
                         <div>
-                            <h4 className="text-emerald-500 font-bold text-sm">Weekly Review Notes</h4>
-                            <p className="text-emerald-500/70 text-xs mt-1 max-md:mt-0 italic max-w-lg max-md:max-h-20 max-md:overflow-y-auto">
+                            <h4 className="text-emerald-800 dark:text-emerald-500 font-bold text-sm">Weekly Review Notes</h4>
+                            <p className="text-emerald-800 dark:text-emerald-500/70 text-xs mt-1 max-md:mt-0 italic max-w-lg max-md:max-h-20 max-md:overflow-y-auto">
                             &ldquo;{manualFeedback}&rdquo;
                             </p>
                         </div>
@@ -468,6 +497,7 @@ export default function HomePage() {
                 dashboardCards={
                     <DashboardCards
                         goals={effectiveData.goals || []}
+                        hasGoals={effectiveData.has_goals}
                         insight={effectiveData.insight?.text || briefing || effectiveState.proactive_insight}
                         topTask={effectiveData.top_task}
                         isPreview={isPreview}
@@ -496,5 +526,13 @@ export default function HomePage() {
                 }
             />
         </>
+    );
+
+    if (isFromLogo && (isThere || phase !== 'idle')) return isThere ? page() : null;
+    // The first load failed when there is nothing at all: an empty day would not be true
+    return (
+        <Handoff isLoading={!isThere} hasFailed={!isThere && !loading} onRetry={retry} what="your day" skeleton={<HomeOutline />}>
+            {page}
+        </Handoff>
     );
 }

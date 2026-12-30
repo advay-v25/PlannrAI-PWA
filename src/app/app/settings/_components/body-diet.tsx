@@ -74,6 +74,7 @@ export default function BodyDiet({ preferences, onChange }: Props) {
                             <p className="text-xs text-[var(--text-tertiary)]">Scheduler never overrides workout</p>
                         </div>
                         <Switch
+                            aria-label="Protected block"
                             checked={preferences.is_workout_protected}
                             onCheckedChange={(c: boolean) => onChange({ is_workout_protected: c })}
                         />

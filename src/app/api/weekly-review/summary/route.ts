@@ -1,7 +1,9 @@
 
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { createClient } from '@/lib/supabase/server';
-import { startOfDay, endOfDay, addDays, format, parseISO, subDays } from 'date-fns';
+import { getUserToday } from '@/lib/timezone';
+import { format, parseISO, subDays } from 'date-fns';
+import { durationMinutes } from '@/lib/calendar/utils';
 
 export const GET = secureApiRoute(
     async (context) => {
@@ -16,6 +18,8 @@ export const GET = secureApiRoute(
         const weekStartParam = searchParams.get('week_start');
         const weekEndParam = searchParams.get('week_end');
 
+        const supabase = await createClient();
+
         let startDate: Date;
         let endDate: Date;
 
@@ -24,12 +28,10 @@ export const GET = secureApiRoute(
             endDate = parseISO(weekEndParam);
         } else {
             // Default: Last 7 days ending yesterday
-            const today = startOfDay(new Date());
+            const today = parseISO(await getUserToday(supabase, context.userId));
             endDate = subDays(today, 1);
             startDate = subDays(today, 7);
         }
-
-        const supabase = await createClient();
 
         // Parallel Fetch: Blocks, Goals, Commitments, Daily Logs
         const [blocksRes, goalsRes, logsRes] = await Promise.all([
@@ -71,9 +73,7 @@ export const GET = secureApiRoute(
         const pillarSplit: Record<string, number> = { mind: 0, body: 0, craft: 0, uncategorized: 0 };
 
         blocks.forEach((b: any) => {
-            const start = parseInt(b.start_time.split(':')[0]) * 60 + parseInt(b.start_time.split(':')[1]);
-            const end = parseInt(b.end_time.split(':')[0]) * 60 + parseInt(b.end_time.split(':')[1]);
-            const duration = end - start;
+            const duration = durationMinutes(b);
 
             if (b.status === 'planned') {
                 plannedMinutes += duration; // Assuming planned means "scheduled but not marked done"
@@ -117,14 +117,12 @@ export const GET = secureApiRoute(
             },
             // Return raw data for Context
             blocks: blocks.map((b: any) => {
-                const startMins = parseInt(b.start_time.split(':')[0]) * 60 + parseInt(b.start_time.split(':')[1]);
-                const endMins = parseInt(b.end_time.split(':')[0]) * 60 + parseInt(b.end_time.split(':')[1]);
                 return {
                     title: b.title || b.context,
                     status: b.status,
                     pillar: b.pillar || (b.goal as any)?.pillar,
                     day: b.date,
-                    duration: endMins - startMins
+                    duration: durationMinutes(b)
                 };
             }),
             active_goals: goals.map((g: any) => ({ title: g.title, pillar: g.pillar }))

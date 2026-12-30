@@ -4,6 +4,7 @@ import { getCoachName } from '@/lib/coach/coach-name';
 import { getFirstName } from '@/lib/profile-name';
 import { resolveDaySettings } from '@/lib/calendar/day-settings';
 import { getCommitmentTravel, occupiedRanges } from '@/lib/calendar/travel';
+import { durationMinutes } from '@/lib/calendar/utils';
 
 export interface CoachContext {
     user: {
@@ -342,9 +343,7 @@ export async function buildCoachContext(
             if (b.goal_id) {
                 const goal = goals.find((g: any) => g.id === b.goal_id);
                 if (goal) {
-                    const startMins = parseInt(b.start_time.split(':')[0]) * 60 + parseInt(b.start_time.split(':')[1]);
-                    const endMins = parseInt(b.end_time.split(':')[0]) * 60 + parseInt(b.end_time.split(':')[1]);
-                    const dur = endMins - startMins;
+                    const dur = durationMinutes(b);
                     if (goal.pillar === 'mind') mindMins += dur;
                     else if (goal.pillar === 'body') bodyMins += dur;
                     else if (goal.pillar === 'craft') craftMins += dur;

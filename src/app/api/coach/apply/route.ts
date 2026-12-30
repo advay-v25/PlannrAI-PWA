@@ -2,8 +2,9 @@ import { NextResponse } from 'next/server';
 import { applyCoachPatch } from '@/lib/coach/apply-patch';
 import { getCoachDay } from '@/lib/coach/day-conversation';
 import { claimOption, recordChoice, releaseOption, saveCoachMessage } from '@/lib/coach/messages';
-import { answeredByTap } from '@/lib/coach/pending';
+import { answeredByTap, askedAgain } from '@/lib/coach/pending';
 import { checkOffer, withOfferState } from '@/lib/coach/offers';
+import { secondOne } from '@/lib/coach/second-one';
 import { secureApiRoute } from '@/lib/security/api-protection';
 import { nowInTimezone } from '@/lib/timezone';
 
@@ -48,6 +49,7 @@ export const POST = secureApiRoute(
                     conversation_id: message.conversation_id, user_id: user.id, role: 'assistant',
                     content: offer.say, mode: options ? 'propose' : 'acknowledge', options,
                 });
+                await askedAgain(supabase, user.id, message, options ? reply?.id ?? null : null);
                 return NextResponse.json({ success: false, reason: 'taken', error: offer.say, reply });
             }
 
@@ -64,7 +66,9 @@ export const POST = secureApiRoute(
                     result.reason === 'rejected' ? 422 : 409, { details: result.errors });
             }
 
+            const second = option.first && secondOne(option.first, result.changes);
             const reply = await recordChoice(supabase, {
+                options: second ? await withOfferState(supabase, user.id, second) : null,
                 userId: user.id, message, optionId: option_id, label: option.title,
                 undoToken: result.undoToken, changes: result.changes, today: now.day, note: result.note,
             });

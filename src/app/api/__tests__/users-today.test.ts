@@ -42,7 +42,7 @@ describe.each(CASES)('$clock in $zone', ({ zone, clock, now, yesterday, today, t
         supabase = fakeSupabase({
             profiles: [{ id: 'u1', timezone: zone, bio_data: {}, body_preferences: {} }],
             profile_preferences: [{ user_id: 'u1' }],
-            commitments: [{ id: ID, user_id: 'u1', title: 'Work', travel_time_before: 0, travel_time_after: 0 }],
+            commitments: [{ id: ID, user_id: 'u1', title: 'Work', start_time: '09:00', end_time: '17:00', days_of_week: [0, 1, 2, 3, 4, 5, 6], is_active: true, travel_time_before: 0, travel_time_after: 0 }],
             habit_stacks: [{ id: ID, user_id: 'u1', last_completed: yesterday, current_streak: 4, longest_streak: 4, total_completions: 4, max_grace_days: 1, grace_days_used: 0 }],
             habit_instances: [], todos: [], daily_logs: [], goals: [], patch_runs: [], schedule_versions: [],
             schedule_blocks: [block('yesterday', yesterday), block('today', today), block('tomorrow', tomorrow)],
@@ -52,8 +52,8 @@ describe.each(CASES)('$clock in $zone', ({ zone, clock, now, yesterday, today, t
 
     it('travel time changes from today on', async () => {
         expect((await call(updateAnchor, { id: ID, travel_time_before: 15 })).ok).toBe(true);
-        expect(blocks().yesterday.meta).toEqual({});
-        expect(blocks().today.meta).toMatchObject({ travel_before: 15 });
+        const on = (date: string) => supabase.tables.schedule_blocks.filter((b: any) => b.date === date).map((b: any) => b.meta.travel_before);
+        expect([on(yesterday), on(today), on(tomorrow)]).toEqual([[undefined], [15], [15]]);
     });
 
     it('a new bedtime changes from today on', async () => {

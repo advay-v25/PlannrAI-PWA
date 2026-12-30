@@ -1,10 +1,12 @@
 'use client';
 
+import { useEscape } from '@/hooks/use-escape';
 import { BusyLabel } from '@/components/ui/busy-label';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { LiquidGlassButton } from '@/components/ui/liquid-glass-button';
 import type { Patch } from '@/lib/ai/schemas';
+import { shortLine } from '@/lib/calendar/no-room';
 import {
     Calendar, Sparkles, X, Check, ArrowRight, Zap, Battery, Activity, AlertTriangle
 } from 'lucide-react';
@@ -53,7 +55,7 @@ const ModeCard = ({ mode, icon: Icon, title, desc, selectedMode, onSelect }: any
             }`}
     >
         <div className="flex items-center gap-3 mb-2">
-            <div className={`p-2 rounded-lg ${selectedMode === mode ? 'bg-[var(--color-primary)] text-white' : 'bg-[var(--glass-bg)] dark:bg-white/10 text-[var(--text-tertiary)]'}`}>
+            <div className={`p-2 rounded-lg ${selectedMode === mode ? 'bg-[var(--color-primary-fill)] text-white' : 'bg-[var(--glass-bg)] dark:bg-white/10 text-[var(--text-tertiary)]'}`}>
                 <Icon className="w-5 h-5" />
             </div>
             <span className="font-bold capitalize">{title}</span>
@@ -63,6 +65,7 @@ const ModeCard = ({ mode, icon: Icon, title, desc, selectedMode, onSelect }: any
 );
 
 export function PlanWeekModal({ onClose, onApply, planWeek, context, defaultAllowWeekend = true, isApplying = false }: PlanWeekModalProps) {
+    useEscape(onClose);
     const [step, setStep] = useState<'mode' | 'generating' | 'selection'>('mode');
     const [selectedMode, setSelectedMode] = useState<'balanced' | 'momentum' | 'recovery'>('balanced');
     const [options, setOptions] = useState<CalendarOption[]>([]);
@@ -160,7 +163,7 @@ export function PlanWeekModal({ onClose, onApply, planWeek, context, defaultAllo
                                 <p className="text-xs text-[var(--text-tertiary)]">AI Strategic Planning</p>
                             </div>
                         </div>
-                        <button onClick={onClose} className="p-2 hover:bg-[var(--glass-bg)] dark:hover:bg-white/10 rounded-lg">
+                        <button aria-label="Close" onClick={onClose} className="p-2 hover:bg-[var(--glass-bg)] dark:hover:bg-white/10 rounded-lg">
                             <X className="w-5 h-5 text-[var(--text-tertiary)]" />
                         </button>
                     </div>
@@ -340,16 +343,9 @@ export function PlanWeekModal({ onClose, onApply, planWeek, context, defaultAllo
                                                     </p>
                                                     <div className="space-y-0.5">
                                                         {Object.entries(opt.analysis.unscheduled).map(([goal, mins]) => (
-                                                            <div key={goal}>
-                                                                <p className="text-[10px] text-amber-800/80 dark:text-amber-200/70">
-                                                                    • {goal}: {mins}m unfilled
-                                                                </p>
-                                                                {opt.analysis?.unscheduled_reasons?.[goal]?.length ? (
-                                                                    <p className="text-[9px] leading-snug pl-2.5 text-amber-800/55 dark:text-amber-200/45">
-                                                                        {opt.analysis.unscheduled_reasons[goal].join(' · ')}
-                                                                    </p>
-                                                                ) : null}
-                                                            </div>
+                                                            <p key={goal} className="text-[10px] leading-snug text-amber-800 dark:text-amber-200/70">
+                                                                {shortLine(goal, mins, opt.analysis?.unscheduled_reasons?.[goal])}
+                                                            </p>
                                                         ))}
                                                     </div>
                                                 </div>
@@ -377,7 +373,7 @@ export function PlanWeekModal({ onClose, onApply, planWeek, context, defaultAllo
 // Re-export fab for compatibility or update usage
 export function PlanWeekFAB({ onClick }: { onClick: () => void }) {
     return (
-        <motion.button
+        <motion.button aria-label="Plan my week"
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             onClick={onClick}

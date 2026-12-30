@@ -2,11 +2,48 @@ import Link from 'next/link';
 import { Sparkles, Compass, ArrowRight, Shield, Heart, Brain, Target, Calendar, BarChart3, Zap } from 'lucide-react';
 import { SciFiEarthBackground } from '@/components/ui/SciFiEarthBackground';
 import { OrbitalScheduleEngine } from '@/components/ui/orbital-schedule-engine';
-import { LiquidGlassButton } from '@/components/ui/liquid-glass-button';
+import { GetStarted } from '@/components/brand/get-started';
+import { TAGLINE } from '@/lib/site';
+
+/**
+ * From the home screen this page is not for someone who is signed in. An installed app keeps the start it
+ * was installed with, and that was here. Before anything is drawn, and only looking whether there is a
+ * session: the server checks it on /app.
+ */
+const TO_THE_APP = `(function(){try{
+var installed=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+if(installed&&/(?:^|; )sb-[^=]*-auth-token(?:\\.\\d+)?=./.test(document.cookie)){document.documentElement.classList.add('to-the-app');location.replace('/app');}
+}catch(e){}})()`;
+
+/**
+ * The first screen opens too close and pulls back, once per visit. Set before anything is drawn, so that the finished page
+ * is never seen first. Whatever someone does ends it, and so does the clock if it could not run. What was pressed is still
+ * pressed when it has moved away from under the finger.
+ */
+const INTRO = `(function(){try{
+var html=document.documentElement;
+if(html.classList.contains('to-the-app')||sessionStorage.getItem('plannrai-intro')||location.hash)return;
+sessionStorage.setItem('plannrai-intro','1');
+html.classList.add('intro');
+var on=['wheel','touchmove','pointerdown','keydown'];
+function end(){html.classList.remove('intro');on.forEach(function(n){removeEventListener(n,end,true)});removeEventListener('scroll',scrolled,true);}
+function scrolled(){if(scrollY>0)end();}
+function pressed(e){var a=e.target.closest&&e.target.closest('a,button');if(!a)return;
+function click(c){removeEventListener('click',click,true);if(!a.contains(c.target)){c.preventDefault();c.stopPropagation();a.click();}}
+addEventListener('click',click,true);setTimeout(function(){removeEventListener('click',click,true)},900);}
+addEventListener('pointerdown',function(e){if(html.classList.contains('intro')&&e.button===0)pressed(e);},{capture:true,once:true});
+on.forEach(function(n){addEventListener(n,end,{capture:true,passive:true})});
+addEventListener('scroll',scrolled,true);
+addEventListener('animationend',function(e){if(e.animationName==='intro-page'||e.animationName==='intro-fade')end();},true);
+setTimeout(function(){var a=document.querySelector('.intro .intro-page');if(a&&getComputedStyle(a).opacity==='0')end();},1500);
+setTimeout(end,3500);
+}catch(e){document.documentElement.classList.remove('intro');}})()`;
 
 export default function LandingPage() {
   return (
     <div className="dark min-h-screen relative font-sans text-white overflow-x-hidden selection:bg-purple-500/30">
+      <script dangerouslySetInnerHTML={{ __html: TO_THE_APP }} />
+      <script dangerouslySetInnerHTML={{ __html: INTRO }} />
       {/* Cinematic Sci-Fi Background */}
       <SciFiEarthBackground />
 
@@ -18,20 +55,20 @@ export default function LandingPage() {
           low min-height floor so it's what absorbs the squeeze on short
           screens instead of the button. */}
       <section className="relative px-4 pt-6 sm:pt-10 pb-4 sm:pb-6 overflow-hidden flex flex-col h-[100dvh]">
-        <div className="max-w-5xl mx-auto w-full flex flex-col flex-1 min-h-0 relative z-10">
+        <div className="intro-page max-w-5xl mx-auto w-full flex flex-col flex-1 min-h-0 relative z-10">
 
           <header className="text-center shrink-0 mb-2 md:mb-4 mt-0 flex flex-col items-center relative z-30 pointer-events-none">
-            <h1 className="text-5xl sm:text-6xl md:text-7xl lg:text-[6rem] font-extrabold mb-3 tracking-tighter leading-[1.1]">
+            <h1 data-part className="text-5xl sm:text-6xl md:text-7xl lg:text-[6rem] font-extrabold mb-3 tracking-tighter leading-[1.1]">
               <span className="text-transparent bg-clip-text bg-gradient-to-b from-white via-white/90 to-white/30 drop-shadow-[0_0_40px_rgba(255,255,255,0.1)]">
                 PlannrAI
               </span>
             </h1>
 
-            <p className="text-lg sm:text-xl md:text-2xl text-white/80 font-medium mb-3 max-md:text-balance max-w-3xl mx-auto tracking-tight">
-              Build how you want to, adapt when you need to.
+            <p data-part className="text-lg sm:text-xl md:text-2xl text-white/80 font-medium mb-3 max-md:text-balance max-w-3xl mx-auto tracking-tight">
+              {TAGLINE}
             </p>
 
-            <p className="text-sm md:text-base text-[var(--text-secondary)] max-w-2xl mx-auto leading-relaxed tracking-wide font-light hidden sm:block">
+            <p data-part className="text-sm md:text-base text-[var(--text-secondary)] max-w-2xl mx-auto leading-relaxed tracking-wide font-light hidden sm:block">
               Absorb mental chaos. See what matters today. Adapt to low-energy days.
               Protect your long-term goals without pressure or judgment.
             </p>
@@ -40,21 +77,21 @@ export default function LandingPage() {
           {/* Tactical Orbital Schedule Engine Centerpiece — flexible, low
               floor so it's the element that shrinks on short viewports */}
           <div className="relative flex-1 flex items-center justify-center min-h-[140px] z-10 pointer-events-none">
-            <OrbitalScheduleEngine className="absolute w-[min(100vw,700px)] h-[min(100vw,700px)] md:w-[850px] md:h-[850px] opacity-90" />
+            <OrbitalScheduleEngine className="absolute w-[min(100vw,700px)] h-[min(100vw,700px)] md:w-[850px] md:h-[850px]" />
           </div>
 
           <div className="flex flex-col items-center justify-center w-full max-w-md mx-auto shrink-0 mt-2 relative z-50">
-            <div className="w-full">
-                <LiquidGlassButton href="/login" size="lg" className="w-full text-lg tracking-wide">
+            <div data-part className="w-full">
+                <GetStarted className="w-full text-lg tracking-wide">
                 Get Started Free
                 <ArrowRight className="w-5 h-5 ml-2 opacity-70 group-hover:translate-x-1 transition-transform" />
-                </LiquidGlassButton>
+                </GetStarted>
             </div>
 
             {/* Subtle scroll indicator — kept deliberately small (not the
                 mt-12/h-16 it used to be) so it never competes with the
                 button for space on short viewports; purely decorative. */}
-            <div className="flex flex-col items-center text-[var(--text-secondary)] opacity-50 hover:opacity-100 transition-opacity mt-3 pointer-events-auto">
+            <div data-part className="flex flex-col items-center text-[var(--text-secondary)] opacity-50 hover:opacity-100 transition-opacity mt-3 pointer-events-auto">
               <span className="text-[10px] tracking-[0.3em] uppercase font-semibold mb-2">Discover</span>
               <div className="w-px h-6 bg-gradient-to-b from-white/40 to-transparent" />
             </div>
@@ -67,12 +104,12 @@ export default function LandingPage() {
       <section className="relative px-4 py-32 overflow-hidden border-y border-white/[0.02] bg-white/[0.01]">
         <div className="absolute inset-0 bg-gradient-to-b from-transparent via-purple-900/5 to-transparent backdrop-blur-[2px]" />
         <div className="max-w-4xl mx-auto text-center relative z-10">
-          <p className="text-3xl md:text-5xl font-light leading-tight tracking-tight text-white/90">
+          <p data-part className="text-3xl md:text-5xl font-light leading-tight tracking-tight text-white/90">
             <span className="text-purple-400 font-serif mr-4 opacity-40">&ldquo;</span>
             I am not alone, I am not failing, and I can still move forward.
             <span className="text-purple-400 font-serif ml-4 opacity-40">&rdquo;</span>
           </p>
-          <p className="mt-10 text-xs tracking-[0.3em] text-[var(--text-muted)] uppercase font-semibold">
+          <p data-part className="mt-10 text-xs tracking-[0.3em] text-[var(--text-muted)] uppercase font-semibold">
             What you should feel after every interaction
           </p>
         </div>
@@ -82,10 +119,10 @@ export default function LandingPage() {
       <section id="features" className="px-4 py-32 relative">
         <div className="max-w-6xl mx-auto relative z-10">
           <div className="text-center mb-24">
-            <h2 className="text-4xl md:text-5xl lg:text-6xl font-extrabold mb-6 tracking-tighter text-transparent bg-clip-text bg-gradient-to-b from-white to-white/60">
+            <h2 data-part className="text-4xl md:text-5xl lg:text-6xl font-extrabold mb-6 tracking-tighter text-transparent bg-clip-text bg-gradient-to-b from-white to-white/60">
               A Chief of Staff for Your Life
             </h2>
-            <p className="text-lg md:text-xl text-[var(--text-secondary)] max-w-3xl mx-auto font-light leading-relaxed tracking-wide">
+            <p data-part className="text-lg md:text-xl text-[var(--text-secondary)] max-w-3xl mx-auto font-light leading-relaxed tracking-wide">
               PlannrAI sees the full context, tracks reality honestly, anticipates friction,
               and suggests strategies — but never takes control.
             </p>
@@ -136,7 +173,7 @@ export default function LandingPage() {
       <section className="px-4 py-32 relative overflow-hidden">
         <div className="absolute inset-0 bg-white/[0.01] backdrop-blur-3xl border-t border-white/[0.02]" />
         <div className="max-w-6xl mx-auto relative z-10">
-          <h2 className="text-4xl md:text-5xl font-extrabold text-center mb-20 tracking-tighter text-white/90">
+          <h2 data-part className="text-4xl md:text-5xl font-extrabold text-center mb-20 tracking-tighter text-white/90">
             The Protocol
           </h2>
 
@@ -156,7 +193,7 @@ export default function LandingPage() {
         {/* Glow behind CTA - Removed expensive blur-[120px] filter in favor of hardware-friendly radial gradient */}
         <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[80vw] h-[80vw] max-w-[600px] max-h-[600px] bg-[radial-gradient(circle,rgba(147,51,234,0.15)_0%,transparent_60%)] rounded-full pointer-events-none" />
         
-        <div className="max-w-3xl mx-auto text-center relative z-10 p-12 md:p-16 rounded-[3rem] bg-white/[0.02] border border-white/[0.05] backdrop-blur-2xl shadow-2xl">
+        <div data-part className="max-w-3xl mx-auto text-center relative z-10 p-12 md:p-16 rounded-[3rem] bg-white/[0.02] border border-white/[0.05] backdrop-blur-2xl shadow-2xl">
           <h2 className="text-4xl md:text-5xl font-extrabold mb-6 tracking-tighter text-white">
             Ready to feel supported?
           </h2>
@@ -164,16 +201,16 @@ export default function LandingPage() {
             No credit card. No complicated setup. Just an intelligent companion that has your back.
           </p>
           <div className="flex justify-center">
-            <LiquidGlassButton href="/login" size="lg" className="px-10 text-lg">
+            <GetStarted className="px-10 text-lg">
               Initialize PlannrAI
               <ArrowRight className="w-5 h-5 ml-2 opacity-70" />
-            </LiquidGlassButton>
+            </GetStarted>
           </div>
         </div>
       </section>
 
       {/* Footer */}
-      <footer className="px-4 py-10 border-t border-white/10 relative z-10 bg-black/40 backdrop-blur-lg">
+      <footer data-part className="px-4 py-10 border-t border-white/10 relative z-10 bg-black/40 backdrop-blur-lg">
         <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="flex flex-col items-center md:items-start gap-2">
             <div className="flex items-center gap-2">
@@ -211,7 +248,7 @@ function FeatureCard({
   color: string;
 }) {
   return (
-    <div className="p-8 md:p-10 rounded-[2rem] bg-white/[0.02] backdrop-blur-2xl border border-white/[0.05] hover:border-white/[0.1] hover:bg-white/[0.04] transition-all duration-500 relative overflow-hidden group">
+    <div data-part className="p-8 md:p-10 rounded-[2rem] bg-white/[0.02] backdrop-blur-2xl border border-white/[0.05] hover:border-white/[0.1] hover:bg-white/[0.04] transition-all duration-500 relative overflow-hidden group">
       {/* Dynamic gradient background on hover */}
       <div className={`absolute inset-0 bg-gradient-to-br ${color} opacity-0 group-hover:opacity-[0.03] transition-opacity duration-700`} />
       

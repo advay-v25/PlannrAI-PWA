@@ -79,7 +79,7 @@ export const POST = secureApiRoute(
     async (context, body) => {
         const validation = validateRequiredFields(body, ['goal_id']);
         if (!validation.valid) {
-            return apiError(`Missing required fields: ${validation.missing.join(', ')}`);
+            return apiError(`Missing required fields: ${validation.missing.join(', ')}`, 400);
         }
 
         const { goal_id, regenerate } = body as { goal_id: string; regenerate?: boolean };
@@ -116,7 +116,8 @@ export const POST = secureApiRoute(
             await supabase
                 .from('goals')
                 .update({ ai_routine: staticInterpretation })
-                .eq('id', goal_id);
+                .eq('id', goal_id)
+                .eq('user_id', context.userId);
 
             return apiSuccess({
                 interpretation: staticInterpretation,
@@ -169,7 +170,8 @@ Non-negotiables: ${(goal.non_negotiables || []).join(', ') || 'None specified'}
                 await supabase
                     .from('goals')
                     .update({ ai_routine: interpretation })
-                    .eq('id', goal_id);
+                    .eq('id', goal_id)
+                    .eq('user_id', context.userId);
 
                 // Auto-create habit stacks if suggested
                 if (interpretation.habit_suggestions?.length > 0) {
@@ -204,7 +206,8 @@ Non-negotiables: ${(goal.non_negotiables || []).join(', ') || 'None specified'}
             await supabase
                 .from('goals')
                 .update({ ai_routine: staticInterpretation })
-                .eq('id', goal_id);
+                .eq('id', goal_id)
+                .eq('user_id', context.userId);
 
             return apiSuccess({
                 interpretation: staticInterpretation,

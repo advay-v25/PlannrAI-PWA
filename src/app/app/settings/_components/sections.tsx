@@ -144,7 +144,7 @@ function AccountSection({
                 <InfoRow label="Version" value="v2.0.0" />
                 <InfoRow label="Plan" value="Beta (Free)" />
                 <InfoRow label="Coach" value={coachName} />
-                <InfoRow label="Data" value="Supabase (encrypted)" icon={<Shield className="w-3 h-3 text-[var(--color-success)]" />} />
+                <InfoRow label="Data" value="Encrypted in transit and at rest" icon={<Shield className="w-3 h-3 text-[var(--color-success)]" />} />
             </div>
 
             {/* Set Password (for Google-only users) */}
@@ -452,6 +452,7 @@ function DataPrivacySection({
                             </div>
                         </div>
                         <Switch
+                            aria-label="Notifications"
                             checked={notifChecked}
                             disabled={notifPermission === 'denied' || isTogglingNotif}
                             onCheckedChange={handleNotifToggle}
@@ -474,7 +475,7 @@ function DataPrivacySection({
                     <button
                         onClick={handleExport}
                         disabled={isExporting}
-                        className="px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-500/15 text-blue-400
+                        className="px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-500/15 text-blue-800 dark:text-blue-400
                             hover:bg-blue-500/25 disabled:opacity-50 transition-all flex items-center gap-1.5"
                     >
                         <BusyLabel isBusy={isExporting} busy="Starting…"><Download className="w-3 h-3" /> Download</BusyLabel>

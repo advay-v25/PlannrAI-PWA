@@ -36,6 +36,7 @@ export function fakeSupabase(tables: Record<string, Row[]>, columns: Record<stri
         let payload: any;
         let error: { message: string } | null = null;
         let limit = Infinity;
+        let offset = 0;
         let single = false;
         let upsertKeys: string[] | null = null;
 
@@ -70,7 +71,7 @@ export function fakeSupabase(tables: Record<string, Row[]>, columns: Record<stri
                     return (a[column] < b[column] ? -1 : 1) * (ascending ? 1 : -1);
                 }
                 return 0;
-            }).slice(0, limit);
+            }).slice(offset, offset + limit);
             // Copies, like a real response: callers may change what they get back
             const data = structuredClone(result);
             return { data: single ? data[0] ?? null : data, error: null, count: data.length };
@@ -137,6 +138,7 @@ export function fakeSupabase(tables: Record<string, Row[]>, columns: Record<stri
                 return query;
             },
             limit(n: number) { limit = n; return query; },
+            range(from: number, to: number) { offset = from; limit = to - from + 1; return query; },
             single() { single = true; return query; },
             maybeSingle() { single = true; return query; },
             then: (resolve: any, reject: any) => Promise.resolve().then(run).then(resolve, reject),

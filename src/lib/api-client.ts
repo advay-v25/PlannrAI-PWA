@@ -1,3 +1,5 @@
+import { changedAtAddress } from '@/lib/ahead';
+import { inTurn } from '@/lib/in-turn';
 import { createClient } from '@/lib/supabase/client';
 import type { ChannelType, AIResponse, Patch } from '@/lib/ai/schemas';
 import type { HabitStack, ScheduleBlock, Goal, BlockStatus, Commitment } from '@/types/database';
@@ -36,6 +38,14 @@ const MAX_RETRIES = 1; // Only 1 retry to avoid cascading abort waits
  * next component that forgets to memoise its effect.
  */
 const inFlightGets = new Map<string, { answer: Promise<any>; since: number }>();
+/** Something was changed. What was asked before that may hold the old data, so nobody joins it any more. */
+const change = <T,>(endpoint: string, send: () => Promise<T>, hurry?: boolean) => {
+    changedAtAddress(endpoint);
+    return inTurn(endpoint, send, hurry).finally(() => {
+        inFlightGets.clear();
+        changedAtAddress(endpoint);
+    });
+};
 /** One that takes longer may never answer. Whoever asks again then ("Try again") gets a new request. */
 const SHARED_FOR = 10_000;
 
@@ -85,6 +95,17 @@ async function fetchWithTimeout(resource: RequestInfo, options: RequestInit & { 
         clearTimeout(id);
         throw e;
     }
+}
+
+/** The server does not know this person any more, and neither does the browser: trying again will not help, so say what does. */
+async function saySignedOut() {
+    if (typeof window === 'undefined' || !window.location?.pathname.startsWith('/app')) return;
+    const { data } = await createClient().auth.getSession();
+    if (data.session) return;
+    const { toast } = await import('sonner');
+    toast.error('You are signed out. What you change now is not saved.', {
+        id: 'signed-out', duration: Infinity, action: { label: 'Sign in', onClick: () => window.location.assign('/login') },
+    });
 }
 
 export const apiClient = {
@@ -179,6 +200,7 @@ export const apiClient = {
                             continue;
                         }
                     }
+                    if (response.status === 401) void saySignedOut();
                     if (response.status >= 400 && response.status < 500) {
                         // Client error - do not retry
                         if (throwOnError) {
@@ -244,6 +266,9 @@ export const apiClient = {
                     return data;
                 } catch (e) {
                     console.error(`[apiClient] JSON Parse Failed for ${endpoint}:`, e);
+                    // Half an answer, or none. For a page that is not "there is nothing": ask once more, and then say so.
+                    // A change was made by then, and must not be made twice.
+                    if (mayRepeat) throw Object.assign(new Error('The answer did not arrive whole.'), { isServerError: true });
                     return {} as T;
                 }
 
@@ -287,27 +312,27 @@ export const apiClient = {
     },
 
     async post<T>(endpoint: string, body: any, options?: ApiOptions) {
-        return this.fetch<T>(endpoint, {
+        return change(endpoint, () => this.fetch<T>(endpoint, {
             ...options,
             method: 'POST',
             body: JSON.stringify(body)
-        });
+        }), options?.keepalive);
     },
 
     async put<T>(endpoint: string, body: any, options?: ApiOptions) {
-        return this.fetch<T>(endpoint, {
+        return change(endpoint, () => this.fetch<T>(endpoint, {
             ...options,
             method: 'PUT',
             body: JSON.stringify(body)
-        });
+        }), options?.keepalive);
     },
 
     async delete<T>(endpoint: string, body?: any, options?: ApiOptions) {
-        return this.fetch<T>(endpoint, {
+        return change(endpoint, () => this.fetch<T>(endpoint, {
             ...options,
             method: 'DELETE',
             body: body ? JSON.stringify(body) : undefined
-        });
+        }), options?.keepalive);
     },
 
     // Unified AI & Patch Pipeline
@@ -361,11 +386,11 @@ export const apiClient = {
             updateBlock: (id: string, updates: Record<string, any>) =>
                 this.post('/api/patch/apply', {
                     source: 'manual',
-                    patch: { ops: [{ op: 'update_event', event_id: id, fields: { ...updates, is_locked: updates.is_locked ?? true } }] }
+                    patch: { ops: [{ op: 'update_event', event_id: id, fields: updates }] }
                 }),
 
             moveBlock: (id: string, newDate: string, newStart: string, newEnd: string, resolution_strategy?: string) =>
-                this.post('/api/calendar/move-block', { block_id: id, new_date: newDate, new_start_time: newStart, new_end_time: newEnd, resolution_strategy }),
+                this.post<{ success: boolean; undo_token?: string | null }>('/api/calendar/move-block', { block_id: id, new_date: newDate, new_start_time: newStart, new_end_time: newEnd, resolution_strategy }),
 
             deleteBlock: (id: string) =>
                 this.post('/api/patch/apply', {

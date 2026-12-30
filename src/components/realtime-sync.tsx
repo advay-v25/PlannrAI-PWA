@@ -3,6 +3,7 @@
 import { useEffect, useMemo } from 'react';
 import { useUserStore, useGoalsStore, useHabitStacksStore } from '@/stores';
 import { createClient } from '@/lib/supabase/client';
+import { asking, keepAhead } from '@/lib/ahead';
 import { apiClient } from '@/lib/api-client';
 import { toast } from 'sonner';
 import { dispatchAppEvent } from '@/lib/events';
@@ -26,8 +27,11 @@ export function RealtimeSync() {
             // Re-inflate graph state automatically to ensure Coach Hub / Sidebar has full context
             const goalsStore = useGoalsStore.getState();
             if (goalsStore.goals.length === 0) {
+                const asked = asking('goals');
                 apiClient.get('/api/goals').then((data: any) => {
-                    if (data?.goals) goalsStore.setGoals(data.goals);
+                    if (!data?.goals) return;
+                    goalsStore.setGoals(data.goals);
+                    keepAhead('goals', { goals: data.goals, capacity: data.capacity ?? null }, asked);
                 }).catch(console.error);
             }
             const stacksStore = useHabitStacksStore.getState();

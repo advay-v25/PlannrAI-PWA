@@ -1,18 +1,45 @@
 import { secureApiRoute, apiError } from '@/lib/security/api-protection';
 import { NextResponse } from 'next/server';
 
+const PAGE = 1000;
+/** No such table or column in this database: there is nothing of the user in it. */
+const NOT_HERE = ['42P01', '42703', 'PGRST205', 'PGRST204'];
+/** The other tables with something the user wrote, did or was told. */
+const OTHER_TABLES = [
+    'daily_logs', 'block_logs', 'block_completions', 'user_context', 'brain_dumps', 'brain_dump_entries', 'brain_dump_extractions',
+    'inbox_items', 'intervention_logs', 'behavior_patterns', 'streaks', 'daily_stats', 'coach_learned_preferences', 'coach_conversation_summaries',
+];
+
 export const GET = secureApiRoute(
     async (context) => {
         const { userId, supabase } = context;
 
+        const missing: string[] = [];
+        // The database hands out at most 1000 rows at a time
         const safeQuery = async (table: string) => {
-            try {
-                const { data, error } = await supabase.from(table).select('*').eq('user_id', userId);
-                if (error) return [];
-                return data || [];
-            } catch {
-                return [];
+            const rows: any[] = [];
+            for (let from = 0; ; from += PAGE) {
+                const read = () => supabase.from(table).select('*').eq('user_id', userId);
+                let { data, error } = await read().order('id').range(from, from + PAGE - 1);
+                // A table with one row for each user has no id to sort by
+                if (error?.code === '42703') ({ data, error } = await read());
+                if (error && NOT_HERE.includes(error.code)) return rows;
+                if (error) {
+                    console.error(`[Export] Could not read ${table}: ${error.message}`);
+                    missing.push(table);
+                    return rows;
+                }
+                rows.push(...(data || []));
+                if ((data || []).length < PAGE) return rows;
             }
+        };
+        const one = async (table: string, key: string) => {
+            const { data, error } = await supabase.from(table).select('*').eq(key, userId).maybeSingle();
+            if (error && !NOT_HERE.includes(error.code)) {
+                console.error(`[Export] Could not read ${table}: ${error.message}`);
+                missing.push(table);
+            }
+            return data;
         };
 
         const [
@@ -36,8 +63,8 @@ export const GET = secureApiRoute(
             milestones,
             personalRules,
         ] = await Promise.all([
-            supabase.from('profiles').select('*').eq('id', userId).single().then(r => r.data),
-            supabase.from('profile_preferences').select('*').eq('user_id', userId).single().then(r => r.data),
+            one('profiles', 'id'),
+            one('profile_preferences', 'user_id'),
             safeQuery('goals'),
             safeQuery('schedule_blocks'),
             safeQuery('commitments'),
@@ -45,7 +72,7 @@ export const GET = secureApiRoute(
             safeQuery('habit_logs'),
             safeQuery('todo_lists'),
             safeQuery('todos'),
-            supabase.from('user_states').select('*').eq('user_id', userId).single().then(r => r.data),
+            one('user_states', 'user_id'),
             // AI conversations, messages, and learned memory — previously omitted
             // despite the "Download all your data" promise in Settings, and
             // despite the privacy policy stating this content isn't retained.
@@ -59,6 +86,9 @@ export const GET = secureApiRoute(
             safeQuery('milestones'),
             safeQuery('personal_rules'),
         ]);
+        const others = Object.fromEntries(await Promise.all(OTHER_TABLES.map(async table => [table, await safeQuery(table)])));
+        // A copy with holes in it looks like a whole one
+        if (missing.length > 0) return apiError('Your data could not be read completely. Please try again.', 500);
 
         const exportData = {
             exported_at: new Date().toISOString(),
@@ -83,6 +113,7 @@ export const GET = secureApiRoute(
             behavior_events: behaviorEvents,
             milestones,
             personal_rules: personalRules,
+            ...others,
         };
 
         const jsonString = JSON.stringify(exportData, null, 2);

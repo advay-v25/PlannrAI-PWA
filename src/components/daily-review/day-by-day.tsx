@@ -11,7 +11,7 @@ const summary = ({ empty, total, done }: Day) =>
 
 /** Each name once, unless what is in front of it differs: two goals can have the same name. */
 const missedOn = ({ losses }: Day) =>
-    [...new Map(losses.map(l => [JSON.stringify([l.title, l.importance, l.pillar]), l])).values()];
+    [...new Map(losses.map(l => [JSON.stringify([l.title, l.importance, l.pillar, !!l.movedTo]), l])).values()];
 
 /** The days a week is made of, each with a way to its own review. */
 export function DayByDay({ days }: { days: Day[] }) {
@@ -28,8 +28,8 @@ export function DayByDay({ days }: { days: Day[] }) {
                                 <span className="block text-sm text-[var(--text-primary)]"><strong>{day.weekday}</strong>, {summary(day)}</span>
                                 {missed.length > 0 && (
                                     <span className="block text-sm text-[var(--text-secondary)] break-words">
-                                        Missed: {missed.map(({ title, importance, pillar }, i) => (
-                                            <Fragment key={i}>{i > 0 && ', '}<NameWithPriority importance={importance} pillar={pillar}>{title}</NameWithPriority></Fragment>
+                                        Missed: {missed.map(({ title, importance, pillar, movedTo }, i) => (
+                                            <Fragment key={i}>{i > 0 && ', '}<NameWithPriority importance={importance} pillar={pillar}>{title}</NameWithPriority>{movedTo && ' (moved)'}</Fragment>
                                         ))}
                                     </span>
                                 )}

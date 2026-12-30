@@ -1,6 +1,5 @@
 import { fakeSupabase } from '@/test-utils/fake-supabase';
 import { columnsByTable } from '@/test-utils/schema';
-import { NO_ROOM } from '@/lib/calendar/rescheduled';
 import { writeWeek, type WriteWeekOptions } from '../week-writer';
 
 /** Prompt 72: what was rescheduled is still there after the week has been planned. */
@@ -95,7 +94,7 @@ it('the whole week is full: removed, and reported', async () => {
     const db = setup([moved('Reading', TUE, '09:00', '10:00')]);
     const result = await plan(db, WEEK.map(d => busy(d)));
     expect(db.tables.schedule_blocks).toHaveLength(7);
-    expect(result.skipped).toEqual([{ title: 'Reading', date: TUE, start_time: '09:00:00', reason: NO_ROOM }]);
+    expect(result.skipped).toEqual([{ title: 'Reading', date: TUE, start_time: '09:00:00', reason: expect.any(String), code: 'no_room' }]);
     expect(result.removed).toBe(1);
 });
 
@@ -164,8 +163,8 @@ it('finding a place fails: it stays where it is', async () => {
     expect(result).toMatchObject({ added: 1, skipped: [] });
 });
 
-it('a locked one is left alone, as before', async () => {
+it('a locked one is left alone, as before, and what was planned there goes next to it', async () => {
     const db = setup([moved('Gym', TUE, '09:00', '10:00', { is_locked: true })]);
     await plan(db, [draft('Reading', TUE, '09:00', '10:00')]);
-    expect(calendar(db)).toEqual(['Gym 22 09:00-10:00']);
+    expect(calendar(db)).toEqual(['Gym 22 09:00-10:00', 'Reading 22 10:15-11:15']);
 });

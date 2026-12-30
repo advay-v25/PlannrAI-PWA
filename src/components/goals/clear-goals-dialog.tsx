@@ -1,5 +1,6 @@
 'use client';
 
+import { useEscape } from '@/hooks/use-escape';
 import { getUserToday } from '@/lib/timezone';
 import { useState } from 'react';
 import { motion } from 'framer-motion';
@@ -12,6 +13,7 @@ import { useGoalsStore } from '@/stores';
 type ClearMode = 'archive' | 'pause' | 'delete';
 
 export function ClearGoalsDialog({ onClose }: { onClose: () => void }) {
+    useEscape(onClose);
     const supabase = createClient();
     const { goals, setGoals } = useGoalsStore();
     const [mode, setMode] = useState<ClearMode>('archive');

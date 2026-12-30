@@ -20,7 +20,7 @@ export const POST = secureApiRoute(
                 return {
                     // The last 20 are enough
                     dismissed_suggestions: dismissed.includes(suggestion_id) ? dismissed : [...dismissed, suggestion_id].slice(-20),
-                    ...(suggestion_id === 'settings-sync-needed' ? { needs_rescheduling: false } : {}),
+                    ...(String(suggestion_id).startsWith('settings-sync') ? { needs_rescheduling: false } : {}),
                 };
             });
             if (error) throw new Error(error);

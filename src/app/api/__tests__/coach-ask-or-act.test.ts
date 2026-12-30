@@ -61,17 +61,17 @@ afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); });
 
 describe('8a: the destination is used', () => {
     it.each([
-        ['move gym to 19:00 today', `${TODAY} 19:00`, "Done. Gym's at 19:00 today."],
-        ['move gym to tomorrow at 9am', `${TOMORROW} 09:00`, "Done. Gym's at 09:00 tomorrow."],
-        ['move gym to 19:00', `${TODAY} 19:00`, "Done. Gym's at 19:00 today."],
-        ['move gym to 6', `${TODAY} 18:00`, "Done. Gym's at 18:00 today."],
-        ['reschedule my gym to 10am', `${TOMORROW} 10:00`, "Done. Gym's at 10:00 tomorrow."], // 10:00 has passed
-        ['move gym to tomorrow', `${TOMORROW} 14:00`, "Done. Gym's at 14:00 tomorrow."],
-        ['can you push gym to Saturday evening please', '2026-12-26 18:00', "Done. Gym's at 18:00 on Saturday."],
-        ['push gym back an hour', `${TODAY} 15:00`, "Done. Gym's at 15:00 today."],
-        ['move gym after reading', `${TODAY} 21:00`, "Done. Gym's at 21:00 today."],
-        ['move my 2pm to 5pm', `${TODAY} 17:00`, "Done. Gym's at 17:00 today."],
-        ['put gym at 5pm', `${TODAY} 17:00`, "Done. Gym's at 17:00 today."],
+        ['move gym to 19:00 today', `${TODAY} 19:00`, "Done. I moved Gym from 14:00 to 19:00 today."],
+        ['move gym to tomorrow at 9am', `${TOMORROW} 09:00`, "Done. I moved Gym from today 14:00 to tomorrow, 09:00."],
+        ['move gym to 19:00', `${TODAY} 19:00`, "Done. I moved Gym from 14:00 to 19:00 today."],
+        ['move gym to 6', `${TODAY} 18:00`, "Done. I moved Gym from 14:00 to 18:00 today."],
+        ['reschedule my gym to 10am', `${TOMORROW} 10:00`, "Done. I moved Gym from today 14:00 to tomorrow, 10:00."], // 10:00 has passed
+        ['move gym to tomorrow', `${TOMORROW} 14:00`, "Done. I moved Gym from today 14:00 to tomorrow, 14:00."],
+        ['can you push gym to Saturday evening please', '2026-12-26 18:00', "Done. I moved Gym from today 14:00 to Saturday, 18:00."],
+        ['push gym back an hour', `${TODAY} 15:00`, "Done. I moved Gym from 14:00 to 15:00 today."],
+        ['move gym after reading', `${TODAY} 21:00`, "Done. I moved Gym from 14:00 to 21:00 today."],
+        ['move my 2pm to 5pm', `${TODAY} 17:00`, "Done. I moved Gym from 14:00 to 17:00 today."],
+        ['put gym at 5pm', `${TODAY} 17:00`, "Done. I moved Gym from 14:00 to 17:00 today."],
     ])('%s', async (line, expected, said) => {
         const db = setup();
         const res = await talk(db, line);
@@ -86,7 +86,7 @@ describe('8a: the destination is used', () => {
         const db = setup([...gymAndReading().slice(0, 1), dinner()]);
         expect(text(await talk(db, 'move gym to 19:00'))).toBe("Dinner's at 19:00. Does 20:00 work?");
         expect(where(db, 'Gym')).toBe(`${TODAY} 14:00`);
-        expect(text(await talk(db, 'yes'))).toBe("Done. Gym's at 20:00 today.");
+        expect(text(await talk(db, 'yes'))).toBe("Done. I moved Gym from 14:00 to 20:00 today.");
         expect(questions(db)).toBe(1);
     });
 });
@@ -178,7 +178,7 @@ describe('8c, 8d: act or ask', () => {
         ['remind me to call mom', 'Added Call mom to your list.'],
         ['mark gym as done', "Nice. Gym's done."],
         ['I finished gym', "Nice. Gym's done."],
-        ['replace reading with gym', "Done. Gym's at 20:00 today, and Reading is off."],
+        ['replace reading with gym', "Done. I moved Gym from 14:00 to 20:00 today, and Reading is off."],
     ])('%s', async (line, said) => {
         const db = setup();
         const before = structuredClone(db.tables.schedule_blocks);
@@ -221,7 +221,7 @@ describe('the model is held to the same rules', () => {
     it('acts when it was asked for exactly that', async () => {
         const db = setup();
         model('move_block', does(move('Gym', '17:00', '18:00')));
-        expect(text(await talk(db, 'I think gym would be nicer around 5'))).toBe("Done. Gym's at 17:00 today.");
+        expect(text(await talk(db, 'I think gym would be nicer around 5'))).toBe("Done. I moved Gym from 14:00 to 17:00 today.");
     });
 
     it('has to ask before touching something nobody mentioned', async () => {
@@ -305,7 +305,7 @@ describe('8f: one suggestion, after the task, when there is a pattern', () => {
         })),
     });
     const morning = () => [block('Gym', '08:00', '09:00', { date: TOMORROW }), block('Reading', '09:00', '10:00', { date: TOMORROW })];
-    const IDEA = "Done. Gym's at 18:00 tomorrow. That's the third morning Gym you've moved. Want it in the evenings from now on?";
+    const IDEA = "Done. I moved Gym from 08:00 to 18:00 tomorrow. That's the third morning Gym you've moved. Want it in the evenings from now on?";
 
     it('is made, and accepted', async () => {
         const db = setup(morning(), history(['2026-12-21', '2026-12-22']));
@@ -318,10 +318,10 @@ describe('8f: one suggestion, after the task, when there is a pattern', () => {
 
     it('is not made on two, nor again within a week, nor twice a day', async () => {
         const said = async (db: any) => text(await talk(db, 'move gym to tomorrow at 18:00'));
-        expect(await said(setup(morning(), history(['2026-12-22'])))).toBe("Done. Gym's at 18:00 tomorrow.");
-        expect(await said(setup(morning(), history(['2026-12-21', '2026-12-22'], 'gym')))).toBe("Done. Gym's at 18:00 tomorrow.");
+        expect(await said(setup(morning(), history(['2026-12-22'])))).toBe("Done. I moved Gym from 08:00 to 18:00 tomorrow.");
+        expect(await said(setup(morning(), history(['2026-12-21', '2026-12-22'], 'gym')))).toBe("Done. I moved Gym from 08:00 to 18:00 tomorrow.");
         const db = setup(morning(), history(['2026-12-21', '2026-12-22']));
         await talk(db, 'move gym to tomorrow at 18:00', 'no', 'undo that');
-        expect(await said(db)).toBe("Done. Gym's at 18:00 tomorrow.");
+        expect(await said(db)).toBe("Done. I moved Gym from 08:00 to 18:00 tomorrow.");
     });
 });

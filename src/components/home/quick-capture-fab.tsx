@@ -4,10 +4,12 @@ import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Target, CheckSquare, FileText } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import { useEscape } from '@/hooks/use-escape';
 
 export function QuickCaptureFAB() {
     const [isOpen, setIsOpen] = useState(false);
     const router = useRouter();
+    useEscape(() => setIsOpen(false), isOpen);
 
     const actions = [
         { icon: <Target size={20} />, label: 'Goal', onClick: () => { router.push('/app/goals'); setIsOpen(false); } },
@@ -16,7 +18,8 @@ export function QuickCaptureFAB() {
     ];
 
     return (
-        <div 
+        <div
+            data-land
             className="fixed bottom-[calc(var(--home-bar-top)+12px)] right-4 md:bottom-10 md:right-10 z-[100]"
         >
             <AnimatePresence>
@@ -48,12 +51,12 @@ export function QuickCaptureFAB() {
                 )}
             </AnimatePresence>
 
-            <button
+            <button aria-label="Add" aria-expanded={isOpen}
                 onClick={() => setIsOpen(!isOpen)}
                 className={`p-4 rounded-full shadow-lg transition-all flex items-center justify-center
                     ${isOpen 
                         ? 'bg-[var(--glass-bg-elevated)] border border-[var(--glass-border)] text-[var(--text-primary)] rotate-45' 
-                        : 'bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white hover:scale-105'
+                        : 'bg-[var(--color-primary-fill)] hover:bg-[var(--color-primary-fill-hover)] dark:hover:bg-[var(--color-primary-hover)] text-white hover:scale-105'
                     }`}
             >
                 <Plus size={24} strokeWidth={2.5} />

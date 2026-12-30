@@ -1,3 +1,4 @@
+import { useEscape } from '@/hooks/use-escape';
 import { BusyLabel } from '@/components/ui/busy-label';
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -50,6 +51,7 @@ interface GoalStrategy {
 }
 
 export function GoalStrategyWizard({ goal, isOpen, onClose, onStrategyApplied }: GoalStrategyWizardProps) {
+    useEscape(onClose, isOpen);
     const { showToast } = useToast();
     const [step, setStep] = useState<WizardStep>('intro');
 
@@ -99,7 +101,7 @@ export function GoalStrategyWizard({ goal, isOpen, onClose, onStrategyApplied }:
                 <div className="flex justify-between items-center mb-6 max-md:mb-3">
                     <div className="flex items-center gap-2">
                         {step === 'review' && (
-                            <button onClick={() => setStep('intro')} className="p-1 hover:bg-[var(--glass-bg)] dark:hover:bg-white/10 rounded-full mr-1">
+                            <button aria-label="Back" onClick={() => setStep('intro')} className="p-1 hover:bg-[var(--glass-bg)] dark:hover:bg-white/10 rounded-full mr-1">
                                 <ChevronLeft className="w-4 h-4" />
                             </button>
                         )}
@@ -108,7 +110,7 @@ export function GoalStrategyWizard({ goal, isOpen, onClose, onStrategyApplied }:
                             Expert Strategist
                         </h2>
                     </div>
-                    <button onClick={onClose} className="p-2 hover:bg-[var(--glass-bg)] dark:hover:bg-white/10 rounded-full transition-colors">
+                    <button aria-label="Close" onClick={onClose} className="p-2 hover:bg-[var(--glass-bg)] dark:hover:bg-white/10 rounded-full transition-colors">
                         <X className="w-5 h-5" />
                     </button>
                 </div>

@@ -43,15 +43,15 @@ export class AgentOrchestrator {
 
         // 1. Planner Agent
         const plannerOutput = await this.planner.run(userMessage, context);
-        console.log("compass Planner Decision:", plannerOutput);
+        console.log("compass Planner Decision:", plannerOutput.strategy);
 
         // 2. Regulator Agent
         const regulatorOutput = await this.regulator.run({ userMessage, plannerOutput }, context);
-        console.log("heart Regulator Decision:", regulatorOutput);
+        console.log("heart Regulator Decision made");
 
         // 3. Scheduler Agent
         const schedulerOutput = await this.scheduler.run({ planner: plannerOutput, regulator: regulatorOutput }, context);
-        console.log("calendar Scheduler Options:", schedulerOutput);
+        console.log("calendar Scheduler Options:", schedulerOutput.options.length);
 
         // 4. Validator Agent (Audit each option)
         const validations: ValidatorOutput[] = [];
@@ -59,7 +59,7 @@ export class AgentOrchestrator {
             const validation = await this.validator.run({ patch: option.patch, currentSchedule: context.currentSchedule || [] }, context);
             validations.push(validation);
         }
-        console.log("shield Validator Audit:", validations);
+        console.log("shield Validator Audit:", validations.length);
 
         // 5. Final Summary Generator (The Voice)
         const summaryPrompt = `

@@ -3,93 +3,62 @@
 import type { ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 
+const LINE = 'M 0 150 L 350 150 L 380 70 L 410 230 L 450 30 L 490 270 L 530 80 L 570 200 L 610 120 L 650 150 L 1000 150';
+const DRAWING = {
+    viewBox: '0 0 1000 300',
+    preserveAspectRatio: 'none',
+    className: 'w-full h-full overflow-visible drop-shadow-[0_0_30px_rgba(217,70,239,0.5)]',
+    fill: 'none',
+    strokeLinejoin: 'round',
+    strokeLinecap: 'round',
+} as const;
+
 /** What the weekly review shows until its numbers are there. */
 export function AnalyzingWeek({ message, children }: { message: string; children?: ReactNode }) {
     return (
         <motion.div
-            initial={{ opacity: 0, scale: 0.98, filter: 'blur(10px)' }}
-            animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
-            exit={{ opacity: 0, scale: 0.98, filter: 'blur(10px)' }}
+            initial={{ opacity: 0, scale: 0.98 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.98 }}
             className="w-full flex-1 flex flex-col items-center justify-center py-10 max-md:pt-0 md:py-20 relative"
         >
-            {/* The Premium Thick Heartbeat Path extending across the screen */}
-            <div className="relative z-10 w-full h-72 mb-16 max-md:h-40 max-md:mb-6 flex items-center justify-center pointer-events-none">
-                <div className="absolute left-1/2 -translate-x-1/2 w-[200vw] md:w-[100vw] h-full flex items-center justify-center">
-                    <svg className="w-full h-full overflow-visible drop-shadow-[0_0_30px_rgba(217,70,239,0.5)]" viewBox="0 0 1000 300" preserveAspectRatio="none">
+            {/* The heartbeat goes across the screen. The lit line is painted once and stands still: a window with
+                soft edges goes over it, and only that moves. How is in globals.css, under .heartbeat. */}
+            <div aria-hidden="true" className="relative z-10 w-full h-72 mb-16 max-md:h-40 max-md:mb-6 pointer-events-none">
+                <div className="heartbeat absolute left-1/2 -translate-x-1/2 w-[200vw] md:w-[100vw] h-full">
+                    <svg {...DRAWING}>
                         <defs>
-                            <linearGradient id="premium-pulse" x1="0" y1="0" x2="1" y2="0">
+                            <linearGradient id="heartbeat-colours" x1="0" y1="0" x2="1" y2="0">
                                 <stop offset="0%" stopColor="transparent" />
-                                <stop offset="30%" stopColor="#7c3aed" /> {/* violet-600 */}
-                                <stop offset="50%" stopColor="#d946ef" /> {/* fuchsia-500 */}
-                                <stop offset="70%" stopColor="#f472b6" /> {/* pink-400 */}
+                                <stop offset="30%" stopColor="#7c3aed" />
+                                <stop offset="50%" stopColor="#d946ef" />
+                                <stop offset="70%" stopColor="#f472b6" />
                                 <stop offset="100%" stopColor="transparent" />
                             </linearGradient>
-                            <filter id="ultra-glow" x="-50%" y="-50%" width="200%" height="200%">
-                                <feGaussianBlur stdDeviation="10" result="blur1" />
-                                <feGaussianBlur stdDeviation="24" result="blur2" />
+                            <filter id="heartbeat-glow" x="-50%" y="-50%" width="200%" height="200%">
+                                <feGaussianBlur stdDeviation="10" result="near" />
+                                <feGaussianBlur in="SourceGraphic" stdDeviation="24" result="far" />
                                 <feMerge>
-                                    <feMergeNode in="blur2" />
-                                    <feMergeNode in="blur1" />
+                                    <feMergeNode in="far" />
+                                    <feMergeNode in="near" />
                                     <feMergeNode in="SourceGraphic" />
                                 </feMerge>
                             </filter>
-                            <filter id="core-glow" x="-20%" y="-20%" width="140%" height="140%">
+                            <filter id="heartbeat-core" x="-20%" y="-20%" width="140%" height="140%">
                                 <feGaussianBlur stdDeviation="3" />
                             </filter>
                         </defs>
-                        
-                        {/* Thick Ambient Background Track */}
-                        <path 
-                            d="M 0 150 L 350 150 L 380 70 L 410 230 L 450 30 L 490 270 L 530 80 L 570 200 L 610 120 L 650 150 L 1000 150" 
-                            stroke="url(#premium-pulse)" 
-                            strokeWidth="16" 
-                            strokeOpacity="0.2"
-                            fill="none" 
-                            strokeLinejoin="round"
-                            strokeLinecap="round"
-                        />
-
-                        {/* Deep Glowing Aura Trail */}
-                        <motion.path 
-                            d="M 0 150 L 350 150 L 380 70 L 410 230 L 450 30 L 490 270 L 530 80 L 570 200 L 610 120 L 650 150 L 1000 150" 
-                            stroke="url(#premium-pulse)" 
-                            strokeWidth="24" 
-                            fill="none" 
-                            strokeLinejoin="round"
-                            strokeLinecap="round"
-                            filter="url(#ultra-glow)"
-                            initial={{ pathLength: 0.5, pathOffset: -0.5 }}
-                            animate={{ pathOffset: 1 }}
-                            transition={{ duration: 3.5, repeat: Infinity, ease: 'linear' }}
-                        />
-
-                        {/* The Thick Solid Colorful Tube */}
-                        <motion.path 
-                            d="M 0 150 L 350 150 L 380 70 L 410 230 L 450 30 L 490 270 L 530 80 L 570 200 L 610 120 L 650 150 L 1000 150" 
-                            stroke="url(#premium-pulse)" 
-                            strokeWidth="12" 
-                            fill="none" 
-                            strokeLinejoin="round"
-                            strokeLinecap="round"
-                            initial={{ pathLength: 0.35, pathOffset: -0.35 }}
-                            animate={{ pathOffset: 1.15 }}
-                            transition={{ duration: 3.5, repeat: Infinity, ease: 'linear' }}
-                        />
-
-                        {/* Bright White Volume Core */}
-                        <motion.path 
-                            d="M 0 150 L 350 150 L 380 70 L 410 230 L 450 30 L 490 270 L 530 80 L 570 200 L 610 120 L 650 150 L 1000 150" 
-                            stroke="#ffffff" 
-                            strokeWidth="4" 
-                            fill="none" 
-                            strokeLinejoin="round"
-                            strokeLinecap="round"
-                            filter="url(#core-glow)"
-                            initial={{ pathLength: 0.25, pathOffset: -0.25 }}
-                            animate={{ pathOffset: 1.25 }}
-                            transition={{ duration: 3.5, repeat: Infinity, ease: 'linear' }}
-                        />
+                        <path d={LINE} stroke="url(#heartbeat-colours)" strokeWidth="16" strokeOpacity="0.2" />
                     </svg>
+                    <div className="heartbeat-window">
+                        <div className="heartbeat-line">
+                            <svg {...DRAWING}>
+                                <path d={LINE} stroke="url(#heartbeat-colours)" strokeWidth="24" filter="url(#heartbeat-glow)" />
+                                <path d={LINE} stroke="url(#heartbeat-colours)" strokeWidth="12" />
+                                <path d={LINE} stroke="#ffffff" strokeWidth="4" filter="url(#heartbeat-core)" />
+                            </svg>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -103,9 +72,9 @@ export function AnalyzingWeek({ message, children }: { message: string; children
                     <AnimatePresence mode="wait">
                         <motion.p
                             key={message}
-                            initial={{ opacity: 0, y: 15, filter: 'blur(8px)' }}
-                            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                            exit={{ opacity: 0, y: -15, filter: 'blur(8px)' }}
+                            initial={{ opacity: 0, y: 15 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -15 }}
                             transition={{ duration: 0.5, ease: "easeOut" }}
                             className="text-lg md:text-xl font-bold text-purple-300/80 max-md:text-sm max-md:text-purple-800 max-md:dark:text-purple-300 tracking-wide"
                         >

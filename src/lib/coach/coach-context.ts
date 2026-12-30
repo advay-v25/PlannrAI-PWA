@@ -154,5 +154,5 @@ export async function saveCoachMessage(
     if (messageError) throw new Error(`Could not save the message: ${messageError.message}`);
 
     // 3. Touch Conversation
-    await orLog(supabase.from('coach_conversations').update({ last_message_at: new Date().toISOString() }).eq('id', conversationId), 'when the chat was last used');
+    await orLog(supabase.from('coach_conversations').update({ last_message_at: new Date().toISOString() }).eq('id', conversationId).eq('user_id', userId), 'when the chat was last used');
 }

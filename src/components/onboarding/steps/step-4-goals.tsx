@@ -114,7 +114,7 @@ export function Step4Goals() {
                                 <button
                                     key={i}
                                     onClick={() => addDraftGoal(t.title, false, t.minutes)}
-                                    className="px-5 py-2.5 rounded-full border border-[var(--glass-border)] bg-[var(--glass-bg-active)] hover:bg-[var(--color-primary)] hover:border-[var(--color-primary)] hover:text-white transition-all duration-300 text-sm font-semibold tracking-wide whitespace-nowrap shadow-sm hover:shadow-md hover:scale-105 active:scale-95"
+                                    className="px-5 py-2.5 rounded-full border border-[var(--glass-border)] bg-[var(--glass-bg-active)] hover:bg-[var(--color-primary-fill)] hover:border-[var(--color-primary)] hover:text-white transition-all duration-300 text-sm font-semibold tracking-wide whitespace-nowrap shadow-sm hover:shadow-md hover:scale-105 active:scale-95"
                                 >
                                     + {t.title}
                                 </button>
@@ -136,9 +136,10 @@ export function Step4Goals() {
                         </div>
                         <div className="w-full h-2 bg-[var(--glass-bg)] rounded-full overflow-hidden shadow-inner">
                             <motion.div 
-                                initial={{ width: 0 }}
-                                animate={{ width: `${calcPct}%` }}
-                                className={`h-full transition-all duration-700 ease-out rounded-full ${calcPct > 80 ? 'bg-orange-500 shadow-[0_0_15px_rgba(249,115,22,0.4)]' : 'bg-[var(--color-primary)] shadow-[0_0_15px_rgba(var(--color-primary-rgb),0.4)]'}`}
+                                initial={{ x: '-100%' }}
+                                animate={{ x: `${calcPct - 100}%` }}
+                                transition={{ duration: 0.8, ease: 'easeOut' }}
+                                className={`h-full transition-colors duration-700 ease-out rounded-full ${calcPct > 80 ? 'bg-orange-500 shadow-[0_0_15px_rgba(249,115,22,0.4)]' : 'bg-[var(--color-primary)] shadow-[0_0_15px_rgba(var(--color-primary-rgb),0.4)]'}`}
                             />
                         </div>
                         <p className="text-[9px] text-[var(--text-primary)]/30 mt-3 text-center uppercase tracking-[0.2em] font-medium italic">Based on an average 8h/day focused deep work capacity.</p>
@@ -179,10 +180,10 @@ export function Step4Goals() {
                                                     </div>
                                                 </div>
                                                 <div className="flex gap-2 max-md:gap-0 max-md:shrink-0 max-md:-mr-2">
-                                                    <button onClick={() => setEditingGoalIndex(i)} className="p-3 text-[var(--text-primary)]/30 hover:text-[var(--text-primary)] hover:bg-[var(--glass-bg)] rounded-2xl transition-all border border-transparent hover:border-[var(--glass-border)]">
+                                                    <button aria-label="Edit goal" onClick={() => setEditingGoalIndex(i)} className="p-3 text-[var(--text-primary)]/30 hover:text-[var(--text-primary)] hover:bg-[var(--glass-bg)] rounded-2xl transition-all border border-transparent hover:border-[var(--glass-border)]">
                                                         <Settings2 className="w-4 h-4" />
                                                     </button>
-                                                    <button onClick={() => removeGoal(i)} className="p-3 text-[var(--text-primary)]/30 hover:text-red-400 hover:bg-red-500/10 rounded-2xl transition-all border border-transparent hover:border-red-500/20">
+                                                    <button aria-label="Remove goal" onClick={() => removeGoal(i)} className="p-3 text-[var(--text-primary)]/30 hover:text-red-400 hover:bg-red-500/10 rounded-2xl transition-all border border-transparent hover:border-red-500/20">
                                                         <Trash2 className="w-4 h-4" />
                                                     </button>
                                                 </div>
@@ -191,8 +192,8 @@ export function Step4Goals() {
                                             <div className="space-y-6 max-md:space-y-3.5">
                                                 <div className="flex items-center justify-between">
                                                     <h4 className="text-[10px] font-black tracking-[0.2em] uppercase text-[var(--text-primary)]/40">Calibrating Goal</h4>
-                                                    <button onClick={() => setEditingGoalIndex(null)} className="p-1 text-[var(--text-primary)]/40 hover:text-[var(--text-primary)] transition-colors">
-                                                        <Trash2 className="w-4 h-4" onClick={(e) => { e.stopPropagation(); removeGoal(i); }} />
+                                                    <button aria-label="Remove goal" onClick={() => removeGoal(i)} className="p-1 text-[var(--text-primary)]/40 hover:text-[var(--text-primary)] transition-colors">
+                                                        <Trash2 className="w-4 h-4" />
                                                     </button>
                                                 </div>
 
@@ -245,7 +246,7 @@ export function Step4Goals() {
                                                                     key={e}
                                                                     onClick={() => updateGoal(i, { energy_demand: e })}
                                                                     className={`flex-1 text-[9px] font-black py-2 rounded-xl transition-all uppercase tracking-tighter ${goal.energy_demand === e
-                                                                        ? 'bg-[var(--color-primary)] text-white shadow-[0_0_15px_var(--color-primary-glow)]'
+                                                                        ? 'bg-[var(--color-primary-fill)] text-white shadow-[0_0_15px_var(--color-primary-glow)]'
                                                                         : 'text-[var(--text-primary)]/40 hover:text-[var(--text-primary)]'
                                                                     }`}
                                                                 >
@@ -262,7 +263,7 @@ export function Step4Goals() {
                                                                     key={p}
                                                                     onClick={() => updateGoal(i, { importance: p })}
                                                                     className={`flex-1 text-[9px] font-black py-2 rounded-xl transition-all uppercase tracking-tighter ${goal.importance === p
-                                                                        ? 'bg-[var(--color-primary)] text-white shadow-[0_0_15px_var(--color-primary-glow)]'
+                                                                        ? 'bg-[var(--color-primary-fill)] text-white shadow-[0_0_15px_var(--color-primary-glow)]'
                                                                         : 'text-[var(--text-primary)]/40 hover:text-[var(--text-primary)]'
                                                                     }`}
                                                                 >
@@ -304,7 +305,7 @@ export function Step4Goals() {
                                                 <button 
                                                     onClick={() => setEditingGoalIndex(null)} 
                                                     disabled={!goal.title} 
-                                                    className="w-full py-5 max-md:py-3 bg-[var(--color-primary)] text-white font-black text-xs tracking-[0.3em] uppercase rounded-2xl disabled:opacity-50 mt-4 hover:scale-[1.01] active:scale-95 transition-all shadow-xl hover:shadow-[0_0_30px_var(--color-primary-glow)]"
+                                                    className="w-full py-5 max-md:py-3 bg-[var(--color-primary-fill)] text-white font-black text-xs tracking-[0.3em] uppercase rounded-2xl disabled:opacity-50 mt-4 hover:scale-[1.01] active:scale-95 transition-all shadow-xl hover:shadow-[0_0_30px_var(--color-primary-glow)]"
                                                 >
                                                     SAVE CALIBRATION
                                                 </button>

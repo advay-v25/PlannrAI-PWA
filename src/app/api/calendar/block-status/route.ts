@@ -1,3 +1,4 @@
+import { isComplete } from '@/lib/chain/chain-service';
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { z } from 'zod';
 import { orLog } from '@/lib/or-log';
@@ -109,7 +110,7 @@ export const POST = secureApiRoute(
         }
 
         // 5. Update associated goal's completed minutes if needed
-        if (block.goal_id && currentStatus !== status && (status === 'done' || currentStatus === 'done')) {
+        if (block.goal_id && currentStatus !== status && isComplete({ status }) !== isComplete({ status: currentStatus })) {
             try {
                 // Calculate duration in minutes from the block's scheduled time
                 const [startH, startM] = (block.start_time || "00:00").split(':').map(Number);
@@ -117,8 +118,8 @@ export const POST = secureApiRoute(
                 let duration = (endH * 60 + endM) - (startH * 60 + startM);
                 if (duration < 0) duration += 24 * 60;
 
-                // If moving TO done, add duration. If moving FROM done, subtract duration.
-                const multiplier = status === 'done' ? 1 : -1;
+                // Done and partly done both count
+                const multiplier = isComplete({ status }) ? 1 : -1;
                 const change = duration * multiplier;
 
                 const { data: goal } = await supabase.from('goals').select('total_completed_minutes').eq('id', block.goal_id).eq('user_id', userId).single();

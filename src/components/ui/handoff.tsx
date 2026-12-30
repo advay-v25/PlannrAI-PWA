@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useReducer, useRef, type ReactNode } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { nextLoad, type Load, type LoadPhase } from '@/lib/loading';
 import { cn } from '@/lib/utils';
@@ -12,8 +12,12 @@ import { cn } from '@/lib/utils';
 let lastSeen = -Infinity;
 const seenJustNow = () => typeof performance !== 'undefined' && performance.now() - lastSeen < 100;
 
+/** Around what is only a picture of a page, such as a preview in the menu: nothing is being loaded, so nothing is timed, and its links fetch nothing ahead. */
+export const Still = createContext(false);
+
 /** For what cannot lie in a `Handoff`. Another `place` is something new that has to load. */
 export function useLoad(isLoading: boolean, hasFailed: boolean, place = '') {
+    const isStill = useContext(Still);
     const load = useRef<Load>({ phase: isLoading ? 'quiet' : 'done', since: 0 });
     const [, redraw] = useReducer((n: number) => n + 1, 0);
     const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -32,6 +36,7 @@ export function useLoad(isLoading: boolean, hasFailed: boolean, place = '') {
     const isFirst = useRef(true);
     const lastPlace = useRef(place);
     useLayoutEffect(() => {
+        if (isStill) return;
         news.current = { isLoading, hasFailed };
         again.current = step;
         if (lastPlace.current !== place) {
@@ -47,18 +52,18 @@ export function useLoad(isLoading: boolean, hasFailed: boolean, place = '') {
             }
         }
         step();
-    }, [isLoading, hasFailed, place, step]);
+    }, [isLoading, hasFailed, place, step, isStill]);
     useEffect(() => () => {
         clearTimeout(timer.current);
-        if (load.current.phase === 'shown') lastSeen = performance.now();
-    }, []);
+        if (load.current.phase === 'shown' && !isStill) lastSeen = performance.now();
+    }, [isStill]);
 
     const restart = () => {
         load.current = { phase: 'shown', since: performance.now() };
         redraw();
         step();
     };
-    return { phase: load.current.phase, restart };
+    return { phase: isStill ? (isLoading ? ('shown' as const) : ('done' as const)) : load.current.phase, restart };
 }
 
 /** The classes of a skeleton that is drawn by its page. */

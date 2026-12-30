@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server';
 import { executeAI } from '@/lib/ai/ai-service';
 import { ContextService } from '@/lib/ai/context-service';
+import { tagOf } from '@/lib/log-tag';
 
 export class ThinkingService {
     /**
@@ -67,7 +68,7 @@ export class ThinkingService {
                 if (error) {
                     console.error('[Thinking Layer] Error inserting proposal:', error);
                 } else {
-                    console.log(`[Thinking Layer] Generated new proposal: ${p.title}`);
+                    console.log(`[Thinking Layer] Generated new proposal: ${tagOf(p)}`);
                     return inserted;
                 }
             } else {

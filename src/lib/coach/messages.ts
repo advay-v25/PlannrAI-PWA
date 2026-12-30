@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { NO_AI_INTENT } from './no-ai';
 import { describeApplied, type ChangeRecord } from './wording';
 
 /** The modes Donna writes. The column has a CHECK constraint; any other value loses the message. */
@@ -78,8 +79,10 @@ export async function recordChoice(supabase: SupabaseClient, choice: {
     today: string;
     /** Said after it */
     note?: string | null;
+    /** What can still be had instead */
+    options?: any[] | null;
 }): Promise<SavedMessage | null> {
-    const { userId, message, optionId, label, undoToken, changes, today, note } = choice;
+    const { userId, message, optionId, label, undoToken, changes, today, note, options } = choice;
 
     const reply = await saveCoachMessage(supabase, {
         conversation_id: message.conversation_id,
@@ -87,6 +90,7 @@ export async function recordChoice(supabase: SupabaseClient, choice: {
         role: 'assistant',
         content: [describeApplied(changes, today), note].filter(Boolean).join(' '),
         mode: 'executed',
+        options,
         applied: { undo_token: undoToken, changes, choice: label },
     });
     await touchConversation(supabase, userId, message.conversation_id);
@@ -149,6 +153,7 @@ export async function findReply(
     if (!reply) return null;
     return {
         message_id: reply.id as string,
+        unreachable: reply.intent === NO_AI_INTENT,
         undo_token: (reply.patch_applied?.undone ? null : reply.patch_applied?.undo_token ?? null) as string | null,
         response: {
             dialogue_response: reply.content,

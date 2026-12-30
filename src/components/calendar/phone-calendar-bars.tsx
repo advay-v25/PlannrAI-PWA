@@ -2,11 +2,12 @@
 
 import { useEffect, useMemo, useState, type CSSProperties, type RefObject } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Download, Layout, Palette, Plus, RotateCcw, Zap } from 'lucide-react';
-import { PhoneBarActions } from '@/components/navigation/phone-bar';
+import { ChevronLeft, ChevronRight, Download, Layout, Palette, RotateCcw, Zap } from 'lucide-react';
+import { PhoneBarActions, ScreenEnd } from '@/components/navigation/phone-bar';
 import { calendarThemeVars, type CalendarTheme } from '@/lib/calendar-themes';
 import type { ChatMode } from '@/lib/chat-themes';
 import { shortDate } from '@/lib/calendar/short-date';
+import { chatEnd } from '@/lib/theme-end';
 import { cn } from '@/lib/utils';
 import { MiniCalendar } from './mini-calendar';
 
@@ -20,6 +21,14 @@ export function useBarLook(theme: CalendarTheme | null, mode: ChatMode) {
         style: { ...calendarThemeVars(theme, mode), background: 'var(--color-bg-primary)' } as CSSProperties,
     } : undefined), [theme, mode]);
 }
+
+/** The colour in which the calendar ends at the bottom of a phone. */
+export const CalendarEnd = ({ theme, mode }: { theme: CalendarTheme | null; mode: ChatMode }) =>
+    <ScreenEnd colour={theme ? chatEnd(theme, mode) : 'var(--color-bg-secondary)'} />;
+
+/** What lies behind the hours. On a phone it runs into the colour at the end. */
+export const calendarGround = (theme: CalendarTheme | null): CSSProperties =>
+    ({ background: `var(--run-out-layer,) ${theme ? 'var(--cal-background)' : 'var(--cal-ground, none)'}` });
 
 interface CalendarOnPhoneBarProps {
     theme: CalendarTheme | null;
@@ -67,11 +76,10 @@ interface PhoneCalendarLineProps {
     themeButton: RefObject<HTMLButtonElement | null>;
     isThemesOpen: boolean;
     onThemes: () => void;
-    onAdd: () => void;
 }
 
 /** The line above the calendar on a phone. */
-export function PhoneCalendarLine({ date, view, onStep, onToday, onPick, onExport, onUndo, themeButton, isThemesOpen, onThemes, onAdd }: PhoneCalendarLineProps) {
+export function PhoneCalendarLine({ date, view, onStep, onToday, onPick, onExport, onUndo, themeButton, isThemesOpen, onThemes }: PhoneCalendarLineProps) {
     const [isMonthOpen, setIsMonthOpen] = useState(false);
     const close = () => setIsMonthOpen(false);
 
@@ -102,9 +110,6 @@ export function PhoneCalendarLine({ date, view, onStep, onToday, onPick, onExpor
             <div className="ml-auto h-full flex items-center">
                 {onUndo && <button onClick={onUndo} aria-label="Undo last action" className={cn(button, 'text-orange-700 dark:text-orange-400 themed:text-[var(--text-primary)]')}><RotateCcw className="w-4 h-4" aria-hidden="true" /></button>}
                 <button ref={themeButton} onClick={onThemes} aria-expanded={isThemesOpen} aria-label="Calendar theme" className={button}><Palette className="w-4 h-4" aria-hidden="true" /></button>
-                <button onClick={onAdd} aria-label="Add a new block" className="h-full pl-1 flex items-center">
-                    <span className="h-7 px-2 rounded-[10px] flex items-center bg-orange-500 text-black themed:ring-1 themed:ring-[var(--bubble-line)]"><Plus className="w-4 h-4" aria-hidden="true" /></span>
-                </button>
             </div>
 
             <AnimatePresence>

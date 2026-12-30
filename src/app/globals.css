@@ -4,6 +4,8 @@
 @custom-variant themed (.calendar-look &);
 /* A phone on its side: wide enough for the laptop's layout, but too low for its windows */
 @custom-variant short (@media (height < 32rem));
+/* The window of a small laptop, such as 1280 by 720 */
+@custom-variant low (@media (width >= 48rem) and (height < 53rem));
 
 /* As tall as what can be seen. On an iPhone 100vh is the height without the browser's bars, so more than
    that. It is only here for browsers that do not know dvh: in one rule, the later line always wins. */
@@ -27,6 +29,9 @@
   --color-primary: hsl(16, 95%, 54%);       /* slightly muted, less bright */
   --color-primary-hover: hsl(16, 95%, 60%);
   --color-primary-soft: hsl(16, 95%, 40%);
+  /* Under white words and white icons. On the orange itself they are too pale in light mode */
+  --color-primary-fill: #d63d05;
+  --color-primary-fill-hover: #bd3604;
   --bubble-them-plain: #ebe7e2;
   --bubble-them: var(--bubble-them-plain); /* Donna's side of the chat, unless a theme sets its own */
 
@@ -36,14 +41,15 @@
   --cal-plain-line: #e7e4dc;
   --cal-block: var(--cal-plain-block);
   --cal-line: var(--cal-plain-line);
-  --cal-mind: #7c6fc0;
-  --cal-body: #5f9377;
-  --cal-craft: #b9954c;
-  --cal-fixed: #6e7889;
-  --cal-meal: #b97f6e;
-  --cal-break: #8f8c84;
-  --cal-time: #8f8c84;
-  --cal-travel: #8f8c84;
+  --cal-mind: #7162bf;
+  --cal-body: #4b7960;
+  --cal-craft: #886b31;
+  --cal-fixed: #667081;
+  --cal-meal: #a25d49;
+  --cal-break: #726f67;
+  --cal-time: #726f67;
+  --cal-travel: #726f67;
+  --cal-night: rgba(64, 56, 96, 0.045);     /* the hours of sleep, behind the blocks */
   --color-primary-muted: hsla(16, 95%, 54%, 0.1);
   --color-primary-glow: hsla(16, 95%, 54%, 0.35);
 
@@ -220,6 +226,8 @@
 }
 
 .dark {
+  --color-primary-fill: var(--color-primary);
+  --color-primary-fill-hover: var(--color-primary-hover);
   --bubble-them-plain: #1c1c22;
   --bubble-them: var(--bubble-them-plain);
   --cal-plain-block: #1b1b20;
@@ -232,6 +240,7 @@
   --cal-break: #8b8b96;
   --cal-time: #8b8b96;
   --cal-travel: #6f6f7a;
+  --cal-night: rgba(150, 160, 255, 0.045);
   --color-bg-primary: #050508;
   --color-bg-secondary: #0A0A0E;
   --color-bg-tertiary: #121218;
@@ -314,7 +323,7 @@ html {
   --home-bar-height: 58px;
   /* The strip under the line at the bottom of an iPhone. Behind the keyboard while that is open. */
   --safe-bottom: env(safe-area-inset-bottom);
-  --home-bar-bottom: max(10px, calc(env(safe-area-inset-bottom) - 4px));
+  --home-bar-bottom: max(10px, calc(env(safe-area-inset-bottom) - 12px));
   --home-bar-top: calc(var(--home-bar-bottom) + var(--home-bar-height));
 }
 
@@ -322,6 +331,44 @@ html {
 html:has(.app-frame) {
   overflow: hidden;
   overscroll-behavior: none;
+}
+
+/*
+ * On a phone the pages that are one long list scroll the document: then they pass behind Safari's buttons,
+ * and those get smaller. The page is as tall as what is in it, and never less than the screen.
+ */
+@media (width < 48rem) {
+  .app-frame.is-long {
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow: visible;
+    /* What lies behind the buttons can be scrolled clear of them, also where the inset is 0 */
+    --safe-bottom: max(env(safe-area-inset-bottom), 100lvh - 100svh);
+  }
+  .is-long .page-area,
+  .is-long .page-area > main,
+  .is-long .page-scroll {
+    display: flex;
+    flex-direction: column;
+    flex: 1 0 auto;
+    height: auto;
+    overflow: visible;
+  }
+  .is-long .page-area { flex: 1 1 0%; }
+  .is-long .page-scroll { overflow-x: clip; }
+  .is-long .page-scroll > :is(.min-h-full, .h-full) { flex: 1 0 auto; }
+  /* In a column, one with `margin: auto` is only as wide as what is in it */
+  .is-long .page-scroll > .mx-auto { width: 100%; }
+
+  html:has(.app-frame.is-long) {
+    overflow: visible;
+    overscroll-behavior: auto;
+  }
+  /* Not behind a menu or a window that lies over it */
+  html:has(.app-frame.is-long):has(.phone-menu.is-open, dialog[open], .fixed.inset-0:not(.pointer-events-none)) { overflow: hidden; }
+  /* With `hidden` it would be a box of its own then, and the bar at the top would not stay */
+  html body:has(.app-frame.is-long) { overflow-x: clip; }
 }
 
 body {
@@ -340,13 +387,57 @@ body {
   overflow-x: hidden;
 }
 
+/*
+ * The edges of a phone. Behind its own buttons Safari paints one plain colour. It takes that from what is
+ * pinned to the edge, or else from the body. So a page ends in one colour, `--screen-end`, and what lies behind
+ * it runs into that over the last bit. `ScreenEnd` sets it for the pages that end in another one.
+ */
+@media (width < 48rem) {
+  :root {
+    --run-out: 80px;
+    /* Nothing that is only decoration is pinned to the lower edge */
+    --edge-gap: 16px;
+    /* The first of the layers of a background. The comma at its end belongs to it. */
+    --run-out-layer: linear-gradient(to top, var(--screen-end, var(--color-bg-primary)), transparent var(--run-out)),;
+  }
+  html body { background-color: var(--screen-end, var(--color-bg-primary)); }
+  /* The calendar's own look lies on what does not scroll away, and not in the grid */
+  :root { --cal-ground: var(--color-bg-secondary); }
+  html .calendar-galaxy-bg { background: none; }
+  html body::before,
+  html body::after { bottom: var(--edge-gap); }
+  .page-ribbons {
+    position: fixed !important;
+    inset: 0 0 var(--edge-gap) !important;
+    height: auto !important;
+    -webkit-mask-image: linear-gradient(to top, transparent, #000 var(--run-out));
+    mask-image: linear-gradient(to top, transparent, #000 var(--run-out));
+  }
+}
+/* From the home screen there are no such buttons, and everything goes on to the edge */
+@media (width < 48rem) and (display-mode: standalone) {
+  :root {
+    --run-out: 0px;
+    --edge-gap: 0px;
+  }
+  /* The clock is always white there. On a light bar it needs something dark behind it. */
+  html:not(.dark) :is(.phone-bar, .logo-ground)::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: env(safe-area-inset-top);
+    background: linear-gradient(rgba(0, 0, 0, 0.62) 75%, transparent);
+    pointer-events: none;
+  }
+}
+
 /* Layer 1: Dot grid background (mesh-gradient was undefined, removed) */
 body::before {
   content: '';
   position: fixed;
   inset: 0;
   z-index: -2;
-  background-color: var(--color-bg-primary);
+  background-color: inherit;
   background-image: radial-gradient(circle, rgba(0, 0, 0, 0.04) 1px, transparent 1px);
   background-size: 28px 28px;
   pointer-events: none;
@@ -356,6 +447,163 @@ body::before {
   .dark body::before {
     background-image: radial-gradient(circle, rgba(255, 255, 255, 0.07) 1px, transparent 1px);
   }
+}
+
+/*
+ * The heartbeat while a week is analysed: src/components/weekly-review/analyzing-week.tsx. The window goes from
+ * before the left end to behind the right one, and the line in it the other way by as much, so that it seems to
+ * stand still. Both only move, so this goes on while the page is busy.
+ */
+.heartbeat {
+  --window: 0.46;
+  /* Room for the glow above and below */
+  --room: 60px;
+}
+.heartbeat-window {
+  position: absolute;
+  inset: calc(-1 * var(--room)) auto calc(-1 * var(--room)) 0;
+  width: calc(100% * var(--window));
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 45%, #000 82%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 45%, #000 82%, transparent);
+  animation: heartbeat-window 3.5s linear infinite;
+}
+.heartbeat-line {
+  position: absolute;
+  inset: var(--room) auto var(--room) 0;
+  width: calc(100% / var(--window));
+  animation: heartbeat-line 3.5s linear infinite;
+}
+@keyframes heartbeat-window {
+  from { transform: translate3d(-100%, 0, 0); }
+  to { transform: translate3d(calc(100% / var(--window)), 0, 0); }
+}
+@keyframes heartbeat-line {
+  from { transform: translate3d(calc(100% * var(--window)), 0, 0); }
+  to { transform: translate3d(-100%, 0, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .heartbeat-window,
+  .heartbeat-line { width: 100%; animation: none !important; }
+  .heartbeat-window { opacity: 0.7; -webkit-mask-image: none; mask-image: none; }
+}
+
+/* While "Unsaved changes" is there, what else comes up from the bottom stays above it */
+:root:has([data-unsaved-bar]) { --unsaved-bar: 4.5rem; }
+
+/* PlannrAI's logo: src/components/brand/logo-core.tsx. As large as its box, with a glow that goes past it. */
+.logo-core { position: relative; }
+.logo-core > * { position: absolute; }
+.logo-halo {
+  inset: var(--halo, -114%);
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side, rgba(139, 92, 246, 0.6) 28%, rgba(88, 28, 135, 0.28) 48%, rgba(88, 28, 135, 0.1) 68%, transparent);
+}
+.logo-orb {
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 38%, #7c3aed, #4c1d95 52%, #2e1065);
+  box-shadow: inset 0 0 14px rgba(255, 255, 255, 0.28);
+}
+.logo-core > svg { left: 28%; top: 28%; width: 44%; height: 44%; }
+
+/* The logo that stays while one page makes way for another: src/lib/logo-journey.ts */
+.logo-layer { position: fixed; inset: 0; z-index: 9000; overflow: hidden; }
+.logo-layer[data-state='idle'] { display: none; }
+.logo-layer[data-state='landing'] { pointer-events: none; }
+.logo-ground { position: absolute; inset: 0; background: var(--color-bg-primary); }
+.logo-body {
+  --logo: 140px;
+  position: absolute;
+  left: calc(50% - var(--logo) / 2);
+  top: calc(50% - var(--logo) / 2);
+  width: var(--logo);
+  height: var(--logo);
+  will-change: transform;
+}
+@media (max-width: 767px) { .logo-body { --logo: 84px; } }
+.logo-breath { width: 100%; height: 100%; }
+.logo-layer.is-breathing .logo-breath { animation: logo-breath 1.3s ease-in-out infinite; }
+@keyframes logo-breath { 50% { transform: scale(1.07); } }
+.logo-ring { position: absolute; inset: -300%; border-radius: 50%; border: 2px solid #c084fc; opacity: 0; }
+.logo-note { position: absolute; top: calc(50% + 100px); inset-inline: 16px; display: flex; justify-content: center; }
+/* From the home screen the front page only leads on to the app */
+.to-the-app .logo-layer { display: block; }
+/* The page before this one left with the logo on the screen */
+.from-logo .logo-layer { display: block; }
+.from-logo .logo-breath { animation: logo-breath 1.3s ease-in-out infinite; }
+/* While a part of a page flies, it is not worked out anew for every picture */
+.is-flying { will-change: transform, opacity; box-shadow: none !important; transition: none !important; }
+.is-flying,
+.is-flying * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+
+/*
+ * The previews in the menu of a computer: src/components/navigation/menu-preview.tsx. The panel grows out of the word
+ * the mouse rests on, glides to the next one, and shrinks back into the last.
+ */
+.menu-preview.is-moving { transition: transform 320ms cubic-bezier(0.25, 1.1, 0.35, 1); }
+.menu-preview-panel {
+  opacity: 0;
+  transform: translateX(-26px) scale(0.12);
+  transition: transform 200ms cubic-bezier(0.5, 0, 0.8, 0.4), opacity 200ms cubic-bezier(0.7, 0, 1, 1);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.22);
+  will-change: transform, opacity;
+}
+.dark .menu-preview-panel { box-shadow: 0 26px 70px rgba(0, 0, 0, 0.65); }
+.menu-preview-panel.is-open {
+  opacity: 1;
+  transform: none;
+  transition: transform 360ms cubic-bezier(0.2, 1.15, 0.35, 1), opacity 120ms;
+}
+.menu-preview-in { animation: menu-preview-in 160ms ease-out; }
+@keyframes menu-preview-in { from { opacity: 0; } }
+/* A picture: everything in it stands still, at the end of what it was doing */
+.menu-preview-page *,
+.menu-preview-page *::before,
+.menu-preview-page *::after {
+  animation-delay: -1000s !important;
+  animation-play-state: paused !important;
+  transition: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  scrollbar-width: none !important;
+}
+.menu-preview-page .handoff-skeleton { opacity: 1; animation: none !important; -webkit-mask: none; mask: none; }
+@media (prefers-reduced-motion: reduce) {
+  .menu-preview.is-moving { transition: none !important; }
+  .menu-preview-panel,
+  .menu-preview-panel.is-open { transform: none; transition: opacity 160ms !important; }
+  .menu-preview-in { animation-duration: 160ms !important; }
+}
+
+/* The front page. The sky is 128px larger than the screen and drifts to and fro on it, at 4px a second. */
+.space-drift { animation: space-drift 30s linear infinite alternate; }
+@keyframes space-drift { to { transform: translate3d(128px, 128px, 0); } }
+@keyframes orbit {
+  from { transform: rotate(var(--from, 0deg)); }
+  to { transform: rotate(calc(var(--from, 0deg) + 360deg)); }
+}
+.star-core { animation: star-core 4s ease-in-out infinite; }
+@keyframes star-core { 50% { transform: scale(1.02); } }
+/*
+ * It opens a little too close and pulls back. The page's own first script sets .intro on <html>, once per visit, and
+ * takes it off again. Without scripts the page is simply there.
+ */
+.intro .intro-page { animation: intro-page 1.5s cubic-bezier(0.16, 0.8, 0.24, 1) both; }
+.intro .intro-sky { animation: intro-sky 1.5s cubic-bezier(0.16, 0.8, 0.24, 1) both; }
+/* Glass sees nothing of the sky through a layer that fades in, and the tails need a full-size step each: too much to scale */
+.intro .intro-page * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.orbit-tail { transition: opacity 700ms ease-out; }
+.intro .orbit-tail { opacity: 0; visibility: hidden; transition: none; }
+@keyframes intro-page { from { transform: scale(1.55); opacity: 0; } 45% { opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes intro-sky { from { transform: scale(1.12); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .intro .intro-page { animation: intro-fade 300ms ease-out both !important; }
+}
+@keyframes intro-fade { from { opacity: 0; } }
+/* A purple disc of 1000px blurred by 120px, as the gradient that it comes to */
+.orbit-bloom {
+  background: radial-gradient(circle, rgba(147, 51, 234, 0.1000) 0px, rgba(147, 51, 234, 0.1000) 86px, rgba(147, 51, 234, 0.0997) 172px, rgba(147, 51, 234, 0.0978) 258px, rgba(147, 51, 234, 0.0903) 344px, rgba(147, 51, 234, 0.0720) 430px, rgba(147, 51, 234, 0.0447) 516px, rgba(147, 51, 234, 0.0198) 602px, rgba(147, 51, 234, 0.0059) 688px, rgba(147, 51, 234, 0.0011) 774px, rgba(147, 51, 234, 0.0001) 860px);
 }
 
 /* The coach chat: a message appearing, and the typing dots */
@@ -962,17 +1210,13 @@ textarea::placeholder {
 
 /* ── Sci-fi tactical blinking and flickering indicators ────── */
 @keyframes scifi-blink {
-  0%, 100% {
-    opacity: 0.25;
-    filter: drop-shadow(0 0 1px rgba(255, 91, 34, 0.2));
-  }
-  50% {
-    opacity: 1;
-    filter: drop-shadow(0 0 6px rgba(255, 91, 34, 0.7));
-  }
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 1; }
 }
 
+/* For a round dot. Its glow is painted once and comes and goes with it. */
 .animate-scifi-blink {
+  box-shadow: 0 0 6px rgba(255, 91, 34, 0.7);
   animation: scifi-blink 1.8s infinite ease-in-out;
 }
 
@@ -1070,6 +1314,8 @@ textarea::placeholder {
   mask: linear-gradient(105deg, #000 42%, rgb(0 0 0 / 0.5) 50%, #000 58%) 0 0 / 300% 100%;
   animation: skeleton-light 1.8s linear infinite;
 }
+/* The light moves over a layer that is painted once */
+.handoff-skeleton:not(.is-quiet, .handoff-out) > * { will-change: transform; }
 /* At first only what the page has in any case, like its title */
 .handoff-skeleton.is-quiet {
   visibility: hidden;
@@ -1509,6 +1755,30 @@ textarea::placeholder {
 }
 
 /*
+ * On a light page these are too pale to read as text. The words get a darker shade of the same colour;
+ * icons, buttons and the dark look keep theirs. The calendar with a theme picks its own.
+ */
+/* What is done, missed or cancelled steps back in the calendar: the block, not its words. In dark mode it fades
+   as a whole, and in a theme it does not (`STATUS_STYLES` in week-grid.tsx). */
+html:not(.dark) .block-over:not(.calendar-look *) {
+  --cal-block: #f8f6f2;
+  --cal-line: #efece6;
+  box-shadow: none;
+}
+
+html:not(.dark) :is(.app-frame, .setup) :not(svg, h1 *, .calendar-look *):is(.text-\[var\(--color-primary\)\], .text-\[var\(--color-primary\)\]\/90) {
+  color: color-mix(in srgb, var(--color-primary) 72%, black);
+}
+html:not(.dark) .app-frame :not(svg, .calendar-look *):is(.text-orange-300, .text-orange-400, .text-orange-500) { color: var(--color-orange-700); }
+html:not(.dark) .app-frame :not(svg, .calendar-look *):is(.text-amber-300, .text-amber-400, .text-amber-500, .text-yellow-500) { color: var(--color-amber-700); }
+html:not(.dark) .app-frame :not(svg, .calendar-look *):is(.text-emerald-400, .text-emerald-500) { color: var(--color-emerald-700); }
+html:not(.dark) .app-frame :not(svg, .calendar-look *):is(.text-green-400, .text-green-500) { color: var(--color-green-700); }
+html:not(.dark) .app-frame :not(svg, .calendar-look *):is(.text-red-300, .text-red-400, .text-red-500, .text-\[var\(--color-error\)\]) { color: var(--color-red-700); }
+html:not(.dark) .app-frame :not(svg, .calendar-look *):is(.text-blue-300, .text-blue-400, .text-blue-500) { color: var(--color-blue-700); }
+html:not(.dark) .app-frame :not(svg, .calendar-look *):is(.text-indigo-300, .text-indigo-400) { color: var(--color-indigo-700); }
+html:not(.dark) .app-frame :not(svg, .calendar-look *):is(.text-purple-300, .text-purple-400) { color: var(--color-purple-700); }
+
+/*
  * Frosted glass that the page shines through, for what lies over it on a phone. Its text is in
  * --glass-text and --glass-accent, which are readable on it over any page and any theme.
  */
@@ -1538,8 +1808,28 @@ textarea::placeholder {
 /* Also in the calendar with a theme, where all other glass is off */
 .liquid-glass,
 .calendar-look .liquid-glass {
-  -webkit-backdrop-filter: blur(26px) saturate(190%) !important;
-  backdrop-filter: blur(26px) saturate(190%) !important;
+  --strength: 26px;
+  -webkit-backdrop-filter: blur(var(--strength)) saturate(190%) !important;
+  backdrop-filter: blur(var(--strength)) saturate(190%) !important;
+}
+
+/*
+ * Less glass on a phone, because every pane is blurred again for every picture that is drawn. What is on a page
+ * lies on colours that are soft already, and what is in a window lies on the blurred page. Neither needs its own
+ * blur. What the page scrolls under keeps one, a smaller one.
+ */
+@media (max-width: 767px) {
+  .liquid-glass,
+  .calendar-look .liquid-glass { --strength: 16px; }
+  /* Nothing moves under the open menu, and its words have to be readable over any theme */
+  .phone-menu .liquid-glass,
+  .phone-menu.liquid-glass { --strength: 26px; }
+  .page-scroll [class*='backdrop-blur']:not(.fixed),
+  .page-scroll :is(.glass, .glass-card, .glass-panel, .glass-panel-elevated),
+  .fixed.inset-0[class*='backdrop-blur'] :is([class*='backdrop-blur'], .glass, .glass-card, .glass-panel, .glass-panel-elevated) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 /* The menu on a phone: src/components/navigation/phone-menu.tsx. Closed, the panel is cut down to its button. */
@@ -1553,9 +1843,10 @@ textarea::placeholder {
   z-index: 70;
   background: rgba(0, 0, 0, 0.28);
   opacity: 0;
-  pointer-events: none;
+  /* Only see-through, Safari would still take its colour for the edges of the screen */
+  display: none;
   touch-action: none;
-  transition: opacity 300ms;
+  transition: opacity 300ms, display 300ms allow-discrete;
 }
 .phone-menu-panel {
   position: fixed;
@@ -1619,8 +1910,9 @@ textarea::placeholder {
 }
 
 .phone-menu.is-open .phone-menu-veil {
+  display: block;
   opacity: 1;
-  pointer-events: auto;
+  @starting-style { opacity: 0; }
 }
 .phone-menu.is-open .phone-menu-panel { pointer-events: auto; }
 .phone-menu.is-open .phone-menu-panel::before {

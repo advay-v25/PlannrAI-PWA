@@ -47,6 +47,8 @@ export interface ProposedOption {
     shortened?: string;
     /** Several changes at once, listed in the message. Shown as one button. */
     plan?: boolean;
+    /** "Add a second one instead", under a move. Gone once that move is undone. */
+    second?: boolean;
     tradeoff?: any;
     scenario_analysis?: string;
     preview?: any;
@@ -72,4 +74,6 @@ export interface CoachResponse {
     proposed_options: ProposedOption[] | null;
     contextual_options: string[];
     focus_node_id: string | null;
+    /** No AI answered. Not the same as one that did not understand. */
+    ai_unreachable?: boolean;
 }

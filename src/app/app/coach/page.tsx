@@ -60,7 +60,7 @@ function CoachPageInner() {
     }, [context, prompt, blocks]);
 
     return (
-        <div className="w-full h-full overflow-hidden bg-[var(--color-bg-primary)]">
+        <div className="w-full h-full overflow-hidden md:bg-[var(--color-bg-primary)]">
             <CoachDashboard
                 isAsking={isAsking}
                 onCalendarUpdate={() => {

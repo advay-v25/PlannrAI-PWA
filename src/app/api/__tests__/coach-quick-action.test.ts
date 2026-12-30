@@ -65,3 +65,15 @@ it('lists the moves in plain words, with one button for all of them', async () =
     expect(messages[0]).toMatchObject({ role: 'user', content: "I'm behind" });
     expect(messages[1].options).toEqual([expect.objectContaining({ title: 'Do it', plan: true })]);
 });
+
+it('Prompt 96: what is still going on, skipped or partly done is not something missed', async () => {
+    const { ops, summary } = await run('fix_today_schedule', {
+        goals: [{ id: 'read', pillar: 'mind', importance: 'low' }],
+        blocks: [
+            block('Now', 'read', '11:45', '13:45'), { ...block('Skipped', 'read', '10:00', '10:30'), status: 'skipped' },
+            { ...block('Partly', 'read', '10:30', '11:00'), status: 'partial' }, { ...block('Off', 'read', '11:00', '11:30'), status: 'cancelled' },
+        ],
+    });
+    expect(ops ?? []).toEqual([]);
+    expect(summary).toMatch("You're not behind");
+});

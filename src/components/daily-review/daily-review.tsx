@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { format, parseISO } from 'date-fns';
@@ -10,42 +10,47 @@ import { PriorityMark, pillarColorOf } from '@/components/goals/priority-blocks'
 import { RescheduleList, type Choice } from '@/components/daily-review/reschedule-list';
 import { ReviewTabs } from '@/components/daily-review/review-tabs';
 import { PageBackground } from '@/components/ui/PageBackground';
-import { Handoff } from '@/components/ui/handoff';
+import { Handoff, Still } from '@/components/ui/handoff';
 import { Blank } from '@/components/ui/skeleton';
 import { useCoachName } from '@/hooks/use-coach-name';
+import { asking, freshAhead, keepAhead } from '@/lib/ahead';
 import { apiClient } from '@/lib/api-client';
 import { dispatchAppEvent } from '@/lib/events';
 import type { DayReview, MissedRow } from '@/lib/daily-review/day';
-import { lengthText } from '@/lib/daily-review/text';
+import { lengthText, weekdayOf } from '@/lib/daily-review/text';
 import { shiftIsoDate } from '@/lib/weekly-review/window';
 
 /** As many blocks as Donna takes at once. */
 const AT_ONCE = 20;
 const CARD = 'p-5 max-md:p-3.5 rounded-2xl border bg-[var(--color-bg-primary)]';
 
-/** `asked` is the day in the address, if any. The server decides whether it can be shown. */
-export function DailyReview({ asked }: { asked: string | null }) {
+/** The page without its day: what is there before that is. */
+export function DailyReviewFrame({ children }: { children: ReactNode }) {
     return (
         <div className="relative w-full min-h-full">
             <PageBackground variant="aurora" />
             <div className="relative max-w-3xl mx-auto px-3.5 pt-2 md:p-6 pb-20 max-md:pb-3.5 flex flex-col">
                 <ReviewTabs active="day" />
-                <Day key={asked} asked={asked} />
+                {children}
             </div>
         </div>
     );
 }
 
+/** `asked` is the day in the address, if any. The server decides whether it can be shown. */
+export const DailyReview = ({ asked }: { asked: string | null }) => <DailyReviewFrame><Day key={asked} asked={asked} /></DailyReviewFrame>;
+
 function Day({ asked }: { asked: string | null }) {
-    const [data, setData] = useState<DailyReviewResponse | null>(null);
+    const [data, setData] = useState<DailyReviewResponse | null>(() => (asked ? null : freshAhead('review') ?? null));
     const [hasFailed, setHasFailed] = useState(false);
     // Only the answer to the last request counts
     const request = useRef(0);
 
     const load = useCallback(() => {
-        const mine = ++request.current;
+        const mine = ++request.current, before = asking('review');
         return apiClient.get<DailyReviewResponse>(`/api/daily-review${asked ? `?date=${encodeURIComponent(asked)}` : ''}`).then(res => {
             if (mine !== request.current) return;
+            if (res.review.date === res.yesterday) keepAhead('review', res, before);
             setData(res);
             setHasFailed(false);
         }, error => {
@@ -96,9 +101,9 @@ const STAND_IN: DailyReviewResponse = {
         reschedule: [], rescheduleCounted: 0,
     },
 };
-export const DaySkeleton = () => <Blank><DayPage data={STAND_IN} reload={nothing} /></Blank>;
+export const DaySkeleton = () => <Still value={true}><Blank><DayPage data={STAND_IN} reload={nothing} /></Blank></Still>;
 
-function DayPage({ data, reload }: { data: DailyReviewResponse; reload: () => Promise<void> }) {
+export function DayPage({ data, reload }: { data: DailyReviewResponse; reload: () => Promise<void> }) {
     const { review, yesterday, oldest } = data;
     return (
         <>
@@ -127,13 +132,15 @@ function DayPage({ data, reload }: { data: DailyReviewResponse; reload: () => Pr
 
 /** At the end of Sunday's review, while the weekly one is open and still to be done. */
 function ContinueToWeekly() {
+    const isStill = useContext(Still);
     const [isDue, setIsDue] = useState(false);
     useEffect(() => {
+        if (isStill) return;
         apiClient.get<{ should_prompt: boolean }>('/api/weekly-review/status').then(
             res => setIsDue(res.should_prompt),
             error => console.warn('[DailyReview] Weekly status unavailable:', error),
         );
-    }, []);
+    }, [isStill]);
     if (!isDue) return null;
     return (
         <Link href="/app/weekly-review" className="mt-6 max-md:mt-2.5 min-h-12 px-4 flex items-center justify-center gap-2 rounded-xl border border-[var(--glass-border-hover)] bg-[var(--color-bg-primary)] text-sm font-bold hover:bg-[var(--glass-bg-hover)]">
@@ -143,11 +150,13 @@ function ContinueToWeekly() {
 }
 
 function DayArrow({ label, date, yesterday, children }: { label: string; date: string | null; yesterday: string; children: ReactNode }) {
+    const isStill = useContext(Still);
     const look = 'w-11 h-11 max-md:h-[42px] flex items-center justify-center rounded-xl border border-[var(--glass-border)] bg-[var(--color-bg-primary)]';
     if (!date) return <span role="link" aria-disabled="true" aria-label={label} className={`${look} opacity-40`}>{children}</span>;
     return (
         <Link
             href={date === yesterday ? '/app/daily-review' : `/app/daily-review?date=${date}`}
+            prefetch={isStill ? false : undefined}
             aria-label={label}
             className={`${look} text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--glass-bg-hover)]`}
         >
@@ -216,12 +225,12 @@ function Review({ review, canReschedule, reload }: { review: DayReview; canResch
                         onDidThis={row => void didThis(row)}
                     />
                     {/* On a phone it stays in sight while the list scrolls */}
-                    <div className="max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-3.5 max-md:-mb-3.5 max-md:px-3.5 max-md:pt-2 max-md:pb-2.5 max-md:rounded-b-2xl max-md:border-t max-md:border-[var(--glass-border)] max-md:bg-[var(--color-bg-primary)]">
+                    <div className="max-md:sticky max-md:bottom-(--safe-bottom) max-md:z-10 max-md:-mx-3.5 max-md:-mb-3.5 max-md:px-3.5 max-md:pt-2 max-md:pb-2.5 max-md:rounded-b-2xl max-md:border-t max-md:border-[var(--glass-border)] max-md:bg-[var(--color-bg-primary)]">
                     <button
                         type="button"
                         disabled={chosen.length === 0 || isTooMany}
                         onClick={() => router.push(`/app/coach?context=reschedule_missed&blocks=${chosen.join(',')}`)}
-                        className="mt-4 max-md:mt-0 w-full min-h-12 max-md:min-h-11 px-4 py-2 rounded-xl text-sm font-bold bg-[var(--color-primary-soft)] text-white hover:brightness-110 disabled:bg-[var(--glass-bg-active)] disabled:text-[var(--text-secondary)] disabled:cursor-not-allowed"
+                        className="mt-4 max-md:mt-0 w-full min-h-12 max-md:min-h-11 px-4 py-2 rounded-xl text-sm font-bold bg-[var(--color-primary-soft)] text-white hover:brightness-90 dark:hover:brightness-110 disabled:bg-[var(--glass-bg-active)] disabled:text-[var(--text-secondary)] disabled:cursor-not-allowed"
                     >
                         {chosen.length > 0 ? `Reschedule ${chosen.length} with ${coach}` : `Reschedule with ${coach}`}
                     </button>
@@ -261,14 +270,14 @@ function Losses({ losses }: { losses: DayReview['losses'] }) {
     if (losses.length === 0) return <p className="text-sm text-[var(--text-secondary)]">Nothing missed.</p>;
     return (
         <ul className="space-y-2 max-md:space-y-1.5">
-            {losses.map(({ title, minutes, importance, pillar }, i) => (
+            {losses.map(({ title, minutes, importance, pillar, movedTo }, i) => (
                 <li key={i} className="flex items-start gap-2 text-sm text-[var(--text-secondary)]">
                     <span className="w-1.5 h-5 shrink-0 flex items-center justify-center">
                         {importance
                             ? <PriorityMark importance={importance} color={pillarColorOf(pillar)} size="line" />
                             : <span aria-hidden className="text-red-700 dark:text-red-500">•</span>}
                     </span>
-                    <span className="min-w-0 break-words">{title}, {lengthText(minutes)}</span>
+                    <span className="min-w-0 break-words">{title}, {lengthText(minutes)}{movedTo && `, moved to ${weekdayOf(movedTo)} ${format(parseISO(movedTo), 'd MMMM')}`}</span>
                 </li>
             ))}
         </ul>

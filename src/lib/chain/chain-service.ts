@@ -143,14 +143,20 @@ export async function recomputeChain(
         .select('date, status, block_type, goal_id, pillar')
         .eq('user_id', userId)
         .gte('date', windowStart)
-        .lte('date', throughDate);
+        .lte('date', throughDate)
+        // The newest first: a very long answer is cut off at its end
+        .not('goal_id', 'is', null)
+        .order('date', { ascending: false });
 
     if (error) throw error;
 
     const byDate = groupByDate(blocks || []);
 
     // Current streak: unbroken run of 100% days ending at throughDate.
-    const currentStreak = streakThrough(byDate, throughDate, windowStart);
+    // The last day is not over yet: until something on it was missed, it does not end the run.
+    const isOpen = !isCompleteDay(byDate.get(throughDate) || [])
+        && (byDate.get(throughDate) || []).filter(isEligible).every(b => isComplete(b) || b.status !== 'missed');
+    const currentStreak = streakThrough(byDate, isOpen ? shiftDate(throughDate, -1) : throughDate, windowStart);
 
     // Longest run anywhere in the window, plus the most recent complete day.
     let longestInWindow = 0;

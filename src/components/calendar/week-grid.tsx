@@ -1,25 +1,28 @@
 'use client';
 
-import { useState, useRef, useEffect, useLayoutEffect, useMemo, type RefObject } from 'react';
+import { useContext, useState, useRef, useEffect, useLayoutEffect, useMemo, type RefObject } from 'react';
 import { format, addDays, startOfWeek, isSameDay, differenceInCalendarDays, differenceInMinutes } from 'date-fns';
 import { DndContext, rectIntersection, useDraggable, useDroppable, DragEndEvent, type DragStartEvent, useSensor, useSensors, MouseSensor, TouchSensor, type ClientRect, type CollisionDetection } from '@dnd-kit/core';
 import { PriorityMark } from '@/components/goals/priority-blocks';
 import { importanceOf } from '@/lib/goals/importance';
+import { isLocked } from '@/lib/calendar/locked';
 import { cn } from '@/lib/utils';
 import type { LoadPhase } from '@/lib/loading';
-import { skeletonLook } from '@/components/ui/handoff';
+import { skeletonLook, Still } from '@/components/ui/handoff';
 import { SkeletonCard } from '@/components/ui/skeleton';
 import { Lock, Check, Plus } from 'lucide-react';
 import { calculateLayout, LayoutBlock } from '@/lib/calendar-layout';
 import { motion } from 'framer-motion';
 import { usePremiumCalendar } from './premium-calendar-styles';
 import { useIsPhone } from '@/hooks/use-is-phone';
-import { dayUnder, dropTime, endAtNext, FIRST_HOUR, heightOf, LAPTOP, PHONE, quarterUnder, startEdge, type GridSize, type HeldBlock } from '@/lib/calendar/grid-size';
+import { dayUnder, dropTime, endAtNext, FIRST_HOUR, heightOf, LAPTOP, nightHours, openingHour, PHONE, startEdge, type GridSize, type HeldBlock } from '@/lib/calendar/grid-size';
 import { SLOW_SCROLL } from '@/lib/drag-scroll';
 import { getEventCoordinates } from '@dnd-kit/utilities';
+import { fadedMark } from './faded-mark';
 import { HeldBlockCard, placeOf, type Place, type Point } from './held-block';
 import { PhoneBlock } from './phone-block';
 import { PhoneDays } from './phone-days';
+import { useShake } from './use-shake';
 import { blockDisplayRange, isAnchorBlock, resolveDayTravel, type Travel } from '@/lib/calendar/travel';
 
 interface WeekGridProps {
@@ -27,8 +30,8 @@ interface WeekGridProps {
     blocks: any[];
     onBlockMove: (id: string, newDate: string, newStart: string, newEnd: string) => void;
     onBlockSelect: (block: any) => void;
-    onCellClick?: (date: string, hour: number, minute: number) => void;
-    /** On a phone: the hour at the top of the screen. The page keeps it for when the grid comes back after loading. */
+    onCellClick?: (date: string, hour: number) => void;
+    /** The hour at the top of the screen. The page keeps it for when the grid comes back after loading. */
     topHour?: RefObject<number | null>;
     /** On a phone: goes up when "Today" is tapped. */
     toNow?: number;
@@ -47,7 +50,7 @@ interface WeekGridProps {
      * settle is a transition rather than a swap.
      */
     incomingBlocks?: Array<{ date: string; start_time: string; end_time: string; title?: string; block_type?: string; pillar?: string }>;
-    /** Profile waking bounds, for Tier 3's plausible ghosts on an empty week. */
+    /** When the user wakes up and goes to sleep, once it is known: where the calendar opens, the shade of the night, and Tier 3's plausible ghosts on an empty week. */
     wakeTime?: string;
     windDownTime?: string;
     /** While the week is on its way: something in the shape of blocks, which fades once it is there. */
@@ -55,7 +58,7 @@ interface WeekGridProps {
 }
 
 /** Hour and length of what stands in for the blocks of a day. */
-const STAND_INS = [[0.5, 1], [2, 1.5], [4, 0.5], [5, 2], [7.5, 1], [9, 1.5], [11.5, 1], [13, 0.5], [14, 1.5], [16, 1]];
+const STAND_INS = [[0.5, 1], [2, 1.5], [4.5, 1], [6.5, 1], [8, 1.5], [10, 0.5], [11, 2], [13.5, 1], [15, 1.5], [17.5, 1], [19, 0.5], [20, 1.5], [22, 1]];
 
 /**
  * §2 Tier 1 — the fixed scaffolding a replan does not touch. `writeWeek`'s
@@ -64,11 +67,11 @@ const STAND_INS = [[0.5, 1], [2, 1.5], [4, 0.5], [5, 2], [7.5, 1], [9, 1.5], [11
  * everything else legible.
  */
 function isFixedScaffolding(b: any): boolean {
-    if (b.status === 'done') return true;
+    if (b.status === 'done' || isLocked(b)) return true;
     return ['anchor', 'meal', 'sleep', 'wind_down', 'routine'].includes(b.block_type);
 }
 
-const HOURS = Array.from({ length: 18 }, (_, i) => i + FIRST_HOUR); // 6am - 11pm
+const HOURS = Array.from({ length: 24 - FIRST_HOUR }, (_, i) => i + FIRST_HOUR);
 
 /**
  * Where a block is across its day. At the outside of the day it leaves enough room to grow
@@ -288,11 +291,14 @@ const PRIORITY_PLACE = {
     day: { left: 9, top: 10, from: 46 },
 };
 
-/** Not in a theme: there every block looks the same, and only its tick or the line through its title tells. */
+/**
+ * Not in a theme: there every block looks the same, and only its tick or the line through its title tells.
+ * In light mode the words would be too pale to read, so only the block itself steps back (`block-over` in globals.css).
+ */
 const STATUS_STYLES: Record<string, string> = {
-    done: 'opacity-60 saturate-50 themed:opacity-100 themed:filter-none',
-    missed: 'opacity-40 saturate-0 themed:opacity-100 themed:filter-none',
-    cancelled: 'opacity-25 saturate-0 line-through themed:opacity-100 themed:filter-none themed:no-underline',
+    done: 'block-over dark:opacity-60 dark:saturate-50 themed:opacity-100 themed:filter-none',
+    missed: 'block-over dark:opacity-40 dark:saturate-0 themed:opacity-100 themed:filter-none',
+    cancelled: 'block-over dark:opacity-25 dark:saturate-0 line-through themed:opacity-100 themed:filter-none themed:no-underline',
 };
 
 export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick, viewMode = 'week', planningPhase = null, incomingBlocks, wakeTime, windDownTime, topHour, toNow = 0, loadPhase = 'done' }: WeekGridProps) {
@@ -325,54 +331,6 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
         return () => clearInterval(interval);
     }, [days, cellHeight]);
 
-    // Auto-scroll to current time and today's column on mount
-    const scrolledRef = useRef(false);
-    useEffect(() => {
-        if (isPhone) return;
-        if (gridRef.current && nowTop > 0 && nowDayIndex >= 0 && !scrolledRef.current) {
-            let left = 0;
-            if (viewMode === 'week' && nowDayIndex > 0) {
-                 left = Math.max(0, 56 + (nowDayIndex * 110) - 60);
-            }
-            gridRef.current.scrollTo({ top: Math.max(0, nowTop - 200), left, behavior: 'smooth' });
-            scrolledRef.current = true;
-        }
-    }, [nowTop, nowDayIndex, viewMode, isPhone]);
-
-    // On a phone the time of day stays where it is, whatever is shown: only opening the calendar and
-    // "Today" go to now. A week starts at today, or at Monday if today is not in it. Nothing else in
-    // here moves it, so not new data and not the next minute.
-    const wentToNow = useRef(toNow);
-    const week = viewMode === 'week' ? format(days[0], 'yyyy-MM-dd') : null;
-    useLayoutEffect(() => {
-        const grid = gridRef.current;
-        if (!grid) return;
-        if (!isPhone) {
-            // Turned on its side: the same time of day in the large grid
-            if (topHour?.current != null) {
-                grid.scrollTop = topHour.current * LAPTOP.hour;
-                topHour.current = null;
-                scrolledRef.current = true;
-            }
-            return;
-        }
-        const now = new Date();
-        if (topHour?.current == null || wentToNow.current !== toNow) {
-            // A third of the way down, so that what is next has the most room
-            const hoursSeen = grid.clientHeight / PHONE.hour;
-            const hour = now.getHours() + now.getMinutes() / 60 - FIRST_HOUR - hoursSeen / 3;
-            grid.scrollTop = hour * PHONE.hour;
-        } else {
-            grid.scrollTop = topHour.current * PHONE.hour;
-        }
-        wentToNow.current = toNow;
-        if (topHour) topHour.current = grid.scrollTop / PHONE.hour;
-
-        const today = week ? differenceInCalendarDays(now, new Date(`${week}T00:00`)) : 0;
-        const dayWidth = (grid.scrollWidth - PHONE.hours) / 7;
-        grid.scrollLeft = today > 0 && today < 7 ? today * dayWidth : 0;
-    }, [isPhone, week, toNow, topHour]);
-
     // Resolved anchor travel per day (index → block id → travel).
     const dayTravel = useMemo(() => {
         const out = new Map<number, Map<string, Travel>>();
@@ -396,6 +354,61 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
         return layouts;
     }, [blocks, days, dayTravel, cellHeight, isPhone]);
 
+    // The calendar opens at now, or at the start of the day when it shows another one. After that the time of day
+    // stays where it is, whatever is shown, also when a phone is turned. Only "Today" on a phone goes to now again,
+    // and with a mouse the first time that today comes into view. Nothing else in here moves it, so not the next minute.
+    const ownTopHour = useRef<number | null>(null);
+    const hourAtTop = topHour ?? ownTopHour;
+    const wentToNow = useRef(toNow);
+    const sawToday = useRef(false);
+    /** Where it opened, for as long as something can still come in that says it should be elsewhere. */
+    const opened = useRef<number | null>(null);
+    const first = format(days[0], 'yyyy-MM-dd');
+    const isWeek = viewMode === 'week';
+    const open = () => {
+        const grid = gridRef.current;
+        if (!grid) return;
+        const now = new Date();
+        const hasToday = days.some(day => isSameDay(day, now));
+        const hour = openingHour({
+            now: hasToday ? now.getHours() + now.getMinutes() / 60 : null,
+            wakeTime, size, seen: grid.clientHeight,
+            blocks: isWaiting ? [] : days.flatMap((day, i) => blocks.filter(b => b.date === format(day, 'yyyy-MM-dd')).map(b => ({ block_type: b.block_type, from: (dayLayouts.get(i)?.get(b.id)?.top ?? 24 * cellHeight) / cellHeight }))),
+        });
+        grid.scrollTop = (hour - FIRST_HOUR) * cellHeight;
+        hourAtTop.current = grid.scrollTop / cellHeight;
+        sawToday.current ||= hasToday;
+        opened.current = hasToday ? null : hourAtTop.current;
+    };
+    const place = useRef(open);
+    useLayoutEffect(() => { place.current = open; });
+    // Before the first picture, and not smoothly: that would come by from midnight
+    useLayoutEffect(() => {
+        const grid = gridRef.current;
+        if (!grid) return;
+        const today = differenceInCalendarDays(new Date(), new Date(`${first}T00:00`));
+        const hasToday = today >= 0 && today < (isWeek ? 7 : 1);
+        const isAsked = isPhone ? wentToNow.current !== toNow : hasToday && !sawToday.current;
+        if (hourAtTop.current == null || isAsked) {
+            place.current();
+            if (!isPhone && isWeek && hasToday && today > 0) grid.scrollLeft = Math.max(0, size.hours + today * size.day - 60);
+        } else {
+            grid.scrollTop = hourAtTop.current * cellHeight;
+            opened.current = null;
+            sawToday.current ||= hasToday;
+        }
+        wentToNow.current = toNow;
+        // On a phone a week starts at today, or at Monday if today is not in it
+        if (isPhone) grid.scrollLeft = isWeek && hasToday ? today * (grid.scrollWidth - size.hours) / 7 : 0;
+    }, [isPhone, isWeek, first, toNow, hourAtTop, cellHeight, size]);
+    // Its blocks and the time of waking up can come later. Someone who has scrolled by then stays there
+    useLayoutEffect(() => {
+        if (opened.current === null) return;
+        if (Math.abs((hourAtTop.current ?? 0) - opened.current) > 0.02) opened.current = null;
+        else place.current();
+        if (!isWaiting && wakeTime) opened.current = null;
+    }, [isWaiting, wakeTime, hourAtTop]);
+
     /** How far the lowest block goes on below the last hour. */
     const overrun = useMemo(() => {
         const bottoms = [...dayLayouts.values()].flatMap(day => [...day.values()].map(l => l.top + heightOf(l, size)));
@@ -403,9 +416,19 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
     }, [dayLayouts, size, cellHeight]);
     // Below that the line at the bottom of an iPhone
     const room = { paddingTop: size.room, paddingBottom: `calc(${size.room + overrun}px + var(--screen-edge, 0px))` };
+    // Behind everything, also behind the lines of the hours
+    const night = useMemo(() => {
+        if (!wakeTime || !windDownTime) return undefined;
+        const at = (hour: number) => `${size.room + (hour - FIRST_HOUR) * cellHeight}px`;
+        // From the edge of the day it goes on into the room beside it
+        return nightHours(wakeTime, windDownTime).map(([from, to]) => {
+            const [start, end] = [from === 0 ? '0px' : at(from), to === 24 ? '100%' : at(to)];
+            return `linear-gradient(transparent ${start}, var(--cal-night) ${start} ${end}, transparent ${end})`;
+        }).join(', ');
+    }, [wakeTime, windDownTime, size, cellHeight]);
 
     // §3: ghost geometry comes from the SAME calculateLayout, the same
-    // height of an hour and the same 06:00 offset as the real blocks. There are two
+    // height of an hour and the same first hour as the real blocks. There are two
     // ways to draw a rectangle at 14:30 on Wednesday, and a second layout
     // function would drift the first time anyone touched either constant — the
     // symptom being a jump at the exact moment the plan lands.
@@ -563,9 +586,9 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
 
     return (
         <DndContext onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragCancel={letGo} sensors={sensors} collisionDetection={collisionDetection} autoScroll={isPhone ? SLOW_SCROLL : true}>
-            <div className={cn("h-full relative no-scrollbar overscroll-contain [-webkit-overflow-scrolling:touch] [touch-action:pan-x_pan-y]", viewMode === 'day' ? "overflow-y-auto overflow-x-hidden" : "overflow-auto")} ref={gridRef}
+            <div className={cn("h-full relative no-scrollbar overscroll-contain [-webkit-overflow-scrolling:touch] [touch-action:pan-x_pan-y] max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden", viewMode === 'day' ? "overflow-y-auto overflow-x-hidden" : "overflow-auto")} ref={gridRef}
                 onPointerDownCapture={keepPointer} onPointerMoveCapture={keepPointer}
-                onScroll={e => { if (isPhone && topHour) topHour.current = e.currentTarget.scrollTop / PHONE.hour; }}>
+                onScroll={e => { hourAtTop.current = e.currentTarget.scrollTop / cellHeight; }}>
                 <div className="calendar-galaxy-bg themed:hidden" />
 
                 {isPhone ? <PhoneDays days={days} blocks={blocks} isWeek={viewMode === 'week'} loadPhase={loadPhase} /> : (
@@ -585,20 +608,20 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                 <div className="flex flex-col items-center gap-1">
                                     <div className={cn(
                                         "text-[10px] uppercase font-bold tracking-widest",
-                                        isToday ? "text-orange-400 themed:text-[var(--text-primary)]" : "text-[var(--text-tertiary)]"
+                                        isToday ? "text-orange-800 dark:text-orange-400 themed:text-[var(--text-primary)]" : "text-[var(--text-tertiary)]"
                                     )}>
                                         {format(day, 'EEE')}
                                     </div>
                                     <div className={cn(
                                         "w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold transition-all shadow-inner",
-                                        isToday ? "bg-gradient-to-tr from-orange-500/80 to-purple-500/80 text-white dark:text-[var(--text-primary)] backdrop-blur-md border border-white/40 dark:border-white/30 shadow-[0_0_15px_rgba(249,115,22,0.4)] themed:bg-none themed:bg-[var(--cal-chosen)] themed:text-[var(--cal-chosen-text)] themed:border-[var(--bubble-line)] themed:shadow-none" : "text-[var(--text-secondary)] hover:bg-[var(--glass-bg)]"
+                                        isToday ? "bg-gradient-to-tr from-[var(--color-primary-fill)] to-purple-600 dark:from-orange-500/80 dark:to-purple-500/80 text-white dark:text-[var(--text-primary)] backdrop-blur-md border border-white/40 dark:border-white/30 shadow-[0_0_15px_rgba(249,115,22,0.4)] themed:bg-none themed:bg-[var(--cal-chosen)] themed:text-[var(--cal-chosen-text)] themed:border-[var(--bubble-line)] themed:shadow-none" : "text-[var(--text-secondary)] hover:bg-[var(--glass-bg)]"
                                     )}>
                                         {format(day, 'd')}
                                     </div>
                                     {isWaiting && <div className={cn('text-[9px] font-mono', skeletonLook(loadPhase, true))}>0/0</div>}
                                     {!isWaiting && dayBlocks.length > 0 && (
                                         <div className="text-[9px] text-[var(--text-tertiary)] font-mono">
-                                            <span className={done === dayBlocks.length ? "text-emerald-400/80 drop-shadow-[0_0_5px_rgba(52,211,153,0.5)] themed:text-[var(--text-primary)] themed:drop-shadow-none" : ""}>
+                                            <span className={done === dayBlocks.length ? "text-emerald-800 dark:text-emerald-400/80 dark:drop-shadow-[0_0_5px_rgba(52,211,153,0.5)] themed:text-[var(--text-primary)] themed:drop-shadow-none" : ""}>
                                                 {done}/{dayBlocks.length}
                                             </span>
                                         </div>
@@ -631,6 +654,15 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                 {h === 0 ? '12a' : h < 12 ? `${h}a` : h === 12 ? '12p' : `${h - 12}p`}
                             </div>
                         ))}
+                        {isPhone && nowDayIndex >= 0 && (
+                            <div
+                                className="absolute left-0 right-1.5 py-0.5 text-right text-[10px] leading-[13px] font-bold tracking-tight tabular-nums whitespace-nowrap rounded bg-[var(--color-bg-primary)] text-orange-700 dark:text-orange-400 themed:text-[var(--text-primary)]"
+                                style={{ top: size.room + nowTop, transform: 'translateY(-50%)' }}
+                            >
+                                {format(new Date(), 'H:mm')}
+                                {viewMode === 'day' && <span aria-hidden="true" className={cn(NOW_DOT, 'absolute left-full w-2 h-2 ml-0.5 top-1/2 -translate-y-1/2')} />}
+                            </div>
+                        )}
                     </div>
 
                     {/* Day Columns */}
@@ -647,8 +679,8 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                 viewMode === 'day' && 'min-w-0 max-w-full',
                                 isToday && "bg-[var(--glass-bg)] themed:bg-transparent",
                                 isToday && viewMode === 'week' && "themed:bg-[var(--cal-today)]",
-                                isPast && "bg-[var(--glass-bg)] opacity-80 themed:bg-transparent themed:opacity-100"
-                            )} style={viewMode === 'day' ? room : { ...room, minWidth: size.day }}>
+                                isPast && "bg-[var(--glass-bg)] dark:opacity-80 themed:bg-transparent themed:opacity-100"
+                            )} style={{ ...room, backgroundImage: night, minWidth: viewMode === 'day' ? undefined : size.day }}>
                               <div className="relative">
                                 {/* Hour Droppables */}
                                 {HOURS.map(h => (
@@ -657,7 +689,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                         dayIndex={dayIndex}
                                         hour={h}
                                         size={size}
-                                        onClick={minute => onCellClick?.(format(day, 'yyyy-MM-dd'), h, minute)}
+                                        onClick={() => onCellClick?.(format(day, 'yyyy-MM-dd'), h)}
                                     />
                                 ))}
 
@@ -671,6 +703,15 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                             />
                                         ))}
                                     </div>
+                                )}
+
+                                {/* On a phone the line for now is under the blocks, and each of them draws its own piece of it, under its text */}
+                                {isPhone && dayIndex === nowDayIndex && (
+                                    <>
+                                        <div aria-hidden="true" className={cn('absolute inset-x-0', NOW_LINE)} style={{ top: nowTop - 1 }} />
+                                        {/* A single day is right beside the hours, which lie over it. They have the dot then */}
+                                        {viewMode === 'week' && <div aria-hidden="true" className={cn(NOW_DOT, 'absolute z-30 left-0 w-2 h-2 -ml-1')} style={{ top: nowTop - 4 }} />}
+                                    </>
                                 )}
 
                                 {/* Block Overlays */}
@@ -700,6 +741,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                             size={size}
                                             index={index}
                                             held={held?.id !== block.id ? null : held?.target ? 'landing' : 'held'}
+                                            nowTop={isPhone && dayIndex === nowDayIndex ? nowTop : undefined}
                                         />
                                     );
                                     // Only wrapped while planning. `display:
@@ -758,19 +800,19 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                 })}
 
                                 {/* Current Time Line — gradient */}
-                                {dayIndex === nowDayIndex && nowTop > 0 && (
+                                {!isPhone && dayIndex === nowDayIndex && (
                                     <div
-                                        className="absolute right-0 z-30 themed:z-auto max-md:z-auto pointer-events-none flex items-center"
+                                        className="absolute right-0 z-30 themed:z-auto pointer-events-none flex items-center"
                                         // The middle of the line, which is as high as its dot or the time beside it
-                                        style={{ top: isPhone ? nowTop : nowTop - 6, left: -size.hours, height: isPhone ? 0 : undefined }}
+                                        style={{ top: nowTop - 6, left: -size.hours }}
                                     >
                                         {/* In a theme it is on a colour of its own, and stays with the hours when the week goes sideways */}
-                                        <div style={{ width: size.hours }} className="text-[10px] max-md:tracking-tight text-orange-600 dark:text-orange-400 font-bold text-right pr-2 max-md:pr-0.5 max-md:sticky max-md:left-0 max-md:z-50 shrink-0 drop-shadow-[0_0_8px_rgba(251,146,60,0.8)] themed:sticky themed:left-0 themed:z-50 themed:text-[var(--cal-now)] themed:drop-shadow-none">
-                                            <span className="themed:px-1 themed:py-0.5 themed:rounded themed:bg-[var(--color-bg-primary)] max-md:px-0.5 max-md:py-0.5 max-md:rounded max-md:bg-[var(--color-bg-primary)]">{format(new Date(), 'HH:mm')}</span>
+                                        <div style={{ width: size.hours }} className="text-[10px] text-orange-600 dark:text-orange-400 font-bold text-right pr-2 shrink-0 drop-shadow-[0_0_8px_rgba(251,146,60,0.8)] themed:sticky themed:left-0 themed:z-50 themed:text-[var(--cal-now)] themed:drop-shadow-none">
+                                            <span className="themed:px-1 themed:py-0.5 themed:rounded themed:bg-[var(--color-bg-primary)]">{format(new Date(), 'HH:mm')}</span>
                                         </div>
-                                        <div className="flex-1 relative themed:z-30 max-md:z-30 flex items-center">
-                                            <div className="w-3 h-3 rounded-full bg-orange-500 dark:bg-orange-400 animate-pulse shadow-[0_0_15px_rgba(251,146,60,0.8)] -ml-1.5 shrink-0 themed:bg-[var(--cal-now)] themed:shadow-none themed:animate-none" />
-                                            <div className="flex-1 h-[2px] bg-gradient-to-r from-orange-600 dark:from-orange-500 via-[#d90479] to-purple-500 shadow-[0_0_15px_rgba(249,115,22,0.5)] themed:bg-none themed:bg-[var(--cal-now)] themed:shadow-none" />
+                                        <div className="flex-1 relative themed:z-30 flex items-center">
+                                            <div className={NOW_DOT} />
+                                            <div className={cn('flex-1', NOW_LINE)} />
                                         </div>
                                     </div>
                                 )}
@@ -786,7 +828,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                     {...held}
                     pointer={pointer}
                     onLanded={() => setHeld(null)}
-                    className={cn(lookOf(heldBlock, partsOf(heldBlock, held.travel, held.layout, size).body, size),
+                    className={cn(lookOf(heldBlock, partsOf(heldBlock, held.travel, held.layout, size), size),
                         'shadow-[0_20px_40px_rgba(249,115,22,0.4)] ring-2 ring-orange-400/80 themed:shadow-xl themed:ring-[var(--chat-ring)]')}
                 >
                     <BlockFace block={heldBlock} travel={held.travel} layout={held.layout} isDayView={viewMode === 'day'} size={size} />
@@ -796,24 +838,29 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
     );
 }
 
-function DroppableHour({ dayIndex, hour, size, onClick }: { dayIndex: number; hour: number; size: GridSize; onClick: (minute: number) => void }) {
+/** One hour of a day. On a phone a tap on it does nothing: there blocks are added through the coach. */
+function DroppableHour({ dayIndex, hour, size, onClick }: { dayIndex: number; hour: number; size: GridSize; onClick: () => void }) {
     const { setNodeRef, isOver } = useDroppable({ id: `cell-${dayIndex}-${hour}` });
     return (
         <div
             ref={setNodeRef}
-            onClick={e => onClick(size.isPhone ? quarterUnder(e.clientY - e.currentTarget.getBoundingClientRect().top, size) : 0)}
+            onClick={size.isPhone ? undefined : onClick}
             className={cn(
-                "border-b border-dashed border-[var(--glass-border)] dark:border-white/[0.03] themed:border-[var(--cal-grid)] transition-colors cursor-pointer group",
-                isOver ? "bg-purple-500/20 border-l-2 border-purple-400/60 shadow-[inset_0_0_20px_rgba(168,85,247,0.15)] themed:bg-[var(--cal-chosen)] themed:border-l-[var(--chat-ring)] themed:shadow-none" : "hover:bg-[var(--glass-bg)] themed:hover:bg-[var(--color-bg-primary)]"
+                "border-b border-dashed border-[var(--glass-border)] dark:border-white/[0.03] themed:border-[var(--cal-grid)] transition-colors",
+                !size.isPhone && 'cursor-pointer group',
+                isOver ? "bg-purple-500/20 border-l-2 border-purple-400/60 shadow-[inset_0_0_20px_rgba(168,85,247,0.15)] themed:bg-[var(--cal-chosen)] themed:border-l-[var(--chat-ring)] themed:shadow-none" : !size.isPhone && "hover:bg-[var(--glass-bg)] themed:hover:bg-[var(--color-bg-primary)]"
             )}
             style={{ height: size.hour }}
         >
-            <div className="opacity-100 md:opacity-0 md:group-hover:opacity-100 flex items-center justify-center h-full transition-opacity">
+            {!size.isPhone && <div className="opacity-0 group-hover:opacity-100 flex items-center justify-center h-full transition-opacity">
                 <Plus className="w-3 h-3 text-[var(--text-tertiary)] themed:rounded-full themed:bg-[var(--color-bg-primary)] themed:shadow-[0_0_0_4px_var(--color-bg-primary)]" />
-            </div>
+            </div>}
         </div>
     );
 }
+
+const NOW_DOT = 'w-3 h-3 rounded-full bg-orange-500 dark:bg-orange-400 animate-pulse shadow-[0_0_15px_rgba(251,146,60,0.8)] -ml-1.5 shrink-0 themed:bg-[var(--cal-now)] themed:shadow-none themed:animate-none';
+const NOW_LINE = 'h-[2px] bg-gradient-to-r from-orange-600 dark:from-orange-500 via-[#d90479] to-purple-500 shadow-[0_0_15px_rgba(249,115,22,0.5)] themed:bg-none themed:bg-[var(--cal-now)] themed:shadow-none';
 
 /** A block that is held or on its way to its place, and what is needed to draw it. */
 interface Held {
@@ -846,29 +893,51 @@ function partsOf(block: any, resolvedTravel: Travel, layout: LayoutBlock, size: 
     return { travel, height, before, after, body: height - before - after };
 }
 
-const lookOf = (block: any, bodyHeight: number, size: GridSize) => {
-    const colors = getBlockColors(block);
+/** On a phone the travel is a strip that the page shines through, and the block itself lies on it. */
+const SEE_THROUGH = 'bg-[color-mix(in_srgb,var(--cal-block)_55%,transparent)]';
+const surfaceOf = (block: any) => {
+    const { bg, border, borderWidth, glow } = getBlockColors(block);
+    return cn(bg, border, borderWidth, glow);
+};
+
+const hasStrip = ({ travel }: Pick<ReturnType<typeof partsOf>, 'travel'>) => travel.before > 0 || travel.after > 0;
+
+const lookOf = (block: any, parts: ReturnType<typeof partsOf>, size: GridSize) => {
     return cn(
-        // Isolated in a theme, as the blur does without one: a short block runs on under the next
-        "rounded-xl overflow-hidden flex flex-col themed:isolate backdrop-blur-xl shadow-lg",
-        colors.bg, colors.border, colors.borderWidth, colors.glow,
+        // Isolated: a short block runs on under the next. No blur: a week has a hundred of them, and nothing shows through
+        "rounded-xl overflow-hidden flex flex-col isolate shadow-lg",
+        size.isPhone && hasStrip(parts) ? SEE_THROUGH : surfaceOf(block),
         STATUS_STYLES[block.status] || '',
         // A long press moves it, so it selects nothing
         size.isPhone && 'select-none [-webkit-touch-callout:none]',
-        size.isPhone && (bodyHeight < 24 ? 'rounded-[5px]' : 'rounded-lg')
+        size.isPhone && (parts.body < 24 ? 'rounded-[5px]' : 'rounded-lg')
     );
 };
 
-function BlockCard({ onClick, index = 0, held, ...card }: CardProps & { onClick: () => void; index?: number; held: 'held' | 'landing' | null }) {
-    const { block, layout, isDayView, size } = card;
-    const { height, before, body } = partsOf(block, card.travel, layout, size);
+interface BlockCardProps extends CardProps {
+    onClick: () => void;
+    index?: number;
+    held: 'held' | 'landing' | null;
+    /** Where the line for now is on its day, when the block draws a piece of it. */
+    nowTop?: number;
+}
 
+function BlockCard({ onClick, index = 0, held, nowTop, ...card }: BlockCardProps) {
+    const { block, layout, isDayView, size } = card;
+    const parts = partsOf(block, card.travel, layout, size);
+    const { height, before } = parts;
+
+    const isFixed = block.is_locked || block.block_type === 'anchor' || block.block_type === 'meal' || block.block_type === 'sleep';
     const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
         id: block.id,
         data: { length: lengthOf(block), height, before } satisfies HeldBlock,
-        disabled: block.is_locked || block.block_type === 'anchor' || block.block_type === 'meal' || block.block_type === 'sleep'
+        disabled: isFixed
     });
+    const shake = useShake(size.isPhone && isFixed);
+    const nowInside = nowTop === undefined ? -1 : nowTop - layout.top;
 
+    /** In a picture it is there at once. */
+    const isStill = useContext(Still);
     const animatingBlocks = usePremiumCalendar(state => state.animatingBlocks);
     const animBlock = animatingBlocks.find(b => b.id === block.id);
     /** The animation whose waiting time is over. Until then the block stays hidden. */
@@ -886,7 +955,7 @@ function BlockCard({ onClick, index = 0, held, ...card }: CardProps & { onClick:
             ref={setNodeRef}
             data-block-id={block.id}
             // On its way to this place: it is there at once, and seen when the moving one has arrived
-            initial={held === 'landing' ? false : isHidden ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
+            initial={held === 'landing' || isStill ? false : isHidden ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
             // Held, this is only the mark of where it came from. The one that moves is `HeldBlockCard`
             animate={isHidden ? { opacity: 0 } : { opacity: held === 'held' ? 0.35 : 1, scale: 1 }}
             transition={held ? { duration: 0 } : { type: 'spring', stiffness: 400, damping: 30, delay: isHidden ? 0 : index * 0.05 }}
@@ -897,10 +966,16 @@ function BlockCard({ onClick, index = 0, held, ...card }: CardProps & { onClick:
                 ...(held === 'landing' && { visibility: 'hidden', transition: 'none' }),
             }}
             {...listeners}
+            {...shake}
             {...attributes}
             onClick={() => { if (!isDragging) onClick(); }}
+            onKeyDown={e => {
+                if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+                e.preventDefault();
+                onClick();
+            }}
             className={cn(
-                lookOf(block, body, size),
+                lookOf(block, parts, size),
                 "absolute cursor-pointer touch-manipulation",
                 // Not opacity: framer-motion fades the block in, and a transition on top fades it in twice.
                 // Not visibility either, or it is gone for a moment when the moving one has arrived
@@ -908,6 +983,11 @@ function BlockCard({ onClick, index = 0, held, ...card }: CardProps & { onClick:
                 !held && getBlockColors(block).edge,
             )}
         >
+            {nowInside > 0 && nowInside < height && (
+                <div aria-hidden="true" className={cn('absolute inset-x-0 z-10', NOW_LINE)}
+                    // Less half of itself, and the border of the block where that is around all of it
+                    style={{ top: nowInside - (hasStrip(parts) ? 1 : 2) }} />
+            )}
             <BlockFace {...card} />
         </motion.div>
     );
@@ -928,9 +1008,9 @@ function BlockFace({ block, travel: resolvedTravel, layout, isDayView, size }: C
 
     return (
         <>
-            {travel.before > 0 && <TravelBand edge="before" mins={travel.before} heightPx={beforePx} isDayView={isDayView} dotClass={colors.dot} />}
+            {travel.before > 0 && <TravelBand edge="before" mins={travel.before} heightPx={beforePx} isDayView={isDayView} isPhone={size.isPhone} dotClass={colors.dot} />}
             {size.isPhone ? (
-                <PhoneBlock block={block} importance={importance} height={bodyHeight} isDayView={isDayView} colors={colors} isDone={isDone} isMissed={isMissed} />
+                <PhoneBlock surface={hasStrip({ travel }) ? cn('rounded-lg', surfaceOf(block)) : undefined} block={block} importance={importance} height={bodyHeight} isDayView={isDayView} colors={colors} isDone={isDone} isMissed={isMissed} />
             ) : (
             <div className={cn("p-2.5 flex-1 min-h-0 flex flex-col relative z-10", isDayView && "pl-5")}>
                 {importance && (
@@ -939,7 +1019,7 @@ function BlockFace({ block, travel: resolvedTravel, layout, isDayView, size }: C
                         color="currentColor"
                         size={isLow ? `${view}Low` : view}
                         // In the padding, so the title does not move, and faded where the title is
-                        className={cn("absolute", isLow && "-translate-y-1/2", colors.text, isMissed && "opacity-70 themed:opacity-100")}
+                        className={cn("absolute", isLow && "-translate-y-1/2", colors.text, fadedMark(isDone, isMissed))}
                         style={{ left, top: isLow ? '50%' : top }}
                     />
                 )}
@@ -948,11 +1028,11 @@ function BlockFace({ block, travel: resolvedTravel, layout, isDayView, size }: C
                         "text-[12px] font-bold leading-tight tracking-tight flex-1",
                         isDayView ? "text-[13px]" : "",
                         colors.text,
-                        isMissed && "line-through opacity-70 themed:opacity-100"
+                        isMissed && "line-through dark:opacity-70 themed:opacity-100"
                     )}>
                         {block.title || block.context || 'Untitled'}
                     </span>
-                    {isDone && <Check className="w-3.5 h-3.5 text-emerald-400 themed:text-[var(--cal-tick)] shrink-0" />}
+                    {isDone && <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 themed:text-[var(--cal-tick)] shrink-0" />}
                     {(block.block_type === 'anchor' || block.block_type === 'meal') && <Lock className={cn("w-3 h-3 shrink-0", colors.metaText)} />}
                 </div>
 
@@ -972,13 +1052,13 @@ function BlockFace({ block, travel: resolvedTravel, layout, isDayView, size }: C
                             </div>
                         </div>
                         {isDone && (
-                            <div className="text-[9px] text-emerald-400/60 themed:text-[var(--text-tertiary)] font-bold">DONE</div>
+                            <div className="text-[9px] text-emerald-800 dark:text-emerald-400/60 themed:text-[var(--text-tertiary)] font-bold">DONE</div>
                         )}
                     </div>
                 )}
             </div>
             )}
-            {travel.after > 0 && <TravelBand edge="after" mins={travel.after} heightPx={afterPx} isDayView={isDayView} dotClass={colors.dot} />}
+            {travel.after > 0 && <TravelBand edge="after" mins={travel.after} heightPx={afterPx} isDayView={isDayView} isPhone={size.isPhone} dotClass={colors.dot} />}
         </>
     );
 }
@@ -988,7 +1068,8 @@ function BlockFace({ block, travel: resolvedTravel, layout, isDayView, size }: C
  * tint and dimmed text — part of the anchor, but not the anchor itself. Short
  * bands (e.g. 5 min) render as a bare shaded strip so text never overflows.
  */
-function TravelBand({ edge, mins, heightPx, isDayView, dotClass }: { edge: 'before' | 'after'; mins: number; heightPx: number; isDayView?: boolean; dotClass: string }) {
+function TravelBand({ edge, mins, heightPx, isDayView, isPhone, dotClass }: { edge: 'before' | 'after'; mins: number; heightPx: number; isDayView: boolean; isPhone: boolean; dotClass: string }) {
+    if (isPhone) return <span className="block shrink-0" style={{ height: heightPx }}><span className="sr-only">Travel {mins} minutes {edge === 'before' ? 'there' : 'back'}. </span></span>;
     const showLabel = heightPx >= 16;
     return (
         <div
@@ -1002,7 +1083,7 @@ function TravelBand({ edge, mins, heightPx, isDayView, dotClass }: { edge: 'befo
             <div className={cn('absolute inset-0 opacity-[0.07] dark:opacity-[0.10]', dotClass)} aria-hidden="true" />
             {showLabel ? (
                 <div className={cn("relative h-full flex items-center px-2.5 text-[9px] leading-none font-semibold uppercase tracking-wider text-[var(--cal-travel)] truncate", isDayView && "pl-5")}>
-                    <span className="max-md:truncate">Travel · {mins}m</span>
+                    <span>Travel · {mins}m</span>
                 </div>
             ) : (
                 <span className="sr-only">Travel {mins} minutes</span>

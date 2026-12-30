@@ -27,7 +27,9 @@ import {
 } from '@/lib/weekly-review/window';
 import type { WeekReviewInfo } from '@/app/api/weekly-review/status/route';
 import type { WeekStats } from '@/lib/chain/week-stats';
-import { noRoomNote } from '@/lib/calendar/rescheduled';
+import { heldUpNote, noRoomNote } from '@/lib/calendar/no-room';
+import type { GoalShortfall } from '@/lib/calendar/ai/plan-week';
+import type { SkippedBlock } from '@/lib/services/week-writer';
 import { format } from 'date-fns';
 
 /** Prompt 38: the same hours, arranged differently. There is nothing else. */
@@ -170,7 +172,9 @@ interface ExecuteResponse {
         blocks_cleared: number;
     } | null;
     /** What the plan had no place for. */
-    blocks_dropped?: { title: string; reason: string }[];
+    blocks_dropped?: SkippedBlock[];
+    /** Goals that did not get all their time. */
+    goal_shortfalls?: GoalShortfall[];
     undo_token?: string | null;
     idempotent?: boolean;
 }
@@ -514,6 +518,9 @@ export default function WeeklyReviewPage() {
     // §3: more than an hour missing across the week is enough to offer help,
     // even when no single goal tripped a per-goal threshold.
     const missedMins = stats?.total_missed_minutes ?? 0;
+    /** What was on the calendar and did not happen. The rest never got a place on it. */
+    const skippedMins = Math.round(stats?.metrics?.skippedMinutes ?? 0);
+    const missedText = `${formatMins(missedMins)} ${missedMins > skippedMins ? 'short of your targets' : 'missed'}`;
     const missedOverFloor = missedMins > MISSED_FLOOR_MINS;
     const canAct = hasProposals || missedOverFloor;
 
@@ -637,7 +644,7 @@ export default function WeeklyReviewPage() {
     const reportOutcome = (res?: ExecuteResponse | null) => {
         const fmt = (iso?: string) => (iso ? prettyDate(iso) : '');
         if (res?.replanned && res.plan) {
-            const noRoom = noRoomNote(res.blocks_dropped);
+            const noRoom = [noRoomNote(res.blocks_dropped), heldUpNote(res.goal_shortfalls)].filter(Boolean).join(' ');
             toast.success(
                 `Next week (${fmt(res.plan.week_start)}–${fmt(res.plan.week_end)}) has been rebuilt: ${res.plan.blocks_created} blocks.${noRoom ? ` ${noRoom}` : ''}`,
                 { id: 'exec', duration: 8000 }
@@ -693,10 +700,11 @@ export default function WeeklyReviewPage() {
     };
 
     return (
-        <div className="w-full min-h-full relative overflow-x-hidden">
+        <div className="w-full min-h-full relative overflow-x-hidden max-md:overflow-x-clip">
             {/* SVG organic ribbon flows — purple palette */}
             <div
               aria-hidden
+              className="page-ribbons"
               style={{
                 position: 'fixed',
                 inset: 0,
@@ -709,7 +717,9 @@ export default function WeeklyReviewPage() {
                   position: 'absolute', top: 0, left: 0, right: 0, height: '1px',
                   background: 'linear-gradient(to right, transparent, hsla(270,82%,62%,0.55) 40%, hsla(290,80%,65%,0.42) 65%, transparent)',
                 }} />
+                {/* On a light page the beam is lighter: text runs over it from white into purple, and no colour is readable on both */}
                 <svg
+                  className="opacity-50 dark:opacity-100"
                   style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
                   viewBox="0 0 1440 900"
                   preserveAspectRatio="xMidYMid slice"
@@ -740,7 +750,7 @@ export default function WeeklyReviewPage() {
                   </defs>
 
                   <path d="M 1600 -200 C 1300 20 1050 200 820 390 C 590 580 370 720 0 890 L 0 2000 L 1600 2000 Z" fill="url(#review-r1)" />
-                  <path d="M 1430 -60 C 1130 170 890 350 670 530 C 450 710 240 830 -80 2000" stroke="hsla(270,60%,5%,0.55)" strokeWidth="100" fill="none" filter="url(#review-shadow)" />
+                  <path d="M 1430 -60 C 1130 170 890 350 670 530 C 450 710 240 830 -80 2000" className="opacity-15 dark:opacity-100" stroke="hsla(270,60%,5%,0.55)" strokeWidth="100" fill="none" filter="url(#review-shadow)" />
                   <path d="M 1430 -60 C 1130 170 890 350 670 530 C 450 710 240 830 -80 2000" stroke="hsla(270,90%,78%,0.55)" strokeWidth="1.5" fill="none" />
                   <path d="M 1430 -60 C 1130 170 890 350 670 530 C 450 710 240 830 -80 2000" stroke="hsla(270,88%,65%,0.28)" strokeWidth="38" fill="none" filter="url(#review-glow)" />
 
@@ -834,7 +844,7 @@ export default function WeeklyReviewPage() {
                                 <div className="flex justify-center">
                                     <button
                                         onClick={() => setWeekStart(reviewWindow.last_monday)}
-                                        className="px-5 py-2.5 rounded-xl bg-[var(--color-primary)] text-white text-sm font-bold hover:brightness-110 transition-all"
+                                        className="px-5 py-2.5 rounded-xl bg-[var(--color-primary-fill)] text-white text-sm font-bold hover:brightness-90 dark:hover:brightness-110 transition-all"
                                     >
                                         View last week instead
                                     </button>
@@ -856,7 +866,7 @@ export default function WeeklyReviewPage() {
                             {reviewWindow && weekStart !== reviewWindow.last_monday && (
                                 <button
                                     onClick={() => setWeekStart(reviewWindow.last_monday)}
-                                    className="mt-2 px-5 py-2.5 rounded-xl bg-[var(--color-primary)] text-white text-sm font-bold hover:brightness-110 transition-all"
+                                    className="mt-2 px-5 py-2.5 rounded-xl bg-[var(--color-primary-fill)] text-white text-sm font-bold hover:brightness-90 dark:hover:brightness-110 transition-all"
                                 >
                                     View last week instead
                                 </button>
@@ -1013,15 +1023,15 @@ export default function WeeklyReviewPage() {
                                                     hasn't. A model that answered and found nothing to
                                                     flag is a different — and much better — state. */}
                                                 {ai?.available
-                                                    ? missedMins > 0
-                                                        ? `${formatMins(missedMins)} of planned work didn't happen, but no single pattern stands out.`
+                                                    ? skippedMins > 0
+                                                        ? `${formatMins(skippedMins)} of planned work didn't happen, but no single pattern stands out.`
                                                         : 'Nothing stands out as a struggle this week.'
                                                     : !reviewOpen
-                                                      ? missedMins > 0
-                                                          ? `${formatMins(missedMins)} of planned work didn't happen.`
+                                                      ? skippedMins > 0
+                                                          ? `${formatMins(skippedMins)} of planned work didn't happen.`
                                                           : 'Nothing was missed this week.'
-                                                      : missedMins > 0
-                                                        ? `${formatMins(missedMins)} of planned work didn't happen. The written read on why needs the AI, which hasn't come through.`
+                                                      : skippedMins > 0
+                                                        ? `${formatMins(skippedMins)} of planned work didn't happen. The written read on why needs the AI, which hasn't come through.`
                                                         : 'No struggles to report — and the written recap has not come through.'}
                                             </p>
                                         )}
@@ -1078,16 +1088,16 @@ export default function WeeklyReviewPage() {
                                     bug, and is invisible entirely on touch. */}
                                 <p className="text-sm text-center text-[var(--text-tertiary)] mb-4 max-md:mb-2.5">
                                     {hasProposals
-                                        ? `${formatMins(missedMins)} missed this week — ${proposals.length} ${proposals.length === 1 ? 'adjustment' : 'adjustments'} suggested.`
+                                        ? `${missedText} this week — ${proposals.length} ${proposals.length === 1 ? 'adjustment' : 'adjustments'} suggested.`
                                         : missedOverFloor
-                                          ? `${formatMins(missedMins)} missed this week. Nothing to change goal-by-goal, but next week can still be rebuilt.`
-                                          : `You missed ${formatMins(missedMins)} this week — nothing worth changing.`}
+                                          ? `${missedText} this week. Nothing to change goal-by-goal, but next week can still be rebuilt.`
+                                          : missedMins > 0 ? `Only ${missedText} this week — nothing worth changing.` : 'You missed nothing this week.'}
                                 </p>
                                 <div className="grid md:grid-cols-3 gap-4 max-md:gap-2.5">
                                     <button
                                         onClick={() => setPendingApply({ mode: 'auto', changes: proposals })}
                                         disabled={isExecuting || !canAct}
-                                        title={!canAct ? `Only ${formatMins(missedMins)} missed — your goals matched your week.` : undefined}
+                                        title={!canAct ? `Only ${missedText} — your goals matched your week.` : undefined}
                                         className="flex flex-col items-start p-5 max-md:px-3.5 max-md:py-2.5 rounded-2xl bg-[var(--color-primary)]/10 hover:bg-[var(--color-primary)]/20 border border-[var(--color-primary)]/30 transition-all text-left disabled:opacity-50 disabled:cursor-not-allowed"
                                     >
                                         <span className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-2 mb-2 max-md:mb-0.5">
@@ -1101,7 +1111,7 @@ export default function WeeklyReviewPage() {
                                     <button
                                         onClick={() => handleExecute('semi-auto')}
                                         disabled={isExecuting || !canAct}
-                                        title={!canAct ? `Only ${formatMins(missedMins)} missed — your goals matched your week.` : undefined}
+                                        title={!canAct ? `Only ${missedText} — your goals matched your week.` : undefined}
                                         className="flex flex-col items-start p-5 max-md:px-3.5 max-md:py-2.5 rounded-2xl bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] border border-[var(--glass-border)] transition-all text-left disabled:opacity-50 disabled:cursor-not-allowed"
                                     >
                                         <span className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-2 mb-2 max-md:mb-0.5">
@@ -1135,7 +1145,7 @@ export default function WeeklyReviewPage() {
                     {!statsLoading && reviewOpen && hasProposals && view === 'semi-auto' && (
                         <motion.div key="semi-auto" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="w-full space-y-6 max-md:space-y-2.5">
                             <div className="flex items-center gap-4 max-md:gap-3 mb-6 max-md:mb-2.5">
-                                <button onClick={() => setView('report')} className="p-2 bg-[var(--glass-bg)] rounded-xl border border-[var(--glass-border)] text-[var(--text-secondary)] hover:text-white transition-colors">
+                                <button aria-label="Back" onClick={() => setView('report')} className="p-2 bg-[var(--glass-bg)] rounded-xl border border-[var(--glass-border)] text-[var(--text-secondary)] hover:text-white transition-colors">
                                     <ArrowLeft className="w-4 h-4" />
                                 </button>
                                 <h2 className="text-2xl font-bold">Review Goal Changes</h2>
@@ -1235,11 +1245,11 @@ export default function WeeklyReviewPage() {
                             </div>
 
                             {/* On a phone always in sight, however many changes there are */}
-                            <div className="pt-6 max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-3.5 max-md:-mb-3.5 max-md:px-3.5 max-md:py-2.5 max-md:border-t max-md:border-[var(--glass-border)] max-md:bg-[var(--color-bg-primary)]">
+                            <div className="pt-6 max-md:sticky max-md:bottom-(--safe-bottom) max-md:z-10 max-md:-mx-3.5 max-md:-mb-3.5 max-md:px-3.5 max-md:py-2.5 max-md:border-t max-md:border-[var(--glass-border)] max-md:bg-[var(--color-bg-primary)]">
                                 <button
                                     onClick={applySemiAuto}
                                     disabled={isExecuting}
-                                    className="w-full py-4 max-md:py-3 rounded-xl font-bold bg-[var(--color-primary)] text-white hover:brightness-110 flex items-center justify-center gap-2 disabled:opacity-50 transition-all shadow-lg shadow-[var(--color-primary)]/20"
+                                    className="w-full py-4 max-md:py-3 rounded-xl font-bold bg-[var(--color-primary-fill)] text-white hover:brightness-90 dark:hover:brightness-110 flex items-center justify-center gap-2 disabled:opacity-50 transition-all shadow-lg shadow-[var(--color-primary)]/20"
                                 >
                                     <BusyLabel isBusy={isExecuting} busy="Applying…"><Target className="w-5 h-5" /> Apply {approvedChanges.size} {approvedChanges.size === 1 ? 'Change' : 'Changes'}</BusyLabel>
                                 </button>

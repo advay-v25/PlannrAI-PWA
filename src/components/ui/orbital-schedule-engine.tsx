@@ -1,18 +1,33 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { LogoCore } from '@/components/brand/logo-core';
 import { useIsPhone } from '@/hooks/use-is-phone';
 import { useMounted } from '@/hooks/use-mounted';
 import { motion } from 'framer-motion';
-import { Lock, Sparkles, Calendar, Activity, Target, Compass } from 'lucide-react';
+import { Lock, Calendar, Activity, Target, Compass } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /** The widest orbit on a phone. What is left over is for the icons on it, which come closer to the eye at the front. */
 const PHONE_ORBIT = 'min(100vw - 76px, 420px)';
 
+/** PlannrAI's logo, around which everything turns. */
+const Middle = ({ isStill = false }: { isStill?: boolean }) => (
+    <LogoCore className="star-core z-30 w-[140px] h-[140px] max-md:w-16 max-md:h-16 shrink-0" style={isStill ? { animationPlayState: 'paused' } : undefined} />
+);
+
 export function OrbitalScheduleEngine({ className }: { className?: string }) {
     const mounted = useMounted();
     const isPhone = useIsPhone();
+    // Scrolled away it stands still
+    const ref = useRef<HTMLDivElement>(null);
+    const [isSeen, setIsSeen] = useState(true);
+    useEffect(() => {
+        if (!mounted || !ref.current) return;
+        const observer = new IntersectionObserver(([entry]) => setIsSeen(entry.isIntersecting));
+        observer.observe(ref.current);
+        return () => observer.disconnect();
+    }, [mounted]);
 
     // Premium nodes inspired by Stitch generation
     const nodes = [
@@ -30,17 +45,23 @@ export function OrbitalScheduleEngine({ className }: { className?: string }) {
         { size: 1000, speed: 120, border: 'border-white/5 border-[1px]' },
     ];
 
+    /** One round after the other, in CSS so that it goes on while the page is busy */
+    const turning = (seconds: number, isBack: boolean, from = 0) => ({
+        '--from': `${from}deg`,
+        animation: `orbit ${seconds}s linear infinite ${isBack ? 'reverse' : 'normal'}`,
+        animationPlayState: isSeen ? 'running' : 'paused',
+    } as React.CSSProperties);
+
     /** A length of the laptop's drawing. On a phone every orbit stays inside the screen. */
     const length = (px: number) => (isPhone ? `calc(${PHONE_ORBIT} * ${px / rings[2].size})` : `${px}px`);
 
-    if (!mounted) return <div className={cn("relative w-full aspect-square", className)} />;
-
     return (
-        <div className={cn("relative w-full aspect-square flex items-center justify-center pointer-events-none", className)}>
-            <div className="absolute inset-0 flex items-center justify-center" style={{ perspective: '1200px' }}>
+        <div ref={ref} className={cn("relative w-full aspect-square flex items-center justify-center pointer-events-none", className)}>
+            {/* The server does not know how wide the screen is. The logo is there from the start. */}
+            {mounted && <div data-sky className="absolute inset-0 opacity-90 flex items-center justify-center" style={{ perspective: '1200px' }}>
                 
                 {/* Massive Ambient Nebula Bloom */}
-                <div className="absolute w-[1000px] h-[1000px] rounded-full bg-purple-600/10 mix-blend-screen blur-[120px] pointer-events-none" />
+                <div className="orbit-bloom absolute w-[1720px] h-[1720px] shrink-0 mix-blend-screen pointer-events-none" />
 
                 {/* 3D Rotated Plane */}
                 <motion.div 
@@ -52,45 +73,43 @@ export function OrbitalScheduleEngine({ className }: { className?: string }) {
 
                     {/* Massive Orbital Tracks with Comet Tails */}
                     {rings.map((ring, idx) => (
-                        <motion.div
+                        <div
                             key={`ring-${idx}`}
+                            data-orbit
                             className={cn("absolute rounded-full", ring.border)}
                             style={{ 
                                 width: length(ring.size),
                                 height: length(ring.size),
                                 transformStyle: 'preserve-3d',
+                                ...turning(Math.abs(ring.speed), ring.speed < 0),
                             }}
-                            animate={{ rotateZ: 360 * (ring.speed > 0 ? 1 : -1) }}
-                            transition={{ duration: Math.abs(ring.speed), repeat: Infinity, ease: 'linear' }}
                         >
                             {/* Soft Comet Tail */}
-                            <div className="absolute inset-0 rounded-full border-[1.5px] border-purple-400 shadow-[0_0_15px_#a855f7]" style={{
+                            <div className="orbit-tail absolute inset-0 rounded-full border-[1.5px] border-purple-400 shadow-[0_0_15px_#a855f7]" style={{
                                 maskImage: 'conic-gradient(from 0deg, transparent 0%, transparent 60%, black 100%)',
                                 WebkitMaskImage: 'conic-gradient(from 0deg, transparent 0%, transparent 60%, black 100%)'
                             }} />
                             {/* Bright Comet Head */}
                             <div className="absolute top-[-2px] left-1/2 -translate-x-1/2 w-[4px] h-[4px] bg-white rounded-full shadow-[0_0_15px_3px_#d8b4fe]" />
-                        </motion.div>
+                        </div>
                     ))}
 
                     {/* Orbiting Nodes (Premium Glassmorphism & Revolving) */}
                     {nodes.map((node, i) => {
                         const ring = rings[node.ring];
                         const radius = ring.size / 2;
-                        const dir = ring.speed > 0 ? 1 : -1;
                         const duration = Math.abs(ring.speed);
 
                         return (
                             <div 
-                                key={`node-wrapper-${i}`} 
+                                key={`node-wrapper-${i}`}
+                                data-orbit
                                 className="absolute inset-0 pointer-events-none" 
                                 style={{ transform: `rotateZ(${node.angle}deg)`, transformStyle: 'preserve-3d' }}
                             >
-                                <motion.div
+                                <div
                                     className="absolute inset-0 pointer-events-none"
-                                    style={{ transformStyle: 'preserve-3d' }}
-                                    animate={{ rotateZ: [0, 360 * dir] }}
-                                    transition={{ duration: duration, repeat: Infinity, ease: 'linear' }}
+                                    style={{ transformStyle: 'preserve-3d', ...turning(duration, ring.speed < 0) }}
                                 >
                                     <div
                                         className="absolute w-20 h-20 -ml-10 -mt-10 max-md:w-11 max-md:h-11 max-md:-ml-[22px] max-md:-mt-[22px] flex items-center justify-center z-20 pointer-events-auto"
@@ -100,14 +119,12 @@ export function OrbitalScheduleEngine({ className }: { className?: string }) {
                                             transformStyle: 'preserve-3d'
                                         }}
                                     >
-                                        <motion.div
+                                        <div
                                             className="absolute inset-0 flex items-center justify-center"
-                                            style={{ transformStyle: 'preserve-3d' }}
-                                            animate={{ rotateZ: [-node.angle + 10, (-360 * dir) - node.angle + 10] }}
-                                            transition={{ duration: duration, repeat: Infinity, ease: 'linear' }}
+                                            style={{ transformStyle: 'preserve-3d', ...turning(duration, ring.speed > 0, 10 - node.angle) }}
                                         >
                                             <motion.div
-                                                className="w-full h-full border border-white/20 rounded-full bg-white/[0.05] backdrop-blur-xl flex items-center justify-center group cursor-pointer transition-colors hover:bg-white/[0.1] hover:border-white/40"
+                                                className="w-full h-full border border-white/20 rounded-full bg-white/[0.05] backdrop-blur-xl max-md:backdrop-blur-none flex items-center justify-center group cursor-pointer transition-colors hover:bg-white/[0.1] hover:border-white/40"
                                                 style={{
                                                     boxShadow: 'inset 0 2px 4px rgba(255,255,255,0.1), 0 8px 32px rgba(0,0,0,0.4)'
                                                 }}
@@ -126,42 +143,16 @@ export function OrbitalScheduleEngine({ className }: { className?: string }) {
                                                     {node.label}
                                                 </div>
                                             </motion.div>
-                                        </motion.div>
+                                        </div>
                                     </div>
-                                </motion.div>
+                                </div>
                             </div>
                         );
                     })}
 
                 </motion.div>
-                
-                {/* Deep Indigo Energy Core */}
-                <div 
-                    className="absolute rounded-full flex items-center justify-center z-30 pointer-events-none"
-                    style={{ 
-                        width: isPhone ? 64 : 140,
-                        height: isPhone ? 64 : 140,
-                    }}
-                >
-                    {/* The Indigo Star Core */}
-                    <motion.div 
-                        className="absolute inset-0 rounded-full"
-                        style={{
-                            background: 'radial-gradient(circle at 40% 40%, #7c3aed 0%, #4c1d95 50%, #2e1065 100%)',
-                            boxShadow: isPhone ? '0 0 28px 8px rgba(139, 92, 246, 0.6), 0 0 70px 24px rgba(88, 28, 135, 0.45), inset 0 0 10px rgba(255, 255, 255, 0.3)' : `
-                                0 0 60px 20px rgba(139, 92, 246, 0.7),
-                                0 0 150px 60px rgba(88, 28, 135, 0.5),
-                                inset 0 0 20px rgba(255, 255, 255, 0.3)
-                            `
-                        }}
-                        animate={{ scale: [1, 1.02, 1], opacity: [0.95, 1, 0.95] }}
-                        transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }}
-                    />
-
-                    {/* AI Spark (PlannrAI Logo) */}
-                    <Sparkles className="w-12 h-12 max-md:w-6 max-md:h-6 text-white/90 z-40" strokeWidth={1.5} style={{ filter: 'drop-shadow(0 0 15px rgba(255,255,255,0.8))' }} />
-                </div>
-            </div>
+            </div>}
+            <Middle isStill={!isSeen} />
         </div>
     );
 }

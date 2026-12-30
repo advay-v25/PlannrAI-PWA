@@ -1,5 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useEscape } from '@/hooks/use-escape';
 import { GlassButton } from '@/components/ui/glass-button';
 import { GlassCard } from '@/components/ui/glass-card';
 import { AlertTriangle, ArrowRight, Check, Trash2, Plus, RefreshCw, X } from 'lucide-react';
@@ -29,6 +30,7 @@ interface PatchPreviewModalProps {
 }
 
 export function PatchPreviewModal({ isOpen, onClose, onApply, isApplying, previewData }: PatchPreviewModalProps) {
+    useEscape(onClose, isOpen && !!previewData);
     if (!previewData) return null;
 
     const dataSource = previewData.preview || previewData;
@@ -64,7 +66,7 @@ export function PatchPreviewModal({ isOpen, onClose, onApply, isApplying, previe
                                         Confirm the updates to your schedule.
                                     </p>
                                 </div>
-                                <button onClick={onClose} className="p-2 hover:bg-white/10 rounded-full transition-colors">
+                                <button aria-label="Close" onClick={onClose} className="p-2 hover:bg-white/10 rounded-full transition-colors">
                                     <X className="w-5 h-5 text-[var(--text-muted)]" />
                                 </button>
                             </div>

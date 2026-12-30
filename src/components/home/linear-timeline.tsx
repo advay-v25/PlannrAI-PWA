@@ -23,7 +23,7 @@ export function LinearTimeline({ blocks, onStatusChange }: LinearTimelineProps) 
                     <Clock className="w-4 h-4 text-[var(--color-primary)]" />
                     <h3 className="text-sm font-semibold text-[var(--text-primary)] tracking-wide">Today</h3>
                 </div>
-                <Link href="/app/calendar" className="text-xs font-medium text-[var(--color-primary)] hover:underline flex items-center gap-1 transition-colors">
+                <Link href="/app/calendar" className="text-xs font-medium text-[var(--color-primary)] max-md:mr-[72px] hover:underline flex items-center gap-1 transition-colors">
                     Open Calendar <ArrowRight className="w-3 h-3" />
                 </Link>
             </div>
@@ -56,17 +56,17 @@ export function LinearTimeline({ blocks, onStatusChange }: LinearTimelineProps) 
                                 } transition-colors`} />
 
                                 <div className="flex items-start max-md:items-center justify-between max-md:min-h-8">
-                                    <div className="max-md:min-w-0">
+                                    <div className="min-w-0">
                                         <div className="flex items-center gap-3 mb-1 max-md:mb-0">
                                             <span className={`text-xs font-mono tracking-wider ${
                                                 isCurrent ? 'text-[var(--color-primary)]' : 'text-[var(--text-tertiary)]'
                                             }`}>
                                                 {block.start_time.slice(0, 5)}
                                             </span>
-                                            <h4 className={`text-sm font-medium flex items-center gap-2 max-md:min-w-0 max-md:[overflow-wrap:anywhere] ${
+                                            <h4 className={`text-sm font-medium flex items-center gap-2 min-w-0 [overflow-wrap:anywhere] ${
                                                 isPast ? 'text-[var(--text-secondary)] line-through decoration-white/20' : 'text-[var(--text-secondary)]'
                                             }`}>
-                                                {block.title}
+                                                {block.title || 'Untitled'}
                                                 {block.status === 'done' && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500/70" />}
                                                 {block.status === 'missed' && <XCircle className="w-3.5 h-3.5 text-red-500/70" />}
                                             </h4>

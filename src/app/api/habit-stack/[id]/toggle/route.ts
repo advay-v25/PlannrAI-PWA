@@ -23,7 +23,7 @@ export const POST = secureApiRoute(
             .eq('user_id', userId)
             .single();
 
-        if (fetchError || !stack) return apiError(fetchError?.message || 'Habit stack not found');
+        if (fetchError || !stack) return apiError(fetchError?.message || 'Habit stack not found', fetchError ? 500 : 404);
 
         // Logic to update streak
         const newStreak = (stack.current_streak || 0) + 1;

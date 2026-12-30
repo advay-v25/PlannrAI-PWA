@@ -15,3 +15,9 @@ export function minutesToTime(totalMinutes: number): string {
 export function generateDateString(date: Date): string {
     return date.toISOString().split('T')[0];
 }
+
+/** How long a block takes. One that ends before it starts goes on after midnight. */
+export function durationMinutes(block: { start_time?: string | null; end_time?: string | null }): number {
+    const minutes = timeToMinutes(block.end_time || '00:00') - timeToMinutes(block.start_time || '00:00');
+    return minutes < 0 ? minutes + 24 * 60 : minutes;
+}

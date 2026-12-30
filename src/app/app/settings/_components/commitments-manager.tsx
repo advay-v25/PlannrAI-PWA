@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Lock, Plus, Trash2, Edit3, Clock, X, Check } from 'lucide-react';
+import { freshAhead } from '@/lib/ahead';
 import { apiClient } from '@/lib/api-client';
 import { toast } from 'sonner';
 import { LoadProblem } from '@/components/ui/handoff';
@@ -26,7 +27,7 @@ const DAY_NUM_MAP: Record<string, number> = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fr
 
 /** Loaded with the rest of the page, which then arrives in one piece. Null until they are there. */
 export function useCommitments() {
-    const [commitments, setCommitments] = useState<Commitment[] | null>(null);
+    const [commitments, setCommitments] = useState<Commitment[] | null>(() => (freshAhead('settings') && freshAhead('calendar')?.commitments.filter(c => c.is_active)) || null);
     const [hasFailed, setHasFailed] = useState(false);
 
     const loadCommitments = async () => {
@@ -117,9 +118,20 @@ export default function CommitmentsManager({ commitments, hasFailed, loadCommitm
             toast.error(error.message || 'Failed to remove commitment');
             return;
         }
-        toast.success('Commitment removed');
-        loadCommitments();
-        if (typeof window !== 'undefined') dispatchAppEvent({ type: 'calendar-refresh' });
+        const refresh = () => {
+            loadCommitments();
+            dispatchAppEvent({ type: 'calendar-refresh' });
+        };
+        refresh();
+        // It was only switched off, so on again is all of it
+        toast.success('Commitment removed', {
+            duration: 8000,
+            action: {
+                label: 'Undo',
+                onClick: () => void apiClient.schedule.updateCommitment({ id, is_active: true })
+                    .then(refresh, () => toast.error('Could not put the commitment back')),
+            },
+        });
     };
 
     const startEdit = (c: any) => {
@@ -170,7 +182,7 @@ export default function CommitmentsManager({ commitments, hasFailed, loadCommitm
                     >
                         <div className="flex items-center justify-between">
                             <h3 className="text-sm font-bold text-[var(--text-primary)]">{editId ? 'Edit' : 'New'} Commitment</h3>
-                            <button onClick={resetForm} className="text-[var(--text-tertiary)] dark:text-zinc-500 hover:text-[var(--text-primary)] dark:hover:text-white transition-colors">
+                            <button aria-label="Close" onClick={resetForm} className="text-[var(--text-tertiary)] dark:text-zinc-500 hover:text-[var(--text-primary)] dark:hover:text-white transition-colors">
                                 <X className="w-4 h-4" />
                             </button>
                         </div>
@@ -230,7 +242,7 @@ export default function CommitmentsManager({ commitments, hasFailed, loadCommitm
                                         key={day}
                                         onClick={() => toggleDay(day)}
                                         className={`flex-1 py-2 max-md:h-10 max-md:py-0 rounded-lg text-xs font-bold transition-all ${days.includes(day)
-                                                ? 'bg-[var(--color-primary)] text-[var(--text-primary-inverse,white)]'
+                                                ? 'bg-[var(--color-primary-fill)] text-[var(--text-primary-inverse,white)]'
                                                 : 'bg-[var(--color-bg-primary)] border border-[var(--glass-border)] text-[var(--text-tertiary)] hover:bg-[var(--glass-bg-hover)]'
                                             }`}
                                     >
@@ -241,8 +253,8 @@ export default function CommitmentsManager({ commitments, hasFailed, loadCommitm
                         </div>
                         <button
                             onClick={handleSave}
-                            className="w-full py-2.5 rounded-xl text-sm font-bold bg-[var(--color-primary)] text-white
-                                hover:brightness-110 transition-all"
+                            className="w-full py-2.5 rounded-xl text-sm font-bold bg-[var(--color-primary-fill)] text-white
+                                hover:brightness-90 dark:hover:brightness-110 transition-all"
                         >
                             <Check className="w-3.5 h-3.5 inline mr-1.5" />
                             {editId ? 'Update' : 'Add'} Commitment
@@ -270,8 +282,8 @@ export default function CommitmentsManager({ commitments, hasFailed, loadCommitm
                         <div className="flex items-start justify-between">
                             <div className="min-w-0 max-md:break-words">
                                 <div className="flex items-center gap-2">
-                                    <Lock className="w-3.5 h-3.5 text-amber-400" />
-                                    <h4 className="text-sm font-bold text-[var(--text-primary)] uppercase tracking-wide">{c.title}</h4>
+                                    <Lock className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+                                    <h4 className="min-w-0 [overflow-wrap:anywhere] text-sm font-bold text-[var(--text-primary)] uppercase tracking-wide">{c.title}</h4>
                                 </div>
                                 <div className="mt-1.5 space-y-0.5">
                                     <p className="text-xs text-[var(--text-tertiary)]">
@@ -291,13 +303,13 @@ export default function CommitmentsManager({ commitments, hasFailed, loadCommitm
                                 </div>
                             </div>
                             <div className="flex items-center gap-1.5 max-md:gap-0 max-md:-mt-1.5 max-md:-mr-3">
-                                <button
+                                <button aria-label={`Edit ${c.title}`}
                                     onClick={() => startEdit(c)}
                                     className="p-1.5 max-md:w-11 max-md:h-9 max-md:flex max-md:items-center max-md:justify-center rounded-lg text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--glass-bg-hover)] transition-all"
                                 >
                                     <Edit3 className="w-3.5 h-3.5" />
                                 </button>
-                                <button
+                                <button aria-label={`Delete ${c.title}`}
                                     onClick={() => handleDelete(c.id)}
                                     className="p-1.5 max-md:w-11 max-md:h-9 max-md:flex max-md:items-center max-md:justify-center rounded-lg text-[var(--text-tertiary)] hover:text-red-400 hover:bg-red-500/10 transition-all"
                                 >

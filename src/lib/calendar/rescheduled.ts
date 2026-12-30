@@ -34,12 +34,8 @@ export function firstPlace(block: Placed & WithMeta): Placed | null {
     return rescheduled_first ?? { date: rescheduled_from, start_time: block.start_time, end_time: block.end_time };
 }
 
-export const NO_ROOM = 'no room left after planning the week';
-
-/** "There was no room left for Gym." Null when everything found a place. */
-export function noRoomNote(skipped: { title: string; reason: string }[] | null | undefined): string | null {
-    const names = (skipped || []).filter(s => s.reason === NO_ROOM).map(s => s.title);
-    if (names.length === 0) return null;
-    const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-    return `There was no room left for ${list}.`;
+/** Was it missed on this day, and is it now on another one? */
+export function wasMovedFrom(block: Placed & WithMeta, date: string): boolean {
+    const { rescheduled_from, rescheduled_first } = originOf(block);
+    return block.date !== date && !!rescheduled_from && (rescheduled_from === date || rescheduled_first?.date === date);
 }

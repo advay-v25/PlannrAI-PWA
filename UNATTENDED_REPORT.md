@@ -16,12 +16,18 @@ Finished. Nothing has been pushed, merged or deployed, and the live database was
 1. Open it in Safari and from the home screen. The logo should be below the clock, and nothing cut off at the bottom.
 2. Open the menu, turn the phone, use "back". The menu should close and the page should work.
 3. Coach, Mindspace, New Goal and Settings: tap a field. It should stay above the keyboard.
-4. Calendar: scroll, go from Day to Week, drag a block, tap an empty hour.
+4. Calendar: scroll, go from Day to Week, drag a block, tap a block to see everything about it. There are no plus signs on a phone any more.
 5. Settings: hold "Hold to clear schedule" halfway and let go. **Never hold the delete-account button to the end on your own account.**
 6. Turn on a slow connection and go through the pages. You should see the outline of each page, and nothing should jump.
 
 **Questions and older points:**
 
+- **On a phone, asking Donna is now the only way to add a block (Prompt 86).** Tried with a made-up backend and no AI:
+  - Works without the AI, in a tenth of a second: "add gym tomorrow at 8pm for an hour", "add dentist on Sunday at 11am", "put painting on Friday morning" (she picks 09:00). If the time is taken, as with "add gym tomorrow at 5pm for an hour" in the test, she names what is there and offers another time to tap.
+  - "Put reading on Friday morning" moves a Reading that is already planned. Since Prompt 93 she says so, with the old place, and offers **Add a second one instead** (section 23).
+  - "Add gym tomorrow", without a time, goes on the to-do list and not into the calendar. She says so.
+  - Freer sentences need the AI: "I need some time for my essay this weekend", "can you find a slot for painting tomorrow?". Since Prompt 93 she says when no AI can be reached, and what still works.
+  - Without a connection nothing can be added on a phone. Is this enough, or should there be one quiet way to add a block by hand?
 - **Two deletes were not limited to the signed-in user in the code.** Removing a commitment (`api/anchors`) and deleting a block through `calendar-engine.ts`. Only the database's row-level security stood in the way. Both are fixed on `chore/unattended-sweep`. The first migration turns row-level security on for `schedule_blocks`; please check in Supabase that it is still on.
 - **Planning the week again removes blocks you ticked off today.** Earlier days are kept. An existing test says this is intended (it also covers future days, where a tick makes no sense), so I left it. Should today's finished blocks stay?
 - **Most backup AI providers fail.** Seen on 24 Dec at about 14:30: OpenRouter is out of credit, the Cerebras model `llama3.1-70b` does not exist, and Groq's `gpt-oss-120b` refuses the scheduling prompt as too long (8,376 tokens against a limit of 8,000). Gemini was sometimes overloaded. When it is, Donna can only say something went wrong.
@@ -522,3 +528,475 @@ Prompt 85, 27 Dec 2026. Each one was first made to happen in the old version, th
 - Home reads sleep from the profile only. Settings keeps both the same, but a bedtime changed by Donna is not seen there.
 - When Donna changes a setting herself, Home does not offer to redo the week.
 - The Goals page also counts commitments that are switched off, the planner does not.
+
+## 16. Keyboard and calm calendar
+
+Prompt 86, 29 and 30 Dec 2026. Only below 768px.
+
+### What was built
+
+- **The coach has one bar**, with the menu, her name, the look and the chats. The cards above the text field are one line.
+- **The background goes down behind the keyboard**, for a solid colour, a gradient and your own picture. When the keyboard opens or closes, the chat and the text field move together, once.
+- **No plus signs in the calendar.** A tap on an empty hour does nothing. An empty day says "Nothing planned today" with a button to Donna.
+- **Calmer blocks.** No lock, no "body" or "mind", no word "travel", no scrollbars. In Week only the start, in Day "9:00 to 11:00". Names are a little larger and are not broken in the middle of a word. Travel time is a see-through strip around its block.
+- **The line for now** passes behind the text of a block. Its time stands in the column of hours.
+- **A long press on a fixed block shakes it a little**, but not with reduced motion. Its details say that it cannot be dragged.
+
+### What was checked
+
+- `npm test`: 1341 passed (1338 before). `tsc --noEmit`: clean. Production build: ok, in a copy.
+- In a browser with a made-up backend: 944 checks of the coach and 232 of the calendar in Chromium, 944 and 224 in WebKit. All pass. Dragging (100, 292 and 48) and the keyboard in the coach and Mindspace (210) were run again and pass, after the tests were told how to find an hour without a plus.
+- At 768 and 1440 the coach is the same. The calendar differs by no more than the old version does from itself, because of its moving dots. The plus signs are there, and a click on one opens the same window as before.
+- **The real keyboard of an iPhone cannot be tested here**, only one made up for the test.
+
+### Try this on your iPhone
+
+1. Coach: tap the text field, type five lines, close the keyboard. Nothing should jump, and no plain strip should show above the keyboard.
+2. Do it again after scrolling up in a long chat: you should stay where you were.
+3. Calendar, Day and Week: is every name readable? Tap a block for the rest. Hold a meal or a class: it shakes.
+
+## 17. The whole screen
+
+Prompt 87, 30 Dec 2026. Only below 768px.
+
+### What was built
+
+- **No black strips.** The bar at the top is one solid colour, goes up behind the clock and is pinned there. Each page ends in one plain colour, and its gradient, picture or ribbons run into that over the last 80px. Safari shows that colour behind its buttons. In the calendar and the coach both are the theme's.
+- **One place sets the colour**: `ScreenEnd` in `src/components/navigation/phone-bar.tsx`, and "The edges of a phone" in `globals.css`. It changes with the theme, with light and dark and with the wipe, and is taken back when the page is left.
+- **The closed menu left a see-through layer over the whole screen**, from which Safari could take its colour. It is gone now while the menu is closed.
+- **From the home screen** the background goes to all four edges and does not run out. The bar on Home sits just above the white line.
+- **From the home screen, someone who is signed in lands in the app.** An app that is installed already keeps its old start, so the front page sends them on. A new one starts at `/app`.
+- **Home, Goals, one goal, both reviews and Settings scroll the page itself**, so that they pass behind Safari's buttons and those get smaller. "Back" returns to where you were. Nothing scrolls behind an open menu or window. It is one commit, `8df712c`, and can be taken back by itself.
+- **`/edge-test.html`** shows six variants, to find out what an iPhone does with the calendar and the coach.
+
+### Good to know
+
+- In light mode from the home screen there is a dark strip behind the clock. iOS always writes it in white there, and on a light bar it could not be read. Without the strip, the status bar would have to change to another style, and the app would no longer go up behind it.
+- The default calendar in light mode is now the same colour everywhere. Before, it changed a little below the first screen when you scrolled.
+
+### What was checked
+
+- `npm test`: 1341 passed. `tsc --noEmit`: clean. Production build: ok, in a copy.
+- In a browser with a made-up backend, at 390x844 and 375x667, light and dark, with insets of 0 and of 59 and 34: on each page the bar, the body and the lowest row of the background are the same colour, in all seven themes, gradient and solid. The largest difference is 1 of 255.
+- Long pages: each to its end, back and forth, "back", an open menu, an open window, a wipe while scrolled. Chromium and WebKit.
+- Run again, and passed: the menu (175), the coach with a keyboard (944), the wipe, the calendar (232), dragging, toggles, loading (176) and everything behind a tap (141).
+- At 768 and 1440 every page is the same as before, pixel by pixel. The calendar differs by no more than the old version does from itself, because of its moving dots.
+- **Safari's own strips cannot be seen here.** What it does with these colours comes from other people's measurements.
+
+### Try this on your iPhone
+
+1. Open `/edge-test.html`, tap Next through the six numbers, and note which show colours behind the clock and behind the buttons. In one of them, tap the text field too.
+2. In Safari: Home, Goals, Settings. Is there no black strip, and do the buttons get smaller while you scroll? Can the last item be scrolled clear of them?
+3. Remove the app from the home screen, add it again, and open it. Does it start in the app, and does it fill the screen? Look at the clock in light mode.
+
+## 18. Smooth
+
+Prompt 88, 30 Dec 2026. **All of this was measured on a computer that was slowed down. A computer that is slowed down is not an iPhone.**
+
+### What was built
+
+- **The heartbeat** in the weekly review is painted once. A window with soft edges moves over it, and the line inside moves the other way. Colours, glow, height and speed are as they were. Its ends fade out now, where they were round and hard, as in the reference.
+- **What moves is painted once everywhere**: the drifting colours behind the pages, the glow of the loading screen, the small dot on Home. The bars that show a share slide in and are no longer stretched. Changing a step at the start is a fade with a small movement, without the blur.
+- **The front page**: the sky, the orbits and the star are moved by the browser itself and no longer by the page. Out of sight, the orbits and the star stand still.
+- **Less glass on a phone.** What lies on a page or in a window has no blur of its own any more. What a page scrolls under keeps one, 16 instead of 26 px. The open menu keeps its 26, or one of its words would be hard to read over the gold theme.
+- **The blocks in the calendar blur nothing any more**, on the laptop too. They let nothing through, so it could not be seen, but it was worked out for each of them. A week with 163 blocks went from 46 to 60 pictures/s at 1440 wide.
+- **Day and Week** in the calendar change in small pieces.
+
+### Before and after
+
+390x844 at three times the density, production build, processor four times slower, 4 seconds each. "Paint" is the share of the time in which one core paints.
+
+| Animation | Pictures/s before | after | Longest gap before | after | Paint before | after |
+| --- | --- | --- | --- | --- | --- | --- |
+| Heartbeat | 48 | 60 | 27 ms | 19 ms | 102% | 1% |
+| Start of Home | 60 | 60 | 30 | 19 | 1% | 1% |
+| Home, scrolling | 60 | 60 | 25 | 21 | 2% | 0% |
+| Goals, scrolling | 60 | 60 | 23 | 23 | 0% | 0% |
+| Weekly review, scrolling | 60 | 60 | 24 | 23 | 0% | 0% |
+| Settings, scrolling | 60 | 60 | 24 | 23 | 0% | 1% |
+| Notes, sideways | 60 | 60 | 22 | 23 | 0% | 0% |
+| Menu | 60 | 60 | 20 | 20 | 8% | 7% |
+| Light and dark (the wipe) | 58 | 58 | 56 | 56 | 4% | 4% |
+| Day and Week | 60 | 60 | 33 | 19 to 32 | 6% | 9% |
+| Toggles | 60 | 60 | 21 | 23 | 5% | 5% |
+| Holding a button | 60 | 60 | 19 | 18 | 2% | 1% |
+| Sliders | 60 | 60 | 26 | 32 | 3% | 2% |
+| Opening a goal | 59 | 60 | 33 | 34 | 8% | 8% |
+| Outlines while loading | 60 | 60 | 19 | 19 | 3% | 3% |
+| Calendar, scrolling, with a theme | 60 | 60 | 23 | 23 | 0% | 0% |
+| Calendar, scrolling, without | 60 | 60 | 24 | 24 | 2% | 1% |
+| Calendar, week sideways | 60 | 60 | 24 | 24 | 1% | 2% |
+| Dragging a block | 60 | 60 | 22 | 19 | 3% | 4% |
+| Coach, typing dots | 57 | 58 | 86 | 69 | 0% | 0% |
+| Coach, scrolling | 60 | 60 | 22 | 23 | 0% | 0% |
+| Planning a week | 60 | 60 | 19 | 19 | 1% | 1% |
+| Opening a window | 60 | 59 | 34 | 23 | 7% | 8% |
+| Front page | 60 | 60 | 19 | 20 | 14% | 2% |
+
+Differences of a few milliseconds or percent are noise: only the heartbeat, the front page and Day and Week really changed here. The changes to the glass and the drifting colours do not show in this table. They are there for the graphics chip of a phone, which this test cannot load.
+
+- **The heartbeat was measured with a dot that keeps moving.** Without it there is a gap of half a second in each round, because the light is off the screen then and nothing has to be drawn.
+- **The gap of the wipe** is one moment before it starts: the browser takes a picture of the whole page. It cannot be made shorter from here.
+- **The gap of the typing dots** is not a stutter: for a moment none of them changes.
+
+### What stayed
+
+- The shimmer over the outlines is still painted for each picture. Making it a layer that moves would need one three screens wide, which costs an iPhone more memory than it saves.
+- Opening a goal still changes its height, so the cards below are placed anew each time. It stays at 60.
+- The sky on the front page drifts to and fro over 128 px, and no longer for ever in one direction. The speed is the same.
+- Tasks over 50 ms: Home and both reviews have none when they start. The calendar has one of 65 ms, the first drawing of its hours; splitting that would mean rebuilding the grid. The two of 50 to 73 ms when changing between Day and Week are gone.
+
+### What was checked
+
+- `npm test`: 1341 passed. `tsc --noEmit`: clean. Production build: ok, in a copy.
+- The heartbeat at six moments next to the old one, light and dark, at 390 and 1440, and with reduced motion, where the line is lit and stands still.
+- Every page before and after, light and dark at 390, dark at 1440, with all animations at the same moment. The laptop is the same, apart from the calendar, where the edges and text of blocks can lie up to half a pixel off. On the phone only the edges of cards and blocks differ, by less than a pixel.
+- Run again, and passed: the calendar (232), the coach (944), the menu (175), toggles (22), dragging and long pages (112, 100, 292), the wipe (34 and 350), the colours at the edges, everything behind a tap (141).
+
+### Try this on your iPhone
+
+Turn off Low Power Mode first: it halves the number of pictures. The heartbeat in the weekly review and the other animations should run smoothly. If one stutters, note which one and on which page.
+
+## 19. Previews in the menu
+
+Prompt 89, 30 Dec 2026. Only on a computer with a mouse. A phone does not load any of it.
+
+### What was built
+
+- **Rest the mouse on a word in the menu** for 220 ms and a small picture of that page grows out of it. On to the next word, the same panel glides there. It shrinks back when you leave the menu, click, scroll or press Escape.
+- **A page you have been to shows how you left it**, from its top. The copy is made when the browser has nothing to do: 1.5 seconds after a page opened, and again when the mouse goes into the menu. It took 5.4 ms for a full week in the calendar with 2,721 elements. After 8 ms it stops and leaves out the rest.
+- **A page you have not been to shows its outline**, with its name. Goals already has the names of your goals.
+- **A preview is only a picture.** It never opens the page and asks the server for nothing: 0 requests while hovering over all words.
+- Copies are only in memory. They go away on signing out, when another account signs in, when the date changes, and when you change between light and dark.
+
+### Chosen
+
+- Review shows the daily review, since that is where the word leads.
+- With the menu folded, the browser's own tooltip is gone from every word that has a preview. The page that is open keeps it, because it has no preview.
+- A copied field keeps what was typed in it, but never a password.
+
+### Also changed
+
+- The daily review showed its outline without its tabs and its frame while it loaded, and that outline asked the server for a day in January. Both are put right.
+
+### What was checked
+
+- `npm test`: 1347 passed (6 new). `tsc --noEmit`: clean. Production build: ok, in a copy.
+- 450 checks in a browser with a made-up backend, at 1280, 1440 and 1440x640, light and dark, menu open and folded: every word, moving quickly over all of them, a click while it grows, the lowest one near the edge, leaving, scrolling, Escape. With reduced motion it only fades. At 390 wide nothing is there.
+- Over a calendar with 163 blocks the panel grows, glides and shrinks at 58 to 60 pictures/s. The longest gap was 32 ms.
+
+### Try this
+
+Rest the mouse on Goals for a moment. Open Goals, go back Home, and do it again: now you see the page as you left it.
+
+## 20. Get Started goes into the logo, and Home comes out of it
+
+Prompt 90, 30 Dec 2026.
+
+### What was built
+
+- **One logo**, drawn in the page itself: in the middle of the rotating symbols, on the sign-in card (in place of the orange star), and on the screen in between. It is in the first HTML everywhere.
+- **The front page zooms out** in 1.5 seconds, once per visit. Any scroll, key or press ends it, and the press still counts. Without JavaScript the page is complete.
+- **Both Get Started buttons** pull the page into the logo. Further down the page the logo comes from above to get it. A new tab with cmd-click works as before.
+- **The logo stays** until the next page is there, in a layer that outlives the pages. After 8 seconds there is a message with **Try again** under it.
+- **Signed in**: straight to Home, which comes out of the logo. **Not signed in**: the card comes out of it and goes back in after a successful sign-in. A wrong password moves nothing. Onboarding and "verify your email" fade in.
+- **Opening `/app`** starts with the logo, at least 0.6 seconds. The screen with "PLANNRAI OS" is gone.
+- **Going to Home from the menu** shows the last day you saw at once, or an outline the first time. No loading screen any more.
+
+### Chosen
+
+- After signing in, the app opens without loading everything anew, so the logo cannot blink. The exception: if anything of an account was open in that tab before, or the browser still had an old session, it does load anew, so that nothing of one account is left for another.
+- With the light theme the ground goes from the dark front page to the light app while the logo waits. That is the moment the page behind it changes.
+- During the zoom the thin tails on the rings and the frosted glass are left out, and come in after it. With them the zoom ran at 34 pictures a second on a sharp laptop screen, without them at 56.
+- "Your review of yesterday is ready" keeps its own way of appearing and does not fly with the rest.
+- Someone who has not confirmed their email gets to that page as before, without the movement: the sign-in did not succeed.
+- All sections are one commit, `258410e`, since none of them works without the others.
+
+### What was checked
+
+- `npm test`: 1360 passed (13 new). `tsc --noEmit`: clean. Production build: ok, in a copy.
+- Every picture the browser drew, not only one per 100 ms, at 1280x760 and 390x844, light and dark, with a made-up backend: from the press until Home has landed the logo is in all of them (for the lower button: from when it comes into view, about a tenth of a second after the press). Same for signing in by email and for opening the app.
+- Pictures a second: 53 to 60 in all movements, also with the processor four times slower. The longest gap was 39 ms.
+- Home's data after 0.1, 3 and 20 seconds and failing; pressing twice; Back from the sign-in; an old session; Google and back; a new person; a press while Home still flies; reduced motion. After landing nothing is left on the elements, the phone's menu sticks and the page scrolls.
+
+### Not possible here
+
+- The real Google page and a real iPhone. Google was replaced by an empty page.
+
+### Try this
+
+Open the front page in a private window. It zooms out. Press Get Started, sign in, and watch the logo: it should never leave the screen until Home has come out of it. Do it again while signed in, once with the button at the bottom. On your iPhone, once it is published, remove the PlannrAI icon and add it again.
+
+## 21. Things on the screen
+
+Prompt 91, 30 Dec 2026. Almost everything on the list was real. What was already gone, or not a mistake, is said below.
+
+### Repaired
+
+- **Buttons pressed twice**: a shared button stays off while it is busy.
+- **Locked** on a block is saved, in both directions, and other changes leave the lock alone. Also found: on a day that is already over a goal's limit, a block could not be locked or renamed at all. The limits now count only when a block moves.
+- **Light mode**: the banners on Home, "Weekly Review Notes", and texts on the calendar, goals and Settings that only had a colour for dark mode.
+- **In each other's way**: the review card stays above "Unsaved changes"; the end-of-day window leaves room for the iPhone's line.
+- **Names for screen readers**: about 50 buttons with only an icon, the switches in Settings, "Recur weekly", "Locked" and the fold button. A test finds new ones without a name.
+- **An old day** opens in the calendar on that date. Without blocks the old screen stays.
+- **A wrong address, or a page that breaks**, gets its own page. Try again loads the page anew. The login page had an error page that showed the technical message; that is gone.
+- **Deleting**: goals and chats ask in the app's own dialog. Notes and commitments go at once, with Undo for a few seconds.
+- **Near midnight**: Home and the weekly review used the server's day, which was wrong at night in India. West of London the calendar's week missed its Sunday. Also found: a changed due date of a note was never saved.
+- **Small ones**: a goal of more than 180 minutes shows its minutes; the month picker is solid; switched-off commitments do not count on Goals; **Undo** after moving a block. Also found: the month opened behind the blocks, and a click beside it did not always close it.
+
+### Already right
+
+- Changing only the days of a long goal kept its minutes. Only the slider was wrong.
+- The due date line in `MindspaceBoard.tsx` near 740: the date is stored without a time, so it cannot shift.
+
+### Left, and why
+
+- Still under 4.5 to 1 in light mode: the brand's orange texts and buttons (about 3 to 1), the approved block colours, red danger texts, and the rest of Home ("Coming Soon", the numbers of the pillars). These are design choices.
+- Some date sums on the server are only wrong if the server itself stands west of London. The published one runs on London time.
+- `api/next-move` uses the server's hour for morning and afternoon. The part that shows it is not used.
+- `home/summary` still lists switched-off commitments under `anchors`.
+- `lib/context-service.ts` is not used by anything.
+
+### What was checked
+
+- `npm test`: 1430 passed (70 new). `tsc --noEmit`: clean. Production build: ok, in a copy.
+- Browser with a made-up backend: 35 checks at 1280 wide and 31 at 390, all pass. Home, Review and Settings in light mode were looked at.
+- Dates at 00:30 and 23:30 in Asia/Kolkata and America/Los_Angeles, with the server on three different clocks.
+- Changed test: the upper limit of a goal's minutes in `target.test.ts`, from 180 to 1000, for a goal of 999 minutes.
+
+## 22. Safety and old copies
+
+Prompt 92, 30 Dec 2026. Each point was shown to be real before it was repaired.
+
+### Repaired
+
+- **Pages kept on the phone** (`public/sw.js`): pages of the app, sign-in pages and addresses with a code were all kept, also after signing out. Now none of them are. What Next.js fetches to go to another page is never kept, so nobody stays on an old version. Pictures with a fixed name show at once and are renewed for the next time. Failed answers are not kept.
+- **Offline** there is a page of our own with **Try again**. Signing out throws away everything except that page, the app's icons and its manifest.
+- **Tapping a notification** goes to its page when the app is already open, and only to pages of our own.
+- **After signing in** you can only be sent to a page of our own. Before, 17 of the 17 bad addresses tried were followed.
+- **"End-to-end encrypted"** on the login page and "Supabase (encrypted)" in Settings now say "Encrypted in transit and at rest".
+- **The log** no longer holds security tokens, undo codes, what someone writes to the coach's planner, or whole answers of the AI.
+- **Every change to data says whose it is**, in all the files on the list. In all of them the code had already checked the owner first, or the database did, so this is a second lock and not a leak that was open.
+- **The limit on sign-in attempts** only counts the four actions the app uses. `calendar/anchors` passes on a protected route, so it was left.
+- **For search engines and shared links**: `robots.txt`, `sitemap.xml` and a picture. The line of the front page is now used everywhere. The addresses use `https://plannrai.in`; that is one line in `src/lib/site.ts`.
+
+### For Aarav to look at
+
+- **The privacy page** says that AI providers "do not receive your other account data". The coach does send them the calendar, the goals and what she remembers, because she needs them to answer. That sentence should change. The page also promises an export of all personal data, but to-dos, commitments and preferences are not in it.
+- "Your data is private. Always." is on the front page. It was left, but it is a strong promise next to the above.
+- **`test-delete-auth.js`** in the root deletes a real account when it is run. It was not run and not deleted. It is best removed.
+- **The limit itself is very wide**: 5000 sign-ins in 15 minutes from one address. It is also asked by the login page, so someone who talks to Supabase directly goes around it. Supabase has its own limits; check them there. The other way round, only 2 sign-ups or reset emails a day are allowed from one address, which a school or a family can reach.
+
+### Seen, and left
+
+- `ai/translate`, `goals/execute` and `routines/apply-to-calendar` are not called from anywhere.
+- "Complete" on a habit stack cannot work: the route does not get the id in this version of Next.js. Habit stacks are your decision.
+- The log still has titles of blocks and commitments in some lines of the planner. With `WEEKLY_REVIEW_DEBUG_PROMPT` set, it has the whole question of the weekly review.
+- The service worker is only started from Home and Settings. `ServiceWorkerRegister`, which would do it everywhere, is not used.
+- The middleware was not changed: it already lets the new files through.
+
+### What was checked
+
+- `npm test`: 1524 passed (94 new). `tsc --noEmit`: clean. Production build: ok, in a copy.
+- A browser with a made-up backend: what is stored after opening pages, signing out, a stopped server at 1280 and 390, a second build with another text, and the push messages. All pass.
+
+### Not possible here
+
+- A real tap on a notification, and a real iPhone. The tap was imitated.
+
+### Good to know
+
+After publishing, the first opening on each phone may show the old version once more. After that it is always the new one.
+
+## 23. Donna says what she did, and when she cannot think
+
+Prompt 93, 30 Dec 2026.
+
+### New
+
+- **A move is called a move**, with the old place: "Done. I moved Reading from today 17:00 to Friday, 09:00." On the same day: "Done. I moved Gym from 14:00 to 19:00 today." This is so for every move, also after tapping a time.
+- **Add a second one instead** is under the answer when the words could also mean a new one ("put", or a free sentence that the AI read as a move). It puts the first back and adds the new one, with one Undo for both. It can also be typed. It goes away when the move is undone, and it refuses when something else took the old place.
+- **"Add" and "another" never move**, also not when the AI suggests it. "Put another reading on Friday" adds as well.
+- **No AI**: she says "I can't think freely right now. Give me a name, a day and a time and I can still add it, for example: add gym tomorrow at 8pm for an hour." Under it is **Send again**, also after a reload. If she had asked something, that question stays open.
+- When an AI answered and did not understand, the old sentence stays.
+- A fault on the server no longer shows its own text in the chat. It is only in the log.
+
+### The code was different from the prompt
+
+- **"Put reading on Friday" only moved when today was a Friday**, or when there was a Reading on that Friday already. On other days it quietly added a second one. Now the day it is makes no difference: with exactly one Reading ahead in the coming week it moves, and offers the second one. With several, or with a length ("for an hour"), it adds as before.
+- **"Schedule reading on Friday" always adds**, and never moved. That was left, so it has no button.
+- "Put reading on Friday at 9am" gave up when something else was at 9. Now she says what is there and offers another time.
+
+### Changed tests
+
+- 18 expected sentences in `coach-ask-or-act.test.ts` had the old wording ("Done. Gym's at 19:00 today."). Only the wording was changed.
+
+### What was checked
+
+- `npm test`: 1556 passed (32 new). `tsc --noEmit`: clean. Production build: ok, in a copy.
+- 50 browser checks with a made-up backend at 390 and 1280: the five sentences, the button, Undo after it, reloads, and no AI. All pass.
+
+### Good to know
+
+- An AI that sends back something broken counts as "did not understand" when it reads the message. In the later steps the code only hears that all of them failed, so there it counts as "no AI".
+- On a Friday, "put reading on Friday" moves today's Reading to next Friday, also when there are more in the week. That was so before; now she says it.
+
+## 24. Everything checked once more
+
+Prompt 94, 30 Dec 2026. The short version is `prompt-queue/GOOD_MORNING.md`.
+
+### How
+
+- Everything since before Prompt 77 (`80fab38`) was read by three fresh reviewers. Each finding was tried or traced before it was repaired.
+- Every page at 1440x900, 1280x720, 820x1180, 390x844 and 360x640, light and dark, with a normal week and with a new, empty account. The coach in all seven themes.
+- The app was used at 1280 and 390 with a made-up backend: goals, planning twice with a locked block, dragging and holding, done and incomplete, notes, Donna, both reviews, every setting, signing out and in as somebody else.
+- Things going wrong: slow, no and failing answers, no network, a sign-in that ran out, two calendar tabs, midnight in India and Los Angeles, the night the clock changes, less motion, only the keyboard.
+
+### Repaired
+
+- **Donna** (`8cab07d`): "add … later" stays an addition, only blocks that were named are turned into a second one, and "6 or so" goes to the AI.
+- **Log** (`a69d2ec`): commitments are no longer written to the log in full.
+- **Menu and logo** (`c97c341`): previews also work next to the review card; an empty Home is not kept as a preview; Get Started works when the app was open before.
+- **Review card** (`72c8a15`): it covered the coach's message box on a laptop.
+- **Calendar** (`599d684`): Undo after changing the week, or a slow answer, could empty the week on screen; one failed change took others back with it.
+- **Goals** (`7372f76`): editing a goal of more than 180 minutes, or an uneven number, changed its minutes.
+- **Notes** (`043c323`): a note that could not be saved now says so, with Try again.
+- **Home and Settings** (`a284eee`, `2be881a`): a suggestion that was dealt with goes away; a setting changed while saving is kept; an empty day is not called finished; a goal's title can be read in light mode.
+- **Drop-downs** (`52c483c`): they work with the keyboard, and a failed save keeps what was chosen on the screen.
+- **Windows** (`f85e342`): Escape closes the window on top, Enter opens a block, and the chosen "Archetype" shows its name instead of "bear".
+- **A new day** (`1f5000d`): Home notices midnight, and Home and the calendar go to the new day when the app is opened again.
+
+### Speed
+
+- At phone size on a computer slowed down four times: 58 to 60 pictures a second everywhere, as in section 18. The logo's journeys: 53 to 62.
+- The heartbeat shows one gap of half a second in each round. The light is off the screen of a phone then, so nothing moves.
+- JavaScript for the first view, compressed, before Prompt 77 and now: front page 256 and 274 kB (+7%), Home 304 and 344 (+13%), calendar 356 and 414 (+16%), coach 330 and 380 (+15%). The old version was built without one small package that is no longer installed.
+- Seven pages, twenty times round: memory goes from 10.9 to 12.6 MB and levels off; listeners stay at 548.
+
+### Older, and left for Aarav
+
+- **Planning a week in the middle of it** also puts blocks on the days that are over (on a Friday: meals, sleep and Assignments on Monday to Thursday), and removes today's ticked and running blocks. It is how a week is planned, so it was not touched.
+- **Settings gives no warning** when it is left with unsaved changes. The prompt expected one, but there never was one.
+- After missed blocks were moved, the review of that day no longer knows them and says "Everything done".
+- `profile_preferences.meals_per_day` now goes before `profiles.meals_per_day`. Where the two differ in an old account, the number of meals can change.
+- A block has no handles to make it longer or shorter; that is done with Edit next to its time. "Skip" is called "Incomplete" and is saved as missed.
+- In a note on a phone the date and the priority are cut off; at 360 wide the round plus covers "Open Calendar" until the page is scrolled; at 1280x720 the Next button of the first setup page is half below the edge.
+- Names of blocks are still in some lines of the log.
+
+### Not possible here
+
+- A real iPhone, the real Google page, answers of a real AI, and the real database.
+
+`npm test`: 1574 passed. `tsc --noEmit`: clean. The linter shows no new faults. Production build: ok, in a copy.
+
+## 25. The first button, and real previews
+
+Prompt 95, 30 Dec 2026.
+
+### Section 1: "Something went wrong" after Get Started (`1542014`)
+
+- **Cause:** a file of the app that does not arrive once is never asked for again by the browser code. After a new build the old file names are gone too, so one missing file broke the page for good. The same went for a file behind the previews, the error page and a date package.
+- **Now:** a file that fails is noticed, the page is loaded anew once by itself, and the logo stays on the screen meanwhile (about 0.6 s longer). When it fails again within 30 seconds, there is a plain message with Try again, and no endless circle.
+- Tried with every one of the 47 files Home needs failing once, a cut-off answer, a server error, no network, a sign-in that is refused once, and a file that never comes; both buttons, with and without being signed in, 1288 and 390 wide.
+- Not tried in a browser: the last page of all (`global-error.tsx`) loading itself anew.
+
+### Section 2: the previews show the real pages (`884bbd0`)
+
+- Once the first page is there and the browser is idle, the contents of the other six are fetched one after the other: done after about 5.5 seconds. Seven or eight requests, each address once, only GET. Not on a phone.
+- Each preview is drawn by the drawing part of its page (`page-drawings.tsx`), out of sight, and kept as a still copy. For that the calendar (`calendar-view.tsx`), the coach (`ChatView.tsx`) and Goals (`goals-content.tsx`) were split into a part that loads and a part that draws. All ten pages, old and new next to each other, are the same picture (at most 11 pixels differ, which is the clock).
+- All six pages also open with that content: there after about 65 ms without an outline, and refreshed behind it.
+- After a change in the app, only what the change can touch is fetched again, four seconds after the last one. A failed answer keeps the outline and is tried once more after 30 seconds, without a message.
+- Yesterday's review is still waiting after its preview was shown: nothing was written. Someone else signing in sees nothing of the first account.
+- Home is as fast as before (170 ms in both), and the panel moves at 60 pictures a second over a calendar with 160 blocks.
+- The prompt says `/api/profile/me` only reads. For an account without preferences it also saves the first ones. The preview now asks with `?peek`, which saves nothing.
+- Home itself is not among the six, so its preview is an outline until it has been open.
+
+`npm test`: 1592 passed. `tsc --noEmit`: clean. Production build: ok, in a copy.
+
+## 26. Find the mistakes that nobody found yet
+
+Prompt 96, 30 Dec 2026. Round by round: make it go wrong, prove it, repair it, prove it again. The mistake that started this ("Something went wrong" after Get Started) Aarav found himself, after a check of everything had passed it. The checks only tried what works.
+
+### Worst first
+
+- **A page without any styling.** When the one stylesheet failed once, every page stayed plain text on white. React puts the styles and scripts above our small watcher in the first HTML, and the browser runs the watcher only after the styles. What failed quickly failed unseen, sometimes React itself too. The watcher now also looks back: styles are asked for again, and at the end every script has to have arrived. Tried with every file on every page.
+- **Changes that got lost.** An answer from before a change came later and put the old state back, in the calendar, notes, goals and settings. Two quick changes to one note could be saved in the wrong order. Undo of a planned week also removed what was added or changed after it. All three repaired.
+- **Donna:** "yes" could be about an older question; Stop could come too late and still change something; Try again could do it twice; a second change in one answer was not mentioned; "until midnight" was not understood.
+- **Half an answer looked like nothing there.** An empty or cut-off answer showed no notes, no goals, an empty calendar, and broke the daily review. It is asked for again now, and after that the page says it could not load.
+- **"Not saved yet" went away after ten seconds**, and then nothing said that a note was only on the screen. It stays now. A signed-out tab says that it is signed out.
+- **Another tab or the phone:** notes, goals and calendar stayed old until a reload. They look again when you come back after 20 seconds or more.
+- **Numbers that did not agree:** Home, Goals and the reviews counted partly done, cancelled and fixed blocks differently. A block past midnight counted as minus twenty hours. A changed commitment changed in Settings and not in the calendar.
+- **The weekly review** could not be sent again after it broke off, and repeated its failure for minutes.
+- **Your data as a download** stopped at 1000 rows for each table, and left out what could not be read without saying so.
+- **Going Back while Home was loading**, a file that hangs, and a preview that could not be drawn left the way in stuck.
+
+### The six that were known
+
+- "Everything done" after moved blocks: the day keeps showing them as moved. They are counted only on their new day.
+- The date and "Medium Priority" in a note fit from 360 wide; the bin moved down to Cancel and Save.
+- "Open Calendar" keeps free of the round plus at every scroll position.
+- The first setup page fits in 1280x720. From 1280x600 on, Next is in sight.
+- Light mode: orange, red, green, blue and purple words are a darker shade, only as text. In the weekly review the beam is lighter in light mode, because it runs from white into purple under the same text and no colour is readable on both. The dark look is unchanged.
+- The log has no names of blocks, goals or commitments, and a test keeps them out.
+
+### What was tried
+
+- Every script and every answer of the server failing once on every page (some 720 and 90 tries), every answer failing for good, as a wrong page, empty, and cut in half. That was at 1288 wide; at 390 the answers failing once and cut in half, and the styles, the core files and the file of each page. For moving from page to page only the file of the page itself, and the page answers of the two reviews.
+- Answers of 0.3 to 4 seconds in any order while moving through ten pages; double presses; offline while saving; signed out on five pages; two tabs; the next morning in an open tab.
+- Blocked, full and broken browser storage, no service worker, 200% zoom, reduced motion. No, 200 and overlapping blocks, a name of 120 letters, a block over midnight, deleted goals, everything empty that may be empty, an account from before the newest columns. These at 1288 and 390 wide.
+- Five reviewers who did not know the code. Each of their findings was tried before it was believed.
+- Once during these checks the page of a past day showed a wrong date (10 January). It did not come back in later rounds, and no cause was found.
+
+### Kept found
+
+Tests went from 1592 to 1646. New kinds: an answer that comes too late, changes out of order, a file that failed before anyone was watching, half an answer, a wrong question to the server, and a log without names.
+
+### Good to know
+
+- "Try again" while Donna is still answering happens once, but only if both reach the same running server.
+- `block-status` changed only in how a goal's total counts partly done blocks.
+- Wrong questions to the server now get 400 or 404 instead of 500, so their own message reaches the screen.
+- The notes that were archived are still limited to five and seven days, so the number of notes done in a weekly review can be too low.
+
+### Left, with advice
+
+- *(Done in section 27.)* **Blocks before 06:00 are not visible in the calendar.** The grid starts at 6. Advice: let it start at the hour of the first block. Too large for this round, because dragging counts from the same hour.
+- *(Plan Week done in section 27, Donna not.)* **Plan Week does not know about locked blocks**: a goal placed on one is dropped without a word. Donna can push a locked block aside. Both are planner decisions, so not touched.
+- **Deleting the account** says "No data was removed" when a part of it already was. Only the sentence is wrong; the route was off limits.
+- **`rate_limits`** has no row protection in the database. Needs a migration.
+- Some AI routes have no AI limit of their own, only the general one. The longest text is limited now in two of them.
+- Not used by any page, and could go: `goals/execute`, `settings/apply`, `home/reality-intake`.
+- Subscribing to notifications on a device that another account used, and actual times by the server's clock: not changed.
+- *(Done in section 27.)* **Still below 4.5 to 1 in light mode:** white words on orange buttons (3.3), and the calendar's own block colours (2.0 to 4.5, past blocks are faded on purpose). Those are the approved colours.
+
+### Not possible here
+
+- A real iPhone, the real Google page, answers of a real AI, the real database. The last page of all (`global-error.tsx`) loading itself anew was not tried in a browser.
+
+The checks of section 1 of Prompt 95 passed once more at the end: every way in, both buttons, both widths, and all 53 files Home needs.
+
+`npm test`: 1646 passed. `tsc --noEmit`: clean. Production build: ok, in a copy.
+
+## 27. The night, locked blocks, light mode, and the preview of the calendar
+
+Prompt 97. Four commits, section 4 first, as asked.
+
+- **The preview** (`549c28f`): resting on Calendar always shows today at now. A copy that is only half drawn is never kept, and a list in a preview keeps its place.
+- **The whole day** (`8fd1542`): the grid starts at midnight, with a light shade over the night. It opens at now, or where the day starts. Going to another day or week keeps the time you were looking at.
+- **Locked blocks** (`667f883`): planning a week goes around them in every mode. A locked block of a goal counts for its minutes. The window says which goal is short and why, and after applying a note says what had no room. A goal or meal that lands on something taken gets another place first: a goal on the same day or the nearest one, a meal within 90 minutes.
+- **Light mode** (`aa1aac0`): white words lie on a deeper orange (4.64 to 1). The names in the calendar are darker. What is done, missed or cancelled steps back as a block, and its words keep their colour.
+
+### What was measured
+
+- Every text on every page in light mode, at 1280 and 390 wide. All words in the calendar and all white words on orange buttons on these pages are at least 4.5 to 1. The buttons inside windows use the same colour but were not measured one by one.
+- Dark mode on 12 pages and Ocean on 12 pages in dark and on the calendar in light, against the version just before the light mode change. The only differences left are a few pixels that also differ between two pictures of the same version. This comparison found one mistake, paler marks on missed blocks in dark mode, which was repaired. The other six themes were not compared.
+- Planning with something locked every evening in all three modes, a week with no room, and a block locked between planning and applying: 30 browser checks, no "PLANNER BUG" in the log.
+- The preview three times in a row, in dark, light and Ocean, also on a slowed-down computer. The script reports 9 of 181 checks as failed, because it wants every pixel equal. The differences are a few pixels at the rounded edge and shades nobody can see.
+
+### Left
+
+- **Donna can still push a locked block aside** when she adds or moves a block onto it. Blocks made by hand are locked from the start, so stopping her changes what she can do. Advice: let her ask first.
+- **Still pale in light mode, not orange and not in the calendar:** the weekly minutes of a goal in green and yellow (1.9 to 2.4), the percentage in the purple bar on Home (2.7), "Up Next" on Home (4.4), and the "Coming Soon" card, which is faded on purpose.
+- What planning does with today's ticked blocks and with days that are over, and one body block a day: not touched, as asked.
+
+`npm test`: 1708 passed. `tsc --noEmit`: clean. Production build: ok, in a copy.

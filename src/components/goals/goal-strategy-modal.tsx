@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useEscape } from '@/hooks/use-escape';
 import { GlassCard } from '@/components/ui/glass-card';
 import { GlassButton } from '@/components/ui/glass-button';
 import { useToast } from '@/components/ui/toast';
@@ -35,6 +36,7 @@ export function GoalStrategyModal({
     onClose,
     onStrategyGenerated
 }: GoalStrategyModalProps) {
+    useEscape(onClose, isOpen);
     const { showToast } = useToast();
     const [isLoading, setIsLoading] = useState(false);
     const [loadingStage, setLoadingStage] = useState(0);
@@ -256,7 +258,7 @@ export function GoalStrategyModal({
                             <p className="text-sm text-[var(--text-muted)]">AI Deconstruction for "{goal.title}"</p>
                         </div>
                     </div>
-                    <button onClick={onClose} className="p-2 hover:bg-[var(--glass-bg)] dark:hover:bg-white/10 rounded-full transition-colors">
+                    <button aria-label="Close" onClick={onClose} className="p-2 hover:bg-[var(--glass-bg)] dark:hover:bg-white/10 rounded-full transition-colors">
                         <X className="w-5 h-5" />
                     </button>
                 </div>
@@ -426,7 +428,7 @@ export function GoalStrategyModal({
                                             {/* Recurring Toggle */}
                                             <div className="flex items-center justify-between">
                                                 <span className="text-sm">Recurring Schedule</span>
-                                                <button
+                                                <button aria-label="Recurring" role="switch" aria-checked={isRecurring}
                                                     onClick={() => setIsRecurring(!isRecurring)}
                                                     className={`w-12 h-6 rounded-full transition-colors ${isRecurring ? 'bg-[var(--color-primary)]' : 'bg-[var(--glass-bg)] dark:bg-white/20'}`}
                                                 >
@@ -450,7 +452,7 @@ export function GoalStrategyModal({
                                                                     key={idx}
                                                                     onClick={() => toggleDay(idx)}
                                                                     className={`w-8 h-8 rounded-full text-xs font-bold transition-all ${selectedDays.includes(idx)
-                                                                        ? 'bg-[var(--color-primary)] text-white'
+                                                                        ? 'bg-[var(--color-primary-fill)] text-white'
                                                                         : 'bg-[var(--glass-bg)] dark:bg-white/10 text-[var(--text-tertiary)] dark:text-[var(--color-text-tertiary)] hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/20'
                                                                         }`}
                                                                 >
@@ -469,7 +471,7 @@ export function GoalStrategyModal({
                                                                     key={option.value}
                                                                     onClick={() => setScheduledWeeks(option.value)}
                                                                     className={`px-3 py-2 rounded-lg text-xs font-medium transition-all ${scheduledWeeks === option.value
-                                                                        ? 'bg-[var(--color-primary)] text-white'
+                                                                        ? 'bg-[var(--color-primary-fill)] text-white'
                                                                         : 'bg-[var(--glass-bg)] dark:bg-white/10 text-[var(--text-tertiary)] dark:text-[var(--color-text-tertiary)] hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/20'
                                                                         }`}
                                                                 >

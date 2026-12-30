@@ -185,7 +185,7 @@ export function NextMoveCard({ onSelect, onDismiss }: NextMoveCardProps) {
                             {guidance.message}
                         </p>
                     </div>
-                    <button
+                    <button aria-label="Dismiss"
                         onClick={handleDismiss}
                         className="p-1.5 rounded-full hover:bg-[var(--glass-bg)] transition-colors"
                     >

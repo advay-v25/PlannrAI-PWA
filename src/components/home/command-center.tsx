@@ -44,15 +44,18 @@ export function CommandCenter({
     onAction
 }: CommandCenterProps) {
 
+    // Not once it is answered, and a commitment that is only drawn has nothing to mark
+    const canBeMarked = activeBlock && !activeBlock.is_drawn && ['planned', 'in_progress'].includes(activeBlock.status || 'planned');
+
     // Determine the next event text
     let nextEventText = null;
     if (activeBlock) {
         const remainingStr = timeRemaining != null && !isNaN(timeRemaining) ? ` (${Math.round(timeRemaining)}m remaining)` : '';
-        nextEventText = `Currently: ${activeBlock.title}${remainingStr}`;
+        nextEventText = `Currently: ${activeBlock.title || 'Untitled'}${remainingStr}`;
     } else if (nextBlock) {
         const untilNextStr = timeUntilNext != null && !isNaN(timeUntilNext) ? ` in ${Math.round(timeUntilNext)} min` : '';
-        nextEventText = `Next: ${nextBlock.title}${untilNextStr}`;
-    } else if (state === 'NO_SCHEDULE') {
+        nextEventText = `Next: ${nextBlock.title || 'Untitled'}${untilNextStr}`;
+    } else if (state === 'NO_SCHEDULE' || plannedMinutes === 0) {
         nextEventText = "Your schedule is empty. Time to plan.";
     } else {
         nextEventText = "You've finished your scheduled blocks for today!";
@@ -78,7 +81,7 @@ export function CommandCenter({
                     {overdueCount > 0 && (
                         <div className="flex items-center gap-2 max-md:gap-1.5 text-red-700 dark:text-red-400 md:text-red-400">
                             <div className="w-2.5 h-2.5 max-md:w-1.5 max-md:h-1.5 rounded-full bg-red-400 animate-pulse shadow-[0_0_8px_rgba(248,113,113,0.6)]" />
-                            <span>{overdueCount} tasks overdue</span>
+                            <span>{overdueCount} {overdueCount === 1 ? 'task' : 'tasks'} overdue</span>
                         </div>
                     )}
                 </div>
@@ -86,10 +89,10 @@ export function CommandCenter({
 
                 <div className="p-5 max-md:px-3.5 max-md:py-2.5 rounded-2xl bg-[var(--glass-bg)] border border-[var(--glass-border)] w-full mb-6 max-md:mb-0 shadow-[var(--shadow-md)] flex flex-col gap-4">
                     <div className="flex items-center justify-between max-md:gap-3">
-                        <span className="text-xl max-md:text-[15px] max-md:leading-5 max-md:line-clamp-2 font-medium text-[var(--text-primary)]">
+                        <span className="text-xl max-md:text-[15px] max-md:leading-5 max-md:line-clamp-2 min-w-0 [overflow-wrap:anywhere] font-medium text-[var(--text-primary)]">
                             {nextEventText}
                         </span>
-                        {activeBlock && (
+                        {canBeMarked && (
                             <div className="flex items-center gap-3">
                                 <button 
                                     onClick={() => onAction('mark_done', activeBlock)}
@@ -114,7 +117,7 @@ export function CommandCenter({
                 <div className="flex flex-col max-md:grid max-md:grid-cols-[auto_auto_minmax(0,1fr)] xl:flex-row items-stretch gap-4 max-md:gap-2.5 w-full">
                     <button 
                         onClick={() => onAction('generate_schedule')}
-                        className="flex-none flex items-center justify-center gap-2 bg-gradient-to-br from-[var(--color-primary)] to-orange-600 hover:scale-[1.02] active:scale-[0.98] text-white border border-white/10 px-6 py-4 max-md:px-3.5 max-md:h-11 max-md:py-0 max-md:rounded-xl rounded-2xl text-sm font-bold shadow-[0_0_20px_var(--color-primary-glow)] transition-all"
+                        className="flex-none flex items-center justify-center gap-2 bg-gradient-to-br from-[var(--color-primary-fill)] to-[var(--color-primary-fill)] dark:to-orange-600 hover:scale-[1.02] active:scale-[0.98] text-white border border-white/10 px-6 py-4 max-md:px-3.5 max-md:h-11 max-md:py-0 max-md:rounded-xl rounded-2xl text-sm font-bold shadow-[0_0_20px_var(--color-primary-glow)] transition-all"
                     >
                         Plan My Day
                     </button>
@@ -140,7 +143,7 @@ export function CommandCenter({
                                         Up Next
                                     </span>
                                     <span className="text-sm leading-tight font-semibold text-[var(--text-primary)] truncate group-hover:text-[var(--color-primary)] transition-colors">
-                                        {nextBlock ? nextBlock.title : "No upcoming events"}
+                                        {nextBlock ? nextBlock.title || 'Untitled' : "No upcoming events"}
                                     </span>
                                 </div>
                                 {nextBlock && nextBlock.start_time && (

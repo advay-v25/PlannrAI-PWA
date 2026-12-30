@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Sparkles, Plus, CheckCircle2, Flame, Loader2, Save, Edit2, Layers } from 'lucide-react';
+import { useEscape } from '@/hooks/use-escape';
 import { createClient } from '@/lib/supabase/client';
 import { useToast } from '@/components/ui/toast';
 import { format } from 'date-fns';
@@ -13,6 +14,7 @@ interface HabitStackModalProps {
 }
 
 export function HabitStackModal({ isOpen, onClose, stacks, onUpdated }: HabitStackModalProps) {
+    useEscape(onClose, isOpen);
     const supabase = createClient();
     const { showToast } = useToast();
     
@@ -135,7 +137,7 @@ export function HabitStackModal({ isOpen, onClose, stacks, onUpdated }: HabitSta
                         </h2>
                         <p className="text-sm text-[var(--text-secondary)]">Manage your daily habit stacks</p>
                     </div>
-                    <button onClick={onClose} className="p-2 hover:bg-[var(--glass-bg)] rounded-full transition-colors text-[var(--text-secondary)]">
+                    <button aria-label="Close" onClick={onClose} className="p-2 hover:bg-[var(--glass-bg)] rounded-full transition-colors text-[var(--text-secondary)]">
                         <X className="w-5 h-5" />
                     </button>
                 </div>
@@ -192,7 +194,7 @@ export function HabitStackModal({ isOpen, onClose, stacks, onUpdated }: HabitSta
                                                     />
                                                     <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[var(--text-secondary)]">m</span>
                                                 </div>
-                                                <button onClick={() => removeDraftStep(idx)} className="p-2 text-red-500/70 hover:text-red-500 hover:bg-red-500/10 rounded-lg">
+                                                <button aria-label="Remove step" onClick={() => removeDraftStep(idx)} className="p-2 text-red-500/70 hover:text-red-500 hover:bg-red-500/10 rounded-lg">
                                                     <X className="w-4 h-4" />
                                                 </button>
                                             </div>
@@ -202,7 +204,7 @@ export function HabitStackModal({ isOpen, onClose, stacks, onUpdated }: HabitSta
                                 
                                 <button 
                                     onClick={handleSaveDraft}
-                                    className="w-full mt-4 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-bold py-3 rounded-xl transition-all shadow-[0_0_15px_var(--color-primary-glow)] flex items-center justify-center gap-2"
+                                    className="w-full mt-4 bg-[var(--color-primary-fill)] hover:bg-[var(--color-primary-fill-hover)] dark:hover:bg-[var(--color-primary-hover)] text-white font-bold py-3 rounded-xl transition-all shadow-[0_0_15px_var(--color-primary-glow)] flex items-center justify-center gap-2"
                                 >
                                     <Save className="w-4 h-4" />
                                     Save Routine
@@ -227,7 +229,7 @@ export function HabitStackModal({ isOpen, onClose, stacks, onUpdated }: HabitSta
                                                 <button 
                                                     onClick={() => handleGenerate(time as any)}
                                                     disabled={isGenerating}
-                                                    className="text-xs text-[var(--color-primary)] hover:text-white flex items-center gap-1 transition-colors px-2 py-1 bg-[var(--color-primary)]/10 rounded-lg"
+                                                    className="text-xs text-[var(--color-primary)] hover:text-[var(--text-primary)] dark:hover:text-white flex items-center gap-1 transition-colors px-2 py-1 bg-[var(--color-primary)]/10 rounded-lg"
                                                 >
                                                     {isGenerating && draftMode === time ? (
                                                         <Loader2 className="w-3 h-3 animate-spin" />
@@ -264,7 +266,7 @@ export function HabitStackModal({ isOpen, onClose, stacks, onUpdated }: HabitSta
                                                                 </div>
                                                             </div>
                                                             
-                                                            <button 
+                                                            <button aria-label="Mark as done today" 
                                                                 onClick={() => handleComplete(stack.id)}
                                                                 disabled={isCompletedToday || completingId === stack.id}
                                                                 className={`p-2 rounded-full transition-colors flex items-center justify-center ${isCompletedToday ? 'bg-green-500 text-white' : 'bg-[var(--glass-bg)] border border-[var(--glass-border)] text-[var(--text-secondary)] hover:text-white hover:border-[var(--color-primary)]'}`}

@@ -2,20 +2,21 @@ import { NextResponse } from 'next/server';
 import { checkMultipleRateLimits, getClientIP, RateLimitType } from '@/lib/security/rate-limiter';
 import { logRateLimited } from '@/lib/security/audit-logger';
 
+/** Only these have a counter: with a name of their own choosing, nobody would ever reach a limit. */
+const LIMITS = new Map<unknown, RateLimitType>([
+    ['login', 'authLogin'], ['oauth', 'authLogin'], ['signup', 'authEmail'], ['forgot_password', 'authEmail'],
+]);
+
 export async function POST(request: Request) {
     try {
         const body = await request.json();
-        const { action, email } = body; // action: 'login', 'signup', 'forgot_password', 'oauth'
-        
-        const ip = getClientIP(request);
-        let endpointType: RateLimitType = 'authLogin';
-        
-        if (action === 'signup' || action === 'forgot_password') {
-            endpointType = 'authEmail';
-        }
+        const action = body?.action;
+        const endpointType = LIMITS.get(action);
+        if (!endpointType) return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
 
-        // We use the email (if provided) or IP as the identifier
-        // If an email is provided, we still want to rate limit by IP to prevent bots from cycling emails
+        const ip = getClientIP(request);
+
+        // By IP, not by email, so that bots cannot get around it by cycling emails
         const ipResult = await checkMultipleRateLimits(ip, undefined, `auth_${action}`, endpointType);
         
         if (!ipResult.allowed) {
