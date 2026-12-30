@@ -133,7 +133,6 @@ Based on this analysis:
 `;
 
             const rawText = await groqChat({
-                model: 'llama-3.3-70b-versatile',
                 messages: [
                     { role: 'system', content: 'You are a habit optimization expert. Output STRICT JSON only. Schema: { optimizations: [{ habit, issue, suggestion, confidence: high|medium|low }], stackingSuggestion: string, bestTimeSlot: morning|afternoon|evening }' },
                     { role: 'user', content: prompt }
@@ -148,7 +147,6 @@ Based on this analysis:
             const result = await JSONReliability.validateOrRepair(
                 rawText,
                 OptimizeHabitsOutputSchema,
-                'llama-3.3-70b-versatile'
             );
             await logAIRequest(userId, '/api/ai/optimize-habits', context.request, true);
 

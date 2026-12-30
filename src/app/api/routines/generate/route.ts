@@ -68,7 +68,6 @@ export const POST = secureApiRoute(
             const userMsg = channelDef.userPrompt(inputs);
 
             const rawText = await groqChat({
-                model: channelDef.config.model,
                 messages: [
                     { role: 'system', content: systemMsg },
                     { role: 'user', content: userMsg }
@@ -83,7 +82,6 @@ export const POST = secureApiRoute(
             const data = await JSONReliability.validateOrRepair(
                 rawText,
                 channelDef.schema,
-                channelDef.config.model,
                 "JSON matching routine schema"
             );
 

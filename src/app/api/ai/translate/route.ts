@@ -1,4 +1,6 @@
 import { NextRequest } from 'next/server';
+import { callAI } from '@/lib/ai/unified-client';
+import { hasAnyKey } from '@/lib/ai/models';
 import { secureApiRoute, apiSuccess, apiError, validateRequiredFields } from '@/lib/security/api-protection';
 import { createClient } from '@/lib/supabase/server';
 
@@ -106,9 +108,8 @@ export const POST = secureApiRoute(
             });
         }
 
-        // Check if Groq is configured
-        const groqKey = process.env.GROQ_API_KEY;
-        if (!groqKey || groqKey === 'your_groq_api_key_here') {
+        // Is there a key for any AI?
+        if (!hasAnyKey()) {
             // Return a static interpretation when AI is not configured
             const staticInterpretation = generateStaticInterpretation(goal);
 
@@ -122,7 +123,7 @@ export const POST = secureApiRoute(
             return apiSuccess({
                 interpretation: staticInterpretation,
                 source: 'template',
-                message: 'Generated from template. Configure Groq API for AI-powered interpretation.'
+                message: 'Generated from template. No AI is set up.'
             });
         }
 
@@ -135,9 +136,6 @@ export const POST = secureApiRoute(
 
         // Use AI to generate interpretation
         try {
-            const Groq = (await import('groq-sdk')).default;
-            const groq = new Groq({ apiKey: groqKey });
-
             const prompt = `
 Goal: ${goal.title}
 Category: ${goal.category} (${goal.category === 'mind' ? 'Learning & Growth' : goal.category === 'body' ? 'Health & Fitness' : 'Career & Future'})
@@ -149,17 +147,16 @@ Constraints: ${JSON.stringify(goal.constraints || {})}
 Non-negotiables: ${(goal.non_negotiables || []).join(', ') || 'None specified'}
 `;
 
-            const completion = await groq.chat.completions.create({
-                model: 'llama-3.1-70b-versatile',
-                messages: [
-                    { role: 'system', content: INTERPRETATION_PROMPT },
-                    { role: 'user', content: prompt },
-                ],
-                max_tokens: 2048,
+            const answer = await callAI({
+                purpose: 'work',
+                systemPrompt: INTERPRETATION_PROMPT,
+                prompt: prompt,
                 temperature: 0.7,
+                maxTokens: 2048,
+                requireJSON: true,
             });
 
-            const content = completion.choices[0]?.message?.content || '';
+            const content = answer.raw || '';
 
             // Parse JSON from response
             const jsonMatch = content.match(/\{[\s\S]*\}/);

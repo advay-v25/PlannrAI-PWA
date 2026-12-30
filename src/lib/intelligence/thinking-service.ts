@@ -40,7 +40,7 @@ export class ThinkingService {
 
         // 3. Request Proactive Synthesis
         const response = await groqChat({
-            model: 'llama-3.3-70b-versatile',
+            purpose: 'background',
             messages: [
                 { role: 'system', content: SYSTEM_PROMPTS.THINKING_ENGINE },
                 { role: 'user', content: JSON.stringify(contextBrief, null, 2) }

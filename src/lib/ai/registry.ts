@@ -194,7 +194,6 @@ export interface ChannelDef<T = any> {
   systemPrompt: (context: AIContext, limits?: AILimits) => string;
   userPrompt: (input: string, context?: AIContext) => string;
   config: {
-    model: string;
     temperature: number;
     maxTokens: number;
     tier?: 'smart' | 'fast';
@@ -213,7 +212,6 @@ export const ChannelRegistry: Record<string, ChannelDef> = {
   coach: {
     schema: CoachOutputSchema,
     config: {
-      model: 'llama-3.3-70b-versatile',
       temperature: 0.1,
       maxTokens: 1500,
       tier: 'smart'
@@ -346,7 +344,7 @@ If mode="refuse", refusal is REQUIRED, options should be omitted.`.trim();
 
   onboarding_plan: {
     schema: OnboardingPlanOutputSchema,
-    config: { model: "llama-3.3-70b-versatile", temperature: 0.2, maxTokens: 4000, tier: 'fast' },
+    config: { temperature: 0.2, maxTokens: 4000, tier: 'fast' },
     fallback: () => ({
       patch: { ops: [], undoable: false, reason: "Fallback" },
       summary: { bullets: ["Plan generation unavailable."] },
@@ -375,7 +373,6 @@ If mode="refuse", refusal is REQUIRED, options should be omitted.`.trim();
   habit_stack: {
     schema: HabitStackOutputSchema,
     config: {
-      model: 'llama-3.3-70b-versatile',
       temperature: 0.3,
       maxTokens: 1000,
       tier: 'fast'
@@ -451,7 +448,7 @@ RULES:
 
   goal_strategy: {
     schema: GoalStrategyOutputSchema,
-    config: { model: "llama-3.3-70b-versatile", temperature: 0.4, maxTokens: 2000, tier: 'smart' },
+    config: { temperature: 0.4, maxTokens: 2000, tier: 'smart' },
     fallback: () => ({
       strategy_one_liner: "Strategy generation temporarily unavailable.",
       routine: { frequency: 'daily' as const, duration_mins: 30, steps: ["Review goal", "Take one action"], best_time: 'morning' as const },
@@ -520,7 +517,7 @@ RULES:
 
   weekly_review: {
     schema: WeeklyReviewOutputSchema,
-    config: { model: "anthropic/claude-3.5-sonnet", temperature: 0.3, maxTokens: 2500, tier: 'smart' },
+    config: { temperature: 0.3, maxTokens: 2500, tier: 'smart' },
     fallback: () => ({
       reality: "AI Review temporarily unavailable.",
       patterns: [
@@ -603,7 +600,7 @@ OUTPUT FORMAT (Strict JSON, No Markdown):
 
   onboarding_architect: {
     schema: OnboardingArchitectSchema,
-    config: { model: "llama-3.3-70b-versatile", temperature: 0.4, maxTokens: 2000, tier: 'smart' },
+    config: { temperature: 0.4, maxTokens: 2000, tier: 'smart' },
     fallback: () => ({
       analysis: {
         chronotype_insight: "Analysis pending.",
@@ -658,7 +655,7 @@ OUTPUT FORMAT (Strict JSON, No Markdown):
 
   onboarding_insight: {
     schema: OnboardingInsightOutputSchema,
-    config: { model: 'llama-3.3-70b-versatile', temperature: 0.5, maxTokens: 250, tier: 'fast' },
+    config: { temperature: 0.5, maxTokens: 250, tier: 'fast' },
     fallback: () => ({
       insight: 'Calibration data received.',
       archetype_signal: 'Processing',
@@ -700,7 +697,7 @@ OUTPUT FORMAT (Strict JSON, No Markdown):
 
   proactive_thinker: {
     schema: ProactiveProposalSchema,
-    config: { model: 'llama-3.3-70b-versatile', temperature: 0.4, maxTokens: 800, tier: 'fast' },
+    config: { temperature: 0.4, maxTokens: 800, tier: 'fast' },
     fallback: () => ({ has_proposal: false }),
     systemPrompt: (ctx) => `
       You are the "Proactive Intelligence Layer" of ${coachOf(ctx)}, the user's executive AI Chief of Staff.
@@ -739,7 +736,7 @@ OUTPUT FORMAT (Strict JSON, No Markdown):
 
   'calendar.optimize': {
     schema: DayOptimizationSchema,
-    config: { model: "llama-3.3-70b-versatile", temperature: 0.3, maxTokens: 1500, tier: 'smart' },
+    config: { temperature: 0.3, maxTokens: 1500, tier: 'smart' },
     fallback: () => ({
       analysis: {
         energy_state: "Unknown",
@@ -788,7 +785,7 @@ OUTPUT FORMAT (Strict JSON, No Markdown):
 
   'routines.generate': {
     schema: RoutineGenerationSchema,
-    config: { model: "llama-3.3-70b-versatile", temperature: 0.5, maxTokens: 1000, tier: 'fast' },
+    config: { temperature: 0.5, maxTokens: 1000, tier: 'fast' },
     fallback: () => ({
       routine_type: "break",
       name: "Quick Reset",
@@ -829,7 +826,7 @@ OUTPUT FORMAT (Strict JSON, No Markdown):
 
   'calendar_plan_week': {
     schema: CalendarPlanWeekSchema,
-    config: { model: "llama-3.3-70b-versatile", temperature: 0.4, maxTokens: 4000, tier: 'smart' },
+    config: { temperature: 0.4, maxTokens: 4000, tier: 'smart' },
     fallback: () => ({
       plan_summary: "Week planning temporarily unavailable.",
       options: [
@@ -906,7 +903,7 @@ Generate 10-25 blocks per option. Ensure 0% overlap with anchors and existing bl
 
   'calendar_optimize_day': {
     schema: DayOptimizationSchema,
-    config: { model: "llama-3.3-70b-versatile", temperature: 0.3, maxTokens: 2500, tier: 'smart' },
+    config: { temperature: 0.3, maxTokens: 2500, tier: 'smart' },
     fallback: () => ({
       analysis: {
         energy_state: "Unknown",
@@ -998,7 +995,7 @@ Scope all changes to TODAY (${ctx.date}) only, or deferring to tomorrow.`.trim()
 
   'conflict_resolution': {
     schema: ConflictResolutionSchema,
-    config: { model: "llama-3.3-70b-versatile", temperature: 0.3, maxTokens: 1000, tier: 'smart' },
+    config: { temperature: 0.3, maxTokens: 1000, tier: 'smart' },
     fallback: () => ({
       options: [{
         label: "Manual Fix",
@@ -1029,7 +1026,7 @@ Scope all changes to TODAY (${ctx.date}) only, or deferring to tomorrow.`.trim()
 
   goal_decomposition: {
     schema: GoalDecompositionSchema,
-    config: { model: "llama-3.3-70b-versatile", temperature: 0.4, maxTokens: 4000, tier: 'smart' },
+    config: { temperature: 0.4, maxTokens: 4000, tier: 'smart' },
     fallback: () => ({
       channel: 'goal_decomposition',
       mode: 'propose',
@@ -1082,7 +1079,7 @@ Scope all changes to TODAY (${ctx.date}) only, or deferring to tomorrow.`.trim()
 
   daily_briefing: {
     schema: DailyBriefingOutputSchema,
-    config: { model: 'llama-3.3-70b-versatile', temperature: 0.6, maxTokens: 600, tier: 'fast' },
+    config: { temperature: 0.6, maxTokens: 600, tier: 'fast' },
     fallback: (input, ctx) => ({
       briefing: `Good morning.You have ${ctx?.schedule?.count || 0} blocks scheduled today.Stay focused.`,
       tone: 'focused' as const,
@@ -1118,7 +1115,7 @@ Scope all changes to TODAY (${ctx.date}) only, or deferring to tomorrow.`.trim()
 
   onboarding_life_snapshot: {
     schema: LifeSnapshotExtractionSchema,
-    config: { model: 'llama-3.3-70b-versatile', temperature: 0.1, maxTokens: 1000, tier: 'fast' },
+    config: { temperature: 0.1, maxTokens: 1000, tier: 'fast' },
     fallback: () => ({
       extracted: {
         wake_time: "07:00", sleep_time: "23:00", wind_down_start: "22:00", anchors: [],
@@ -1139,7 +1136,7 @@ ${BASE_RULES}
 
   onboarding_goal_discovery: {
     schema: GoalDiscoveryExtractionSchema,
-    config: { model: 'llama-3.3-70b-versatile', temperature: 0.2, maxTokens: 1000, tier: 'fast' },
+    config: { temperature: 0.2, maxTokens: 1000, tier: 'fast' },
     fallback: () => ({
       identified_goals: {}, missing_pillars: ['mind', 'body', 'craft'], clarification_needed: false, response_to_user: "Let's move on."
     }),
@@ -1154,7 +1151,7 @@ ${BASE_RULES}
 
   onboarding_schedule_gen: {
     schema: FirstScheduleGeneratorSchema,
-    config: { model: 'llama-3.3-70b-versatile', temperature: 0.2, maxTokens: 4000, tier: 'fast' },
+    config: { temperature: 0.2, maxTokens: 4000, tier: 'fast' },
     fallback: () => ({
       variants: [], recommendation: "Balanced variant", recommendation_reason: "Safe default"
     }),

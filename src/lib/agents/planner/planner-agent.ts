@@ -24,7 +24,6 @@ export class PlannerAgent extends BaseAgent<string, PlannerOutput> {
 
         try {
             const response = await groqChat({
-                model: 'llama-3.3-70b-versatile',
                 messages: [
                     { role: 'system', content: SYSTEM_PROMPTS.AGENT_PLANNER },
                     { role: 'user', content: prompt }

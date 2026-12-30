@@ -1,8 +1,8 @@
+import type { Purpose } from '@/lib/ai/models';
 import { createClient } from '@/lib/supabase/server';
 import { z } from 'zod';
 import { ChannelRegistry } from '@/lib/ai/registry';
 import { JSONReliability } from '@/lib/ai/json-reliability';
-import { openRouterChat } from '@/lib/ai/openrouter-client';
 
 // --- Configuration ---
 const AI_TIMEOUT_MS = 45_000;
@@ -181,7 +181,7 @@ function safeFallback(channel: string, requestId: string) {
  * Core AI Execution Service
  * Handles context enrichment, prompt building, LLM execution, and JSON repair.
  */
-export async function executeAI(userId: string, body: ExecuteRequest) {
+export async function executeAI(userId: string, body: ExecuteRequest, purpose?: Purpose) {
     const requestId = makeRequestId();
     const startTime = Date.now();
 
@@ -252,28 +252,24 @@ export async function executeAI(userId: string, body: ExecuteRequest) {
             context_len_pre_clip: JSON.stringify(richContext).length, // approximate
             system_prompt_len: systemMsg.length,
             user_prompt_len: userMsg.length,
-            model: channelDef.config.model,
             breakdown: (richContext as any)._debug_sizes
         };
         console.log(`[AI Service] [${requestId}] Sizes:`, debugMeta);
 
-        // 5. Execute LLM via Unified Client (Groq primary → OpenRouter fallback)
+        // 5. Ask the AI
         let rawText: string | null = null;
         let lastError: Error | null = null;
 
         try {
             const { callAI } = await import('@/lib/ai/unified-client');
-            // Route channels configured with anthropic/ model through the calendar key (Claude 3.5 Sonnet)
-            const useClaudeRoute = channelDef.config.model?.startsWith('anthropic/');
             const aiResponse = await callAI<any>({
                 prompt: userMsg,
                 systemPrompt: systemMsg,
-                model: channelDef.config.tier || 'smart',
+                purpose: purpose ?? 'work',
                 temperature: channelDef.config.temperature ?? 0.5,
                 maxTokens: channelDef.config.maxTokens ?? 4000,
-                requireJSON: false, // We handle JSON validation ourselves via JSONReliability
+                requireJSON: true, // The shape is checked below, by JSONReliability
                 timeout: AI_TIMEOUT_MS,
-                useNvidia: useClaudeRoute,
             });
 
             if (aiResponse.success && aiResponse.raw) {
@@ -317,7 +313,6 @@ export async function executeAI(userId: string, body: ExecuteRequest) {
                 data = await JSONReliability.validateOrRepair(
                     rawText,
                     channelDef.schema,
-                    channelDef.config.model,
                     schemaHint,
                     repairController.signal
                 );

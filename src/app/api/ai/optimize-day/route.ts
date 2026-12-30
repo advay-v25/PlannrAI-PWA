@@ -221,7 +221,6 @@ OUTPUT FORMAT (JSON):
 `;
         try {
             const rawText = await groqChat({
-                model: 'llama-3.3-70b-versatile',
                 messages: [
                     { role: 'system', content: 'You are a schedule optimizer. Output STRICT JSON only.' },
                     { role: 'user', content: prompt }
@@ -236,7 +235,6 @@ OUTPUT FORMAT (JSON):
             const result = await JSONReliability.validateOrRepair(
                 rawText,
                 OptimizeDayOutputSchema,
-                'llama-3.3-70b-versatile',
                 "Ensure JSON strictly matches OptimizeDayOutputSchema."
             );
 

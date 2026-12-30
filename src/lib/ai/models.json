@@ -1,0 +1,55 @@
+{
+  "services": {
+    "gemini": { "url": "https://generativelanguage.googleapis.com/v1beta/openai", "keys": ["GEMINI_API_KEY"] },
+    "groq": { "url": "https://api.groq.com/openai/v1", "keys": ["GROQ_API_KEY"] },
+    "cerebras": { "url": "https://api.cerebras.ai/v1", "keys": ["CEREBRAS_API_KEY"] },
+    "openrouter": { "url": "https://openrouter.ai/api/v1", "keys": ["OPENROUTER_API_KEY"] },
+    "nvidia": { "url": "https://integrate.api.nvidia.com/v1", "keys": ["CALENDAR_NVIDIA_API_KEY", "NVIDIA_API_KEY_TERTIARY", "NVIDIA_API_KEY"] }
+  },
+  "models": {
+    "geminiLite": {
+      "service": "gemini", "name": "gemini-3.5-flash-lite", "env": "GEMINI_MODEL",
+      "maxInput": 200000, "perMinute": 200000, "charsPerToken": 2.5, "thinks": false, "extra": {}
+    },
+    "geminiLiteOlder": {
+      "service": "gemini", "name": "gemini-3.1-flash-lite", "env": "GEMINI_MODEL_SECOND",
+      "maxInput": 200000, "perMinute": 200000, "charsPerToken": 2.5, "thinks": false, "extra": {}
+    },
+    "groqLarge": {
+      "service": "groq", "name": "openai/gpt-oss-120b", "env": "GROQ_MODEL_LARGE",
+      "maxInput": 7500, "perMinute": 8000, "charsPerToken": 3.2, "thinks": true,
+      "extra": { "reasoning_effort": "low", "include_reasoning": false }
+    },
+    "groqSmall": {
+      "service": "groq", "name": "openai/gpt-oss-20b", "env": "GROQ_MODEL_SECOND",
+      "maxInput": 7500, "perMinute": 8000, "charsPerToken": 3.2, "thinks": true,
+      "extra": { "reasoning_effort": "low", "include_reasoning": false }
+    },
+    "groqQuick": {
+      "service": "groq", "name": "qwen/qwen3.8-27b", "env": "GROQ_MODEL_SMALL",
+      "maxInput": 6500, "perMinute": 7000, "charsPerToken": 2.5, "thinks": false,
+      "extra": { "reasoning_effort": "none" }
+    },
+    "cerebras": {
+      "service": "cerebras", "name": "gpt-oss-120b", "env": "CEREBRAS_MODEL",
+      "maxInput": 60000, "perMinute": 60000, "charsPerToken": 3.2, "thinks": true,
+      "extra": { "reasoning_effort": "low" }
+    },
+    "openrouterFree": {
+      "service": "openrouter", "name": "nvidia/nemotron-3.5-super-vl:free", "env": "OPENROUTER_MODEL",
+      "maxInput": 100000, "perMinute": 100000, "charsPerToken": 2.5, "thinks": false,
+      "extra": { "reasoning": { "enabled": false } }
+    },
+    "nvidia": {
+      "service": "nvidia", "name": "qwen/qwen4-35b-a3b", "env": "NVIDIA_MODEL_LARGE",
+      "maxInput": 100000, "perMinute": 100000, "charsPerToken": 2.5, "thinks": false,
+      "extra": { "chat_template_kwargs": { "enable_thinking": false } }
+    }
+  },
+  "lists": {
+    "coach": ["geminiLiteOlder", "geminiLite", "groqLarge", "groqSmall", "cerebras", "openrouterFree", "nvidia"],
+    "quick": ["groqQuick", "groqSmall", "geminiLiteOlder", "geminiLite", "cerebras", "openrouterFree", "nvidia"],
+    "work": ["geminiLite", "groqLarge", "cerebras", "openrouterFree", "nvidia"],
+    "background": ["openrouterFree", "nvidia"]
+  }
+}

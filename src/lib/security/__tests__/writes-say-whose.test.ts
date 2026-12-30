@@ -19,7 +19,7 @@ jest.mock('@/lib/intelligence/context-engine', () => ({
     ContextEngine: { build: async () => ({ computedMode: 'balanced', suggestedBufferMins: 0 }) },
 }));
 const answer = jest.fn();
-jest.mock('groq-sdk', () => ({ __esModule: true, default: class { chat = { completions: { create: () => answer() } }; } }));
+jest.mock('@/lib/ai/unified-client', () => ({ callAI: () => answer() }));
 
 import { POST as deviation } from '@/app/api/deviation/route';
 import { POST as executeGoal } from '@/app/api/goals/execute/route';
@@ -100,7 +100,7 @@ describe('every change says whose it is', () => {
     it('ai/translate: from the template, from the AI, and when the AI fails', async () => {
         await call(translate, { goal_id: ID });
         process.env.GROQ_API_KEY = 'made-up';
-        answer.mockResolvedValueOnce({ choices: [{ message: { content: '{"weekly_plan":[]}' } }] });
+        answer.mockResolvedValueOnce({ success: true, raw: '{"weekly_plan":[]}' });
         await call(translate, { goal_id: ID, regenerate: true });
         answer.mockRejectedValueOnce(new Error('down'));
         await call(translate, { goal_id: ID, regenerate: true });

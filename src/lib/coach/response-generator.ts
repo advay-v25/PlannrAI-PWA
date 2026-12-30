@@ -1152,12 +1152,11 @@ Return valid JSON only.`;
             prompt: userPrompt,
             systemPrompt,
             messages: conversationHistory as any,
-            model: 'smart',
+            purpose: 'coach',
             temperature: 0.5,
             maxTokens: 1500,
             requireJSON: true,
-            timeout: 55000,
-            skipOpenRouter: true, // Prevent hitting OpenRouter 402 errors
+            deadline: coachCtx.deadline,
             clientDate: coachCtx.current.exact_iso_timestamp,
             clientTimezone: coachCtx.current.exact_timezone,
         });
@@ -1705,12 +1704,11 @@ Respond with helpful, data-driven information. Return valid JSON only.`;
         const response = await callAI<{ summary: string; suggestions?: string[] }>({
             prompt: userPrompt,
             systemPrompt,
-            model: 'fast',
+            purpose: 'quick',
             temperature: 0.4,
             maxTokens: 1000,
             requireJSON: true,
-            timeout: 30000,
-            useNvidia: true,
+            deadline: coachCtx.deadline,
         });
 
         if (response.success && response.data?.summary) {
@@ -1776,9 +1774,9 @@ Respond in strict JSON matching this schema:
         const aiRes = await callAI<{ response: string }>({
             prompt,
             systemPrompt,
-            model: 'fast',
+            purpose: 'quick',
             requireJSON: true,
-            useNvidia: true,
+            deadline: coachCtx.deadline,
             clientDate: coachCtx.current.exact_iso_timestamp,
             clientTimezone: coachCtx.current.exact_timezone,
         });

@@ -20,6 +20,8 @@ import { nowInTimezone } from '@/lib/timezone';
 
 export const maxDuration = 60;
 
+const ANSWER_WITHIN_MS = 25_000;
+
 /** How much of today's chat the model sees */
 const HISTORY_MESSAGES = 10;
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -76,6 +78,8 @@ async function reply(context: SecureApiContext, body: any): Promise<NextResponse
         }
 
         const now = new Date();
+        // For everything the AI does for this message. After that she says honestly that she can't.
+        const deadline = Date.now() + ANSWER_WITHIN_MS;
         const { day: today, timezone, time: currentTime, inActiveWakeCycle, coachName } = await getCoachDay(supabase, user.id, clientTimezone, now);
         // The server picks the chat. Whatever conversation the browser had open does not matter.
         const conversation = await getOrCreateDayConversation(supabase, user.id, today);
@@ -200,6 +204,7 @@ async function reply(context: SecureApiContext, body: any): Promise<NextResponse
             coach_name: getCoachName(profileRes.data),
             timezone,
             missed_blocks: missedBlocksRes.count || 0,
+            deadline,
         };
 
         const intentClassification = await classifyIntent(
@@ -224,17 +229,22 @@ async function reply(context: SecureApiContext, body: any): Promise<NextResponse
         fullCoachContext.current.exact_iso_timestamp = clientDate;
         fullCoachContext.current.exact_timezone = timezone;
         fullCoachContext.questions_left = MAX_QUESTIONS - asked.length;
+        fullCoachContext.deadline = deadline;
         const currentSchedule = [...(fullCoachContext.schedule.today || []), ...(fullCoachContext.schedule.this_week || [])];
 
         const generate = async () => {
             let extra: Array<{ role: string; content: string }> = [];
+            let first: Awaited<ReturnType<typeof generateCoachResponse>> | null = null;
             for (let attempt = 0; ; attempt++) {
                 const reply = await generateCoachResponse(
                     message, [...conversationHistory, ...extra], fullCoachContext, supabase, null, intentClassification);
                 const ledgers = [reply.executed_ledger, ...(reply.proposed_options || []).map(o => o.ledger)];
                 const errors = ledgers.flatMap(l => (l?.ops
                     ? ConflictService.validateAIPatch(currentSchedule as any, l.ops).errors : []));
-                if (errors.length === 0 || attempt === 2) return reply;
+                // No AI for the second try: the first answer is still there, and it is checked again before it is done
+                if (reply.ai_unreachable && first) return first;
+                if (errors.length === 0 || attempt === 1) return reply;
+                first = reply;
                 console.warn('[Coach AI] Conflict detected. Retrying... Errors:', errors);
                 extra = [{
                     role: 'user',

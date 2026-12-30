@@ -57,7 +57,6 @@ export const POST = secureApiRoute(
 
         try {
             const text = await groqChat({
-                model: 'llama-3.3-70b-versatile',
                 messages: [
                     { role: 'system', content: systemPrompt },
                     { role: 'user', content: input }
@@ -65,7 +64,7 @@ export const POST = secureApiRoute(
                 userId
             });
 
-            const result = await JSONReliability.validateOrRepair(text, IntakeActionSchema, 'llama-3.3-70b-versatile', 'smart_intake');
+            const result = await JSONReliability.validateOrRepair(text, IntakeActionSchema, 'smart_intake');
 
             return apiSuccess({ success: true, ...result });
 

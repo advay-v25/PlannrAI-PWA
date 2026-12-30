@@ -28,7 +28,6 @@ export class RegulatorAgent extends BaseAgent<{ userMessage: string, plannerOutp
 
         try {
             const response = await groqChat({
-                model: 'llama-3.3-70b-versatile',
                 messages: [
                     { role: 'system', content: SYSTEM_PROMPTS.AGENT_REGULATOR },
                     { role: 'user', content: prompt }

@@ -5,7 +5,8 @@
 
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { createClient } from '@/lib/supabase/server';
-import Groq from 'groq-sdk';
+import { callAI } from '@/lib/ai/unified-client';
+import { hasAnyKey } from '@/lib/ai/models';
 import { getUserToday } from '@/lib/timezone';
 
 export const maxDuration = 60;
@@ -147,10 +148,8 @@ export const GET = secureApiRoute(
         let guidance: NextMoveGuidance;
 
         // Try AI for personalized guidance
-        if (useAi && process.env.GROQ_API_KEY && pendingBlocks && pendingBlocks.length > 0) {
+        if (useAi && hasAnyKey() && pendingBlocks && pendingBlocks.length > 0) {
             try {
-                const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
-
                 const aiContext = `
 Energy Level: ${energyLevel}/5 (${energyCategory})
 Time of Day: ${timeOfDay}
@@ -162,17 +161,16 @@ ${pendingBlocks.slice(0, 3).map(b => {
                 }).join('\n')}
 `;
 
-                const completion = await groq.chat.completions.create({
-                    model: 'llama-3.3-70b-versatile',
-                    messages: [
-                        { role: 'system', content: NEXT_MOVE_PROMPT },
-                        { role: 'user', content: aiContext },
-                    ],
+                const answer = await callAI({
+                    purpose: 'work',
+                    systemPrompt: NEXT_MOVE_PROMPT,
+                    prompt: aiContext,
                     temperature: 0.5,
-                    max_tokens: 600,
+                    maxTokens: 600,
+                    requireJSON: true,
                 });
 
-                const responseText = completion.choices[0]?.message?.content || '';
+                const responseText = answer.raw || '';
                 const jsonMatch = responseText.match(/\{[\s\S]*\}/);
 
                 if (jsonMatch) {

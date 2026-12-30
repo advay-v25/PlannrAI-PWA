@@ -500,11 +500,12 @@ export async function classifyIntent(
     const response = await callAI<IntentClassification>({
         prompt,
         systemPrompt: 'You are an intent classifier. Always return valid JSON matching the IntentClassification schema.',
-        model: 'fast', // Use Groq for speed
+        purpose: 'quick',
         temperature: 0.3, // Low temperature for consistent classification
         maxTokens: 500,
         requireJSON: true,
         timeout: 10000, // 10 second timeout
+        deadline: userContext?.deadline,
     });
 
     if (!response.success || !response.data) {

@@ -110,7 +110,6 @@ Avoid suggesting duplicates of existing goals.
 `;
 
             const rawText = await groqChat({
-                model: 'llama-3.3-70b-versatile',
                 messages: [
                     { role: 'system', content: 'You are a goal strategist. Output STRICT JSON only. Schema: { suggestions: [{ title, category: mind|body|craft, why, importance: high|medium|low, minutes_per_day?, energy_demand?: light|medium|heavy }], insight: string }' },
                     { role: 'user', content: prompt }
@@ -125,7 +124,6 @@ Avoid suggesting duplicates of existing goals.
             const result = await JSONReliability.validateOrRepair(
                 rawText,
                 SuggestGoalsOutputSchema,
-                'llama-3.3-70b-versatile'
             );
             await logAIRequest(userId, '/api/ai/suggest-goals', context.request, true);
 

@@ -60,7 +60,6 @@ Generate the Expert Strategy JSON.
 `.trim();
 
     const responseText = await groqChat({
-        model: 'llama-3.3-70b-versatile',
         messages: [
             { role: 'system', content: SYSTEM_PROMPT },
             { role: 'user', content: USER_PROMPT }

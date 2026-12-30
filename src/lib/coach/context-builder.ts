@@ -112,6 +112,8 @@ export interface CoachContext {
 
     /** How many more questions Donna may ask about the current request. */
     questions_left?: number;
+    /** The moment (Date.now()) by which the answer has to be there. */
+    deadline?: number;
     
     analytics?: {
         weekly_completion_rate: number;

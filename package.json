@@ -14,7 +14,8 @@
     "test:e2e:ui": "playwright test --ui",
     "test:ai": "npx tsx scripts/test-ai-system.ts",
     "test": "jest",
-    "test:planner": "jest src/lib/calendar"
+    "test:planner": "jest src/lib/calendar",
+    "check-ai": "node scripts/check-ai.mjs"
   },
   "dependencies": {
     "@ai-sdk/react": "^3.0.105",

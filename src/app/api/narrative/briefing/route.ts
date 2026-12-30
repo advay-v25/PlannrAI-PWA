@@ -45,7 +45,8 @@ export const POST = secureApiRoute(
             const goalsText = goals?.map((g: any) => g.title).join(', ') || 'None';
 
             const response = await callAI<any>({
-                model: 'fast',
+                // Never one that the coach needs first
+                purpose: 'background',
                 systemPrompt: `You are the AI briefing system for PlannrAI. Generate a short, punchy morning command briefing for ${firstName}. Be warm but direct. Max 2 sentences. Return JSON: {"briefing": "string", "tone": "focused|energized|calm|intense", "priorities": ["string"]}`,
                 prompt: `Date: ${targetDate}\nEnergy: ${userState?.energy_level || 3}/5\nMood: ${userState?.emotional_state || 'neutral'}\nArchetype: ${aiProfile?.archetype || 'unknown'}\nChronotype: ${aiProfile?.chronotype || 'unknown'}\n\nSchedule:\n${scheduleText}\n\nGoals: ${goalsText}`,
                 requireJSON: true,

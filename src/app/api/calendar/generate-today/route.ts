@@ -308,7 +308,6 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
                 maxTokens: 4000,
                 requireJSON: true,
                 timeout: 40000,
-                useNvidia: true,
             });
 
             let blocks: any[];
