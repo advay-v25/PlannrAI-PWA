@@ -287,7 +287,7 @@ export default function LoginPage() {
                         {/* Footer */}
                         <div className="flex items-center justify-center gap-2 mt-8 max-md:mt-3.5 text-[10px] text-[var(--text-muted)] uppercase tracking-[0.2em] font-bold">
                             <Lock className="w-3 h-3" />
-                            End-to-end encrypted
+                            Encrypted in transit and at rest
                         </div>
                     </div>
                 </GlassCard>

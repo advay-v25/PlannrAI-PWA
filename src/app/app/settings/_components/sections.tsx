@@ -144,7 +144,7 @@ function AccountSection({
                 <InfoRow label="Version" value="v2.0.0" />
                 <InfoRow label="Plan" value="Beta (Free)" />
                 <InfoRow label="Coach" value={coachName} />
-                <InfoRow label="Data" value="Supabase (encrypted)" icon={<Shield className="w-3 h-3 text-[var(--color-success)]" />} />
+                <InfoRow label="Data" value="Encrypted in transit and at rest" icon={<Shield className="w-3 h-3 text-[var(--color-success)]" />} />
             </div>
 
             {/* Set Password (for Google-only users) */}
