@@ -121,7 +121,9 @@ export default function SettingsPage() {
         setIsSaving(true);
         try {
             await apiClient.post('/api/settings/update', unsavedChanges);
-            setUnsavedChanges({});
+            // Something may have been changed again while this was being saved
+            setUnsavedChanges(now => Object.fromEntries(Object.entries(now)
+                .filter(([key, value]) => value !== unsavedChanges[key as keyof ProfilePreferences])) as Partial<ProfilePreferences>);
             toast.success('Settings saved');
             const { coach_name, ...others } = unsavedChanges;
             if (coach_name !== undefined) {

@@ -36,6 +36,8 @@ const MAX_RETRIES = 1; // Only 1 retry to avoid cascading abort waits
  * next component that forgets to memoise its effect.
  */
 const inFlightGets = new Map<string, { answer: Promise<any>; since: number }>();
+/** Something was changed. What was asked before that may hold the old data, so nobody joins it any more. */
+const change = <T,>(request: Promise<T>) => request.finally(() => inFlightGets.clear());
 /** One that takes longer may never answer. Whoever asks again then ("Try again") gets a new request. */
 const SHARED_FOR = 10_000;
 
@@ -287,27 +289,27 @@ export const apiClient = {
     },
 
     async post<T>(endpoint: string, body: any, options?: ApiOptions) {
-        return this.fetch<T>(endpoint, {
+        return change(this.fetch<T>(endpoint, {
             ...options,
             method: 'POST',
             body: JSON.stringify(body)
-        });
+        }));
     },
 
     async put<T>(endpoint: string, body: any, options?: ApiOptions) {
-        return this.fetch<T>(endpoint, {
+        return change(this.fetch<T>(endpoint, {
             ...options,
             method: 'PUT',
             body: JSON.stringify(body)
-        });
+        }));
     },
 
     async delete<T>(endpoint: string, body?: any, options?: ApiOptions) {
-        return this.fetch<T>(endpoint, {
+        return change(this.fetch<T>(endpoint, {
             ...options,
             method: 'DELETE',
             body: body ? JSON.stringify(body) : undefined
-        });
+        }));
     },
 
     // Unified AI & Patch Pipeline

@@ -43,3 +43,14 @@ it('Prompt 83: a GET that never answers is not joined by one that is tried again
     expect(await apiClient.get('/api/stuck')).toEqual({ done: true });
     expect(fetch).toHaveBeenCalledTimes(2);
 });
+
+it('Prompt 94: after a change, a GET from before it is not joined', async () => {
+    const fetch = jest.fn()
+        .mockImplementationOnce(() => new Promise(() => {}))
+        .mockImplementation(async () => new Response('{"goals":"new"}', { status: 200 }));
+    (global as any).fetch = fetch;
+    void apiClient.get('/api/goals-now');
+    await apiClient.post('/api/goals-now', {});
+    expect(await apiClient.get('/api/goals-now')).toEqual({ goals: 'new' });
+    expect(fetch).toHaveBeenCalledTimes(3);
+});

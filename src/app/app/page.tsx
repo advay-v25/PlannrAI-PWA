@@ -76,9 +76,8 @@ export default function HomePage() {
             if (stateData) {
                 setStateData(stateData);
             }
-            if (proactiveData && proactiveData.has_suggestion) {
-                setProactiveSuggestion(proactiveData.suggestion);
-            }
+            // What was dealt with goes away. No answer is no reason to.
+            if (proactiveData) setProactiveSuggestion(proactiveData.has_suggestion ? proactiveData.suggestion : null);
 
 
         } catch (e) {
