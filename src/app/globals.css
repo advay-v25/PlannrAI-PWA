@@ -60,10 +60,10 @@
   --color-body-glow: hsla(140, 75%, 42%, 0.25);
   --color-craft: hsl(43, 92%, 48%);          /* rich gold/yellow */
   --color-craft-glow: hsla(43, 92%, 48%, 0.25);
-  /* The same colours for words, and as the ground of white words: 4.5 or more on every light ground */
-  --color-mind-words: var(--color-mind);
-  --color-body-words: hsl(140, 75%, 25%);
-  --color-craft-words: hsl(43, 92%, 25%);
+  /* The same colours for words, and as the ground of white words: 4.5 or more, also where the backdrop shines through a card */
+  --color-mind-words: hsl(270, 85%, 42%);
+  --color-body-words: hsl(140, 75%, 20%);
+  --color-craft-words: hsl(43, 92%, 20%);
   --color-anchor: hsl(16, 95%, 52%);         /* richer orange */
   --color-anchor-glow: hsla(16, 95%, 52%, 0.25);
   --color-routine: hsl(16, 90%, 48%);        /* deeper orange-brown */
@@ -230,6 +230,7 @@
 }
 
 .dark {
+  --color-mind-words: var(--color-mind);
   --color-body-words: var(--color-body);
   --color-craft-words: var(--color-craft);
   --color-primary-fill: var(--color-primary);

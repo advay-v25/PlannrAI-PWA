@@ -22,12 +22,13 @@ const hexOf = (name: string): string => {
 
 it.each(['mind', 'body', 'craft'])('%s is readable in light mode', pillar => {
     const words = hexOf(`--color-${pillar}-words`);
-    expect(contrast(words, '#ede9e0')).toBeGreaterThanOrEqual(4.5);
+    // The darkest place on a card, where the band of the backdrop shines through
+    expect(contrast(words, '#bac4c6')).toBeGreaterThanOrEqual(4.5);
     expect(contrast(words, '#ffffff')).toBeGreaterThanOrEqual(4.5);
     expect(pillarWordsOf(pillar)).toBe(`var(--color-${pillar}-words)`);
 });
 
-it.each(['body', 'craft'])('%s stays as it was in dark mode', pillar => {
+it.each(['mind', 'body', 'craft'])('%s stays as it was in dark mode', pillar => {
     expect(dark).toContain(`--color-${pillar}-words: var(--color-${pillar});`);
 });
 
