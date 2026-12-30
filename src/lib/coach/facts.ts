@@ -134,6 +134,7 @@ export function atTheTimesNamed(message: string, ctx: Pick<CoachContext, 'curren
     return times.slice(0, 3).map(({ readings }) => {
         const at = readings.find(t => minutesOf(t) >= wake) ?? readings[0];
         const there = blocks.find(b => b.date === date && !OVER.includes(b.status) && minutesOf(b.start_time) <= minutesOf(at) && minutesOf(at) < endOf(b));
-        return `At ${at} on ${weekdayOf(date)} ${date}: ${there ? `not free, ${titleOf(there)} is on from ${hhmm(there.start_time)} to ${hhmm(there.end_time)}` : 'nothing planned'}.`;
+        const next = blocks.find(b => b.date === date && !OVER.includes(b.status) && minutesOf(b.start_time) > minutesOf(at));
+        return `At ${at} on ${weekdayOf(date)} ${date}: ${there ? `not free, ${titleOf(there)} is on from ${hhmm(there.start_time)} to ${hhmm(there.end_time)}` : `free${next ? ` until ${hhmm(next.start_time)}` : ''}`}.`;
     });
 }

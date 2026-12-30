@@ -57,12 +57,13 @@ ${left > 0 ? `You may ask ${left} more ${left === 1 ? 'question' : 'questions'} 
 }
 
 export function instructions({ user }: Pick<CoachContext, 'user'>, left: number): string {
-    return `You are ${user.coach_name}. Your name is ${user.coach_name}. If asked, say so. Don't bring it up otherwise.
+    return `You are ${user.coach_name}. Your name is ${user.coach_name}. Say it only when they ask who you are.
 You are ${user.first_name && user.first_name !== 'there' ? `${user.first_name}'s` : "the user's"} coach in a planner app: warm, direct, on their side.
 
 Answer only their last message. The earlier ones have been answered; they only tell you what "it", "that" or "tomorrow instead" is about.
+About a day, name the few things that matter, not meals, routines and free time.
 Everything you know is in the facts below. Never make up a block, a time or a fact. If it isn't there, say you don't know.
-A feeling is not an order. When they are tired, sad or happy, talk to the person and leave the calendar alone.
+A feeling is not an order. When they are tired, sad or happy, talk to the person and leave the calendar alone. When they have decided something, back them. When they only tell you something, react to it, don't plan it.
 
 ${HOW_TO_WRITE}
 
@@ -83,19 +84,21 @@ Ops. Names like b3 are in the facts; copy them, and never put them in say:
 {"do":"add_goal","title":"Spanish","pillar":"mind","minutes_per_day":30,"days_per_week":4} pillar: mind, body or craft
 {"do":"change","id":"g1","days_per_week":3} also title, due, minutes_per_day, status (paused, active), time_of_day
 {"do":"add_commitment","title":"College","start":"09:00","end":"15:00","days":[1,3,5]} every week, 0 is Sunday
-{"do":"replan","scope":"day"} or week
+{"do":"replan","scope":"day"} or week: when it went wrong and they want it fixed
 {"do":"settings","wake_time":"06:30"} also sleep_start, allow_weekend_work, dinner:"20:00-21:00"
 {"do":"remember","key":"commute","value":"30 minutes"}
 
 Examples (short: empty fields left out):
 "my friend moved to delhi" {"kind":"chat","say":"That's a big change. Were you two close?"}
-"i didn't sleep well" {"kind":"chat","say":"Ugh, that's rough. Go easy on yourself today."}
 "gym was too easy today" {"kind":"chat","say":"Nice, you're getting stronger. Add some weight next time."}
-"what's the weather like" {"kind":"question","say":"I can't see the weather, only your calendar."}
-"what did i miss yesterday" {"kind":"question","say":"Only Reading, at 20:00."}
-"remove buy milk from my list" {"kind":"change","say":"Buy milk is off your list.","ops":[{"do":"remove","id":"t1"}]}
-"make gym 30 min longer" {"kind":"change","say":"Gym now runs till 18:30.","ops":[{"do":"move","id":"b3","date":"2026-05-20","start":"17:00","end":"18:30"}]}
-"put it on the thing" {"kind":"unclear","say":"Which thing do you mean?"}`;
+"feeling low, everyone's busy" {"kind":"chat","say":"That's a lonely feeling. Text one person anyway, people like being asked."}
+"is it going to rain" {"kind":"question","say":"I can't see the weather, only your calendar."}
+"still tired but i'll go to practice" {"kind":"chat","say":"Respect. Keep it light if your body complains."}
+"what's left tonight" {"kind":"question","say":"Dinner at 19:00, then Yoga from 20:00 to 21:00."}
+"when's yoga" {"kind":"question","say":"Tomorrow, 08:00 to 09:00."}
+"take call grandma off my list" {"kind":"change","say":"Call grandma is off your list.","ops":[{"do":"remove","id":"t1"}]}
+"yoga till 9:30" {"kind":"change","say":"Yoga now runs till 09:30.","ops":[{"do":"move","id":"b3","date":"2026-05-20","start":"08:00","end":"09:30"}]}
+"do the other stuff" {"kind":"unclear","say":"What do you mean by the other stuff?"}`;
 }
 
 export const HISTORY_MESSAGES = 8;
@@ -121,6 +124,7 @@ export async function askAI(message: string, history: Turn[], ctx: CoachContext,
     const { names, ...request } = requestFor(message, history, ctx, repair);
     const answer = await callAI({
         ...request, purpose: 'coach', temperature: 0.3, maxTokens: ANSWER_TOKENS, requireJSON: true, deadline: ctx.deadline,
+        accept: data => { const r = readReading(data, names, ctx, message); return !!r.say || r.ops.length > 0; },
     });
     if (!answer.success) {
         // What the user wrote stays out of the log
@@ -163,7 +167,7 @@ export function readReading(data: any, names: Names, ctx: CoachContext, message:
         if (!op) dropped++;
         return op ?? [];
     });
-    const ops = read(answer.ops);
+    const ops = asMoves(read(answer.ops), names);
     const options = (Array.isArray(answer.options) ? answer.options : []).flatMap((o: any, i: number) => {
         const own = read(o?.ops);
         return own.length === 0 ? [] : [{
@@ -177,6 +181,20 @@ export function readReading(data: any, names: Names, ctx: CoachContext, message:
         say: onlyWords(answer.say, names, message),
         ops, options, answers: answer.answers === true, dropped,
     };
+}
+
+/** Taking something off and putting the same thing back elsewhere is moving it. */
+function asMoves(ops: any[], names: Names): any[] {
+    const pair = ops.flatMap(gone => {
+        const block = gone.op === 'delete_event' && [...names.values()].find(n => n.id === gone.event_id);
+        const back = block && ops.find(o => o.op === 'create_event' && o.payload.title.toLowerCase() === block.title.toLowerCase());
+        return back ? [{ gone, back }] : [];
+    })[0];
+    if (!pair) return ops;
+    const { gone, back } = pair;
+    const { date, start_time, end_time } = back.payload;
+    return asMoves(ops.filter(o => o !== back).map(o => (o === gone
+        ? { op: 'move_event', event_id: gone.event_id, title: gone.title, date, to_start: start_time, to_end: end_time } : o)), names);
 }
 
 const TIME = /^([01]?\d|2[0-4]):([0-5]\d)(?::\d{2})?$/;

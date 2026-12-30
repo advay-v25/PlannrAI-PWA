@@ -131,7 +131,8 @@ const WHEN = [
 ];
 const tidyTitle = (text: string) => {
     const title = text.replace(/["“”]/g, '').replace(/\s+/g, ' ').trim()
-        .replace(/^(?:(?:a|an|some|me(?!\s+time)|us|my|the|new|block|event|task|called|named|for|to)\s+)+/i, '')
+        .replace(/^(?:(?:a|an|some|me(?!\s+time)|us|my|the|new|block|event|task|called|named|for|to|of)\s+)+/i, '')
+        .replace(/\s+for (?:it|that|this|them)$/i, '')
         .replace(/(?:\s+(?:at|on|for|from|by|in|to|please|pls|block|session))+$/i, '').trim();
     return title.charAt(0).toUpperCase() + title.slice(1);
 };
@@ -139,12 +140,25 @@ const tidyTitle = (text: string) => {
 const blankDates = (text: string, { today }: Clock) => findDates(text, today)
     .reduceRight((rest, d) => `${rest.slice(0, d.index).replace(/\b(?:on|for|by)\s+$/i, '')} ${rest.slice(d.index + d.length)}`, text);
 
+/** "for 2 hours", "5:30 to 7" */
+export function lengthSaid(said: string): number | undefined {
+    const time = findTimes(said)[0];
+    if (time) {
+        const start = minutesOf(time.readings[time.readings.length - 1]);
+        const end = statedEnd(said.slice(0, time.index), said.slice(time.index + time.length), start);
+        if (end) return end - start;
+    }
+    return statedLength(said) ?? undefined;
+}
+
 function readAddition(clause: string, base: Pick<ReadRequest, 'text' | 'object' | 'refersBack' | 'clause' | 'reasons'>, clock: Clock): ReadRequest | null {
     // The rest of the message too: "add milk and eggs at 6" was split at "and"
     const said = base.text.slice(base.text.toLowerCase().indexOf(clause.toLowerCase()))
         .replace(/^(?:add|put|schedule|book|block out|pencil in|remind me to)\b/i, '').trim().replace(NEW_ONE, '');
     const toList = /\b(?:to|on|in) (?:my |the )?(?:to-?do |task |shopping )?(?:list|todos?|tasks)\b/i;
     const reminder = /^remind/i.test(clause);
+    // "put a movie there": where that is was said before
+    if (/\bthere\b/i.test(said)) return null;
     if (base.refersBack || /^(?:more|another|\d)/i.test(said) || /\bto (?:my |the )?(?:gym|reading|study)\b/i.test(said)) return null;
 
     const title = tidyTitle(WHEN.reduce((rest, pattern) => rest.replace(pattern, ' '), blankDates(said, clock).replace(toList, ' ')).replace(/[.!?]+$/, ''));
@@ -153,13 +167,7 @@ function readAddition(clause: string, base: Pick<ReadRequest, 'text' | 'object' 
     if (!title || /^(?:day|week|schedule|something|time)$/i.test(title) || title.length > 80) return null;
 
     const destination = parseDestination(said, clock, true);
-    const time = findTimes(said)[0];
-    let minutes = statedLength(said) ?? undefined;
-    if (time) {
-        const start = minutesOf(time.readings[time.readings.length - 1]);
-        const end = statedEnd(said.slice(0, time.index), said.slice(time.index + time.length), start);
-        if (end) minutes = end - start;
-    }
+    const minutes = lengthSaid(said);
     return {
         ...base, kind: 'add', object: title, title, destination,
         minutes: minutes ?? (reminder ? 30 : undefined),

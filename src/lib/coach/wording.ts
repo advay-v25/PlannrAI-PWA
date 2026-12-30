@@ -138,6 +138,9 @@ export function describeApplied(changes: ChangeRecord[], today: string): string 
         const length = lengthOf(to!.start, to!.end);
         const before = from ? lengthOf(from.start, from.end) : length;
         const stayed = !from || (from.date === to!.date && hhmm(from.start) === hhmm(to!.start));
+        if (stayed && length > before && !removed.length) {
+            return `Done. ${title} now runs from ${hhmm(to!.start)} to ${hhmm(to!.end)}${dayName(to!.date, today) === 'today' ? '' : ` ${/^[A-Z]/.test(dayName(to!.date, today)) ? 'on ' : ''}${dayName(to!.date, today)}`}.`;
+        }
         return (stayed ? `Done. ${nameIs(title)} at ${timeAndDay(to!.date, to!.start, today)}` : `Done. I moved ${title} ${fromTo(from, to!, today)}`)
             + (length < before ? `, ${length} min instead of ${before}` : '')
             + (removed.length ? `, and ${removed[0].title} is off` : '')

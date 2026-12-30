@@ -15,7 +15,8 @@
     "test:ai": "npx tsx scripts/test-ai-system.ts",
     "test": "jest",
     "test:planner": "jest src/lib/calendar",
-    "check-ai": "node scripts/check-ai.mjs"
+    "check-ai": "node scripts/check-ai.mjs",
+    "coach-exam": "node scripts/coach-exam.mjs"
   },
   "dependencies": {
     "@ai-sdk/react": "^3.0.105",

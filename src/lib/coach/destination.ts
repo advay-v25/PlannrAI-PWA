@@ -50,8 +50,10 @@ function dateOf(word: string, { today, calendarDate }: Clock): string | null {
 }
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+/** "17:15 maybe" is not the 15th of May */
+const MONTH_NAMES = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
 /** "5 Dec" and "5/12" are not five o'clock */
-const REST_OF_DATE = new RegExp(`^(?:\\s*(?:${MONTHS.join('|')})[a-z]*\\b|/\\d)`, 'i');
+const REST_OF_DATE = new RegExp(`^(?:\\s*(?:${MONTH_NAMES})\\b|/\\d)`, 'i');
 
 export interface DateMention {
     index: number;
@@ -78,7 +80,7 @@ export function findDates(text: string, today: string): DateMention[] {
         const date = real(year, m, d);
         return date && date < today ? real(year + 1, m, d) : date;
     };
-    const name = `(${MONTHS.join('|')})(?:[a-z]*)\\b\\.?`;
+    const name = `(${MONTH_NAMES})\\b\\.?`;
     const monthOf = (word: string) => MONTHS.indexOf(word.slice(0, 3).toLowerCase()) + 1;
     for (const m of text.matchAll(new RegExp(`\\b(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${name}(?:\\s+(\\d{4})\\b)?`, 'gi'))) add(m, dayAndMonth(+m[1], monthOf(m[2]), m[3]));
     for (const m of text.matchAll(new RegExp(`\\b${name}\\s+(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)?\\b(?![:.]\\d|\\s*(?:am|pm)\\b)`, 'gi'))) add(m, dayAndMonth(+m[2], monthOf(m[1])));

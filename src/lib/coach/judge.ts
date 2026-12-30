@@ -1,9 +1,9 @@
 import { DAY_WORDS, hasEnded, resolveComingDay, STOPWORDS } from './block-resolver';
 import { isAboutPart, withoutReasons } from './clauses';
-import { findDates, leavesItToDonna, parseDestination } from './destination';
+import { findDates, findTimes, leavesItToDonna, parseDestination } from './destination';
 import { asksAdvice } from './understand';
 import { toWords } from './block-resolver';
-import { endsInTheNight } from './busy-window';
+import { endsInTheNight, statedLength } from './busy-window';
 import type { CoachContext } from './context-builder';
 import { loadCalendarDays, nearestFree, whatIsAt } from './free-time';
 import { decideNextStep, type Question } from './next-step';
@@ -11,7 +11,7 @@ import { targetsOf } from './offers';
 import type { CoachRequest } from './pending';
 import { act, advance, say, type CoachEnv, type Outcome } from './requests';
 import { alike, asksForNew, mayMeanNew, names } from './second-one';
-import { hhmm, listNames, minutesOf, timeAndDay } from './wording';
+import { dayName, hhmm, lengthOf, listNames, nameIs, minutesOf, timeAndDay } from './wording';
 import { toHHMM } from '@/lib/calendar/travel';
 import type { ProposedOption } from '@/types/coach-v4';
 import type { Reading } from './ask-ai';
@@ -69,6 +69,11 @@ export function weigh(ops: any[], said: string, ctx: Pick<CoachContext, 'schedul
 
     const part = isAboutPart(said);
     const days = daysNamed(said, ctx.current?.date);
+    /** Is this the day or the time they wrote? Then it was asked for, whatever the verb: "football is on sunday now". */
+    const times = findTimes(said).flatMap(t => t.readings);
+    const saidWhere = (to: { date?: string; start?: string }) =>
+        (!!to.date && days.includes(to.date)) || (!!to.start && times.includes(hhmm(to.start)));
+    const length = statedLength(said);
     let unasked = asksAdvice(said);
     let destructive = false;
     for (const op of ops) {
@@ -83,11 +88,13 @@ export function weigh(ops: any[], said: string, ctx: Pick<CoachContext, 'schedul
                 break;
             case 'move_block':
             case 'update_block': {
+                if (op.corrects) break; // "no i meant saturday", about what was just added
                 const to = newTimes(op);
                 if ((op.changes || op.fields)?.status === 'done' && part) unasked = true;
                 if (!named) unasked = true;
                 if (!to.date && !to.start && !to.end) break; // marked done, renamed
-                if (!ASKS.move.test(said)) unasked = true;
+                const minutes = to.start && to.end ? minutesOf(to.end) - minutesOf(to.start) : 0;
+                if (!ASKS.move.test(said) && !saidWhere({ date: to.date === block?.date ? undefined : to.date, start: to.start }) && length !== minutes) unasked = true;
                 const shorter = block && to.start && to.end
                     && minutesOf(to.end) - minutesOf(to.start) < minutesOf(block.end_time) - minutesOf(block.start_time);
                 if (shorter && !/\b(?:short|shorter|shorten|cut|reduce|trim|less|only|just|\d+\s*(?:min|minutes?|h|hours?))\b/i.test(said)) unasked = true;
@@ -104,7 +111,8 @@ export function weigh(ops: any[], said: string, ctx: Pick<CoachContext, 'schedul
                 if (!mentions(goalTitle(op.goal_id)) || !/\bgoals?\b/i.test(said)) unasked = true;
                 break;
             case 'create_block':
-                if (!ASKS.add.test(said)) unasked = true;
+                // "cricket on sunday 2 to 4"
+                if (!ASKS.add.test(said) && !(mentions(op.title) && saidWhere({ date: op.payload?.date, start: op.payload?.start_time }))) unasked = true;
                 break;
             case 'delete_todo':
                 destructive = true;
@@ -142,12 +150,18 @@ export function describePlan(ops: any[], ctx: Pick<CoachContext, 'schedule' | 'g
         const title = block?.title || block?.context || op.title || op.data?.title || op.payload?.title || 'a block';
         const to = newTimes(op);
         switch (typeOf(op)) {
-            case 'move_block': return [`move ${title} to ${timeAndDay(to.date || block?.date || today, to.start || block?.start_time, today)}`];
-            case 'delete_block': return [`take ${title} off your calendar`];
+            case 'move_block': {
+                const other = block && to.start && to.end && lengthOf(to.start, to.end) !== lengthOf(block.start_time, block.end_time);
+                return [`move ${title} to ${timeAndDay(to.date || block?.date || today, to.start || block?.start_time, today)}${other ? `, until ${hhmm(to.end)}` : ''}`];
+            }
+            case 'delete_block': return [`take ${block && block.date !== today ? `${dayName(block.date, today)}'s ` : ''}${title} off your calendar`];
             case 'update_block':
                 if ((op.changes || op.fields)?.status === 'done') return [`mark ${title} as done`];
                 return [to.start && to.end ? `have ${title} run from ${hhmm(to.start)} to ${hhmm(to.end)}` : `change ${title}`];
-            case 'create_block': return [`add ${title}`];
+            case 'create_block': {
+                const { date, start_time } = op.data || op.payload || {};
+                return [`add ${title}${date && start_time ? ` at ${timeAndDay(date, start_time, today)}` : ''}`];
+            }
             case 'replan_day': return ['redo the rest of today'];
             case 'replan_week': return ['redo your week'];
             case 'create_goal': return [`add a goal, ${title}`];
@@ -184,7 +198,12 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
     const plain = reading.say;
     const talk = kind === 'chat' || kind === 'question';
     const meant = kind === 'unclear' ? [] : talk ? reading.ops.filter(fitsTalk) : reading.ops;
-    const ops = asNew(meant, said, ctx);
+    const wanted = meant.map(op => asSaid(op, said, meant.length === 1, env, ctx));
+    const isThere = (op: any) => typeOf(op) === 'create_block' && blocksIn(ctx).find(b => b.date === op.payload?.date
+        && hhmm(b.start_time) === op.payload.start_time && (b.title || '').toLowerCase() === op.payload.title?.toLowerCase());
+    const ops = asNew(wanted.filter(op => !isThere(op)), said, ctx);
+    const double = wanted.map(isThere).find(Boolean);
+    if (double && ops.length === 0) return say(`${nameIs(double.title)} already at ${timeAndDay(double.date, double.start_time, env.today)}.`);
     const options = (kind === 'change' ? reading.options : []).slice(0, 3)
         .map(o => ({ ...o, ledger: { ...o.ledger, ops: asNew(o.ledger.ops, said, ctx) } }));
 
@@ -237,6 +256,51 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
     return say(plain, plain.endsWith('?') ? 'ask' : 'acknowledge');
 }
 
+const ABOUT_LENGTH = /\b(?:short\w*|long\w*|less|more|only|just|till?|until|ends?|finish\w*|extend\w*|cut|trim|reduce|half|from|\d+(?:\.\d+)?\s*(?:m|mins?|minutes?|h|hrs?|hours?))\b|\d\s*(?:-|–|to)\s*\d/i;
+/** The time in these may be that of something else: "i have a meeting at 6, put study before it" */
+const OTHER_TIME = /\b(?:before|after|by|till?|until|so|because|cause|since|then|when|while|have|got|but)\b|\d\s*(?:-|–|to)\s*\d/i;
+const CORRECTS = /\b(?:i meant?|no|not|wait|sorry|instead|rather)\b/i;
+
+/**
+ * What the user wrote counts for more than what the model made of it, and what they did not
+ * say stays as it is: the one day they named, the time, how long a block is.
+ */
+function asSaid(raw: any, said: string, alone: boolean, env: CoachEnv, ctx: CoachContext): any {
+    const newest = said.split('\n').at(-1)!;
+    let op = raw;
+    // "no i meant saturday" about what was just added moves it, and does not add another
+    if (typeOf(op) === 'create_block' && alone && CORRECTS.test(newest) && !asksForNew(newest)) {
+        const same = blocksIn(ctx).filter(b => (b.title || '').toLowerCase() === op.payload.title.toLowerCase());
+        if (same.length === 1 && ctx.changes_today?.at(-1)?.startsWith(`${same[0].title}: `)) {
+            const { date, start_time, end_time } = op.payload;
+            op = { op: 'move_event', corrects: true, event_id: same[0].id, title: same[0].title, date, to_start: start_time, to_end: end_time };
+        }
+    }
+    const type = typeOf(op);
+    const block = type === 'move_block' ? blocksIn(ctx).find(b => b.id === blockOf(op)) : null;
+    if (!(type === 'create_block' && op.payload) && !(block && op.to_start)) return op;
+
+    const now = block ? { date: op.date, start: op.to_start, end: op.to_end } : { date: op.payload.date, start: op.payload.start_time, end: op.payload.end_time };
+    let { date, start } = now;
+    let minutes = lengthOf(now.start, now.end);
+    if (block && !ABOUT_LENGTH.test(said)) minutes = lengthOf(block.start_time, block.end_time);
+    if (alone) {
+        const days = [...new Set(daysNamed(newest, env.today))];
+        if (days.length === 1 && days[0] !== block?.date && days[0] >= env.today) [date] = days;
+        const place = parseDestination(newest, env, !block);
+        if (place?.times && place.bound === 'at' && findTimes(newest).length === 1 && !OTHER_TIME.test(newest) && !place.times.includes(hhmm(start))) {
+            const off = (t: string) => Math.abs(minutesOf(t) - minutesOf(start));
+            [start] = [...place.times].sort((a, b) => off(a) - off(b));
+        }
+        // Only another day: the time stays
+        const all = parseDestination(said, env, true);
+        if (block && date !== block.date && all?.date && !all.times && !all.part && !all.near && all.shift === undefined) start = hhmm(block.start_time);
+    }
+    if (date === now.date && start === now.start && minutes === lengthOf(now.start, now.end)) return op;
+    const end = toHHMM(Math.min(minutesOf(start) + minutes, 1439));
+    return block ? { ...op, date, to_start: start, to_end: end } : { ...op, payload: { ...op.payload, date, start_time: start, end_time: end } };
+}
+
 /** "Add" and "another" never move what is there, also when the model thinks so. */
 function asNew(ops: any[], said: string, ctx: CoachContext): any[] {
     if (!asksForNew(said)) return ops;
@@ -265,7 +329,12 @@ async function weighAndAct(
             const chosen = request.kind !== 'move' || saysWhen(ops[0], said, env, ctx) || leavesItToDonna(said);
             // The time is the model's own idea: the user has not said when
             const title = request.kind === 'move' && blocksIn(ctx).find(b => b.id === request.block_id);
-            const known = { ...request, may_mean_new: !!title && mayMeanNew(said, title.title || title.context || '') };
+            const own = request.kind === 'add' ? parseDestination(said, env, true) : null;
+            const guessed = request.kind === 'add' && !own?.times;
+            // "after dinner", "in the evening": the code finds the free time there
+            const near = own?.near && blocksIn(ctx).some(b => b.date === request.destination?.date && names(b.title || '', own.near!.name));
+            const place = guessed && (near || own?.part) ? { ...own, date: request.destination?.date } : request.destination;
+            const known = { ...request, destination: place, ...(guessed ? { guessed } : {}), may_mean_new: !!title && mayMeanNew(said, title.title || title.context || '') };
             return advance(env, chosen ? known : { ...known, destination: null }, asked);
         }
         const replan = ops.map(typeOf).find(t => t.startsWith('replan_'));
@@ -291,6 +360,9 @@ function saysWhen(op: any, said: string, env: CoachEnv, ctx: CoachContext): bool
     if (block && (to.date || block.date) === block.date && hhmm(to.start) === hhmm(block.start_time)) return true;
     // "cancel gym today and do it tomorrow" names two days
     if (to.date && to.date !== block?.date && daysNamed(said, env.today).includes(to.date)) return true;
+    // "a bit earlier": how much is left to her
+    const by = block && (to.date || block.date) === block.date ? minutesOf(to.start) - minutesOf(block.start_time) : 0;
+    if ((by < 0 && /\b(?:earlier|sooner)\b/i.test(said)) || (by > 0 && /\blater\b/i.test(said))) return true;
     const loose = parseDestination(said, env, true);
     if (!loose) return false;
     return !!(loose.part || loose.near || loose.shift !== undefined)

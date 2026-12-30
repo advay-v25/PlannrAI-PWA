@@ -19,7 +19,7 @@ import {
 } from './response-generator';
 import { suggestImprovement, takeSuggestion } from './suggestions';
 import { undoableChanges, undoCoachChange } from './undo';
-import { asksForLater, isThanks, mergeDestination, NEXT_BLOCK, nextDay, readAnswer, readRequest, readTakeBack, unread, withoutName, type ReadRequest } from './understand';
+import { asksForLater, isThanks, lengthSaid, mergeDestination, NEXT_BLOCK, nextDay, readAnswer, readRequest, readTakeBack, unread, withoutName, type ReadRequest } from './understand';
 import { describeApplied, hhmm, lengthOf, listNames, othersDone, minutesOf, nameIs, timeAndDay, dayName, whenLabel } from './wording';
 import { toHHMM } from '@/lib/calendar/travel';
 
@@ -84,7 +84,8 @@ export async function handleMessage(env: CoachEnv, typed: string): Promise<Outco
 
     const takeBack = readTakeBack(message);
     if (takeBack === 'cancel' && pending) return say('OK, leaving it.');
-    if (takeBack === 'cancel' && !(await justChanged(env))) return say("I'm not sure what you want to take back. Which one is it?", 'ask');
+    // "yes, cancel it" with nothing to take back is about what they were talking about, and that takes the model
+    if (takeBack === 'cancel' && !(await justChanged(env))) return null;
     if (takeBack) return undoLatest(env, message);
 
     if (pending) {
@@ -136,7 +137,7 @@ async function justChanged(env: CoachEnv): Promise<boolean> {
 /** What "undo the gym one" names, without the words that are only about undoing. */
 const UNDO_WORDS = new Set(`undo please pls can could you the that this it my last latest previous recent change changes one thing just now again
     move moving moved add adding added cancel cancelling removal removing removed delete deleting swap for me ok okay no and
-    revert reverse go back put take actually wait sorry oh so then hey donna want to i`.split(/\s+/));
+    yes yeah yep yup sure please revert reverse go back put take actually wait sorry oh so then hey donna want to i`.split(/\s+/));
 
 async function undoLatest(env: CoachEnv, message: string): Promise<Outcome> {
     const changes = await undoableChanges(env.supabase, env.userId, env.conversation.id);
@@ -196,7 +197,10 @@ async function handleAnswer(env: CoachEnv, pending: Pending, message: string): P
         }
         case 'destination':
             return request && ['move', 'add'].includes(request.kind)
-                ? advance(env, { ...request, destination: mergeDestination(request.destination, answer.destination) }, asked)
+                ? advance(env, {
+                    ...request, destination: mergeDestination(request.destination, answer.destination),
+                    minutes: lengthSaid(message) ?? request.minutes,
+                }, asked)
                 : null;
         case 'chosen': {
             // Best is the first that costs nothing. If they all do, she still has to say what it costs.
@@ -326,7 +330,10 @@ async function startRequest(env: CoachEnv, read: ReadRequest, pending: Pending |
     const overlapping = resolution.kind === 'ambiguous' && !('scores' in resolution && resolution.scores);
     const vague = toWords(object).every(w => /^(?:my|the|a|an|this|that|next|block|blocks|session|thing|something|what|i|had|for|then|to|it|today|tomorrow|at|\d+\w*)$/.test(w));
     if (resolution.kind === 'ambiguous' && (overlapping || vague)) {
-        return advance(env, { ...request, candidates: resolution.candidates.slice(0, 5).map(b => b.id) }, []);
+        // "move the thing": anything that is still to come today, and not the one that scored best on nothing
+        const any = blocks.filter(b => b.date === day.targetDate && !isImmutableTarget(b) && !hasEnded(b, env));
+        const could = overlapping || any.length < 2 ? resolution.candidates : any;
+        return advance(env, { ...request, candidates: could.slice(0, 5).map(b => b.id) }, []);
     }
     return null; // a name that is not on the calendar: the model may know what it is
 }
@@ -521,6 +528,8 @@ async function addBlock(env: CoachEnv, request: CoachRequest, asked: Question[])
     const place = await findPlace(env, destination ?? {}, minutes, null, []);
     if (place.kind === 'free') return act(env, create(place.date, place.start));
     if (place.kind === 'taken') {
+        // Nobody asked for exactly that time
+        if (request.guessed) return act(env, create(place.date, place.nearest));
         const next = decideNextStep(situation({ slot: 'taken' }), asked);
         const ops = create(place.date, place.nearest);
         return next.step === 'ask'

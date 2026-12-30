@@ -78,6 +78,13 @@ describe('the next one is asked', () => {
         expect(why(r)).toEqual([reason, 'ok']);
     });
 
+    it('after an answer the one who asks can do nothing with', async () => {
+        say({ [FIRST]: { content: '{"other":1}' } });
+        const r = await run(ask({ accept: (data: any) => data.ok === true }));
+        expect(r).toMatchObject({ success: true, data: { ok: true }, model: SECOND });
+        expect(why(r)).toEqual(['empty', 'ok']);
+    });
+
     it('takes JSON out of a code block', async () => {
         say({ [FIRST]: { content: '```json\n{"ok":1}\n```' } });
         expect((await run(ask())).data).toEqual({ ok: 1 });

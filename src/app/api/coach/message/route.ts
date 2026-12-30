@@ -31,12 +31,26 @@ interface MessageRequest {
     clientTimezone?: string; // Browser timezone (e.g. "Asia/Kolkata") — used as fallback if profile.timezone is null
 }
 
+/** "tmrw", "sat": the checks go by whole words. The AI gets what was written. */
+const SHORT: Array<[RegExp, string]> = [
+    [/\b(?:tmr+w?|tmw|2mr+w?|tom+or+ow|tommorr?ow)\b/gi, 'tomorrow'], [/\b(?:tdy|2day)\b/gi, 'today'], [/\b(?:tonite|2nite|2night)\b/gi, 'tonight'],
+    [/\bmon\b/gi, 'monday'], [/\btues?\b/gi, 'tuesday'], [/\bweds?\b/gi, 'wednesday'], [/\bthu(?:rs?)?\b/gi, 'thursday'],
+    [/\bfri\b/gi, 'friday'], [/\bsat\b(?!\s+(?:down|next|on|in|with|at the))/gi, 'saturday'], [/\bsun\b(?<!\bthe sun)/gi, 'sunday'],
+];
+const inFull = (text: string) => SHORT.reduce((rest, [short, full]) => rest.replace(short, full), text);
+
 /** Words that only mean something with the messages before. */
 const POINTS_BACK = /\b(?:it|that|this|them|those|these|one|ones|both|again|back|instead|same|too|also|other)\b/i;
+const CONTINUES = /^(?:and|also|plus|same)\b|\b(?:too|as well)\W*$/i;
+const NEW_REQUEST = /\b(?:add|move|cancel|delete|remove|put|schedule|skip|swap|replace|remind|make)\b/i;
 const JUST_YES = /^(?:yes|yeah|yep|yup|ya|sure|ok|okay|do it|go for it|go ahead|sounds good|perfect|great|please|haan)(?:[\s,.!]+(?:please|pls|do it|do that|go ahead|thanks|sure|yes|that works))*[\s.!]*$/i;
 
 /** The message, with what it answers. A plain yes says what the question said. */
 function saidAbout(message: string, history: Array<{ role: string; content: string }>, answers: boolean, questions: number): string {
+    message = inFull(message);
+    const before = history.filter(m => m.role === 'user').at(-1)?.content;
+    // "and tomorrow": the rest of it is in the message before
+    if (!answers && before && CONTINUES.test(message.trim()) && message.trim().split(/\s+/).length <= 6) return `${before}\n${message}`;
     if (!answers) return message;
     const own = history.filter(m => m.role === 'user').slice(-Math.max(1, questions)).map(m => m.content);
     const question = JUST_YES.test(message.trim()) ? history.filter(m => m.role === 'assistant').slice(-1).map(m => m.content) : [];
@@ -231,11 +245,12 @@ async function reply(context: SecureApiContext, body: any): Promise<NextResponse
         if (await stopped()) return stop();
 
         // A question asked earlier counts, unless this is about something else
-        const asked = reading.answers && before && !before.suggestion ? before.asked : [];
+        const answers = reading.answers || (!!before?.asked.includes('open') && !NEW_REQUEST.test(message) && message.trim().split(/\s+/).length <= 6);
+        const asked = answers && before && !before.suggestion ? before.asked : [];
         /** The user's own words about this request: only what is in them counts as asked for. */
-        const said = saidAbout(message, conversationHistory, reading.answers, asked.length);
+        const said = saidAbout(message, conversationHistory, answers, asked.length);
         /** What "it" can be. */
-        const about = POINTS_BACK.test(message) || reading.answers ? [...conversationHistory.slice(-2).map(m => m.content)].join('\n') : '';
+        const about = POINTS_BACK.test(message) || answers ? [...conversationHistory.slice(-2).map(m => m.content)].join('\n') : '';
 
         let outcome = await judge(env, reading, asked, said, about);
         if (!outcome) {

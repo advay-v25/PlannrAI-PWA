@@ -128,3 +128,99 @@ describe('what the model wants is held to the message', () => {
         expect(db.tables.schedule_blocks.map((b: any) => b.id)).toEqual(['lunch', 'class']);
     });
 });
+
+/** What the exam with the real AI showed (Prompt 99 section 4). The cause is fixed, not the sentence. */
+describe('what the user wrote counts for more than what the model made of it', () => {
+    const at = (db: any, title: string) => db.tables.schedule_blocks.filter((b: any) => b.title === title).map((b: any) => `${b.date} ${b.start_time.slice(0, 5)}-${b.end_time.slice(0, 5)}`);
+    const move = (id: string, new_date: string, new_start: string, new_end: string) => ({ type: 'move_block', block_id: id, new_date, new_start, new_end });
+    const add = (title: string, date: string, start_time: string, end_time: string) => ({ type: 'create_block', data: { title, date, start_time, end_time } });
+
+    it.each<[string, any, string, string]>([
+        ['only another day: the time stays', move('gym', TOMORROW, '13:45', '14:45'), 'can u do gym tmrw insted', `${TOMORROW} 17:00-18:00`],
+        ['a block keeps its length', move('gym', TODAY, '18:15', '18:45'), 'gym feels nicer around 18:15', `${TODAY} 18:15-19:15`],
+        ['the day that was named', move('gym', '2026-12-27', '17:00', '18:00'), 'gym is on friday now', `${TOMORROW} 17:00-18:00`],
+        ['the time that was named', move('gym', TODAY, '15:30', '16:30'), 'gym should go to 6 instead', `${TODAY} 18:00-19:00`],
+        ['a bit earlier is left to her', move('gym', TODAY, '16:00', '17:00'), 'can gym be a bit earlier', `${TODAY} 16:00-17:00`],
+    ])('%s', async (_, op, line, place) => {
+        const db = setup();
+        ai(db, { ops: [op] });
+        await send(db, line);
+        expect(at(db, 'Gym')).toEqual([place]);
+    });
+
+    it('naming it with a day and a time is asking for it', async () => {
+        const db = setup();
+        ai(db, { ops: [add('Cricket', TOMORROW, '14:00', '16:00')] });
+        await send(db, 'cricket on friday 2 to 4 pls');
+        expect(at(db, 'Cricket')).toEqual([`${TOMORROW} 14:00-16:00`]);
+    });
+
+    it('a time that was her own idea gives way when it is taken; one that was asked for does not', async () => {
+        const db = setup();
+        ai(db, { ops: [add('Chemistry', TODAY, '17:15', '18:15')] });
+        await send(db, 'i need to study chemistry');
+        expect(at(db, 'Chemistry')).toHaveLength(1);
+        ai(db, { ops: [add('History', TODAY, '17:15', '18:15')] });
+        expect(text(await send(db, 'i need to study history, 17:15 maybe'))).toMatch(/^Gym's at 17:00\. Does /);
+        expect(at(db, 'History')).toEqual([]);
+    });
+
+    it('"i meant friday" moves what was just added', async () => {
+        const db = setup();
+        await send(db, 'add study group today at 2pm');
+        ai(db, { ops: [add('Study group', TOMORROW, '14:00', '15:00')] });
+        await send(db, 'no wait i meant friday');
+        expect(at(db, 'Study group')).toEqual([`${TOMORROW} 14:00-15:00`]);
+    });
+
+    it('taking it off and adding it elsewhere is one move', async () => {
+        const db = setup();
+        ai(db, { ops: [{ type: 'delete_block', block_id: 'gym' }, add('Gym', TOMORROW, '17:00', '18:00')] });
+        expect(text(await send(db, 'i cant make it to gym today, do it tomorrow'))).toMatch(/^Done\. I moved Gym/);
+        expect(db.tables.schedule_blocks.find((b: any) => b.title === 'Gym').id).toBe('gym');
+    });
+
+    it('what is there already is not added twice', async () => {
+        const db = setup();
+        ai(db, { ops: [add('Gym', TODAY, '17:00', '18:00')] });
+        expect(text(await send(db, 'one hour is enough for gym'))).toBe("Gym's already at 17:00 today.");
+        expect(at(db, 'Gym')).toHaveLength(1);
+    });
+
+    it('"and tomorrow" goes on with the message before', async () => {
+        const db = setup();
+        db.tables.schedule_blocks.push(block('r2', 'Reading', '20:00', '21:00', { date: TOMORROW }));
+        await send(db, 'remove reading today');
+        ai(db, { ops: [{ type: 'delete_block', block_id: 'r2' }] });
+        await send(db, 'and tomorrow');
+        expect(at(db, 'Reading')).toEqual([]);
+    });
+
+    it('"yes cancel it" after talking about it is for the AI, and "yes put it back" undoes', async () => {
+        const db = setup();
+        ai(db, { kind: 'chat', say: 'Skip it and rest.' }, { ops: [{ type: 'delete_block', block_id: 'gym' }] });
+        await send(db, 'maybe skip gym then?');
+        await send(db, 'yes cancel it');
+        expect(at(db, 'Gym')).toEqual([]);
+        await send(db, 'yes put it back');
+        expect(at(db, 'Gym')).toEqual([`${TODAY} 17:00-18:00`]);
+    });
+
+    it('"there" is a place in the chat, and not part of a name', async () => {
+        const db = setup();
+        ai(db, { ops: [add('Movie', TOMORROW, '18:00', '19:00')] });
+        await send(db, 'ok put a movie there at 6');
+        expect(callAI).toHaveBeenCalledTimes(1);
+        expect(at(db, 'Movie there')).toEqual([]);
+    });
+
+    it('"the thing" asks between everything that is still to come', async () => {
+        expect(text(await send(setup(), 'move the thing'))).toBe('Which one, Gym at 17:00 or Reading at 20:00?');
+    });
+
+    it('the length is not lost, nor a part of the name', async () => {
+        const db = setup();
+        await send(db, 'add an hour of maths tomorrow at 5pm for it');
+        expect(at(db, 'Maths')).toEqual([`${TOMORROW} 17:00-18:00`]);
+    });
+});

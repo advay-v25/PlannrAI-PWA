@@ -18,6 +18,8 @@ export interface AICallOptions {
     /** Room for the answer itself. Room for thinking is added for models that think. */
     maxTokens?: number;
     requireJSON?: boolean;
+    /** Is there anything in it? What is not counts as an empty answer, and the next service is asked. */
+    accept?: (data: any) => boolean;
     /** For everything together, in milliseconds. */
     timeout?: number;
     /** The moment (Date.now()) after which nobody waits any more. */
@@ -214,6 +216,7 @@ async function askOne<T>(
         if (typeof raw !== 'string' || !raw.trim()) throw new Failed('empty');
         const data = options.requireJSON ? robustJSONParse(raw) : raw;
         if (!data) throw new Failed('broken JSON');
+        if (options.accept && !options.accept(data)) throw new Failed('empty');
         const s = switchOf(id);
         s.failures = 0;
         s.until = 0;
