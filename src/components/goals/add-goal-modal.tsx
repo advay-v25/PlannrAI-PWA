@@ -54,7 +54,10 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     // Debounce for AI suggestions
+    const isExisting = !!initialValues?.id;
     useEffect(() => {
+        // Its pillar and energy were chosen: the words in its name do not change them
+        if (isExisting) return;
         const fetchSuggestions = async () => {
             if (title.length < 3) return;
             setLoadingSuggestions(true);
@@ -84,7 +87,7 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
 
         const timer = setTimeout(fetchSuggestions, 1000);
         return () => clearTimeout(timer);
-    }, [title]);
+    }, [title, isExisting]);
 
     const handleSubmit = async () => {
         if (!title.trim() || isSubmitting) return;
@@ -98,7 +101,8 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
             weekly_target_minutes: minutes * daysPerWeek,
             importance,
             energy_demand: energy,
-            status: 'active',
+            // Editing one that is paused does not start it again
+            ...(!isExisting && { status: 'active' }),
             // This used to be stashed under `constraints.preferred_time`,
             // a key the scheduler never reads — the AI planner only reads
             // `preferred_windows.time_of_day` (via context-builder.ts),

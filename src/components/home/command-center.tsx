@@ -44,6 +44,9 @@ export function CommandCenter({
     onAction
 }: CommandCenterProps) {
 
+    // Not once it is answered, and a commitment that is only drawn has nothing to mark
+    const canBeMarked = activeBlock && !activeBlock.is_drawn && ['planned', 'in_progress'].includes(activeBlock.status || 'planned');
+
     // Determine the next event text
     let nextEventText = null;
     if (activeBlock) {
@@ -78,7 +81,7 @@ export function CommandCenter({
                     {overdueCount > 0 && (
                         <div className="flex items-center gap-2 max-md:gap-1.5 text-red-700 dark:text-red-400 md:text-red-400">
                             <div className="w-2.5 h-2.5 max-md:w-1.5 max-md:h-1.5 rounded-full bg-red-400 animate-pulse shadow-[0_0_8px_rgba(248,113,113,0.6)]" />
-                            <span>{overdueCount} tasks overdue</span>
+                            <span>{overdueCount} {overdueCount === 1 ? 'task' : 'tasks'} overdue</span>
                         </div>
                     )}
                 </div>
@@ -89,7 +92,7 @@ export function CommandCenter({
                         <span className="text-xl max-md:text-[15px] max-md:leading-5 max-md:line-clamp-2 font-medium text-[var(--text-primary)]">
                             {nextEventText}
                         </span>
-                        {activeBlock && (
+                        {canBeMarked && (
                             <div className="flex items-center gap-3">
                                 <button 
                                     onClick={() => onAction('mark_done', activeBlock)}

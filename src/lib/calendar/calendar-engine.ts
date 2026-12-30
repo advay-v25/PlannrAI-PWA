@@ -1,3 +1,4 @@
+import { isComplete } from '@/lib/chain/chain-service';
 import { createClient } from '@/lib/supabase/server';
 import { ScheduleBlock } from '@/types/database';
 import { ConflictService } from '@/lib/scheduling/conflict-service';
@@ -128,7 +129,7 @@ export class CalendarEngine {
         if (error) throw error;
 
         // 4. Update Goal Progress if marked as done
-        if (updates.status === 'done' && original.status !== 'done' && data.goal_id) {
+        if (isComplete(updates) && !isComplete(original) && data.goal_id) {
             try {
                 // Calculate duration in minutes
                 const [startH, startM] = data.start_time.split(':').map(Number);

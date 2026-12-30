@@ -150,14 +150,11 @@ export const POST = secureApiRoute(
         }
 
         // Get sort order for new goal
-        const { data: lastGoal } = await supabase
-            .from('goals')
-            .select('sort_order')
-            .eq('user_id', context.userId)
-            .eq('parent_id', parent_id || null)
+        const siblings = supabase.from('goals').select('sort_order').eq('user_id', context.userId);
+        const { data: lastGoal } = await (parent_id ? siblings.eq('parent_id', parent_id) : siblings.is('parent_id', null))
             .order('sort_order', { ascending: false })
             .limit(1)
-            .single();
+            .maybeSingle();
 
         const sort_order = (lastGoal?.sort_order ?? -1) + 1;
 
@@ -284,7 +281,7 @@ export const PUT = secureApiRoute(
                 .eq('user_id', context.userId)
                 .eq('goal_id', data.id)
                 .gte('date', today)
-                .neq('status', 'done')
+                .in('status', ['planned', 'in_progress'])
                 .select('id');
             if (clearError) {
                 console.error(`[Goals] Could not clear blocks of goal ${data.id}: ${clearError.message}`);
@@ -344,7 +341,7 @@ export const DELETE = secureApiRoute(
             .eq('user_id', context.userId)
             .in('goal_id', allGoalIds)
             .gte('date', today)
-            .neq('status', 'done');
+            .in('status', ['planned', 'in_progress']);
 
         if (blockDeleteError) {
             console.error(`[Goals DELETE] Failed to delete future blocks for goal ${id}:`, blockDeleteError.message);

@@ -1,11 +1,12 @@
 
-import { orLog } from '@/lib/or-log';
 import { secureApiRoute, apiSuccess, apiError, validateRequiredFields } from '@/lib/security/api-protection';
 import { createClient } from '@/lib/supabase/server';
 import { NextResponse } from 'next/server';
 import { normalizeTravelMins } from '@/lib/calendar/travel';
 import { getUserToday } from '@/lib/timezone';
 import { addDays, parseISO } from 'date-fns';
+import { AnchorService } from '@/lib/calendar/anchor-service';
+import { isTime, isUuid } from '@/lib/valid';
 
 // POST - Create a new anchor (commitment)
 // POST - Create a new anchor (commitment)
@@ -28,8 +29,7 @@ export const POST = secureApiRoute(
         }
 
         // Validate time format regex
-        const timeRegex = /^\d{2}:\d{2}$/;
-        if (!timeRegex.test(payload.start_time) || !timeRegex.test(payload.end_time)) {
+        if (!isTime(payload.start_time) || !isTime(payload.end_time)) {
             console.warn("ANCHOR INVALID TIME FORMAT", { start: payload.start_time, end: payload.end_time });
             return apiError('Invalid time format. Use HH:MM', 400);
         }
@@ -105,7 +105,6 @@ export const POST = secureApiRoute(
         // Immediately project this anchor onto the calendar for the next 30 days
         let materializationWarning = null;
         try {
-            const { AnchorService } = await import('@/lib/calendar/anchor-service'); // dynamic import or top-level is fine
             const today = parseISO(await getUserToday(supabase, context.userId));
             const future = addDays(today, 30);
 
@@ -131,7 +130,7 @@ export const DELETE = secureApiRoute(
         const { searchParams } = new URL(context.request.url);
         const id = searchParams.get('id');
 
-        if (!id) {
+        if (!isUuid(id)) {
             return apiError('Missing anchor ID', 400);
         }
 
@@ -187,7 +186,15 @@ export const PUT = secureApiRoute(
         }
 
         const supabase = await createClient();
-        
+
+        const isMoved = payload.start_time !== undefined || payload.end_time !== undefined;
+        if (isMoved) {
+            const { data: was } = await supabase.from('commitments').select('start_time, end_time').eq('id', payload.id).eq('user_id', context.userId).maybeSingle();
+            const start = payload.start_time ?? was?.start_time, end = payload.end_time ?? was?.end_time;
+            if (!isTime(start) || !isTime(end)) return apiError('Invalid time format. Use HH:MM', 400);
+            if (end.slice(0, 5) <= start.slice(0, 5)) return apiError('End time must be after start time', 400);
+        }
+
         const updateData: any = {};
         if (payload.title !== undefined) updateData.title = payload.title;
         if (payload.start_time !== undefined) updateData.start_time = payload.start_time;
@@ -210,40 +217,23 @@ export const PUT = secureApiRoute(
             return apiError(error.message, 500);
         }
 
-        // Travel lives on the materialized anchor blocks' meta (that is what the
-        // grid and the block-based slot finders read), so keep upcoming blocks
-        // in sync immediately rather than waiting for a re-materialize.
-        if (payload.travel_time_before !== undefined || payload.travel_time_after !== undefined) {
+        // Home and the check for a free place read its blocks on the calendar, so they change along. What was
+        // answered stays. Settings also takes a commitment away with this, by putting it off.
+        try {
             const today = await getUserToday(supabase, context.userId);
-            const { data: anchorBlocks, error: blocksError } = await supabase
-                .from('schedule_blocks')
-                .select('id, meta')
-                .eq('user_id', context.userId)
-                .eq('commitment_id', payload.id)
-                .gte('date', today);
-
-            if (blocksError) {
-                console.warn("ANCHOR TRAVEL SYNC FETCH FAILED", blocksError);
-            } else {
-                await Promise.all((anchorBlocks || []).map(b => orLog(
-                    supabase
-                        .from('schedule_blocks')
-                        .update({
-                            meta: {
-                                ...((b.meta as Record<string, unknown>) || {}),
-                                travel_before: data.travel_time_before ?? 0,
-                                travel_after: data.travel_time_after ?? 0,
-                            },
-                        })
-                        .eq('id', b.id)
-                        .eq('user_id', context.userId),
-                    'the travel time on a commitment block'
-                )));
+            const isOn = data.is_active !== false && Array.isArray(data.days_of_week);
+            if (isOn && data.days_of_week.length > 0) {
+                await AnchorService.materialize(context.userId, data, parseISO(today), addDays(parseISO(today), 30), supabase);
+            } else if (isOn || data.is_active === false) {
+                const { error: blockError } = await supabase.from('schedule_blocks').delete()
+                    .eq('user_id', context.userId).eq('commitment_id', payload.id).gte('date', today).eq('status', 'planned');
+                if (blockError) throw blockError;
             }
+        } catch (blockError) {
+            console.error('ANCHOR BLOCKS NOT UPDATED', blockError);
+            return apiSuccess({ commitment: data, warning: 'Saved, but your calendar could not be updated with it yet.' });
         }
 
-        // Ideally we would also update materialized blocks' times here, but for simplicity, we return success
-        // and rely on weekly review or background workers to re-materialize
         return apiSuccess({ commitment: data });
     },
     { requireAuth: true, auditAction: 'anchor_update' }

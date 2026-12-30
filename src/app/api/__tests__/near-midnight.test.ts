@@ -35,8 +35,8 @@ describe.each(SUNDAYS)('$clock in $zone', ({ zone, now }) => {
         supabase = fakeSupabase({
             profiles: [{ id: 'u1', timezone: zone }], profile_preferences: [], user_states: [], goals: [], habit_stacks: [], daily_logs: [], schedule_versions: [],
             commitments: [
-                { id: 'sunday', user_id: 'u1', title: 'Church', start_time: '10:00', end_time: '11:00', days_of_week: [0], is_active: true },
-                { id: 'monday', user_id: 'u1', title: 'College', start_time: '10:00', end_time: '11:00', days_of_week: [1], is_active: true },
+                { id: 'sunday', user_id: 'u1', title: 'Church', start_time: '23:00', end_time: '23:59', days_of_week: [0], is_active: true },
+                { id: 'monday', user_id: 'u1', title: 'College', start_time: '23:00', end_time: '23:59', days_of_week: [1], is_active: true },
             ],
             schedule_blocks: [],
         });

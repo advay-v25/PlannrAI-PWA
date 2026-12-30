@@ -514,6 +514,9 @@ export default function WeeklyReviewPage() {
     // §3: more than an hour missing across the week is enough to offer help,
     // even when no single goal tripped a per-goal threshold.
     const missedMins = stats?.total_missed_minutes ?? 0;
+    /** What was on the calendar and did not happen. The rest never got a place on it. */
+    const skippedMins = Math.round(stats?.metrics?.skippedMinutes ?? 0);
+    const missedText = `${formatMins(missedMins)} ${missedMins > skippedMins ? 'short of your targets' : 'missed'}`;
     const missedOverFloor = missedMins > MISSED_FLOOR_MINS;
     const canAct = hasProposals || missedOverFloor;
 
@@ -1014,15 +1017,15 @@ export default function WeeklyReviewPage() {
                                                     hasn't. A model that answered and found nothing to
                                                     flag is a different — and much better — state. */}
                                                 {ai?.available
-                                                    ? missedMins > 0
-                                                        ? `${formatMins(missedMins)} of planned work didn't happen, but no single pattern stands out.`
+                                                    ? skippedMins > 0
+                                                        ? `${formatMins(skippedMins)} of planned work didn't happen, but no single pattern stands out.`
                                                         : 'Nothing stands out as a struggle this week.'
                                                     : !reviewOpen
-                                                      ? missedMins > 0
-                                                          ? `${formatMins(missedMins)} of planned work didn't happen.`
+                                                      ? skippedMins > 0
+                                                          ? `${formatMins(skippedMins)} of planned work didn't happen.`
                                                           : 'Nothing was missed this week.'
-                                                      : missedMins > 0
-                                                        ? `${formatMins(missedMins)} of planned work didn't happen. The written read on why needs the AI, which hasn't come through.`
+                                                      : skippedMins > 0
+                                                        ? `${formatMins(skippedMins)} of planned work didn't happen. The written read on why needs the AI, which hasn't come through.`
                                                         : 'No struggles to report — and the written recap has not come through.'}
                                             </p>
                                         )}
@@ -1079,16 +1082,16 @@ export default function WeeklyReviewPage() {
                                     bug, and is invisible entirely on touch. */}
                                 <p className="text-sm text-center text-[var(--text-tertiary)] mb-4 max-md:mb-2.5">
                                     {hasProposals
-                                        ? `${formatMins(missedMins)} missed this week — ${proposals.length} ${proposals.length === 1 ? 'adjustment' : 'adjustments'} suggested.`
+                                        ? `${missedText} this week — ${proposals.length} ${proposals.length === 1 ? 'adjustment' : 'adjustments'} suggested.`
                                         : missedOverFloor
-                                          ? `${formatMins(missedMins)} missed this week. Nothing to change goal-by-goal, but next week can still be rebuilt.`
-                                          : `You missed ${formatMins(missedMins)} this week — nothing worth changing.`}
+                                          ? `${missedText} this week. Nothing to change goal-by-goal, but next week can still be rebuilt.`
+                                          : missedMins > 0 ? `Only ${missedText} this week — nothing worth changing.` : 'You missed nothing this week.'}
                                 </p>
                                 <div className="grid md:grid-cols-3 gap-4 max-md:gap-2.5">
                                     <button
                                         onClick={() => setPendingApply({ mode: 'auto', changes: proposals })}
                                         disabled={isExecuting || !canAct}
-                                        title={!canAct ? `Only ${formatMins(missedMins)} missed — your goals matched your week.` : undefined}
+                                        title={!canAct ? `Only ${missedText} — your goals matched your week.` : undefined}
                                         className="flex flex-col items-start p-5 max-md:px-3.5 max-md:py-2.5 rounded-2xl bg-[var(--color-primary)]/10 hover:bg-[var(--color-primary)]/20 border border-[var(--color-primary)]/30 transition-all text-left disabled:opacity-50 disabled:cursor-not-allowed"
                                     >
                                         <span className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-2 mb-2 max-md:mb-0.5">
@@ -1102,7 +1105,7 @@ export default function WeeklyReviewPage() {
                                     <button
                                         onClick={() => handleExecute('semi-auto')}
                                         disabled={isExecuting || !canAct}
-                                        title={!canAct ? `Only ${formatMins(missedMins)} missed — your goals matched your week.` : undefined}
+                                        title={!canAct ? `Only ${missedText} — your goals matched your week.` : undefined}
                                         className="flex flex-col items-start p-5 max-md:px-3.5 max-md:py-2.5 rounded-2xl bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] border border-[var(--glass-border)] transition-all text-left disabled:opacity-50 disabled:cursor-not-allowed"
                                     >
                                         <span className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-2 mb-2 max-md:mb-0.5">

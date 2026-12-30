@@ -225,10 +225,10 @@ export default function HomePage() {
             <div className="hidden md:flex items-center gap-4">
                 <div className="text-right">
                     <div className="text-xs font-bold text-[var(--text-secondary)]">
-                        {Math.round(effectiveData.metrics.completed_min / 60)}<span className="lowercase">h</span> {Math.round(effectiveData.metrics.completed_min % 60)}<span className="lowercase">m</span> <span className="uppercase">DONE</span>
+                        {Math.floor(effectiveData.metrics.completed_min / 60)}<span className="lowercase">h</span> {Math.round(effectiveData.metrics.completed_min % 60)}<span className="lowercase">m</span> <span className="uppercase">DONE</span>
                     </div>
                     <div className="text-[10px] text-[var(--text-tertiary)] tracking-widest">
-                        {Math.round(effectiveData.metrics.planned_min / 60)}<span className="lowercase">h</span> {Math.round(effectiveData.metrics.planned_min % 60)}<span className="lowercase">m</span> <span className="uppercase">PLANNED</span>
+                        {Math.floor(effectiveData.metrics.planned_min / 60)}<span className="lowercase">h</span> {Math.round(effectiveData.metrics.planned_min % 60)}<span className="lowercase">m</span> <span className="uppercase">PLANNED</span>
                     </div>
                 </div>
                 <Link href="/app/settings">
@@ -497,6 +497,7 @@ export default function HomePage() {
                 dashboardCards={
                     <DashboardCards
                         goals={effectiveData.goals || []}
+                        hasGoals={effectiveData.has_goals}
                         insight={effectiveData.insight?.text || briefing || effectiveState.proactive_insight}
                         topTask={effectiveData.top_task}
                         isPreview={isPreview}

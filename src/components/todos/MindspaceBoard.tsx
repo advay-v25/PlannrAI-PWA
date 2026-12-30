@@ -23,6 +23,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { useDroppable } from '@dnd-kit/core';
 import { SLOW_SCROLL } from '@/lib/drag-scroll';
 import { inColumnUnder } from '@/lib/note-column';
+import { toast } from 'sonner';
 import { byPlace, colorOf, moveNote } from '@/lib/note-order';
 
 const DEFAULT_LABELS = {
@@ -104,6 +105,9 @@ export const StillBoard = ({ todos }: Pick<Todos, 'todos'>) => <Board {...STAND_
 
 export const BoardSkeleton = () => <Blank className="h-full"><Board {...STAND_IN} /></Blank>;
 
+/** When a note went into the vault. Older ones only know the day, or nothing. */
+const archivedAt = (note: TodoItem) => note.description?.match(/\[archived_at:([^\]]+)\]/)?.[1] ?? note.created_at ?? '';
+
 export function MindspaceBoard() {
     const { isLoading, hasFailed, loadTodos, ...todos } = useTodos();
     return (
@@ -132,18 +136,25 @@ function Board({ todos, addTodo, updateTodo, deleteTodo, deleteTodoWithUndo, reo
     const [dueDate, setDueDate] = useState<string>('');
     const [priority, setPriority] = useState<'low' | 'medium' | 'high'>('medium');
     
+    const [isAdding, setIsAdding] = useState(false);
     const handleAdd = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (isAdding) return;
         const plainTextDesc = description.replace(/<[^>]*>?/gm, '').trim();
         if (!title.trim() && !plainTextDesc) return;
         
         const finalDescription = `[color:${selectedColor}] ${description}`;
-        await addTodo(
-            title || 'Untitled', 
-            finalDescription.trim(), 
-            dueDate || undefined,
-            priority
-        );
+        setIsAdding(true);
+        try {
+            await addTodo(title || 'Untitled', finalDescription.trim(), dueDate || undefined, priority);
+        } catch (error) {
+            // What was written stays where it is
+            console.error('Failed to add note:', error);
+            toast.error('Your note is not saved yet. Try again.');
+            return;
+        } finally {
+            setIsAdding(false);
+        }
         setTitle('');
         setDescription('');
         setIsExpanded(false);
@@ -161,7 +172,7 @@ function Board({ todos, addTodo, updateTodo, deleteTodo, deleteTodoWithUndo, reo
         return active.sort((a,b) => (a.order_index || 0) - (b.order_index || 0));
     }, [todos]);
 
-    const archivedTodos = useMemo(() => todos.filter(t => t.description?.includes('[archived:true]')).sort((a,b) => (b.created_at || '').localeCompare(a.created_at || '')), [todos]);
+    const archivedTodos = useMemo(() => todos.filter(t => t.description?.includes('[archived:true]')).sort((a, b) => archivedAt(b).localeCompare(archivedAt(a))), [todos]);
 
     // Enforce 5 archived limit & auto-clear 7-day old completed items
     const vaultPurgeRun = useRef(false);
@@ -353,6 +364,7 @@ function Board({ todos, addTodo, updateTodo, deleteTodo, deleteTodoWithUndo, reo
                                 value={title}
                                 onChange={e => setTitle(e.target.value)}
                                 onFocus={() => setIsExpanded(true)}
+                                maxLength={200}
                                 placeholder={isExpanded ? "Title" : "What's on your mind?"}
                                 className={cn(
                                     "w-full bg-transparent text-[var(--text-primary)] focus:outline-none placeholder:text-[var(--text-muted)] px-6 max-md:shrink-0 max-md:h-[42px] max-md:px-4 max-md:py-0",
@@ -437,7 +449,7 @@ function Board({ todos, addTodo, updateTodo, deleteTodo, deleteTodoWithUndo, reo
                                                 </button>
                                                 <button 
                                                     type="submit"
-                                                    disabled={!title.trim() && !description.replace(/<[^>]*>?/gm, '').trim() && !description.includes('<table>') && !description.includes('<ul>') && !description.includes('<ol>')}
+                                                    disabled={isAdding || !title.trim() && !description.replace(/<[^>]*>?/gm, '').trim() && !description.includes('<table>') && !description.includes('<ul>') && !description.includes('<ol>')}
                                                     className="px-6 py-2 bg-[var(--text-primary)] text-[var(--color-bg-primary)] text-xs font-bold rounded-full disabled:opacity-30 hover:opacity-90 transition-all"
                                                 >
                                                     Save
@@ -787,6 +799,7 @@ function MindspaceCard({ todo, updateTodo, deleteTodo }: any) {
                                 value={editTitle}
                                 onChange={e => setEditTitle(e.target.value)}
                                 className="font-bold text-xl md:text-2xl text-[var(--text-primary)] bg-transparent border-none outline-none flex-1 max-md:min-w-0 placeholder:text-[var(--text-muted)]"
+                                maxLength={200}
                                 placeholder="Note title"
                             />
                             <div className="flex items-center gap-2 shrink-0 ml-4">
@@ -934,8 +947,8 @@ function MindspaceCard({ todo, updateTodo, deleteTodo }: any) {
                         <button
                             onClick={(e) => {
                                 e.stopPropagation();
-                                const todayStr = format(new Date(), 'yyyy-MM-dd');
-                                const newDesc = (todo.description || '') + ` [archived:true] [completed:${todayStr}] [archived_at:${todayStr}]`;
+                                const now = new Date();
+                                const newDesc = (todo.description || '') + ` [archived:true] [completed:${format(now, 'yyyy-MM-dd')}] [archived_at:${now.toISOString()}]`;
                                 updateTodo(todo.id, { isCompleted: true, description: newDesc.trim() });
                             }}
                             className="p-1.5 max-md:w-11 max-md:h-9 max-md:flex max-md:items-center max-md:justify-center hover:text-green-600 dark:hover:text-green-400 hover:bg-green-500/10 rounded-md transition-colors text-[var(--text-tertiary)] dark:text-white/30 max-md:dark:text-white/60"

@@ -73,7 +73,7 @@ export const GET = secureApiRoute(
                     .eq('user_id', userId)
                     .eq('date', isoDate);
 
-                const scheduleBlocks: any[] = fetchedBlocks || [];
+                const scheduleBlocks: any[] = (fetchedBlocks || []).filter((b: any) => b.status !== 'cancelled');
                 todayBlocks = scheduleBlocks;
                 
                 const { data: commitments } = await supabase
@@ -89,6 +89,7 @@ export const GET = secureApiRoute(
                     ...c,
                     title: c.name || c.title || 'Commitment',
                     block_type: 'anchor',
+                    is_drawn: true,
                     date: isoDate
                 }));
 
@@ -192,7 +193,6 @@ export const GET = secureApiRoute(
                         // No future blocks today
                         if (currentMins >= timeToMinutes(lastBlock.end_time)) {
                             currentState = 'DAY_COMPLETE';
-                            activeBlock = lastBlock;
                         } else {
                             // Fallback if something weird happened
                             currentState = 'DAY_COMPLETE';

@@ -19,9 +19,10 @@ import { GoalStrategyWizard } from '@/components/goals/goal-strategy-wizard';
 import { Blank } from '@/components/ui/skeleton';
 import { STAND_IN_GOAL } from './goals-skeleton';
 import type { Goal } from '@/types/database';
+import { weekPercent, type GoalThisWeek } from '@/lib/goals/week-percent';
 
 interface GoalViewProps {
-    goal: Goal;
+    goal: GoalThisWeek;
     onBack: () => void;
     onSave: (changes: Partial<Goal>) => Promise<void>;
     onStrategy: (strategy: Goal['ai_strategy']) => void;
@@ -41,20 +42,20 @@ export function GoalView({ goal, onBack, onSave, onStrategy }: GoalViewProps) {
     const hoursInvested = Math.floor(totalMinutes / 60);
     const minsInvested = totalMinutes % 60;
     
-    // Simple mock for adherence/rhythm based on streak for MVP
-    const rhythm = Math.min(100, Math.round(((goal.current_streak_days || 0) / 7) * 100)) || 0;
+    // As on its card in the list
+    const rhythm = weekPercent(goal) ?? 0;
     
     const currentPhase = goal.ai_strategy ? "Active Protocol" : "Calibration Phase";
     const energyDemand = goal.energy_demand || "Moderate";
     const weeklyTarget = goal.weekly_target_minutes || 180;
 
     // Cycle Progess
-    const cycleStart = goal.cycle_start_date ? new Date(goal.cycle_start_date) : new Date();
-    const cycleEnd = goal.cycle_end_date ? new Date(goal.cycle_end_date) : new Date(new Date().setDate(new Date().getDate() + 90));
+    const cycleStart = new Date(goal.cycle_start_date ?? goal.created_at ?? Date.now());
+    const cycleEnd = goal.cycle_end_date ? new Date(goal.cycle_end_date) : new Date(cycleStart.getTime() + 90 * 24 * 60 * 60 * 1000);
     const now = new Date();
 
     const cycleTotalDays = Math.max(1, Math.floor((cycleEnd.getTime() - cycleStart.getTime()) / (1000 * 60 * 60 * 24)));
-    const cycleDaysElapsed = Math.max(0, Math.floor((now.getTime() - cycleStart.getTime()) / (1000 * 60 * 60 * 24)));
+    const cycleDaysElapsed = Math.min(cycleTotalDays, Math.max(0, Math.floor((now.getTime() - cycleStart.getTime()) / (1000 * 60 * 60 * 24))));
     const cycleProgress = Math.min(100, Math.round((cycleDaysElapsed / cycleTotalDays) * 100));
 
     return (
