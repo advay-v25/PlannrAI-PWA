@@ -40,7 +40,8 @@ export async function bindSession(
         await supabase
             .from('session_bindings')
             .update({ is_valid: false })
-            .in('id', sessionsToInvalidate);
+            .in('id', sessionsToInvalidate)
+            .eq('user_id', userId);
     }
 
     // Create new binding
@@ -100,7 +101,8 @@ export async function verifySessionBinding(
     await supabase
         .from('session_bindings')
         .update({ last_seen: new Date().toISOString() })
-        .eq('id', binding.id);
+        .eq('id', binding.id)
+        .eq('user_id', userId);
 
     return { valid: true };
 }

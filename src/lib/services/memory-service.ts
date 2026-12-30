@@ -103,7 +103,7 @@ export class MemoryService {
             if (error) throw error;
 
             // Update thread timestamp
-            await orLog(supabase.from('coach_conversations').update({ last_message_at: new Date().toISOString() }).eq('id', threadId), 'when the chat was last used');
+            await orLog(supabase.from('coach_conversations').update({ last_message_at: new Date().toISOString() }).eq('id', threadId).eq('user_id', userId), 'when the chat was last used');
 
             if (triggerExtraction && role === 'user') {
                 // Fire and forget fact extraction

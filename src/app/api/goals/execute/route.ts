@@ -83,7 +83,8 @@ export const POST = secureApiRoute(
                 updated_at: new Date().toISOString()
                 // potentially update status to 'active' if not already
             })
-            .eq('id', goal_id);
+            .eq('id', goal_id)
+            .eq('user_id', userId);
 
         return apiSuccess({ success: true });
     },

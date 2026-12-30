@@ -54,7 +54,8 @@ export const POST = secureApiRoute(
                     total_completions: (stack.total_completions || 0) + 1,
                     last_completed: now.toISOString()
                 })
-                .eq('id', stackId);
+                .eq('id', stackId)
+                .eq('user_id', userId);
 
             if (updateError) throw updateError;
 
@@ -74,7 +75,8 @@ export const POST = secureApiRoute(
                     await supabase
                         .from('schedule_blocks')
                         .update({ status: 'done' })
-                        .eq('id', blocks[0].id);
+                        .eq('id', blocks[0].id)
+                        .eq('user_id', userId);
                 }
             }
 

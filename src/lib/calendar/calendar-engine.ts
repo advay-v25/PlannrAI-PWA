@@ -530,6 +530,7 @@ export class CalendarEngine {
             .from('schedule_blocks')
             .update(updates)
             .eq('id', blockId)
+            .eq('user_id', userId)
             .select()
             .single();
 

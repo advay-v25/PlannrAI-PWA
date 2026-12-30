@@ -159,7 +159,8 @@ export class OptimizationService {
             await supabase
                 .from('schedule_blocks')
                 .update({ start_time, end_time })
-                .eq('id', id);
+                .eq('id', id)
+                .eq('user_id', userId);
         }
 
         return { status: 'optimized', moves: movedCount };

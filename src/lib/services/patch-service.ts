@@ -234,7 +234,7 @@ export class PatchService {
                 const newETime = this.minToTime(cascadedEnd);
                 
                 const mark = markAfterMove(block, { date, start_time: newSTime, end_time: newETime }, await this.userNow(userId, supabase));
-                const { error } = await supabase.from('schedule_blocks').update({ start_time: newSTime, end_time: newETime, ...mark }).eq('id', block.id);
+                const { error } = await supabase.from('schedule_blocks').update({ start_time: newSTime, end_time: newETime, ...mark }).eq('id', block.id).eq('user_id', userId);
                 if (error) throw new Error(`Cascade update failed: ${error.message}`);
                 
                 // Recursively cascade any new overlaps caused by THIS block
@@ -1001,7 +1001,7 @@ export class PatchService {
 
         if (!inverse || !inverse.ops || inverse.ops.length === 0) {
             if (snapshotChanges > 0) {
-                await orLog(supabase.from('patch_runs').update({ applied: false }).eq('id', undoToken), 'that a change was undone');
+                await orLog(supabase.from('patch_runs').update({ applied: false }).eq('id', undoToken).eq('user_id', userId), 'that a change was undone');
                 return { success: true, changes: snapshotChanges };
             }
             console.error('[PatchService] Undo failed: No inverse operations available');
@@ -1030,7 +1030,8 @@ export class PatchService {
         await orLog(supabase
             .from('patch_runs')
             .update({ applied: false })
-            .eq('id', undoToken), 'that a change was undone');
+            .eq('id', undoToken)
+            .eq('user_id', userId), 'that a change was undone');
 
         console.log(`[PatchService] Undo complete: ${changes} ops reverted`);
         return { success: true, changes, ...(failed > 0 ? { partial: true } : {}) };

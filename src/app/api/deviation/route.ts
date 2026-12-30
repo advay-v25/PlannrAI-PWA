@@ -265,7 +265,8 @@ Energy level today: ${energy_level || 'unknown'}/5
         await supabase
             .from('schedule_blocks')
             .update({ status: 'missed' })
-            .eq('id', block_id);
+            .eq('id', block_id)
+            .eq('user_id', context.userId);
 
         return apiSuccess({
             classification,

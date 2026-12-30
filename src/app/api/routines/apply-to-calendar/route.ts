@@ -16,6 +16,7 @@ export const POST = secureApiRoute(
             .from('routine_recommendations')
             .select('*')
             .eq('id', recommendation_id)
+            .eq('user_id', context.userId)
             .single();
 
         if (!rec) return apiError('Recommendation not found');
@@ -48,7 +49,8 @@ export const POST = secureApiRoute(
         await supabase
             .from('routine_recommendations')
             .update({ accepted: true, calendar_event_id: block.id })
-            .eq('id', recommendation_id);
+            .eq('id', recommendation_id)
+            .eq('user_id', context.userId);
 
         return apiSuccess({ block, message: 'Routine scheduled successfully' });
     },
