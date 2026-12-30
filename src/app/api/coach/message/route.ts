@@ -227,6 +227,10 @@ async function reply(context: SecureApiContext, body: any): Promise<NextResponse
         const before = pendingOf(conversation);
         ctx.questions_left = Math.max(1, MAX_QUESTIONS - (before?.asked.length ?? 0));
 
+        // What the calendar says by itself needs no AI: "what's left", "what's tomorrow like", "what's on my list"
+        const known = withoutAI(message, ctx);
+        if (known) return respond(say(known), 'question');
+
         let reading = await askAI(message, conversationHistory, ctx);
         if (reading && reading.ops.length > 1) {
             // One change finds its own place. Several together have to fit as they are, so she gets one more try.
@@ -237,15 +241,8 @@ async function reply(context: SecureApiContext, body: any): Promise<NextResponse
                     `Your first answer can't be done: ${errors.join('; ')}. Fixed blocks stay where they are. Answer again without that.`) ?? reading;
             }
         }
-        if (!reading) {
-            // What is known without an AI is still said
-            const known = withoutAI(message, ctx);
-            return known ? respond(say(known), 'question') : respond(say(NO_AI), NO_AI_INTENT);
-        }
+        if (!reading) return respond(say(NO_AI), NO_AI_INTENT);
         if (await stopped()) return stop();
-        // A weaker model asks "what do you mean by left?" where the calendar has the answer
-        const plain = reading.kind === 'unclear' && reading.ops.length === 0 && !before ? withoutAI(message, ctx) : null;
-        if (plain) return respond(say(plain), 'question');
 
         // A question asked earlier counts, unless this is about something else
         const asksBack = conversationHistory.at(-1)?.role === 'assistant' && conversationHistory.at(-1)!.content.trim().endsWith('?');

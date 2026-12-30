@@ -185,11 +185,12 @@ describe('what the user wrote counts for more than what the model made of it', (
         expect(at(db, 'Study group')).toEqual([`${TODAY} 14:00-15:00`]);
     });
 
-    it('a model that only asks back does not hide what the code knows', async () => {
+    it('what is left today comes from the calendar, and no AI is asked', async () => {
         const db = setup();
         await send(db, 'add study group today at 2pm');
-        ai(db, { kind: 'unclear', say: 'What do you mean by left?', ops: [] });
+        callAI.mockClear();
         expect(JSON.stringify(await send(db, 'what do i have left today'))).toMatch(/Study group/i);
+        expect(callAI).not.toHaveBeenCalled();
     });
 
     it.each(['gonna skip study group today', "i'm gonna skip study group today", "i'll skip study group today"])('"%s" takes it off without the model', async said => {
