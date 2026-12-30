@@ -278,16 +278,18 @@ function asSaid(raw: any, said: string, alone: boolean, env: CoachEnv, ctx: Coac
     if (typeOf(op) === 'delete_todo' && !ASKS.remove.test(said) && names(op.title || '', said)) {
         return { op: 'update_todo', todo_id: op.todo_id, title: op.title, fields: { is_completed: true } };
     }
+    const justDone = (title?: string | null) => !!title && !!ctx.changes_today?.at(-1)?.startsWith(`${title}: `);
     // "no i meant saturday" about what was just added moves it, and does not add another
     if (typeOf(op) === 'create_block' && alone && CORRECTS.test(newest) && !asksForNew(newest)) {
         const same = blocksIn(ctx).filter(b => (b.title || '').toLowerCase() === op.payload.title.toLowerCase());
-        if (same.length === 1 && ctx.changes_today?.at(-1)?.startsWith(`${same[0].title}: `)) {
+        if (same.length === 1 && justDone(same[0].title)) {
             const { date, start_time, end_time } = op.payload;
             op = { op: 'move_event', corrects: true, event_id: same[0].id, title: same[0].title, date, to_start: start_time, to_end: end_time };
         }
     }
     const type = typeOf(op);
     const block = type === 'move_block' ? blocksIn(ctx).find(b => b.id === blockOf(op)) : null;
+    if (block && alone && /\bi meant?\b/i.test(newest) && justDone(block.title)) op = { ...op, corrects: true };
     if (!(type === 'create_block' && op.payload) && !(block && op.to_start)) return op;
 
     const now = block ? { date: op.date, start: op.to_start, end: op.to_end } : { date: op.payload.date, start: op.payload.start_time, end: op.payload.end_time };

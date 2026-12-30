@@ -165,6 +165,15 @@ describe('what the user wrote counts for more than what the model made of it', (
         expect(at(db, 'History')).toEqual([]);
     });
 
+    it('"i meant friday" about what was just added, when the model moves it by itself', async () => {
+        const db = setup();
+        await send(db, 'add study group today at 2pm');
+        const { id } = db.tables.schedule_blocks.at(-1);
+        ai(db, { ops: [move(id, TOMORROW, '14:00', '15:00')] });
+        await send(db, 'no wait i meant friday');
+        expect(at(db, 'Study group')).toEqual([`${TOMORROW} 14:00-15:00`]);
+    });
+
     it('"i meant friday" moves what was just added', async () => {
         const db = setup();
         await send(db, 'add study group today at 2pm');
