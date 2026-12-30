@@ -29,8 +29,6 @@ import { POST as applyOption } from '../coach/apply/route';
 import { POST as coachUndo } from '../coach/undo/route';
 import { DELETE as deleteGoal, PUT as updateGoal } from '../goals/route';
 import { PUT as updateHabit } from '../habit-stacks/route';
-import { POST as syncDay } from '../schedule/sync/route';
-import { POST as scheduleUndo } from '../schedule/undo/route';
 import { POST as updateSettings } from '../settings/update/route';
 import { POST as todos } from '../todos/route';
 
@@ -224,41 +222,6 @@ describe('calendar/undo', () => {
         supabase.tables.schedule_versions[0].user_id = 'u2';
         expect((await call(calendarUndo, { version_id: VERSION })).ok).toBe(false);
         expect(ids()).toEqual(ALL);
-    });
-});
-
-describe('schedule/undo', () => {
-    beforeEach(() => supabase.tables.schedule_versions.push({
-        id: VERSION, user_id: 'u1', week_start: MONDAY, created_at: '2026-09-15T19:00:00Z',
-        snapshot: [block('old-monday', MONDAY, { title: 'Old' }), block('old-tomorrow', TOMORROW, { title: 'Old' })],
-    }));
-    it('replaces from today to the end of the week', async () => {
-        expect((await call(scheduleUndo)).data.restored).toBe(1);
-        expect(ids()).toEqual(expect.arrayContaining(['monday', 'next-week', 'today-done', 'yesterday']));
-        expect(ids()).toHaveLength(5);
-    });
-    it.each<[Kind]>([['insert'], ['delete']])('reports a failed %s, with nothing lost', async kind => {
-        breaks('schedule_blocks', kind);
-        expect((await call(scheduleUndo)).ok).toBe(false);
-        expect(ids()).toEqual(expect.arrayContaining(ALL));
-    });
-});
-
-describe('schedule/sync', () => {
-    const body = { date: TODAY, blocks: [{ title: 'New', start_time: '12:00', end_time: '13:00' }] };
-    it('replaces the unfinished blocks of that day', async () => {
-        expect((await call(syncDay, body)).ok).toBe(true);
-        expect(ids()).toEqual(expect.arrayContaining(ALL.filter(id => id !== 'today')));
-        expect(ids()).not.toContain('today');
-    });
-    it('refuses a day that has passed', async () => {
-        expect(await call(syncDay, { ...body, date: MONDAY })).toMatchObject({ ok: false, status: 400 });
-        expect(ids()).toEqual(ALL);
-    });
-    it.each<[Kind]>([['insert'], ['delete']])('reports a failed %s, with nothing lost', async kind => {
-        breaks('schedule_blocks', kind);
-        expect((await call(syncDay, body)).ok).toBe(false);
-        expect(ids()).toEqual(expect.arrayContaining(ALL));
     });
 });
 

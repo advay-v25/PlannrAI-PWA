@@ -191,8 +191,6 @@ function findProblems(schema: Schema): { problems: string[]; checked: number } {
  */
 const KNOWN: Record<string, string[]> = {
     migration: [
-        'src/app/api/goals/generate-strategy/route.ts update: profiles.expert_strategy',
-        'src/app/api/goals/generate-strategy/route.ts update: profiles.strategy_updated_at',
         'src/app/api/habit-stacks/save/route.ts insert: habit_stacks.name',
         'src/app/api/habit-stacks/save/route.ts insert: habit_stacks.steps',
         'src/app/api/habit-stacks/save/route.ts update: habit_stacks.name',
@@ -205,19 +203,6 @@ const KNOWN: Record<string, string[]> = {
         'src/app/api/ai/daily-insight/route.ts select: profiles.display_name',
         'src/app/api/ai/daily-insight/route.ts select: profiles.work_hours_end',
         'src/app/api/ai/daily-insight/route.ts select: profiles.work_hours_start',
-        'src/app/api/ai/morning-briefing/route.ts select: daily_logs.notes',
-        'src/app/api/ai/optimize-habits/route.ts from: no table energy_logs',
-        'src/app/api/ai/optimize-habits/route.ts from: no table habit_logs',
-        'src/app/api/ai/optimize-habits/route.ts select: habit_stacks.habits',
-        'src/app/api/ai/optimize-habits/route.ts select: habit_stacks.name',
-        'src/app/api/ai/optimize-habits/route.ts select: habit_stacks.time_of_day',
-        'src/app/api/ai/suggest-goals/route.ts select: habit_stacks.habits',
-        'src/app/api/ai/suggest-goals/route.ts select: habit_stacks.name',
-        'src/app/api/ai/suggest-goals/route.ts select: profiles.display_name',
-        'src/app/api/ai/suggest-goals/route.ts select: profiles.sleep_time',
-        'src/app/api/ai/suggest-goals/route.ts select: profiles.wake_time',
-        'src/app/api/intent/route.ts from: no table agent_options',
-        'src/lib/agents/context-builder.ts in: todos.status',
         'src/lib/calendar/week-orchestrator.ts select: profiles.winddown_mins',
         'src/lib/coach/proactive-checker.ts eq: goals.is_active',
         'src/lib/coach/proactive-checker.ts order: energy_checkins.checked_at',

@@ -2,7 +2,6 @@
 import { NextRequest } from 'next/server';
 import { secureApiRoute, apiSuccess } from '../api-protection';
 import { runAI } from '@/lib/ai/run-ai';
-import { PlannerAgent } from '@/lib/agents/planner/planner-agent';
 
 jest.mock('uuid', () => ({ v4: () => 'uuid' }));
 const groqChat = jest.fn();
@@ -43,13 +42,6 @@ describe('what the log holds', () => {
         groqChat.mockResolvedValue('{"summary":"my private answer"}');
         await expect(runAI({ channel: 'weekly_review' as never, input: 'my private question', context: {} } as never)).rejects.toThrow();
         expect(lines.length).toBeGreaterThan(0);
-        expect(lines.join('\n')).not.toMatch(/my private/);
-    });
-
-    it('nor what someone writes to the planner', async () => {
-        groqChat.mockResolvedValue('{}');
-        await new PlannerAgent().run('my private message', { now: new Date(), timezone: 'UTC', userId: 'u1' } as never);
-        expect(lines.join('\n')).toContain('Analyzing intent');
         expect(lines.join('\n')).not.toMatch(/my private/);
     });
 });

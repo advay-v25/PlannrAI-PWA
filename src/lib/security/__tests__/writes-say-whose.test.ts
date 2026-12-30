@@ -18,14 +18,9 @@ jest.mock('@/lib/security/audit-logger', () => ({ logSuspiciousActivity: jest.fn
 jest.mock('@/lib/intelligence/context-engine', () => ({
     ContextEngine: { build: async () => ({ computedMode: 'balanced', suggestedBufferMins: 0 }) },
 }));
-const answer = jest.fn();
-jest.mock('@/lib/ai/unified-client', () => ({ callAI: () => answer() }));
+jest.mock('@/lib/ai/unified-client', () => ({ callAI: jest.fn() }));
 
 import { POST as deviation } from '@/app/api/deviation/route';
-import { POST as executeGoal } from '@/app/api/goals/execute/route';
-import { POST as translate } from '@/app/api/ai/translate/route';
-import { POST as completeStack } from '@/app/api/habit-stacks/[id]/complete/route';
-import { POST as routine } from '@/app/api/routines/apply-to-calendar/route';
 import { CalendarEngine } from '@/lib/calendar/calendar-engine';
 import { saveCoachMessage } from '@/lib/coach/coach-context';
 import { BehaviorService } from '@/lib/intelligence/behavior-service';
@@ -51,7 +46,7 @@ beforeEach(() => {
         profiles: [{ id: 'u1', timezone: 'UTC' }],
         goals: [{ id: ID, user_id: 'u1', title: 'Read', category: 'mind', minutes_per_day: 30, importance: 5 }],
         schedule_blocks: [block(ID, '09:00', '10:00')],
-    }, { session_bindings: columnsByTable().session_bindings, routine_recommendations: columnsByTable().routine_recommendations });
+    }, { session_bindings: columnsByTable().session_bindings });
     changes = [];
     supabase = {
         tables: db.tables,
@@ -90,37 +85,6 @@ describe('every change says whose it is', () => {
     it('deviation', async () => {
         await call(deviation, { block_id: ID, reason: 'tired', use_ai: false });
         saysWhose('schedule_blocks');
-    });
-
-    it('goals/execute', async () => {
-        await call(executeGoal, { goal_id: ID, plan: {} });
-        saysWhose('goals');
-    });
-
-    it('ai/translate: from the template, from the AI, and when the AI fails', async () => {
-        await call(translate, { goal_id: ID });
-        process.env.GROQ_API_KEY = 'made-up';
-        answer.mockResolvedValueOnce({ success: true, raw: '{"weekly_plan":[]}' });
-        await call(translate, { goal_id: ID, regenerate: true });
-        answer.mockRejectedValueOnce(new Error('down'));
-        await call(translate, { goal_id: ID, regenerate: true });
-        saysWhose('goals', 'goals', 'goals');
-    });
-
-    it('habit-stacks/complete', async () => {
-        put('habit_stacks', { id: ID, user_id: 'u1', name: 'Gym', current_streak: 0 });
-        await call(completeStack, undefined, { id: ID });
-        saysWhose('habit_stacks', 'schedule_blocks');
-    });
-
-    it('routines/apply-to-calendar, which also only reads your own', async () => {
-        const mine = { id: ID, user_id: 'u1', routine: { name: 'Stretch', goal: 'Body', duration_minutes: 10 } };
-        put('routine_recommendations', mine, { ...mine, id: OTHER, user_id: 'u2' });
-        await call(routine, { recommendation_id: ID, start_time: '09:00', date: DAY });
-        saysWhose('routine_recommendations');
-        const blocks = supabase.tables.schedule_blocks.length;
-        await call(routine, { recommendation_id: OTHER, start_time: '09:00', date: DAY });
-        expect(supabase.tables.schedule_blocks).toHaveLength(blocks);
     });
 
     it('calendar-engine: placing from the inbox', async () => {
