@@ -763,3 +763,47 @@ Prompt 91, 30 Dec 2026. Almost everything on the list was real. What was already
 - Browser with a made-up backend: 35 checks at 1280 wide and 31 at 390, all pass. Home, Review and Settings in light mode were looked at.
 - Dates at 00:30 and 23:30 in Asia/Kolkata and America/Los_Angeles, with the server on three different clocks.
 - Changed test: the upper limit of a goal's minutes in `target.test.ts`, from 180 to 1000, for a goal of 999 minutes.
+
+## 22. Safety and old copies
+
+Prompt 92, 30 Dec 2026. Each point was shown to be real before it was repaired.
+
+### Repaired
+
+- **Pages kept on the phone** (`public/sw.js`): pages of the app, sign-in pages and addresses with a code were all kept, also after signing out. Now none of them are. What Next.js fetches to go to another page is never kept, so nobody stays on an old version. Pictures with a fixed name show at once and are renewed for the next time. Failed answers are not kept.
+- **Offline** there is a page of our own with **Try again**. Signing out throws away everything except that page, the app's icons and its manifest.
+- **Tapping a notification** goes to its page when the app is already open, and only to pages of our own.
+- **After signing in** you can only be sent to a page of our own. Before, 17 of the 17 bad addresses tried were followed.
+- **"End-to-end encrypted"** on the login page and "Supabase (encrypted)" in Settings now say "Encrypted in transit and at rest".
+- **The log** no longer holds security tokens, undo codes, what someone writes to the coach's planner, or whole answers of the AI.
+- **Every change to data says whose it is**, in all the files on the list. In all of them the code had already checked the owner first, or the database did, so this is a second lock and not a leak that was open.
+- **The limit on sign-in attempts** only counts the four actions the app uses. `calendar/anchors` passes on a protected route, so it was left.
+- **For search engines and shared links**: `robots.txt`, `sitemap.xml` and a picture. The line of the front page is now used everywhere. The addresses use `https://plannrai.in`; that is one line in `src/lib/site.ts`.
+
+### For Aarav to look at
+
+- **The privacy page** says that AI providers "do not receive your other account data". The coach does send them the calendar, the goals and what she remembers, because she needs them to answer. That sentence should change. The page also promises an export of all personal data, but to-dos, commitments and preferences are not in it.
+- "Your data is private. Always." is on the front page. It was left, but it is a strong promise next to the above.
+- **`test-delete-auth.js`** in the root deletes a real account when it is run. It was not run and not deleted. It is best removed.
+- **The limit itself is very wide**: 5000 sign-ins in 15 minutes from one address. It is also asked by the login page, so someone who talks to Supabase directly goes around it. Supabase has its own limits; check them there. The other way round, only 2 sign-ups or reset emails a day are allowed from one address, which a school or a family can reach.
+
+### Seen, and left
+
+- `ai/translate`, `goals/execute` and `routines/apply-to-calendar` are not called from anywhere.
+- "Complete" on a habit stack cannot work: the route does not get the id in this version of Next.js. Habit stacks are your decision.
+- The log still has titles of blocks and commitments in some lines of the planner. With `WEEKLY_REVIEW_DEBUG_PROMPT` set, it has the whole question of the weekly review.
+- The service worker is only started from Home and Settings. `ServiceWorkerRegister`, which would do it everywhere, is not used.
+- The middleware was not changed: it already lets the new files through.
+
+### What was checked
+
+- `npm test`: 1524 passed (94 new). `tsc --noEmit`: clean. Production build: ok, in a copy.
+- A browser with a made-up backend: what is stored after opening pages, signing out, a stopped server at 1280 and 390, a second build with another text, and the push messages. All pass.
+
+### Not possible here
+
+- A real tap on a notification, and a real iPhone. The tap was imitated.
+
+### Good to know
+
+After publishing, the first opening on each phone may show the old version once more. After that it is always the new one.
