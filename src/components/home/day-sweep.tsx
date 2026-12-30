@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Check, RotateCcw, X, SkipForward } from 'lucide-react';
+import { useEscape } from '@/hooks/use-escape';
 import { apiClient } from '@/lib/api-client';
 import { getCelebrationMessage } from '@/lib/celebration';
 
@@ -62,6 +63,7 @@ export function DaySweep({
 
     const remaining = (unmarked?.blocks || []).filter((b) => !marked[b.id]);
     const isOpen = !!unmarked && !dismissed && unmarked.blocks.length > 0;
+    useEscape(() => setDismissed(true), isOpen);
 
     const mark = async (block: UnmarkedBlock, status: SweepStatus) => {
         if (pending[block.id]) return;

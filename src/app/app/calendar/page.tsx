@@ -1,6 +1,7 @@
 'use client';
 
 import { startTransition, useState, useEffect, useMemo, useCallback, useRef, Suspense, type CSSProperties } from 'react';
+import { useEscape } from '@/hooks/use-escape';
 import { useCalendar } from '@/hooks/use-calendar';
 import { useCalendarTheme } from '@/hooks/use-calendar-theme';
 import { useChatTheme } from '@/hooks/use-chat-theme';
@@ -185,6 +186,7 @@ function CalendarPageInner() {
     const topHour = useRef<number | null>(null);
     const [toNow, setToNow] = useState(0);
     const [selectedBlock, setSelectedBlock] = useState<any>(null);
+    useEscape(() => setSelectedBlock(null), !!selectedBlock);
     const [showAddModal, setShowAddModal] = useState(false);
     const [addModalDefaults, setAddModalDefaults] = useState<{ date?: string; hour?: number }>({});
     const [showMiniCalendar, setShowMiniCalendar] = useState(false);
@@ -834,6 +836,7 @@ function AddBlockModal({ defaults, goals, onSubmit, onClose }: {
     onSubmit: (data: { title: string; date: string; start_time: string; end_time: string; isAnchor: boolean; isLocked: boolean }) => void;
     onClose: () => void;
 }) {
+    useEscape(onClose);
     const [title, setTitle] = useState('');
     const [date, setDate] = useState(defaults.date || format(new Date(), 'yyyy-MM-dd'));
     const { hour = 9 } = defaults;

@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useEscape } from '@/hooks/use-escape';
 import { GlassCard } from '@/components/ui/glass-card';
 import { GlassButton } from '@/components/ui/glass-button';
 import { useToast } from '@/components/ui/toast';
@@ -35,6 +36,7 @@ export function GoalStrategyModal({
     onClose,
     onStrategyGenerated
 }: GoalStrategyModalProps) {
+    useEscape(onClose, isOpen);
     const { showToast } = useToast();
     const [isLoading, setIsLoading] = useState(false);
     const [loadingStage, setLoadingStage] = useState(0);

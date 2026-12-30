@@ -1,5 +1,6 @@
 'use client';
 
+import { useEscape } from '@/hooks/use-escape';
 import { useAboveKeyboard } from '@/hooks/use-above-keyboard';
 import { useIsPhone } from '@/hooks/use-is-phone';
 import { useMounted } from '@/hooks/use-mounted';
@@ -149,6 +150,7 @@ function Board({ todos, addTodo, updateTodo, deleteTodo, deleteTodoWithUndo, reo
     };
 
     const [showArchived, setShowArchived] = useState(false);
+    useEscape(() => setShowArchived(false), showArchived);
 
     // Parse and group todos
     const activeTodos = useMemo(() => {

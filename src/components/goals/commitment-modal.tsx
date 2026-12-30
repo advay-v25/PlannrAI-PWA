@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { motion } from 'framer-motion';
+import { useEscape } from '@/hooks/use-escape';
 import { createClient } from '@/lib/supabase/client';
 import { GlassButton } from '@/components/ui/glass-button';
 import { GlassInput } from '@/components/ui/glass-input';
@@ -32,6 +33,7 @@ interface CommitmentModalProps {
 }
 
 export function CommitmentModal({ onClose, onSuccess }: CommitmentModalProps) {
+    useEscape(onClose);
     const supabase = createClient();
     const { showToast } = useToast();
     const [title, setTitle] = useState('');

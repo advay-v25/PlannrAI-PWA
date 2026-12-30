@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Sparkles, Plus, CheckCircle2, Flame, Loader2, Save, Edit2, Layers } from 'lucide-react';
+import { useEscape } from '@/hooks/use-escape';
 import { createClient } from '@/lib/supabase/client';
 import { useToast } from '@/components/ui/toast';
 import { format } from 'date-fns';
@@ -13,6 +14,7 @@ interface HabitStackModalProps {
 }
 
 export function HabitStackModal({ isOpen, onClose, stacks, onUpdated }: HabitStackModalProps) {
+    useEscape(onClose, isOpen);
     const supabase = createClient();
     const { showToast } = useToast();
     

@@ -1,3 +1,4 @@
+import { useEscape } from '@/hooks/use-escape';
 import { BusyLabel } from '@/components/ui/busy-label';
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -50,6 +51,7 @@ interface GoalStrategy {
 }
 
 export function GoalStrategyWizard({ goal, isOpen, onClose, onStrategyApplied }: GoalStrategyWizardProps) {
+    useEscape(onClose, isOpen);
     const { showToast } = useToast();
     const [step, setStep] = useState<WizardStep>('intro');
 

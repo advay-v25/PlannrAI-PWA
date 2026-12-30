@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useEscape } from '@/hooks/use-escape';
 import { Handoff, LoadProblem } from '@/components/ui/handoff';
 import { Blank } from '@/components/ui/skeleton';
 import { LiquidGlassButton } from '@/components/ui/liquid-glass-button';
@@ -50,6 +51,7 @@ const ModeCard = ({ mode, icon: Icon, title, desc, selectedMode, onSelect }: any
 );
 
 export function DayOptimizerModal({ date, onClose, onApply, optimizeDay }: DayOptimizerProps) {
+    useEscape(onClose);
     const [step, setStep] = useState<'mode' | 'analyzing' | 'review'>('mode');
     const [selectedMode, setSelectedMode] = useState<'balanced' | 'momentum' | 'recovery'>('balanced');
     const [result, setResult] = useState<any>(null);

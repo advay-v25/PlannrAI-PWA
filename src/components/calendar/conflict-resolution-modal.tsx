@@ -1,5 +1,6 @@
 
 import { motion } from 'framer-motion';
+import { useEscape } from '@/hooks/use-escape';
 import { GlassCard } from '@/components/ui/glass-card';
 import { GlassButton } from '@/components/ui/glass-button';
 import { AlertTriangle, ArrowRight, X } from 'lucide-react';
@@ -12,6 +13,7 @@ interface ConflictResolutionModalProps {
 }
 
 export function ConflictResolutionModal({ options, onSelect, onCancel }: ConflictResolutionModalProps) {
+    useEscape(onCancel);
     return (
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md" onClick={onCancel}>
             <motion.div

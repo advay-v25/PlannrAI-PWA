@@ -1,5 +1,6 @@
 'use client';
 
+import { useEscape } from '@/hooks/use-escape';
 import { BusyLabel } from '@/components/ui/busy-label';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -63,6 +64,7 @@ const ModeCard = ({ mode, icon: Icon, title, desc, selectedMode, onSelect }: any
 );
 
 export function PlanWeekModal({ onClose, onApply, planWeek, context, defaultAllowWeekend = true, isApplying = false }: PlanWeekModalProps) {
+    useEscape(onClose);
     const [step, setStep] = useState<'mode' | 'generating' | 'selection'>('mode');
     const [selectedMode, setSelectedMode] = useState<'balanced' | 'momentum' | 'recovery'>('balanced');
     const [options, setOptions] = useState<CalendarOption[]>([]);

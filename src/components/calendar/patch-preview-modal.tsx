@@ -1,5 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useEscape } from '@/hooks/use-escape';
 import { GlassButton } from '@/components/ui/glass-button';
 import { GlassCard } from '@/components/ui/glass-card';
 import { AlertTriangle, ArrowRight, Check, Trash2, Plus, RefreshCw, X } from 'lucide-react';
@@ -29,6 +30,7 @@ interface PatchPreviewModalProps {
 }
 
 export function PatchPreviewModal({ isOpen, onClose, onApply, isApplying, previewData }: PatchPreviewModalProps) {
+    useEscape(onClose, isOpen && !!previewData);
     if (!previewData) return null;
 
     const dataSource = previewData.preview || previewData;

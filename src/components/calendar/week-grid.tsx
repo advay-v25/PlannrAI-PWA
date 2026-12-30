@@ -945,6 +945,11 @@ function BlockCard({ onClick, index = 0, held, nowTop, ...card }: BlockCardProps
             {...shake}
             {...attributes}
             onClick={() => { if (!isDragging) onClick(); }}
+            onKeyDown={e => {
+                if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+                e.preventDefault();
+                onClick();
+            }}
             className={cn(
                 lookOf(block, parts, size),
                 "absolute cursor-pointer touch-manipulation",

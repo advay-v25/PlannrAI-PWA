@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useEscape } from '@/hooks/use-escape';
 import { GlassCard } from '@/components/ui/glass-card';
 import { GlassButton } from '@/components/ui/glass-button';
 import { apiClient } from '@/lib/api-client';
@@ -84,6 +85,7 @@ export function DeviationClassifier({
     onClassified,
     onClose
 }: DeviationClassifierProps) {
+    useEscape(onClose);
     const [step, setStep] = useState<'reason' | 'manual' | 'result'>('reason');
     const [reason, setReason] = useState('');
     const [isProcessing, setIsProcessing] = useState(false);

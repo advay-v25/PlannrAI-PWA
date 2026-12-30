@@ -1,5 +1,6 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { ShieldAlert, Check, X, ArrowRight } from 'lucide-react';
+import { useEscape } from '@/hooks/use-escape';
 import { cn } from '@/lib/utils';
 import { LiquidGlassButton } from '@/components/ui/liquid-glass-button';
 import type { ConflictError } from '@/hooks/use-calendar';
@@ -20,6 +21,7 @@ interface ConflictModalProps {
 }
 
 export function ConflictModal({ error, onClose, onConfirmOption }: ConflictModalProps) {
+    useEscape(onClose, !!error?.conflict);
     if (!error || !error.conflict) return null;
 
     // The backend `resolve-conflict` API returns an array of `CalendarOption`.

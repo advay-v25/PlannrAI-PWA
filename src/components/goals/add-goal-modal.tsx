@@ -1,5 +1,6 @@
 'use client';
 
+import { useEscape } from '@/hooks/use-escape';
 import { BusyLabel } from '@/components/ui/busy-label';
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
@@ -33,6 +34,7 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
     onSave?: (goal: Record<string, unknown>) => void,
     initialValues?: Partial<any>
 }) {
+    useEscape(onClose);
     const supabase = createClient();
     const { addGoal } = useGoalsStore();
     const { showToast } = useToast();

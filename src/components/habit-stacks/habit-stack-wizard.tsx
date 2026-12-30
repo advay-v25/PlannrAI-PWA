@@ -12,6 +12,7 @@ import {
     ChevronRight,
     Loader2
 } from 'lucide-react';
+import { useEscape } from '@/hooks/use-escape';
 import { GlassCard } from '@/components/ui/glass-card';
 import { GlassButton } from '@/components/ui/glass-button';
 import { GlassInput } from '@/components/ui/glass-input';
@@ -29,6 +30,7 @@ interface HabitStackWizardProps {
 type Step = 'input' | 'processing' | 'review' | 'success';
 
 export function HabitStackWizard({ isOpen, onClose, onSuccess }: HabitStackWizardProps) {
+    useEscape(onClose, isOpen);
     const { addStack } = useHabitStacksStore();
     const { showToast } = useToast();
 

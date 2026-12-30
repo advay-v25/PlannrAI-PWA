@@ -4,10 +4,12 @@ import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Target, CheckSquare, FileText } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import { useEscape } from '@/hooks/use-escape';
 
 export function QuickCaptureFAB() {
     const [isOpen, setIsOpen] = useState(false);
     const router = useRouter();
+    useEscape(() => setIsOpen(false), isOpen);
 
     const actions = [
         { icon: <Target size={20} />, label: 'Goal', onClick: () => { router.push('/app/goals'); setIsOpen(false); } },

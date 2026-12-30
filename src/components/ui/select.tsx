@@ -162,8 +162,9 @@ export const SelectItem = React.forwardRef<HTMLDivElement, React.HTMLAttributes<
     const isSelected = context?.value === value;
     
     React.useEffect(() => {
-        if (typeof children === 'string') {
-            context?.registerOption(value, children);
+        const parts = React.Children.toArray(children);
+        if (parts.length > 0 && parts.every(part => typeof part === 'string' || typeof part === 'number')) {
+            context?.registerOption(value, parts.join(''));
         } else if (React.isValidElement(children) && typeof (children.props as any).children === 'string') {
             // handle span wrappers
             context?.registerOption(value, (children.props as any).children);
