@@ -60,3 +60,28 @@ test('planning leaves a locked block alone, and may replace an unlocked one', as
     expect(await plan(true)).toBeDefined();
     expect(await plan(false)).toBeUndefined();
 });
+
+describe('on a day that is too full already', () => {
+    const full = () => {
+        const db = setup(false);
+        db.tables.goals.push({ id: 'g', user_id: 'u1', title: 'Gym', minutes_per_day: 60, days_per_week: 7 });
+        Object.assign(gymIn(db), { goal_id: 'g', block_type: 'goal' });
+        db.tables.schedule_blocks.push({ ...block(false), id: 'more', title: 'More gym', start_time: '09:30:00', end_time: '10:30:00', goal_id: 'g', block_type: 'goal' });
+        return db;
+    };
+
+    test('a block can still be locked and renamed', async () => {
+        const db = full();
+        expect((await change(db, { is_locked: true })).errors).toEqual([]);
+        expect((await change(db, { title: 'Legs' })).errors).toEqual([]);
+        expect(gymIn(db)).toMatchObject({ is_locked: true, title: 'Legs', start_time: '09:00:00' });
+    });
+
+    test('but not made longer, or put over another', async () => {
+        const db = full();
+        expect((await change(db, { end_time: '10:15' })).success).toBe(false);
+        db.tables.goals = [];
+        expect((await change(db, { start_time: '09:15' })).errors[0]).toMatch(/^Overlap/);
+        expect(gymIn(db)).toMatchObject({ start_time: '09:00:00', end_time: '10:00:00' });
+    });
+});

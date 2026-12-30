@@ -107,6 +107,12 @@ const RELEASED_STATUSES = ['missed', 'skipped', 'cancelled'];
 
 export class PatchService {
 
+    /** A new title or a lock takes no more time than there was: nothing to check, also on a day that is too full already. */
+    private static staysInPlace(block: any, to: { date: string; start_time: string; end_time: string }): boolean {
+        return block.date === to.date
+            && this.timeToMin(block.start_time) === this.timeToMin(to.start_time) && this.timeToMin(block.end_time) === this.timeToMin(to.end_time);
+    }
+
     private static async validateGoalConstraints(userId: string, goalId: string | null, date: string, newBlockMins: number, excludeBlockId: string | null, supabase: SupabaseClient, source: string = 'ai') {
         if (!goalId) return;
         const timeToMin = (t: string) => {
@@ -481,7 +487,8 @@ export class PatchService {
                 }
 
                 // Validate goal constraints for updates
-                if (block.goal_id) {
+                const staysThere = this.staysInPlace(block, { date, start_time: sTime, end_time: eTime });
+                if (block.goal_id && !staysThere) {
                     const newBlockMins = Math.max(0, this.timeToMin(eTime) - this.timeToMin(sTime));
                     try {
                         await this.validateGoalConstraints(userId, block.goal_id, date, newBlockMins, id, supabase, source);
@@ -490,9 +497,10 @@ export class PatchService {
                     }
                 }
 
+                // A mark that changes can give the time back, or take it again
+                if (!staysThere || (fields.status !== undefined && fields.status !== block.status)) modifiedBlockIds.add(block.id);
                 place(block, date, sTime, eTime, fields.status !== undefined);
                 Object.assign(block, fields, { start_time: sTime, end_time: eTime, date });
-                modifiedBlockIds.add(block.id);
 
                 if (source === 'coach') {
                     try {
@@ -1343,8 +1351,8 @@ export class PatchService {
                     fields.end_time = eTime;
                 }
 
-                if (existing.goal_id) {
-                    const newDate = fields.date || existing.date;
+                const newDate = fields.date || existing.date;
+                if (existing.goal_id && !this.staysInPlace(existing, { date: newDate, start_time: sTime, end_time: eTime })) {
                     const newBlockMins = Math.max(0, timeToMin(eTime) - timeToMin(sTime));
                     await this.validateGoalConstraints(userId, existing.goal_id, newDate, newBlockMins, id, supabase, source);
                 }
