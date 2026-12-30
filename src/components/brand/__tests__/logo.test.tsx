@@ -62,8 +62,9 @@ describe('Get Started', () => {
         journey.useJourney.setState({ phase: 'idle', problem: null });
         renderToString(<LandingPage />);
         browser.document = { cookie: '', querySelector: () => logo, querySelectorAll: () => parts };
+        browser.window = { location: { href: '/' } };
     });
-    afterEach(() => { jest.useRealTimers(); delete browser.document; });
+    afterEach(() => { jest.useRealTimers(); delete browser.document; delete browser.window; });
 
     it('knows where to go before it goes', () => {
         expect(startFor(SESSION)).toBe('/app');
@@ -78,6 +79,15 @@ describe('Get Started', () => {
         expect(left).toHaveBeenCalledTimes(2);
         expect(left.mock.calls[0]).toEqual(left.mock.calls[1]);
         expect(router.push.mock.calls).toEqual([[to], [to]]);
+    });
+
+    it('loads the next page whole when something did not arrive while this one was open', async () => {
+        browser.window = { __missed: 1, location: { href: '/' } };
+        const pressed = press(0);
+        await jest.advanceTimersByTimeAsync(1000);
+        await pressed;
+        expect(router.push).not.toHaveBeenCalled();
+        expect((browser.window as { location: { href: string } }).location.href).toBe('/login');
     });
 
     it('leaves a new tab to the browser, and a second press alone', async () => {

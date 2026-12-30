@@ -3,7 +3,7 @@
 import { useEffect, type MouseEvent, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { LiquidGlassButton } from '@/components/ui/liquid-glass-button';
-import { expect, holdStill, isFirstTime, isUnderWay, leaveInto, rememberAccount } from '@/lib/logo-journey';
+import { goOn, isFirstTime, isUnderWay, leaveInto, rememberAccount } from '@/lib/logo-journey';
 import { onScreen } from '@/lib/logo-motion';
 
 /** Whether this browser has a session. The server decides on /app whether it still counts, and sends on to /login if not. */
@@ -38,11 +38,8 @@ export function GetStarted({ className, children }: { className?: string; childr
             sky: all('[data-sky]'),
         });
         if (!hasLeft) return;
-        expect(() => window.location.assign(to));
-        if (isFirstTime()) return router.push(to);
-        // Back from the app. Someone else may have signed in meanwhile, in another tab
-        await holdStill();
-        window.location.href = to;
+        // Back from the app, someone else may have signed in meanwhile, in another tab: then with a full load
+        await goOn(to, isFirstTime() ? () => router.push(to) : undefined);
     };
 
     return <LiquidGlassButton href="/login" size="lg" className={className} onClick={start}>{children}</LiquidGlassButton>;

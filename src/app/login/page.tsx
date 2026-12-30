@@ -9,7 +9,7 @@ import { StaticGlassCard as GlassCard } from '@/components/ui/glass-card';
 import { GlassButton } from '@/components/ui/glass-button';
 import { GlassInput } from '@/components/ui/glass-input';
 import { LogoCore } from '@/components/brand/logo-core';
-import { expect, holdStill, landFrom, leaveInto, mayStay } from '@/lib/logo-journey';
+import { askAgain, expect, goOn, landFrom, leaveInto, mayStay } from '@/lib/logo-journey';
 import { ArrowRight, Lock } from 'lucide-react';
 
 export default function LoginPage() {
@@ -24,7 +24,7 @@ export default function LoginPage() {
     const logo = () => card.current?.querySelector<HTMLElement>('[data-logo]') ?? null;
     const comeOut = () => landFrom(() => (card.current ? [card.current] : []), logo);
 
-    useEffect(() => { void comeOut(); }, []);
+    useEffect(() => { if (!askAgain('/login')) void comeOut(); }, []);
 
     // Back from Google, with this page as it was left
     useEffect(() => {
@@ -44,15 +44,11 @@ export default function LoginPage() {
         const canStay = mayStay();
         if (canStay) router.prefetch(to);
         if (!await goIn()) return;
-        expect(() => window.location.assign(to));
-        if (canStay) {
+        await goOn(to, canStay ? () => {
             router.push(to);
             // Whatever was fetched before the sign-in no longer holds
             router.refresh();
-        } else {
-            await holdStill();
-            window.location.href = to;
-        }
+        } : undefined);
     };
 
     const handleEmailAuth = async (e: React.FormEvent) => {

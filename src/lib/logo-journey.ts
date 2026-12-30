@@ -6,6 +6,7 @@
  * The layer is moved by hand and not by React, so that nothing waits for a page to render.
  */
 import { create } from 'zustand';
+import { forgetStartOver, hasMissed, keepLogo, setLogoWay, startOver } from './broken-load';
 import { fly, isCalm, onScreen, type Flight } from './logo-motion';
 
 /** Opened by itself, the logo is there at least this long. */
@@ -22,9 +23,10 @@ export type JourneyPhase = 'idle' | 'leaving' | 'waiting' | 'landing';
 
 /**
  * How this page was opened. If it was the app itself, the logo is on the screen from the first HTML on. The server does
- * not know, and only ever makes Home when it is opened.
+ * not know, and only ever makes Home when it is opened. Other pages have it if the one before left with it (`keepLogo`).
  */
-const isOpening = typeof location === 'undefined' || location.pathname === '/app';
+const isOpening = typeof location === 'undefined' || location.pathname === '/app' || document.documentElement.classList.contains('from-logo');
+if (isOpening && typeof location !== 'undefined') setLogoWay(location.pathname);
 
 export const useJourney = create<{ phase: JourneyPhase; problem: Problem | null }>(() => ({ phase: isOpening ? 'waiting' : 'idle', problem: null }));
 const set = useJourney.setState;
@@ -38,6 +40,8 @@ let layer: Layer | null = null;
 let flight: Flight | null = null;
 let fading: Animation[] = [];
 let late: ReturnType<typeof setTimeout> | undefined;
+/** The page this journey goes to. */
+let bound: string | null = null;
 /** Counts the journeys, so that one that was broken off does not go on. */
 let journey = 0;
 /** When the logo was alone on the screen. 0: since the page began. */
@@ -71,6 +75,13 @@ export function setLayer(root: HTMLElement | null) {
     if (!root) { layer = null; return; }
     const part = (name: string) => root.querySelector<HTMLElement>(`.logo-${name}`)!;
     layer = { root, ground: part('ground'), body: part('body'), breath: part('breath'), ring: part('ring') };
+    if (document.documentElement.classList.contains('from-logo')) {
+        if (journeyPhase() === 'waiting') {
+            root.dataset.state = 'waiting';
+            root.classList.add('is-breathing');
+        }
+        document.documentElement.classList.remove('from-logo');
+    }
 }
 
 const stopLayer = () => layer?.root.getAnimations({ subtree: true }).filter(a => !(a instanceof CSSAnimation)).forEach(a => a.cancel());
@@ -79,6 +90,8 @@ const stopLayer = () => layer?.root.getAnimations({ subtree: true }).filter(a =>
 export function resetJourney() {
     journey++;
     clearTimeout(late);
+    bound = null;
+    setLogoWay(null);
     flight?.clear();
     flight = null;
     for (const a of fading) a.cancel();
@@ -201,6 +214,30 @@ export function expect(onRetry: () => void) {
     clearTimeout(late);
     late = setTimeout(() => { if (journeyPhase() === 'waiting') showProblem({ text: 'This takes longer than usual.', onRetry }); }, LATE_MS);
 }
+
+/**
+ * After `leaveInto`: on to the next page. `push` goes there inside the app. Without it, or when something of the way in
+ * could not be loaded, the page is loaded anew: a failure while this page was open would only come out now.
+ */
+export async function goOn(to: string, push?: () => void) {
+    bound = to;
+    setLogoWay(to);
+    expect(() => window.location.assign(to));
+    if (push && !hasMissed()) return push();
+    await holdStill();
+    window.location.href = to;
+}
+
+/**
+ * Someone with a session is sent elsewhere than to Home. That answer can have been fetched ahead, in a moment when the
+ * check of the session failed, and is kept. So it is asked for again, once. True if it is.
+ */
+export function askAgain(pathname: string) {
+    if (bound !== '/app' || pathname === bound || journeyPhase() !== 'waiting') return false;
+    keepLogo();
+    return startOver(bound);
+}
+
 /** The page is there. From here on it says itself what is wrong. */
 export function arrived() {
     clearTimeout(late);
@@ -270,11 +307,13 @@ export async function landFrom(getParts: () => HTMLElement[], to?: () => HTMLEle
     const stop = finishOnPress(end);
     await Promise.race([Promise.all([flight.done, gone]), pressed, wait(2000)]);
     stop();
+    forgetStartOver();
     if (mine === journey) resetJourney();
 }
 
 /** Before the page is loaded anew. Its first HTML has the logo in the same place, at the start of a breath. */
 export async function holdStill() {
+    keepLogo();
     stopBreathing();
     await wait(170);
 }

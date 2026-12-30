@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { isWorthAnother, noteError, startPageOver } from '@/lib/broken-load';
 import { fadeAway } from '@/lib/logo-journey';
 import { mainAction, otherAction, PageMessage } from './page-message';
 
@@ -9,12 +10,21 @@ export interface PageError {
     error: Error & { digest?: string };
 }
 
-/** A page that broke. What went wrong is for the console, not for who reads this. */
+/**
+ * A page that broke. If it was only a file that did not arrive, or if the logo still lies over it, it is loaded anew by
+ * itself, once. After that it says so. What went wrong is for the console, not for who reads this.
+ */
 export function BrokenPage({ error, className }: PageError & { className: string }) {
-    useEffect(() => { console.error('[Page] It broke:', error); }, [error]);
+    const [isTrying, setIsTrying] = useState(() => isWorthAnother(error));
+    useEffect(() => {
+        noteError(error);
+        if (isTrying && !startPageOver()) setIsTrying(false);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [error]);
     // The app may have been opening: then its logo still lies over this
-    useEffect(() => { void fadeAway(); }, []);
+    useEffect(() => { if (!isTrying) void fadeAway(); }, [isTrying]);
 
+    if (isTrying) return <div className={className} role="status"><span className="sr-only">Loading</span></div>;
     return (
         <PageMessage title="Something went wrong on this page." className={className}>
             {/* Loaded anew: what broke it may still be in memory, and `reset` would only draw that again */}

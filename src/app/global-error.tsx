@@ -1,28 +1,30 @@
 'use client';
 
-import { useEffect, type CSSProperties } from 'react';
+import { useEffect, useState } from 'react';
 import type { PageError } from '@/components/brand/broken-page';
+import { isWorthAnother, noteError, PLAIN, PLAIN_MESSAGE, plainLogo, startPageOver } from '@/lib/broken-load';
 
-const ACTION: CSSProperties = { minHeight: 44, padding: '0 20px', borderRadius: 22, border: '1px solid #ffffff33', font: '600 15px system-ui, sans-serif', color: '#fff', background: 'none', display: 'inline-flex', alignItems: 'center', textDecoration: 'none', cursor: 'pointer' };
-
-/** The layout around everything broke. This has nothing of the app in it, not even its styles, so that it cannot break as well. */
+/**
+ * The layout around everything broke, and its styles are gone with it. Once, it loads the page anew by itself, with the
+ * logo in the middle, where it was on the way in.
+ */
 export default function GlobalError({ error }: PageError) {
-    useEffect(() => { console.error('[App] It broke:', error); }, [error]);
+    const [isTrying, setIsTrying] = useState(() => isWorthAnother(error));
+    // The layout is gone, and with it the class that says whether it is dark
+    const [ground] = useState(() => (typeof document !== 'undefined' && !document.documentElement.classList.contains('dark') && isTrying ? '#faf8f6' : '#050508'));
+    useEffect(() => {
+        noteError(error);
+        if (isTrying && !startPageOver()) setIsTrying(false);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [error]);
 
+    const style = Object.fromEntries(PLAIN.split(';').map(rule => rule.split(':')).map(([name, value]) => [name.replace(/-./g, m => m[1].toUpperCase()), value]));
+    if (isTrying) Object.assign(style, { background: ground, padding: 0 });
     return (
         <html lang="en">
-            <body style={{ margin: 0, minHeight: '100dvh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 28, padding: 24, boxSizing: 'border-box', background: '#050508', color: '#fff', fontFamily: 'system-ui, sans-serif', textAlign: 'center' }}>
+            <body style={{ margin: 0 }}>
                 <title>PlannrAI</title>
-                <div aria-hidden="true" style={{ width: 80, height: 80, borderRadius: '50%', background: 'radial-gradient(circle at 40% 38%, #7c3aed, #4c1d95 52%, #2e1065)', boxShadow: '0 0 60px #7c3aed88', display: 'grid', placeItems: 'center' }}>
-                    <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="#fff" strokeWidth="1.5" strokeLinejoin="round">
-                        <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z" />
-                    </svg>
-                </div>
-                <h1 style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>Something went wrong.</h1>
-                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 12 }}>
-                    <button type="button" onClick={() => location.reload()} style={{ ...ACTION, background: '#7c3aed' }}>Try again</button>
-                    <a href="/app" style={ACTION}>Go to Home</a>
-                </div>
+                <div style={style} dangerouslySetInnerHTML={{ __html: isTrying ? plainLogo('clamp(84px, (100vw - 767px) * 999, 140px)') : PLAIN_MESSAGE }} />
             </body>
         </html>
     );

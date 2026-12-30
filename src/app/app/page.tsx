@@ -61,7 +61,6 @@ export default function HomePage() {
 
     const fetchHomeData = async () => {
         try {
-            const { format } = await import('date-fns');
             const today = format(new Date(), 'yyyy-MM-dd');
             const timestamp = Date.now();
             const [summaryData, stateData, proactiveData] = await Promise.all([

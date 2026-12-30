@@ -1,61 +1,26 @@
 'use client';
 
 import React from 'react';
-import { AlertCircle, RefreshCw } from 'lucide-react';
-import { GlassCard } from '@/components/ui/glass-card';
-import { GlassButton } from '@/components/ui/glass-button';
+import { BrokenPage } from '@/components/brand/broken-page';
 
 interface Props {
   children: React.ReactNode;
 }
 
 interface State {
-  hasError: boolean;
+  error: Error | null;
 }
 
+/** Around the whole app: something outside the open page broke, like the menu. */
 export class ErrorBoundary extends React.Component<Props, State> {
-  constructor(props: Props) {
-    super(props);
-    this.state = { hasError: false };
-  }
+  state: State = { error: null };
 
-  static getDerivedStateFromError(): State {
-    return { hasError: true };
-  }
-
-  componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    console.error('Uncaught error:', error, errorInfo);
+  static getDerivedStateFromError(error: Error): State {
+    return { error };
   }
 
   render() {
-    if (this.state.hasError) {
-      return (
-        <div className="flex h-full w-full items-center justify-center p-4">
-          <GlassCard padding="lg" className="max-w-md w-full text-center space-y-4">
-            <div className="w-16 h-16 mx-auto bg-red-500/10 rounded-full flex items-center justify-center text-red-500 mb-4">
-              <AlertCircle className="w-8 h-8" />
-            </div>
-            <h2 className="text-xl font-bold text-[var(--text-primary)]">Something went wrong</h2>
-            <p className="text-sm text-[var(--text-secondary)]">
-              An unexpected error occurred in the app.
-            </p>
-            <div className="pt-4">
-              <GlassButton
-                variant="primary"
-                onClick={() => {
-                  this.setState({ hasError: false });
-                  window.location.reload();
-                }}
-                className="w-full justify-center"
-              >
-                <RefreshCw className="w-4 h-4 mr-2" /> Reload Page
-              </GlassButton>
-            </div>
-          </GlassCard>
-        </div>
-      );
-    }
-
+    if (this.state.error) return <BrokenPage error={this.state.error} className="min-h-visible bg-[var(--color-bg-primary)]" />;
     return this.props.children;
   }
 }

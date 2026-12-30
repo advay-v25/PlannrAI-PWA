@@ -6,6 +6,7 @@ import { ApiDiagnostics } from "@/components/debug/api-diagnostics";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { ThemeProvider } from "@/components/theme-provider";
 import { LogoLayer } from "@/components/brand/logo-layer";
+import { EARLY } from "@/lib/broken-load";
 import { SITE_URL, TAGLINE } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -46,6 +47,7 @@ export default function RootLayout({
   return (
     <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: EARLY }} />
         <link rel="icon" href="/favicon.ico" sizes="any" />
         <link rel="apple-touch-icon" href="/icons/icon-192.png" />
         <script

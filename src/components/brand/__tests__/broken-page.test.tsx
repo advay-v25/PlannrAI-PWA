@@ -25,7 +25,7 @@ describe('a page that broke, and one that is not there (Prompt 91 §7)', () => {
 
     it('what is around the app does not show the message either', () => {
         const boundary = new ErrorBoundary({ children: null });
-        boundary.state = ErrorBoundary.getDerivedStateFromError();
+        boundary.state = ErrorBoundary.getDerivedStateFromError(error);
         const html = renderToString(<>{boundary.render()}</>);
         expect(html).toContain('Something went wrong');
         expect(html).not.toContain('schedule_blocks');

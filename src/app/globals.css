@@ -520,6 +520,9 @@ body::before {
 .logo-note { position: absolute; top: calc(50% + 100px); inset-inline: 16px; display: flex; justify-content: center; }
 /* From the home screen the front page only leads on to the app */
 .to-the-app .logo-layer { display: block; }
+/* The page before this one left with the logo on the screen */
+.from-logo .logo-layer { display: block; }
+.from-logo .logo-breath { animation: logo-breath 1.3s ease-in-out infinite; }
 /* While a part of a page flies, it is not worked out anew for every picture */
 .is-flying { will-change: transform, opacity; box-shadow: none !important; transition: none !important; }
 .is-flying,

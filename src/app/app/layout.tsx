@@ -29,8 +29,8 @@ import { useHasMouse } from '@/hooks/use-has-mouse';
 import { enterApp } from '@/lib/logo-journey';
 import { PRO_ENABLED } from '@/lib/featureFlags';
 
-/** Only for a computer, so a phone does not load it. */
-const MenuPreview = dynamic(() => import('@/components/navigation/menu-preview').then(m => m.MenuPreview), { ssr: false });
+/** Only for a computer, so a phone does not load it. If it does not come there are no previews, and that is all. */
+const MenuPreview = dynamic(() => import('@/components/navigation/menu-preview').then(m => m.MenuPreview, () => () => null), { ssr: false });
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
