@@ -14,6 +14,16 @@ interface SelectContextValue {
     registerOption: (value: string, label: string) => void;
 }
 
+/** Which choice the keys go to: up, down, first and last. Null when the key is for something else. */
+export function choiceAfter(key: string, at: number, count: number): number | null {
+    if (count === 0) return null;
+    if (key === 'ArrowDown') return Math.min(at + 1, count - 1);
+    if (key === 'ArrowUp') return Math.max(at - 1, 0);
+    if (key === 'Home') return 0;
+    if (key === 'End') return count - 1;
+    return null;
+}
+
 const SelectContext = React.createContext<SelectContextValue | null>(null);
 
 export const Select = ({ value, onValueChange, children }: { value?: string, onValueChange?: (val: string) => void, children: React.ReactNode }) => {
@@ -39,7 +49,14 @@ export const SelectTrigger = React.forwardRef<HTMLButtonElement, React.ButtonHTM
         <button
             ref={ref}
             type="button"
+            aria-haspopup="listbox"
+            aria-expanded={!!context?.open}
             onClick={() => context?.setOpen(!context.open)}
+            onKeyDown={e => {
+                if (context?.open || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+                e.preventDefault();
+                context?.setOpen(true);
+            }}
             className={cn(
                 "flex h-10 w-full items-center justify-between rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg)] px-3 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary-muted)] transition-all",
                 context?.open ? "border-[var(--glass-border-hover)] bg-[var(--glass-bg-hover)]" : "",
@@ -67,7 +84,40 @@ SelectValue.displayName = "SelectValue";
 
 export const SelectContent = ({ children, className }: { children: React.ReactNode, className?: string }) => {
     const context = React.useContext(SelectContext);
-    
+    const isOpen = !!context?.open;
+    const list = React.useRef<HTMLDivElement>(null);
+    const choices = () => Array.from(list.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? []);
+
+    // The keys go to the list while it is open, starting at what is chosen now
+    React.useEffect(() => {
+        if (!isOpen) return;
+        const all = choices();
+        (all.find(e => e.getAttribute('aria-selected') === 'true') ?? all[0])?.focus({ preventScroll: true });
+    }, [isOpen]);
+
+    const close = () => {
+        context?.setOpen(false);
+        list.current?.parentElement?.querySelector<HTMLElement>('[aria-haspopup="listbox"]')?.focus({ preventScroll: true });
+    };
+
+    const onKeyDown = (e: React.KeyboardEvent) => {
+        const all = choices();
+        const at = all.indexOf(document.activeElement as HTMLElement);
+        const next = choiceAfter(e.key, at, all.length);
+        if (next !== null) all[next].focus();
+        else if ((e.key === 'Enter' || e.key === ' ') && at >= 0) {
+            all[at].click();
+            close();
+        } else if (e.key === 'Escape') {
+            e.stopPropagation();
+            close();
+        } else {
+            if (e.key === 'Tab') context?.setOpen(false);
+            return;
+        }
+        e.preventDefault();
+    };
+
     React.useEffect(() => {
         const handleClickOutside = () => context?.setOpen(false);
         if (context?.open) {
@@ -85,6 +135,9 @@ export const SelectContent = ({ children, className }: { children: React.ReactNo
             <AnimatePresence>
                 {context?.open && (
                     <motion.div
+                        ref={list}
+                        role="listbox"
+                        onKeyDown={onKeyDown}
                         initial={{ opacity: 0, y: -10, scale: 0.95 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: -10, scale: 0.95 }}
@@ -120,6 +173,9 @@ export const SelectItem = React.forwardRef<HTMLDivElement, React.HTMLAttributes<
     return (
         <div
             ref={ref}
+            role="option"
+            aria-selected={isSelected}
+            tabIndex={-1}
             onClick={() => {
                 context?.onValueChange?.(value);
                 context?.setOpen(false);

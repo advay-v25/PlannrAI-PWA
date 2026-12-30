@@ -140,8 +140,8 @@ export default function SettingsPage() {
                 dispatchAppEvent({ type: 'calendar-refresh' });
             }
         } catch {
+            // What was chosen stays on the screen, next to the bar that can save it again
             toast.error('Failed to save settings');
-            loadSettings();
         } finally {
             setIsSaving(false);
         }
