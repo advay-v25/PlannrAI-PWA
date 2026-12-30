@@ -1062,3 +1062,89 @@ About 80 real calls were made for this prompt, some 30 of them to Groq, spread o
 - `ai/translate`, `ai/intake`, `intent`, `routines/generate` and `goals/decompose` are not used by any page. They use the list too.
 
 `npm test`: 1751 passed. `tsc --noEmit`: clean. Production build: ok, in a copy.
+
+## 29. Donna understands what is written
+
+Prompt 99, 30 Dec 2026. Commits: `cb5f0a0` (sections 1 and 2), `3c8f4fd` (3), `f521850`, `f3fa398`, `8ee85cc`, `73c1fd6`, `81e65a8`, `962db4d`, `b3d8ac4`, `35bd3ce` (4), `9cc539c`, `44838b3` (5).
+
+### What was wrong
+
+- Pieces of words decided what a message was, before anybody read all of it.
+- Two calls in a row, with about 12,000 tokens of instructions and calendar, made her slow and vague. It is one call now, with about 2,800.
+- What the model wanted to change counted for more than what the user had written.
+
+### The exam: `npm run coach-exam`
+
+64 messages and 13 conversations with the real AI, an invented student and the fake database.
+
+| Run | Messages | Conversations | Wrong changes | Calls |
+|---|---|---|---|---|
+| All services, first full run | 62 of 64 | 7 of 11 | 3 | 118 |
+| Without Google, messages only | 57 of 64 | not run | 0 | 56 |
+| All services, last full run | 62 of 64 | 12 of 13 | 0 | 131 |
+
+- After the last full run the three that were wrong, and five more conversations that a repair touched, were asked again: all right. **There was no complete run after the last two repairs.** The same message can get another answer the next time.
+- Without Google these were wrong: "gym at 6 instead", "i called the dentist", "what do i have left today", "whats tomorrow like", "when is gym after today", "whats on my list", "aaj gym nahi jaunga yaar". Three of them are now answered by the code, without an AI.
+- Three examples in the instructions are also in the exam, word for word or nearly: "my friend moved to delhi", "gym was too easy today", and the weather. Those say little about how well she understands.
+- I changed two checks of the exam: "nice, what time is it" became "nice, when does it start", because it could mean the clock; and "schedule" counts in the answer to "what can you do".
+- The checks are looser than a person. Reading all the answers showed two mistakes they had passed or not named: a second Chemistry instead of a moved one, and "yes cancel it" taken for a no. Both are repaired.
+
+### In the browser
+
+Production build, made-up backend, real AI: ten messages at 1280 and ten at 390, answers in 0.1 to 3.4 seconds. This found what the exam had not:
+
+- "ok good night" was a yes to her last question, and moved a block.
+- "actually no, tomorrow" and "no wait 6" asked "Should I?" again.
+- With the first service slow, an answer took 10 seconds. Another service now steps in after 3, so it is about 3.4.
+- With every service off: the honest sentence at once, adding and moving still works, and Send again gets a real answer when they are back.
+
+Pictures: `prompt-queue/reference/check/99-1` to `99-4`.
+
+### Tests
+
+Removed: `intent-classifier.test.ts`, with the code it tested. Changed because there is one call instead of two, or because the wording is new: `coach-ask-or-act`, `coach-called-by-name`, `coach-day-chat`, `coach-name-saving`, `coach-no-ai`, `coach-review-fixes`, `coach-second-one`, `coach-thanks-and-next`, `coach-whole-message`, `wording-and-weigh`, `unified-client`. New: `coach-one-answer`, `ask-ai`, `no-ai`.
+
+### Good to know
+
+- About 650 real calls for this prompt, all with made-up data. That is a lot for free plans: the limits of today may be used up.
+- Not good yet: she sometimes offers to remove something when you only tell her about a visit. She asks first, and changes nothing without a yes.
+
+## 30. The API and safety
+
+Prompt 100, 30 Dec 2026. Commits: `cda025f` (1), `8fd7909` (2), `f31f71d` (3.6), `038d48c` (3), `f4acea5` (4), `3d00734` (5), `df22aac` (6), `6eee63f` (7), `e2d811b` (8), `f87dec0` (9).
+
+### What is different
+
+1. **Sign-in.** A short outage no longer signs anybody out or sends them through the first setup again. A renewed session goes along with a redirect.
+2. **Notifications** stop with the person who signs out, go only to real push services, and only the schedule can send them.
+3. **API.** Only our own addresses, not every `vercel.app`. The size is counted while a body comes in. Settings are checked. No database texts in answers. 29 routes that nothing called are gone.
+4. **Limits.** All AI of one person together: 20 a minute, 300 a day. Sign-in has limits for a network and for an address. A counter that hangs no longer holds up the app.
+5. **Database.** A migration, not applied: `20261230000000_close_open_doors.sql`.
+6. **Security log.** It is really written now, and only what matters. It needs `AUDIT_LOG_ENABLED=true`. Sign-ins with a password go straight to Supabase and are not in it.
+7. **Export** is saved as a file, and says why when it cannot.
+8. **Time.** The day and the week are where the user lives, not in India for everybody.
+9. **Next.js 16.5.3** instead of 16.2.6, with `eslint-config-next`, all of Tiptap, and what `npm audit` could repair within the same major version. Production packages with a known hole: 53 before, one of them critical, 5 now.
+
+### Checked
+
+- In the browser against a made-up backend: profile unreadable, Supabase away, an expired session with a redirect, a foreign address, 5 MB in pieces, every page with the content security policy on, Google sign-in up to the point where it leaves, export in Chromium and in WebKit as an iPhone.
+- On the old and the new Next.js: the first button with 13 kinds of failure at 1280 and 390, the menu previews, a note with a table.
+
+### What the update would have broken
+
+- **Saving any setting.** The new `zod` calls a field of unknown type required. One word in `settings-schema.ts` solves it.
+- **The first button**, when everything fetched ahead was cut off half way: it stayed on the logo until "Try again". If the page is not there after 4 seconds and the server answers, it is now loaded anew by itself. There is no unit test for this, only the browser check.
+
+### Left
+
+- **`npm audit` still lists** `domutils`, `htmlparser2` and `sanitize-html` (one hole; the repair needs Node 22.12, this computer has 20), and `glob` with `minimatch` (needs a new major version; nothing in `src` uses `glob`, so it can probably be removed).
+- **The migration was never run**, not even in a test: there is no Postgres here.
+- The packages were installed and tested in a copy. `node_modules` in this folder is still the old one, because the app was running from it. `npm install` brings the new ones.
+- `habit-stacks/assist`, `generate` and `save` have no page any more. They stay until Aarav decides about habit stacks.
+- About 60 other files were already unused before this prompt.
+- In Next.js 16 `middleware.ts` is called `proxy.ts`. The old name works and gives a warning.
+- On a slow computer the preview in the menu sometimes does not come when the mouse is there a second after loading. The same in both versions.
+
+Removed routes; reverting `f31f71d` brings them back: `ai/intake`, `ai/morning-briefing`, `ai/optimize-habits`, `ai/suggest-goals`, `ai/translate`, `analytics/overview`, `behavior/log`, `calendar/add-block`, `calendar/anchors`, `calendar/conflicts`, `calendar/conflicts/resolve`, `calendar/resolve-conflict`, `calendar/update-block`, `goals/auto-schedule`, `goals/check-conflicts`, `goals/decompose`, `goals/execute`, `goals/generate-strategy`, `habit-stack`, `habit-stack/[id]/toggle`, `habit-stacks/[id]/complete`, `home/reality-intake`, `intent`, `routines/apply-to-calendar`, `routines/generate`, `schedule/sync`, `schedule/undo`, `settings/apply`, `settings/preview-regenerate`.
+
+`npm test`: 1921 passed, with the old and with the new packages. `tsc --noEmit`: clean. Production build with the new packages: ok, in a copy.
