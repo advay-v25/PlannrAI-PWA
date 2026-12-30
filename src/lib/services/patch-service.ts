@@ -3,7 +3,7 @@ import { SupabaseClient } from '@supabase/supabase-js';
 import sanitizeHtml from 'sanitize-html';
 import { CalendarEngine } from '@/lib/calendar/calendar-engine';
 import { buildCalendarContext } from '@/lib/calendar/context-builder';
-import { generateWeekPlan } from '@/lib/calendar/ai/plan-week';
+import { generateWeekPlan, shortfallsOf } from '@/lib/calendar/ai/plan-week';
 import { isStillWanted, metaWhenRescheduled } from '@/lib/calendar/rescheduled';
 import { writeWeek } from './week-writer';
 import { copyWeekForward, BIO_TYPES } from './week-copy';
@@ -1842,6 +1842,7 @@ export class PatchService {
                     blocks_cleared: write.removed,
                     blocks_skipped: write.skipped,
                     blocks_failed: write.failed,
+                    goal_shortfalls: shortfallsOf(newPlan),
                 };
             }
 
@@ -1990,16 +1991,7 @@ export class PatchService {
                 // §5: sometimes the week genuinely cannot hold the goals. Say
                 // which goal, how many minutes and why, rather than handing over
                 // a calendar with silent gaps.
-                const shortfalls = (path === 'full_generation' ? (generated.stats.goal_placements || []) : [])
-                    .filter((p) => !p.already_met && p.placed_mins < p.target_mins)
-                    .map((p) => ({
-                        goal_id: p.goal_id,
-                        title: p.title,
-                        target_mins: p.target_mins,
-                        placed_mins: p.placed_mins,
-                        short_by_mins: p.target_mins - p.placed_mins,
-                        reason: p.skipped_reason || 'no window could hold it',
-                    }));
+                const shortfalls = path === 'full_generation' ? shortfallsOf(generated) : [];
                 for (const sf of shortfalls) {
                     console.warn(
                         `[PatchService] ${tagOf(sf)} is ${sf.short_by_mins}m short next week ` +

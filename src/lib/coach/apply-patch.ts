@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { isImmutableTarget } from '@/lib/coach/block-resolver';
 import { PatchService } from '@/lib/services/patch-service';
 import { getUserToday } from '@/lib/timezone';
-import { noRoomNote } from '@/lib/calendar/rescheduled';
+import { heldUpNote, noRoomNote } from '@/lib/calendar/no-room';
 import type { ChangeRecord } from './wording';
 
 export type ApplyResult =
@@ -51,7 +51,10 @@ export async function applyCoachPatch(userId: string, patch: any, supabase: Supa
             .filter(Boolean),
         applied: result.changes,
         errors: result.errors || [],
-        note: noRoomNote((result.op_results || []).flatMap((r: any) => r.data?.blocks_skipped || [])),
+        note: [
+            noRoomNote((result.op_results || []).flatMap((r: any) => r.data?.blocks_skipped || [])),
+            heldUpNote((result.op_results || []).flatMap((r: any) => r.data?.goal_shortfalls || [])),
+        ].filter(Boolean).join(' ') || null,
     };
 }
 

@@ -115,11 +115,34 @@ describe.each(PATHS)('%s', (_name, run, kind) => {
             expect(now[0].date >= MON && now[0].date <= SUN).toBe(true);
         }
         expect(overlapping()).toEqual([]);
-        expect(JSON.stringify(note ?? '')).not.toContain('no room left');
+        expect(JSON.stringify(note ?? '')).not.toMatch(/no.room/);
 
         await takeBack();
         expect(rows()).toEqual(before);
     });
+});
+
+/** Prompt 97: a locked block stays, and everything is planned around it. */
+describe.each(PATHS)('%s, with something locked every evening', (_name, run, kind) => {
+    it('leaves it where it is, puts nothing on it, and loses nothing', async () => {
+        const choir = ['21', '22', '23', '24', '25', '26', '27'].map(d => block('Choir', `2026-12-${d}`, '18:30', '20:30', { is_locked: true, block_type: 'flex' }));
+        setup(`${MON}T10:05`, [...(kind === 'week' ? lastWeek() : []), ...structuredClone(choir)]);
+        const { note } = await run();
+        expect(rows().filter((b: any) => b.title === 'Choir')).toEqual(choir);
+        expect(overlapping()).toEqual([]);
+        const lost = Array.isArray(note) ? note.filter(s => !['there', 'over', 'night'].includes(s.code)) : note;
+        expect(lost ?? []).toEqual([]);
+        const errors = (console.error as jest.Mock).mock.calls.map(c => String(c[0]));
+        expect(errors.filter(e => e.includes('PLANNER BUG'))).toEqual([]);
+    });
+});
+
+it('Donna moves a locked block when she is asked to move that very one', async () => {
+    const choir = block('Choir', TUE, '18:30', '20:30', { is_locked: true, block_type: 'flex' });
+    setup(`${MON}T10:05`, [choir]);
+    const res = await applyCoachPatch(user, { operations: [{ type: 'move_block', block_id: choir.id, new_date: TUE, new_start: '16:00', new_end: '18:00' }] }, supabase);
+    expect(res).toMatchObject({ ok: true });
+    expect(rows().map(line)).toEqual([`Choir ${TUE} 16:00-18:00`]);
 });
 
 it.each([['keeps its place', '21:15', true], ['has to move', '08:00', false]])('a mark of its own comes back with undo when it %s', async (_name, start, stays) => {
@@ -139,7 +162,7 @@ it('Donna says what no longer fitted', async () => {
     setup(`${MON}T22:40`, [moved('Gym', TUE, '09:00', '10:00'), ...full]);
     const before = rows();
     const { note, undo: takeBack } = await donna('replan_week')();
-    expect(note).toBe('There was no room left for Gym.');
+    expect(note).toMatch(/^There was no room for (Reading|Gym) on \d days, .*Gym on /);
     await takeBack();
     expect(rows()).toEqual(before);
 });
@@ -149,7 +172,7 @@ it('one body block a day: when only today is planned again and Gym is in it, the
     const before = rows();
     const { note, undo: takeBack } = await donna('replan_day')();
     expect(rows().filter((b: any) => b.title === 'Gym')).toHaveLength(1);
-    expect(note).toBe('There was no room left for Gym.');
+    expect(note).toBe('There was no room for Gym on Monday.');
     await takeBack();
     expect(rows()).toEqual(before);
 });

@@ -11,7 +11,7 @@ import { useToast } from '@/components/ui/toast';
 import { useAppEvent } from '@/lib/events';
 import { weekOf } from '@/lib/calendar/days';
 import { markAfterMove } from '@/lib/calendar/moved-block';
-import { noRoomNote } from '@/lib/calendar/rescheduled';
+import { noRoomNote } from '@/lib/calendar/no-room';
 
 export type ViewMode = 'grid' | 'agenda';
 
@@ -501,7 +501,8 @@ export function useCalendar(initialDate: Date = new Date()) {
             const noRoom = noRoomNote(result.skipped);
             const also = noRoom ? ` ${noRoom}` : '';
             if (failed > 0) showToast(`Plan applied, but ${failed} block${failed === 1 ? '' : 's'} could not be saved.${also}`, 'error', noRoom ? 8000 : undefined);
-            else showToast(`✅ Plan applied! ${total} blocks created.${also}`, 'success', noRoom ? 8000 : undefined);
+            else if (noRoom) showToast(`Plan applied.${also}`, 'success', 8000);
+            else showToast(`✅ Plan applied! ${total} blocks created.`, 'success');
         } catch (e: any) {
             showToast(e?.message || "Failed to apply option", "error");
             throw e;

@@ -1,0 +1,107 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { resolveDaySettings } from '@/lib/calendar/day-settings';
+import { isForGoal } from '@/lib/calendar/locked';
+import { resolvedAnchorRanges, toHHMM } from '@/lib/calendar/travel';
+import { BIO_MAX_DRIFT_MINS, BODY_WIND_DOWN_GAP_MINS } from '@/lib/calendar/ai/plan-week';
+import { importanceRank, type HasImportance } from '@/lib/goals/importance';
+import type { BlockDraft } from './week-writer';
+
+export interface PlannedGoal extends HasImportance { id: string; title: string; minutes_per_day?: number | null; days_per_week?: number | null; pillar?: string | null }
+/** What is read of a block that is on the calendar, or about to be. */
+export type OnTheDay = Pick<BlockDraft, 'date' | 'start_time' | 'end_time' | 'title' | 'block_type' | 'goal_id' | 'pillar'>;
+
+/** The planner's own numbers: between a commitment and the next thing, after a meal, and for a light weekend. */
+const AROUND_COMMITMENT = 15;
+const AFTER_MEAL_FOR_BODY = 60;
+const LIGHT_WEEKEND_ENDS = 16 * 60;
+
+const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+const endOf = (b: { start_time: string; end_time: string }) => (minutesOf(b.end_time) <= minutesOf(b.start_time) ? 1440 : minutesOf(b.end_time));
+const weekdayOf = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
+const isWeekend = (date: string) => [0, 6].includes(weekdayOf(date));
+const daysApart = (a: string, b: string) => (Date.parse(a) - Date.parse(b)) / 86400000;
+
+export function isBody(b: Pick<OnTheDay, 'title' | 'block_type' | 'goal_id' | 'pillar'>, goals: PlannedGoal[]): boolean {
+    const goal = goals.find(g => isForGoal(b, g));
+    return goal ? goal.pillar === 'body' : b.block_type === 'goal' && b.pillar === 'body';
+}
+
+/**
+ * A goal whose time was taken after the plan was made gets another free place: on the same day,
+ * else as near to it as there is one. The rules are the planner's: awake and before winding down,
+ * its buffer, the minutes per day of a goal, one body block a day, and no weekend the plan leaves free.
+ * A meal stays on its day, and near its time.
+ * Adds what it finds to `onTheWeek`, and gives back what has a place now.
+ */
+export async function findOtherPlaces<B extends BlockDraft>(
+    supabase: SupabaseClient, userId: string, homeless: B[], onTheWeek: OnTheDay[],
+    { goals, days, now, weekends }: { goals: PlannedGoal[]; days: string[]; now: { date: string; time: string }; weekends: boolean }
+): Promise<Map<B, B>> {
+    const found = new Map<B, B>();
+    const [profile, prefs, commitments] = await Promise.all([
+        supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
+        supabase.from('profile_preferences').select('*').eq('user_id', userId).maybeSingle(),
+        supabase.from('commitments').select('*').eq('user_id', userId).eq('is_active', true),
+    ]);
+    const failed = profile.error || prefs.error || commitments.error;
+    if (failed) {
+        console.error(`[WeekWriter] Could not look for another place: ${failed.message}`);
+        return found;
+    }
+    const settings = resolveDaySettings(profile.data, prefs.data);
+    const wake = minutesOf(settings.sleep_end);
+    const windDown = (minutesOf(settings.sleep_start) - settings.wind_down_mins + 1440) % 1440;
+    const evening = windDown > wake ? windDown : 1439;
+
+    const placeOn = (date: string, block: B, goal?: PlannedGoal): number | null => {
+        const length = endOf(block) - minutesOf(block.start_time);
+        const today = onTheWeek.filter(b => b.date === date);
+        const planned = goal ? today.filter(b => isForGoal(b, goal)).reduce((sum, b) => sum + endOf(b) - minutesOf(b.start_time), 0) : 0;
+        if (goal && planned + length > (goal.minutes_per_day || 60)) return null;
+        const body = isBody(block, goals);
+        if (body && today.some(b => isBody(b, goals))) return null;
+
+        const fixed = (commitments.data || []).filter((c: any) => !c.days_of_week || c.days_of_week.map(Number).includes(weekdayOf(date)));
+        const buffer = settings.default_buffer_duration;
+        const busy = [
+            ...resolvedAnchorRanges(fixed, { wakeTime: settings.sleep_end, sleepStart: settings.sleep_start })
+                .map(r => ({ start: r.start - AROUND_COMMITMENT, end: r.end + AROUND_COMMITMENT })),
+            ...today.map(b => ({
+                start: minutesOf(b.start_time) - buffer,
+                end: endOf(b) + (body && b.block_type === 'meal' ? AFTER_MEAL_FOR_BODY : buffer),
+            })),
+        ];
+        const lightDay = isWeekend(date) && settings.weekend_intensity === 'light';
+        const until = (lightDay ? Math.min(LIGHT_WEEKEND_ENDS, evening) : evening) - (body ? BODY_WIND_DOWN_GAP_MINS : 0);
+        const from = date === now.date ? Math.max(wake, minutesOf(now.time) + 1) : wake;
+        const wanted = minutesOf(block.start_time);
+        let best: number | null = null;
+        for (let start = Math.ceil(from / 15) * 15; start + length <= until; start += 15) {
+            if (!goal && Math.abs(start - wanted) > BIO_MAX_DRIFT_MINS) continue;
+            if (busy.some(b => b.start < start + length && b.end > start)) continue;
+            if (best === null || Math.abs(start - wanted) <= Math.abs(best - wanted)) best = start;
+        }
+        return best;
+    };
+
+    const goalOf = (b: B) => goals.find(g => g.id === b.goal_id);
+    // The ones with the fewest places first, as the planner does
+    const inOrder = [...homeless].sort((a, b) => Number(b.block_type === 'meal') - Number(a.block_type === 'meal') || Number(isBody(b, goals)) - Number(isBody(a, goals))
+        || importanceRank(goalOf(a)) - importanceRank(goalOf(b)) || a.date.localeCompare(b.date));
+    for (const block of inOrder) {
+        const goal = goalOf(block);
+        if (!goal && block.block_type !== 'meal') continue;
+        const nearest = days
+            .filter(date => (goal || date === block.date) && date >= now.date && (date === block.date || weekends || !isWeekend(date)))
+            .sort((a, b) => Math.abs(daysApart(a, block.date)) - Math.abs(daysApart(b, block.date)) || b.localeCompare(a));
+        for (const date of nearest) {
+            const start = placeOn(date, block, goal);
+            if (start === null) continue;
+            const placed = { ...block, date, start_time: toHHMM(start), end_time: toHHMM(start + endOf(block) - minutesOf(block.start_time)) };
+            onTheWeek.push(placed);
+            found.set(block, placed);
+            break;
+        }
+    }
+    return found;
+}

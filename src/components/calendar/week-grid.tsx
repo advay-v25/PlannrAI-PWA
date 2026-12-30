@@ -5,6 +5,7 @@ import { format, addDays, startOfWeek, isSameDay, differenceInCalendarDays, diff
 import { DndContext, rectIntersection, useDraggable, useDroppable, DragEndEvent, type DragStartEvent, useSensor, useSensors, MouseSensor, TouchSensor, type ClientRect, type CollisionDetection } from '@dnd-kit/core';
 import { PriorityMark } from '@/components/goals/priority-blocks';
 import { importanceOf } from '@/lib/goals/importance';
+import { isLocked } from '@/lib/calendar/locked';
 import { cn } from '@/lib/utils';
 import type { LoadPhase } from '@/lib/loading';
 import { skeletonLook, Still } from '@/components/ui/handoff';
@@ -65,7 +66,7 @@ const STAND_INS = [[0.5, 1], [2, 1.5], [4.5, 1], [6.5, 1], [8, 1.5], [10, 0.5], 
  * everything else legible.
  */
 function isFixedScaffolding(b: any): boolean {
-    if (b.status === 'done') return true;
+    if (b.status === 'done' || isLocked(b)) return true;
     return ['anchor', 'meal', 'sleep', 'wind_down', 'routine'].includes(b.block_type);
 }
 

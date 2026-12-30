@@ -1,6 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { markAfterMove } from '@/lib/calendar/moved-block';
-import { NO_ROOM } from '@/lib/calendar/rescheduled';
 import { loadCalendarDays } from '@/lib/coach/free-time';
 import { mostImportantFirst, planMoves, type MissedBlock } from '@/lib/coach/reschedule-missed';
 import { addDaysIso, type WeekWriteResult } from './week-writer';
@@ -42,7 +41,7 @@ export async function placeRescheduled(
             if (error) throw new Error(`Could not remove what no longer fits: ${error.message}`);
             result.removed += left.length;
             for (const b of left) {
-                result.skipped.push({ title: b.title || b.context || 'a block', date: b.date, start_time: b.start_time, reason: NO_ROOM });
+                result.skipped.push({ title: b.title || b.context || 'a block', date: b.date, start_time: b.start_time, reason: 'no room left after planning the week', code: 'no_room' });
             }
         }
     } catch (e) {

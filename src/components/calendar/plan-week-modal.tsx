@@ -6,6 +6,7 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { LiquidGlassButton } from '@/components/ui/liquid-glass-button';
 import type { Patch } from '@/lib/ai/schemas';
+import { shortLine } from '@/lib/calendar/no-room';
 import {
     Calendar, Sparkles, X, Check, ArrowRight, Zap, Battery, Activity, AlertTriangle
 } from 'lucide-react';
@@ -342,16 +343,9 @@ export function PlanWeekModal({ onClose, onApply, planWeek, context, defaultAllo
                                                     </p>
                                                     <div className="space-y-0.5">
                                                         {Object.entries(opt.analysis.unscheduled).map(([goal, mins]) => (
-                                                            <div key={goal}>
-                                                                <p className="text-[10px] text-amber-800/80 dark:text-amber-200/70">
-                                                                    • {goal}: {mins}m unfilled
-                                                                </p>
-                                                                {opt.analysis?.unscheduled_reasons?.[goal]?.length ? (
-                                                                    <p className="text-[9px] leading-snug pl-2.5 text-amber-800/55 dark:text-amber-200/45">
-                                                                        {opt.analysis.unscheduled_reasons[goal].join(' · ')}
-                                                                    </p>
-                                                                ) : null}
-                                                            </div>
+                                                            <p key={goal} className="text-[10px] leading-snug text-amber-800 dark:text-amber-200/70">
+                                                                {shortLine(goal, mins, opt.analysis?.unscheduled_reasons?.[goal])}
+                                                            </p>
                                                         ))}
                                                     </div>
                                                 </div>

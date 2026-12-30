@@ -14,6 +14,7 @@
  * - Mind/craft goals may have multiple blocks on the same day; body goals may not
  */
 
+import { isForGoal, isLocked } from '@/lib/calendar/locked';
 import type { CalendarContext, ScheduleBlock } from '@/lib/calendar/context-builder';
 import { mergeIntervals, occupiedRanges } from '@/lib/calendar/travel';
 
@@ -190,9 +191,9 @@ function buildAllocator(context: CalendarContext, date: string, extraBlocked: In
     return alloc;
 }
 
-function scheduledMinutesForGoal(blocks: ScheduleBlock[], goalId: string): number {
+function scheduledMinutesForGoal(blocks: ScheduleBlock[], goal: { id: string; title: string }): number {
     return blocks
-        .filter(b => b.goal_id === goalId)
+        .filter(b => b.goal_id === goal.id || (isLocked(b) && isForGoal(b, goal)))
         .reduce((sum, b) => sum + Math.max(0, timeToMinutes(b.end_time) - timeToMinutes(b.start_time)), 0);
 }
 
@@ -231,14 +232,14 @@ function fillGoalsToDailyTarget(
         .sort((a, b) => (b.importance || 5) - (a.importance || 5));
 
     let bodyPlacedThisRun = dayBlocks.some(b => {
-        const g = context.goals.find(gg => gg.id === b.goal_id);
+        const g = context.goals.find(gg => gg.id === b.goal_id || (isLocked(b) && isForGoal(b, gg)));
         return (b.pillar || g?.pillar || '').toLowerCase() === 'body';
     });
 
     for (const goal of goals) {
         const target = goal.minutes_per_day || 60;
         // Never exceed the goal's daily allowance — chunks are capped at `remaining`
-        let remaining = target - scheduledMinutesForGoal(dayBlocks, goal.id);
+        let remaining = target - scheduledMinutesForGoal(dayBlocks, goal);
         if (remaining < 30) continue;
 
         const isBody = (goal.pillar || '').toLowerCase() === 'body';
