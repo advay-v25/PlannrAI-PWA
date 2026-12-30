@@ -1,4 +1,5 @@
 import { hhmm, timeAndDay } from '@/lib/coach/wording';
+import { sameTitle } from './which';
 
 const MAX_LISTED_BLOCKS = 5;
 
@@ -7,9 +8,12 @@ export function describeWhichBlock(candidates: any[], today: string): string {
     if (candidates.length === 0) return 'Which one do you mean?';
     if (candidates.length === 1) return `Do you mean ${candidates[0].title || candidates[0].context}, ${timeAndDay(candidates[0].date, candidates[0].start_time, today)}?`;
     const spansDays = new Set(candidates.map(b => b.date)).size > 1;
+    const at = (b: any) => (spansDays ? timeAndDay(b.date, b.start_time, today) : hhmm(b.start_time));
+    const or = (list: string[]) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} or ${list[list.length - 1]}` : list[0]);
+    if (candidates.every(b => sameTitle(b, candidates[0]))) return `Which ${(candidates[0].title || candidates[0].context).trim()}, the one at ${or(candidates.slice(0, MAX_LISTED_BLOCKS).map(at))}?`;
     const listed = candidates.slice(0, MAX_LISTED_BLOCKS).map(b =>
-        `${b.title || b.context} at ${spansDays ? timeAndDay(b.date, b.start_time, today) : hhmm(b.start_time)}`);
-    return `Which one, ${listed.length > 1 ? `${listed.slice(0, -1).join(', ')} or ${listed[listed.length - 1]}` : listed[0]}?`;
+        `${b.title || b.context} at ${at(b)}`);
+    return `Which one, ${or(listed)}?`;
 }
 
 /** Say which protected block the user pointed at, instead of moving the next-best one. */

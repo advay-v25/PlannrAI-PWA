@@ -134,12 +134,18 @@ describe('the next block', () => {
         expect(where(db, 'Gym')).toBe(`${TOMORROW} 08:00`);
     });
 
-    it.each(['cancel the next one tomorrow', 'cancel next Friday', 'cancel next week', 'cancel the next two blocks', 'cancel the next one after gym',
+    it.each(['cancel the next one tomorrow', 'cancel next Friday', 'cancel next week', 'cancel the next two blocks',
         "I'm behind on reading, cancel the next one"])('"%s" is about something else', async line => {
         const db = setup(day());
         await talk(db, line);
         expect(db.tables.schedule_blocks).toHaveLength(5);
         expect(callAI).toHaveBeenCalled();
+    });
+
+    it('"cancel the next one after gym" is Reading', async () => {
+        const db = setup(day());
+        await talk(db, 'cancel the next one after gym');
+        expect(db.tables.schedule_blocks.map((b: any) => b.title)).toEqual(['Physics', 'Lunch', 'Chess', 'Gym']);
     });
 
     it('"move gym to next Friday" is still about gym', async () => {

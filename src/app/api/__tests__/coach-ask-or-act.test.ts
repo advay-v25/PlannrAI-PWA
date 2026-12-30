@@ -200,7 +200,7 @@ describe('8c, 8d: act or ask', () => {
 
     it('will not cancel on a guess', async () => {
         const db = setup([block('Gym', '14:00', '15:00'), block('Gym', '18:00', '19:00', { id: 'Gym 2' })]);
-        expect(text(await talk(db, 'cancel gym'))).toBe('Which one, Gym at 14:00 or Gym at 18:00?');
+        expect(text(await talk(db, 'cancel gym'))).toBe('Which Gym, the one at 14:00 or 18:00?');
         expect(text(await talk(db, 'gym'))).toMatch(/can't tell which one/);
         expect(db.tables.schedule_blocks).toHaveLength(2);
         await talk(db, 'cancel gym', 'the 18:00 one');

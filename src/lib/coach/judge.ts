@@ -106,6 +106,8 @@ export function describePlan(ops: any[], ctx: Pick<CoachContext, 'schedule' | 'g
     return `I'd ${listNames(parts.length ? parts : ['change a few things'])}. Should I?`;
 }
 
+const CANNOT = /\b(?:(?:won['’]?t|can['’]?t|cannot|not able to|not going to) (?:make|do|be|get|go|come|attend)|i['’]?(?:ll| will) miss)\b/i;
+const TAKE_OFF = /\b(?:cancel\w*|delete|remove|drop|skip\w*|scrap|clear|get rid|off|ditch|any ?more|no longer|this week)\b/i;
 const CLAIMS_DONE = /^(?:done|moved|added|cancel+ed|deleted|removed|rescheduled|scheduled)\b|\bI(?:'ve|’ve| have| just)? (?:moved|added|cancel+ed|deleted|removed|rescheduled|scheduled|marked)\b/i;
 
 
@@ -276,9 +278,11 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
     let unsure = asksAdvice(text), open: CoachRequest | null = null;
     const several = reading.wants.length > 1;
     const titleOf = (w: Want): string => w.block?.title || w.block?.context || w.title || '';
-    for (const want of reading.wants) {
-        const title = titleOf(want);
-        const own = partFor(text, title, reading.wants.filter(w => w !== want && titleOf(w) !== title).map(titleOf));
+    for (const read of reading.wants) {
+        const title = titleOf(read);
+        const own = partFor(text, title, reading.wants.filter(w => w !== read && titleOf(w) !== title).map(titleOf));
+        // "I won't make it to the project": it needs another time, and nobody said that it can go
+        const want: Want = read.do === 'remove' && read.block && CANNOT.test(own) && !TAKE_OFF.test(own) ? { ...read, do: 'move', to: null } : read;
         if (want.do === 'add') {
             const request = asAddition(want, own, message, env, blocks, changed);
             if (!request) { unsure = true; continue; }

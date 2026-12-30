@@ -22,6 +22,7 @@ const SHORT: Array<[RegExp, string | ((...m: string[]) => string)]> = [
     [new RegExp(`\\bquarter past ${NUMBER}\\b`, 'gi'), (_, h) => `${digits(h)}:15`],
     [new RegExp(`\\bquarter to ${NUMBER}\\b`, 'gi'), (_, h) => `${digits(h) - 1 || 12}:45`],
     [new RegExp(`\\b${NUMBER}\\s*o['’]?\\s?clock\\b`, 'gi'), (_, h) => `${digits(h)}:00`],
+    [/\b(\d{1,2}) ?baje\b/gi, '$1:00'], [/\bh\/?w\b/gi, 'homework'], [/\bre-?sched\b/gi, 'reschedule'],
     [new RegExp(`\\b(at|to|by|after|before|until|till) (${NUMBERS.join('|')})\\b(?!\\s+(?:of|more|hours?|minutes?|days?|weeks?|blocks?|things?))`, 'gi'), (_, lead, h) => `${lead} ${digits(h)}`],
 ];
 /** "tmrw", "sat", "3 o'clock", "half past five": what the code looks at. The AI gets what was written. */
@@ -117,8 +118,9 @@ export interface Look {
     recent?: string[];
 }
 
+const LAST = /\b(?:my|the)\s+last\s+(?:block|one|session|event|task|thing)\b/i;
 const NEXT = /\b(?:my|the)\s+next\s+(?:block|one|session|event|task|thing)\b/i;
-const BESIDE = /\b(?:one|ones|thing|block|session|class|task|what(?:ever)?(?:['’]s| is| comes)?)\s+(?:that(?:['’]s| is| comes)\s+)?(?:right |just )?(after|before|baad|pehle)\s+(?:my\s+|the\s+)?([\p{L}][\p{L}\p{N}' ]*?)(?=\s+(?:to|by|till|until|on|at|and|today|tonight|tomorrow|please|pls)\b|[.,!?]|$)/iu;
+export const BESIDE = /\b(?:one|ones|thing|block|session|class|task|what(?:ever)?(?:['’]s| is| comes| i(?:['’]ve)?(?: have)?(?: got)?)?)\s+(?:that(?:['’]s| is| comes)\s+)?(?:right |just )?(after|before|baad|pehle)\s+(?:my\s+|the\s+)?([\p{L}][\p{L}\p{N}' ]*?)(?=\s+(?:to|by|till|until|on|at|and|today|tonight|tomorrow|please|pls)\b|[.,!?]|$)/iu;
 const MISSED = /\b(?:missed|didn['’]?t|did not|couldn['’]?t|could not|yesterday|earlier|chhoot|reh gaya)\b/i;
 /** Words of the request itself, in English and Hinglish: none of them names a block. */
 const PLAIN = new Set(`a about actually after again all also am an and another any as at back be because before both but by can cant can't cancel change could day days delete delay did didnt didn't do does doing done dont don't
@@ -127,7 +129,7 @@ const PLAIN = new Set(`a about actually after again all also am an and another a
     swap switch take thanks that that's the them then there these they thing things think this those time times to today tomorrow tonight too until till up us use wait want wanna was we well what whatever when where which will with won't wont work would yes yeah yesterday you your
     block blocks calendar drop earlier everything first free half nice nicer play plan postponed replace rest second start than
     morning afternoon evening night monday tuesday wednesday thursday friday saturday sunday am pm noon o'clock bit
-    kal aaj parso ka ki ke ko kar karo kardo do de dena dedo hai hain ho mein me se par pe usko use isko ise ye yeh wo woh uska iska hata hatao hatado baad pehle subah shaam raat dopahar nahi mat bhi wala wali aur bhai yaar`.split(/\s+/));
+    mera meri mere apna apni baje kal aaj parso ka ki ke ko kar karo kardo do de dena dedo hai hain ho mein me se par pe usko use isko ise ye yeh wo woh uska iska hata hatao hatado baad pehle subah shaam raat dopahar nahi mat bhi wala wali aur bhai yaar`.split(/\s+/));
 
 /** Anything in the text that could be a name, and that no block has. */
 export const unknownWords = (text: string, blocks: any[]): string[] => {
@@ -201,7 +203,9 @@ export function pointsAt(text: string, goes: Goes, look: Look, /** The one that 
         const at = onDay.findIndex(b => namedIn(next[2], [b]).length > 0);
         if (at >= 0) {
             const after = /after|baad/i.test(next[1]);
-            const found = (after ? onDay.slice(at + 1) : onDay.slice(0, at).reverse()).find(b => !isImmutableTarget(b));
+            const found = (after ? onDay.slice(at + 1) : onDay.slice(0, at).reverse())
+                // Meals and routines are passed over. A class is not: that one she can only say no to
+                .find(b => !isImmutableTarget(b) || b.block_type === 'anchor');
             return { fits: found ? [found] : [], how: 'place', named };
         }
     }
@@ -214,6 +218,12 @@ export function pointsAt(text: string, goes: Goes, look: Look, /** The one that 
         const first = movable.filter(b => b.date === clock.calendarDate && isOpen(b) && minutesOf(b.start_time) >= minutesOf(clock.time))
             .sort((a, b) => a.start_time.localeCompare(b.start_time))[0];
         return { fits: first ? [first] : [], how: 'place', named };
+    }
+    if (LAST.test(text)) {
+        const day = daysSaid(text, clock).find(d => !(goes.date && d.dates.includes(goes.date)) && !isDestinationAt(text, d.index));
+        const last = movable.filter(b => (day?.dates ?? [clock.calendarDate]).includes(b.date) && isOpen(b) && !hasEnded(b, clock))
+            .sort((a, b) => a.start_time.localeCompare(b.start_time)).at(-1);
+        return { fits: last ? [last] : [], how: 'place', named };
     }
     // "my 3 o'clock"
     const times = findTimes(text).filter(t => !(goes.time && t.readings.includes(goes.time)) && !isDestinationAt(text, t.index));

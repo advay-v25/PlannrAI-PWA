@@ -142,7 +142,13 @@ export function describeApplied(all: ChangeRecord[], today: string): string {
             + (removed.length ? `, and ${removed[0].title} is off` : '')
             + '.';
     }
-    if (moved.length > 1 && moved.length === changes.length) return `Moved ${listNames(moved.map(c => movedTo(c, today)))}.`;
+    if (moved.length > 1 && moved.length === changes.length) {
+        // One day for all of them is said once: "Moved Studying to 11:30 and Essay to 09:30 tomorrow."
+        const { date } = moved[0].to!;
+        const [, ...day] = timeAndDay(date, '00:00', today).split(' ');
+        if (date !== today && moved.every(c => c.to!.date === date)) return `Moved ${listNames(moved.map(c => `${c.title} to ${hhmm(c.to!.start)}`))} ${day.join(' ')}.`;
+        return `Moved ${listNames(moved.map(c => movedTo(c, today)))}.`;
+    }
     if (moved.length === 1 && added.length === 1 && changes.length === 2 && moved[0].title === added[0].title) {
         return `Done. ${nameIs(moved[0].title)} at ${timeAndDay(moved[0].to!.date, moved[0].to!.start, today)}, and there's a second one at ${timeAndDay(added[0].to!.date, added[0].to!.start, today)}.`;
     }

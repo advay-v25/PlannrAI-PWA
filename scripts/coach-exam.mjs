@@ -8,6 +8,10 @@
  *   npm run coach-exam -- --wait=10         seconds between two calls of the AI (6)
  *   npm run coach-exam -- --show            asks nothing, shows the answers of last time
  *   npm run coach-exam -- --why             also which services were asked, and why one was skipped
+ *   npm run coach-exam -- --model=geminiLite   only that model of models.json, to compare them
+ *   npm run coach-exam -- --most=250        no more real calls than this in a day (--each=90 for one model)
+ *
+ * A real answer is kept in node_modules/.cache/coach-exam and used again for exactly the same request, so a second run costs nothing.
  */
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';

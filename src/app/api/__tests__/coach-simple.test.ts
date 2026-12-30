@@ -144,3 +144,48 @@ describe('Another time and Undo', () => {
         expect(at(db, 'Gym')).toMatch(`${WED} 2`);
     });
 });
+
+describe('no place at all this week', () => {
+    const SAT = '2027-01-02', SUN = '2027-01-03', MON = '2027-01-04';
+    // Three quarters of an hour are free on Thursday from 17:00, half an hour on Friday from 18:00, and nothing else
+    const full = () => setup([
+        block('Gym', WED, '18:00-19:00', { status: 'missed' }),
+        ...[WED, FRI, SAT, SUN].map((d, i) => block(`Class${i}`, d, d === FRI ? '07:00-18:00' : '07:00-23:00', { block_type: 'anchor', goal_id: null })),
+        block('Class8', THU, '07:00-17:00', { block_type: 'anchor', goal_id: null }), block('Studying ', THU, '17:45-23:00'), block('PlannrAI', FRI, '18:30-23:00'),
+    ]);
+    /** The first call reads, the second thinks of a place. */
+    const thinks = (db: any, idea: any) => {
+        reader(db);
+        const reads = callAI.getMockImplementation()!;
+        callAI.mockImplementation(async (request: any) => (request.purpose === 'move' ? idea ? { success: true, data: idea } : { success: false } : reads(request)));
+    };
+    const FALLBACK = "Your week's full. Want me to put Gym on Monday at 18:00?";
+    beforeEach(() => jest.setSystemTime(new Date(`${WED}T14:00:00Z`))); // 19:30
+
+    it.each<[string, any, string]>([
+        ['shorter', { choice: 'shorter', parts: [{ day: THU, time: '17:00', minutes: 45 }] }, "Your week's full. Want 45 minutes of Gym at 17:00 tomorrow instead of 60?"],
+        ['in two', { choice: 'split', parts: [{ day: THU, time: '17:00', minutes: 30 }, { day: FRI, time: '18:00', minutes: 30 }] }, "Your week's full. Want Gym in two parts, 30 minutes at 17:00 tomorrow and 30 minutes at 18:00 on Friday?"],
+        ['next week', { choice: 'next_week', parts: [{ day: MON, time: '17:00', minutes: 60 }] }, "Your week's full. Want me to put Gym on Monday at 17:00?"],
+        ['no AI', null, FALLBACK],
+        ['shorter than half an hour', { choice: 'shorter', parts: [{ day: THU, time: '17:00', minutes: 15 }] }, FALLBACK],
+        ['on top of something', { choice: 'shorter', parts: [{ day: THU, time: '17:15', minutes: 45 }] }, FALLBACK],
+        ['instead of something more important', { choice: 'shorter', instead: 'b1', parts: [{ day: THU, time: '18:00', minutes: 45 }] }, FALLBACK],
+        ['in the night', { choice: 'next_week', parts: [{ day: MON, time: '03:00', minutes: 60 }] }, FALLBACK],
+        ['nonsense', { choice: 'shorter', parts: 'tomorrow' }, FALLBACK],
+    ])('the AI says: %s', async (_, idea, expected) => {
+        const db = full();
+        thinks(db, idea);
+        const before = structuredClone(db.tables.schedule_blocks);
+        const res = await say(db, 'I missed gym, reschedule it');
+        expect(res.text).toBe(expected);
+        expect(titles(res)).toEqual(['Do it']);
+        expect(db.tables.schedule_blocks).toEqual(before);
+
+        // A yes does exactly that, and one Undo takes all of it back
+        const yes = await say(db, 'yes');
+        const gym = db.tables.schedule_blocks.filter((b: any) => b.title === 'Gym').map((b: any) => `${b.date} ${b.start_time.slice(0, 5)}`).sort();
+        expect(gym).toEqual(expected === FALLBACK ? [`${MON} 18:00`] : idea.parts.map((p: any) => `${p.day} ${p.time}`));
+        await (undo as any)({ supabase: db, user: { id: 'u1' } }, { undo_token: yes.undo });
+        expect(db.tables.schedule_blocks.filter((b: any) => b.title === 'Gym').map((b: any) => `${b.date} ${b.start_time.slice(0, 5)}`)).toEqual([`${WED} 18:00`]);
+    });
+});

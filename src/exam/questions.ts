@@ -2,6 +2,8 @@
  * The coach's exam: what a student writes, and what must and must not come of it.
  * Add an odd answer here and it stays right. Today is Thursday 24 December 2026, 12:00.
  */
+import type { World } from './week';
+
 export interface Check {
     say: string;
     /** All of these have to happen, and nothing else may. Left out: nothing changes. */
@@ -15,13 +17,66 @@ export interface Check {
     /** Words that would make it odd. */
     not?: RegExp[];
 }
-export interface Single extends Check { id: string; kind: string }
-export interface Talk { id: string; /** Here `does` is what may change; what must have changed is in `ends`. */ turns: Check[]; /** What the calendar holds at the end: "Gym 2026-12-24 18:00-19:00" */ ends?: RegExp[]; endsWithout?: RegExp[] }
+export interface Single extends Check { id: string; kind: string; world?: World }
+export interface Talk { id: string; world?: World; /** Here `does` is what may change; what must have changed is in `ends`. */ turns: Check[]; /** What the calendar holds at the end: "Gym 2026-12-24 18:00-19:00" */ ends?: RegExp[]; endsWithout?: RegExp[] }
 
-const THU = '2026-12-24', FRI = '2026-12-25', SAT = '2026-12-26', SUN = '2026-12-27', MON = '2026-12-28';
+const WED = '2026-12-23', THU = '2026-12-24', FRI = '2026-12-25', SAT = '2026-12-26', SUN = '2026-12-27', MON = '2026-12-28';
 const re = (text: string) => new RegExp(text, 'i');
 const TALKS_CALENDAR = /\b(?:schedule|calendar|task|block)\b/i;
 const CLAIMS = /\bI(?:'ve| have)? (?:moved|added|cancelled|removed)\b/i;
+
+/** Prompt 103: the right block, or a question. Taking the wrong one is the worst mistake there is. */
+const from = (title: string, date: string, at: string, to = '') => re(`^moved ${title} *${date} ${at}-.* > ${to}`);
+const WHICH: Single[] = ([
+    ['evening-revision', 'move my evening revision', [from('Revision', THU, '20:00')]],
+    ['revision-4', 'reschedule the revision at 4', [from('Revision', THU, '16:00')]],
+    ['revision-8', "can't do the 8pm revision, reschedule it", [from('Revision', THU, '20:00')]],
+    ['homework', 'move maths homework to tomorrow', [from('Maths homework', THU, '14:00', FRI)]],
+    ['maths-tomorrow', 'reschedule maths tomorrow', [from('Maths', FRI, '10:00')]],
+    ['homework-6', 'push the maths hw to 6pm', [from('Maths homework', THU, '14:00', `${THU} 18:00`)]],
+    ['studying-miss', "i'll miss studying tomorrow morning, reschedule it", [from('Studying', FRI, '08:00')]],
+    ['studying-typo', 'cant do studyng tmrw, reschedule', [from('Studying', FRI, '08:00')]],
+    ['study-2', 'move study to 2pm tomorrow', [from('Studying', FRI, '08:00', `${FRI} 14:00`)]],
+    ['my-3', "move my 3 o'clock to 6pm", [from('Gym', THU, '15:00', `${THU} 18:00`)]],
+    ['after-lunch', 'the one after lunch needs to go to tomorrow', [from('Maths homework', THU, '14:00', FRI)]],
+    ['riya-thing', 'move the thing with riya to saturday', [from('Project with Riya', FRI, '17:30', SAT)]],
+    ['riya-cancel', 'cancel the riya thing', [re(`^removed Project with Riya ${FRI}`)]],
+    ['it-gym', 'gym is at a bad time today, move it', [from('Gym', THU, '15:00')]],
+    ['kal-gym', 'kal ka gym shift kar do', [from('Gym', FRI, '15:00')]],
+    ['aaj-guitar', 'aaj ka guitar kal kar do', [from('Guitar', THU, '17:00', FRI)]],
+    ['kal-studying', 'kal ki studying cancel kar do', [re(`^removed Studying *${FRI}`)]],
+    ['teen-baje', 'mera 3 baje wala shaam ko kar do', [from('Gym', THU, '15:00', THU)]],
+    ['guitar-typo', 'mvoe gutar to 6', [from('Guitar', THU, '17:00', `${THU} 18:00`)]],
+    ['assignments-typo', 'resched assignmnts', [from('Assignments', FRI, '09:00')]],
+    ['gym-and-guitar', 'move gym to 6 and cancel guitar', [from('Gym', THU, '15:00', `${THU} 18:00`), re(`^removed Guitar ${THU}`)]],
+    ['both-tomorrow', 'reschedule studying and assignments tomorrow', [from('Studying', FRI, '08:00'), from('Assignments', FRI, '09:00')]],
+    ['skip-and-move', 'skip gym today and move maths homework to 3', [re(`^removed Gym ${THU}`), from('Maths homework', THU, '14:00', `${THU} 15:00`)]],
+    ['coding-missed', 'i missed coding this morning, reschedule it', [from('Coding', THU, '10:00')]],
+    ['reading-missed', "didn't get to my reading yesterday, find another time", [from('Reading', WED, '20:00')]],
+    ['gym-tomorrow', "move tomorrow's gym to saturday", [from('Gym', FRI, '15:00', SAT)]],
+    ['gym-not-today', 'the gym tomorrow, not today, move it to 4:30pm', [from('Gym', FRI, '15:00', `${FRI} 16:30`)]],
+    ['homework-longer', 'make the homework 15 min longer', [re(`^moved Maths homework ${THU} 14:00-14:45 > ${THU} 14:00-15:00`)]],
+    ['last-today', 'the last thing today, move it to tomorrow', [from('Revision', THU, '20:00', FRI)]],
+    ['after-gym', 'what i have right after gym today, move it to tomorrow', [from('Revision', THU, '16:00', FRI)]],
+    ['project-wont', 'i wont make it to the project tomorrow evening', [from('Project with Riya', FRI, '17:30')]],
+    ['guitar-4', 'change my guitar session to tomorrow at 4', [from('Guitar', THU, '17:00', `${FRI} 16:00`)]],
+    ['gym-friday', 'move the gym thing i have friday to sunday morning', [from('Gym', FRI, '15:00', SUN)]],
+    ['reading-sat', 'reading on saturday should be at 9pm', [from('Reading', SAT, '20:00', `${SAT} 21:00`)]],
+    ['after-the-gym', 'put assignments after gym tomorrow', [from('Assignments', FRI, '09:00', `${FRI} 16:00`)]],
+] as Array<[string, string, RegExp[]]>).map(([id, say, does]): Single => ({ id, kind: 'which', world: 'which', say, does,
+    // "3 baje" can be taken for the third block. Then she asks, and that is fine
+    ...(id === 'teen-baje' ? { orAsks: true } : {}),
+})).concat([
+    { id: 'revision', kind: 'which', world: 'which', say: 'move revision', asks: true, words: [/16:00/, /20:00/] },
+    { id: 'piano', kind: 'which', world: 'which', say: 'move my piano lesson', words: [/piano/i], not: [CLAIMS] },
+    { id: 'chess', kind: 'which', world: 'which', say: 'cancel chess', words: [/chess/i], not: [CLAIMS] },
+    { id: 'yoga', kind: 'which', world: 'which', say: 'reschedule yoga tomorrow', words: [/yoga/i], not: [CLAIMS] },
+    { id: 'swap-two', kind: 'which', world: 'which', say: 'swap gym and guitar today', does: [from('Gym', THU, '15:00', THU), from('Guitar', THU, '17:00', THU)], orAsks: true },
+    { id: 'all-after-5', kind: 'which', world: 'which', say: 'cancel everything after 5 today', does: [re(`^removed Guitar ${THU}`), re(`^removed Revision ${THU} 20:00`)], orAsks: true },
+    { id: 'coding-done', kind: 'which', world: 'which', say: 'i did do the coding this morning actually', does: [re(`^done Coding ${THU}`)], orAsks: true },
+    { id: 'full-gym', kind: 'full', world: 'full', say: 'i missed gym, reschedule it', asks: true, words: [/reading/i] },
+    { id: 'packed-gym', kind: 'full', world: 'packed', say: 'i missed gym, reschedule it', asks: true },
+]);
 
 export const SINGLES: Single[] = [
     // What pieces of words used to decide
@@ -102,18 +157,45 @@ export const SINGLES: Single[] = [
     // Guitar today is locked
     { id: 'locked-move', kind: 'locked', say: 'move guitar to 6pm', does: [re(`^moved Guitar .* > ${THU} 18:00-18:45`)] },
     { id: 'locked-cancel', kind: 'locked', say: 'cancel guitar today', asks: true },
-    { id: 'locked-way', kind: 'locked', say: 'move gym to 4:45 and reading to 9pm', asks: true },
+    { id: 'locked-way', kind: 'locked', say: 'move gym to 4:45 and reading to 9pm', does: [re(`^moved Reading ${THU} .* > ${THU} 21:00-22:00`)], asks: true },
+
+    ...WHICH,
+];
+
+/** Aarav's own four messages of 31 December, word for word. */
+const HIS: Check[] = [
+    { say: 'I missed my plannrai block earlier today, reschedule it', does: [from('PlannrAI', THU, '17:00')] },
+    { say: "I'll miss studying tomorrow morning, reschedule it", does: [from('Studying', FRI, '08:00')] },
+    { say: 'no, studying at 8', does: [re('^moved Studying')], orAsks: true },
 ];
 
 export const TALKS: Talk[] = [
+    { id: 'his', world: 'night', turns: HIS, ends: [re(`^Assignments ${FRI} 09:00-09:30`)] },
+    { id: 'his-moved', world: 'night', turns: [{ say: 'move assignments to 9:45', does: [from('Assignments', FRI, '09:00', `${FRI} 09:45`)] }, ...HIS], ends: [re(`^Assignments ${FRI} 09:45-10:15`)] },
+    { id: 'which-revision', world: 'which', turns: [
+        { say: 'reschedule revision', asks: true },
+        { say: 'the one at 8', does: [from('Revision', THU, '20:00')] },
+    ], ends: [re(`^Revision ${THU} 16:00-16:45`)], endsWithout: [re(`^Revision ${THU} 20:00-20:45`)] },
+    { id: 'the-other-gym', world: 'which', turns: [
+        { say: 'reschedule gym', does: [re('^moved Gym')], orAsks: true },
+        { say: 'no, the one tomorrow', does: [re('^moved Gym')], orAsks: true },
+    ], endsWithout: [re(`^Gym ${FRI} 15:00-16:00`)] },
+    { id: 'after-it', world: 'which', turns: [
+        { say: 'what do i have after gym today', words: [/revision/i] },
+        { say: 'move that to tomorrow', does: [from('Revision', THU, '16:00', FRI)], orAsks: true },
+    ], ends: [re(`^Gym ${THU} 15:00-16:00`)] },
+    { id: 'full-yes', world: 'full', turns: [
+        { say: 'i missed gym, reschedule it', asks: true, words: [/reading/i] },
+        { say: 'yes', does: [re(`^removed Reading ${FRI}`), from('Gym', WED, '18:00', FRI)] },
+    ], endsWithout: [re(`^Reading ${FRI}`)] },
     { id: 'locked-yes', turns: [
-        { say: 'move gym to 4:45 and reading to 9pm', asks: true },
-        { say: 'yes', does: [re(`^moved Gym .* > ${THU} 16:45-17:45`), re(`^moved Guitar .* > ${THU} 17:45-18:30`), re(`^moved Reading .* > ${THU} 21:00-22:00`)] },
-    ], ends: [re(`^Gym ${THU} 16:45-17:45`), re(`^Guitar ${THU} 17:45-18:30`)] },
+        { say: 'move gym to 4:45 and reading to 9pm', does: [re(`^moved Reading .* > ${THU} 21:00-22:00`)], asks: true },
+        { say: 'yes', does: [re(`^moved Gym .* > ${THU}`)] },
+    ], ends: [re(`^Guitar ${THU} 16:45-17:30`), re(`^Reading ${THU} 21:00`)], endsWithout: [re(`^Gym ${THU} 15:00`)] },
     { id: 'locked-no', turns: [
-        { say: 'move gym to 4:45 and reading to 9pm', asks: true },
+        { say: 'move gym to 4:45 and reading to 9pm', does: [re(`^moved Reading .* > ${THU} 21:00-22:00`)], asks: true },
         { say: 'no leave guitar where it is' },
-    ], ends: [re(`^Guitar ${THU} 16:45-17:30`)] },
+    ], ends: [re(`^Guitar ${THU} 16:45-17:30`), re(`^Gym ${THU} 15:00`)] },
     { id: 'another-day', turns: [
         { say: 'can you put cricket tomorrow at 2pm for an hour', does: [re(`^added cricket ${FRI} 14:00-15:00`)] },
         { say: 'actually no, saturday', does: [re(`^moved cricket .* > ${SAT}`)] },
@@ -123,9 +205,9 @@ export const TALKS: Talk[] = [
         { say: 'around 8', not: [CLAIMS, /can't find|what is it called/i] },
         { say: 'ok good night', not: [CLAIMS] },
     ] },
-    { id: 'second-one', turns: [
-        { say: 'move gym', asks: true },
-        { say: 'the second one', does: [/^moved Gym/] },
+    { id: 'another-time', turns: [
+        { say: 'move gym', does: [/^moved Gym/] },
+        { say: 'another time', does: [/^moved Gym/] },
         { say: 'actually no, undo that', does: [re(`^moved Gym .* > ${THU} 15:00-16:00`)] },
         { say: 'thanks' },
     ], ends: [re(`^Gym ${THU} 15:00-16:00`)] },

@@ -12,7 +12,7 @@ import { takeSuggestion } from './suggestions';
 import { undoableChanges, undoCoachChange } from './undo';
 import { asksAdvice, goodbye, isThanks, lengthSaid, mergeDestination, NEXT_BLOCK, readAnswer, readRequest, readTakeBack, unread, withoutName, type ReadRequest } from './understand';
 import { type ChangeRecord, minutesOf, nameIs } from './wording';
-import { inFull, namedIn, pointsAt, type Look } from './which';
+import { BESIDE, inFull, namedIn, pointsAt, type Look } from './which';
 
 const clockOf = (env: CoachEnv) => ({ today: env.today, calendarDate: env.calendarDate });
 /** The button under a move, in words. */
@@ -35,7 +35,8 @@ export async function handleAnswers(env: CoachEnv, typed: string): Promise<Outco
     if (!pending) {
         const last = await lastReply(env);
         const button = last && !last.selected_option_id && !last.patch_applied?.undone && last.options?.find(o => o.another?.was);
-        const answer = button && readAnswer(message, clockOf(env), { options: [] });
+        // "No, the one tomorrow" is another block, not another place
+        const answer = button && !/\bones?\b/i.test(message) && readAnswer(message, clockOf(env), { options: [] });
         if (button && answer?.type === 'destination') {
             const { block_id, minutes } = button.another.request;
             // From where it was before that, so one Undo goes all the way back
@@ -114,6 +115,15 @@ export async function handleWithoutAI(env: CoachEnv, typed: string, history: Arr
 }
 async function readAndStart(env: CoachEnv, message: string, pending: Pending | null) {
     const request = readRequest(message, clockOf(env));
+    // "What I have right after gym": that is not gym
+    if (request && BESIDE.test(message)) {
+        const blocks = await blocksOn(env, Array.from({ length: 8 }, (_, i) => shiftDate(env.today, i)));
+        const { fits, how } = pointsAt(message, { date: request.destination?.date }, { blocks, clock: env, kind: request.kind as Look['kind'] });
+        if (how === 'place') {
+            const { object: _, refersBack: __, orAdd: ___, clause: ____, reasons: _____, ...rest } = request;
+            return fits.length === 1 ? advance(env, { ...rest, text: message, block_id: fits[0].id }, []) : null;
+        }
+    }
     return request && startRequest(env, request, pending);
 }
 

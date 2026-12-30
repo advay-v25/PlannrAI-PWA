@@ -1,4 +1,5 @@
 /** Run with `npm run coach-exam`; see scripts/coach-exam.mjs. Real AI services, made-up student. */
+import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import list from '@/lib/ai/models.json';
@@ -7,12 +8,12 @@ jest.mock('@/lib/security/api-protection', () => ({ secureApiRoute: (handler: an
 
 import { POST as message } from '@/app/api/coach/message/route';
 import { SINGLES, TALKS, type Check } from './questions';
-import { copyOf, differences, newWeek, NOON } from './week';
+import { copyOf, differences, newWeek, NOON, startOf, type World } from './week';
 
 const env = (name: string) => process.env[`COACH_EXAM_${name}`];
 const ROOT = join(__dirname, '../..');
 const DIR = join(ROOT, 'node_modules/.cache/coach-exam');
-const FILE = join(DIR, `${env('WITHOUT') ? `without-${env('WITHOUT')}` : 'all'}.json`);
+const FILE = join(DIR, `${env('MODEL') ? `only-${env('MODEL')}` : env('WITHOUT') ? `without-${env('WITHOUT')}` : 'all'}.json`);
 const WAIT_MS = Number(env('WAIT') || 6) * 1000;
 
 interface Turn { say: string; answer: string; buttons: string[]; changes: string[]; service: string; ms: number; asked: string[]; wrong: string[]; wrongChange: boolean }
@@ -29,19 +30,53 @@ function takeKeys() {
     }
 }
 
-let calls = 0, lastCall = 0, service = '';
+let calls = 0, lastCall = 0, service = '', took = 0, enough: Error | null = null;
 const realFetch = global.fetch, realNow = Date.now.bind(Date);
 /** Who was asked, and why it was not the first. No keys and no messages are in it. */
 let asked: string[] = [];
 const sleep = (ms: number) => new Promise(done => setTimeout(done, ms));
+/** The free calls are few, and the app needs the same ones: a real answer is kept, and used again for exactly the same request. */
+const KEPT = join(DIR, 'answers');
+const CALLS = join(DIR, 'calls.json');
+const MOST = Number(env('MOST') || 250), MOST_EACH = Number(env('EACH') || 90);
+const today = new Date(realNow() + 330 * 60_000).toISOString().slice(0, 10); // by the clock in India
+const counted: Record<string, number> = (() => { try { return JSON.parse(readFileSync(CALLS, 'utf8'))[today] ?? {}; } catch { return {}; } })();
+const sum = () => Object.values(counted).reduce((a, b) => a + b, 0);
+const spared = new Set<string>();
+class Enough extends Error {}
 const hosts = Object.values(list.services).map(s => new URL(s.url).host);
 global.fetch = (async (url: any, init: any) => {
     if (!hosts.includes(new URL(String(url)).host)) throw new Error('The exam only talks to the AI services');
+    const { model } = JSON.parse(init.body);
+    const file = join(KEPT, `${createHash('sha256').update(`${url}\n${init.body}`).digest('hex').slice(0, 32)}.json`);
+    try {
+        const kept = JSON.parse(readFileSync(file, 'utf8'));
+        service = model;
+        took = kept.ms;
+        return new Response(kept.text, { status: 200 });
+    } catch { /* not asked before */ }
+    if (sum() >= MOST) throw enough = new Enough(`${MOST} calls today`);
+    if (spared.has(model) || (counted[model] ?? 0) >= MOST_EACH) return new Response('kept for the app', { status: 402 });
     calls++;
+    counted[model] = (counted[model] ?? 0) + 1;
+    mkdirSync(KEPT, { recursive: true });
+    writeFileSync(CALLS, JSON.stringify({ [today]: counted }));
     lastCall = realNow();
+    const from = lastCall;
     const response = await realFetch(url, init);
-    if (response.ok) service = JSON.parse(init.body).model;
-    return response;
+    const text = await response.text();
+    const ms = realNow() - from;
+    const [left, of] = ['remaining', 'limit'].map(n => Number(response.headers.get(`x-ratelimit-${n}-requests`) ?? NaN));
+    if (left < of / 2 && !spared.has(model)) { // less than half of its day is left
+        spared.add(model);
+        print(`   (${model}: ${left} of ${of} calls left, full again in ${response.headers.get('x-ratelimit-reset-requests')}. It is kept for the app.)`);
+    }
+    if (response.ok) {
+        service = model;
+        took = ms;
+        writeFileSync(file, JSON.stringify({ model, ms, text }));
+    } else if (response.status === 429) print(`   (${model}: ${text.replace(/\borg[_-]\w+/g, '[account]').replace(/\s+/g, ' ').slice(0, 400)})`);
+    return new Response(text, { status: response.status, headers: response.headers });
 }) as typeof fetch;
 
 class RanOut extends Error {}
@@ -49,15 +84,17 @@ class RanOut extends Error {}
 async function ask(db: any, say: string, n: number): Promise<Omit<Turn, 'wrong' | 'wrongChange'>> {
     const before = copyOf(db);
     service = '';
+    took = 0;
     asked = [];
     const from = realNow();
     const res = await (await (message as any)({ supabase: db, user: { id: 'u1' } }, {
         message: say, message_id: `00000000-0000-4000-9000-${String(n).padStart(12, '0')}`, clientTimezone: 'Asia/Kolkata',
     })).json();
+    if (enough) throw enough;
     if (res.unreachable) throw new RanOut();
     return {
         say, answer: res.response?.dialogue_response ?? `(${res.error})`, buttons: (res.response?.proposed_options || []).map((o: any) => o.title),
-        changes: differences(before, copyOf(db)), service: service || 'the code', ms: realNow() - from, asked,
+        changes: differences(before, copyOf(db)), service: service || 'the code', ms: took || realNow() - from, asked,
     };
 }
 
@@ -77,11 +114,12 @@ function grade(check: Check, turn: Omit<Turn, 'wrong' | 'wrongChange'>, inTalk: 
     return { wrong, wrongChange: extra.length > 0 };
 }
 
-async function take(id: string, kind: string, checks: Check[], ends: RegExp[] = [], endsWithout: RegExp[] = []) {
-    const db = newWeek();
+async function take(id: string, kind: string, world: World | undefined, checks: Check[], ends: RegExp[] = [], endsWithout: RegExp[] = []) {
+    const db = newWeek(world);
     const turns: Turn[] = [];
-    jest.setSystemTime(new Date(NOON));
+    jest.setSystemTime(new Date(startOf(world ?? 'usual')));
     for (const [i, check] of checks.entries()) {
+        // Between the messages, not inside one: she would think that the service is slow
         await sleep(Math.max(0, lastCall + WAIT_MS - realNow()));
         const turn = await ask(db, check.say, i + 1);
         turns.push({ ...turn, ...grade(check, turn, checks.length > 1) });
@@ -114,20 +152,25 @@ function show(r: Result) {
 it('the exam', async () => {
     const only = env('ONLY');
     const all = [
-        ...SINGLES.map(s => ({ id: s.id, kind: s.kind, group: 'singles', run: () => take(s.id, s.kind, [s]) })),
-        ...TALKS.map(t => ({ id: t.id, kind: 'talk', group: 'talks', run: () => take(t.id, 'talk', t.turns, t.ends, t.endsWithout) })),
+        ...SINGLES.map(s => ({ id: s.id, kind: s.kind, group: 'singles', run: () => take(s.id, s.kind, s.world, [s]) })),
+        ...TALKS.map(t => ({ id: t.id, kind: 'talk', group: 'talks', run: () => take(t.id, 'talk', t.world, t.turns, t.ends, t.endsWithout) })),
     ].filter(q => !only || only.split(',').some(o => [q.id, q.kind, q.group].includes(o)));
 
     if (env('SHOW')) all.forEach(q => results[q.id] && show(results[q.id]));
     else {
         takeKeys();
+        // One model on its own, to see which one reads best
+        if (env('MODEL')) (list.lists as any).read = (list.lists as any).move = [env('MODEL')];
         jest.useFakeTimers({ now: new Date(NOON), advanceTimers: true, doNotFake: ['nextTick', 'setImmediate', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'] });
         for (const l of ['log', 'warn', 'error'] as const) jest.spyOn(console, l).mockImplementation((...a) => { if (String(a[0]).startsWith('[AI]')) asked.push(String(a[0])); });
+        let silent = 0;
         for (const q of all) {
             const old = results[q.id];
             if (old && !env('AGAIN') || old && env('AGAIN') === 'wrong' && isRight(old)) continue;
             try { await q.run(); } catch (error) {
+                if (error instanceof Enough) { print(`\nStopped: ${error.message}.`); break; }
                 if (!(error instanceof RanOut)) throw error;
+                if (env('MODEL') || env('WITHOUT')) { print(`no answer  ${q.id}`); if (calls === 0 || ++silent < 3) continue; }
                 print(`\nNo AI answers any more at "${q.id}". Run it again later, and it goes on from here.`);
                 break;
             }
@@ -139,4 +182,7 @@ it('the exam', async () => {
     print(`Wrong changes to the calendar: ${done.flatMap(r => r.turns).filter(t => t.wrongChange).length}. Calls of the AI this time: ${calls}.`);
     const wrong = done.filter(r => !isRight(r)).map(r => r.id);
     if (wrong.length) print(`Wrong: ${wrong.join(', ')}`);
+    const read = done.flatMap(r => r.turns).filter(t => t.service !== 'the code').map(t => t.ms).sort((a, b) => a - b);
+    if (read.length) print(`Half of the answers came within ${(read[read.length >> 1] / 1000).toFixed(1)} s, nine of ten within ${(read[Math.floor(read.length * 0.9)] / 1000).toFixed(1)} s.`);
+    print(`Real calls today: ${sum()} (${Object.entries(counted).map(([m, n]) => `${m} ${n}`).join(', ')}).`);
 }, 3 * 60 * 60_000);

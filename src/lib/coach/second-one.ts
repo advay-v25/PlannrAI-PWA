@@ -7,7 +7,7 @@ import { hhmm, type BlockTime, type ChangeRecord } from './wording';
  */
 
 /** Only about a block that is there already. */
-const MOVES = /\b(?:re-?schedul\w*|mov(?:e|ed|ing)|shift\w*|postpon\w*|delay\w*|push\w*|bring|chang\w*|switch\w*|swap\w*|replace\w*|miss(?:ed)?|earlier|later|instead)\b/i;
+const MOVES = /\b(?:re-?schedul\w*|mov(?:e|ed|ing)|shift\w*|postpon\w*|delay\w*|push\w*|bring|chang\w*|switch\w*|swap\w*|replace\w*|miss(?:ed)?|didn['’]?t|another (?:time|day|slot)|earlier|later|instead)\b/i;
 const EITHER = /\b(?:put|schedule|book|plan|block out|pencil|fit|squeeze|slot|set|place|do|have|get|need|want|like)\b/i;
 /** "another gym", but not "another hour of gym" or "another time". */
 const ONE_MORE = String.raw`(?:another|one more|an? (?:second|extra|additional))\s+(?!(?:\d|half|hours?\b|hrs?\b|min|days?\b|weeks?\b|times?\b|ones?\b|blocks?\b|sessions?\b|slots?\b|things?\b|few\b|couple\b))`;
