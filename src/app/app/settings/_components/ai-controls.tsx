@@ -79,20 +79,6 @@ export default function AIControls({ preferences, onChange }: Props) {
                             </SelectContent>
                         </Select>
                     </div>
-
-                    <div className="flex items-center justify-between">
-                        <div className="space-y-0.5">
-                            <Label>Ask Before Changing</Label>
-                            <p className="text-xs text-[var(--text-tertiary)]">Require confirmation for schedule edits</p>
-                        </div>
-                        <Switch
-                            aria-label="Ask before changing"
-                            checked={preferences.ask_before_changes}
-                            onCheckedChange={(c: boolean) => onChange({ ask_before_changes: c })}
-                        />
-                    </div>
-
-
                 </CardContent>
             </Card>
 

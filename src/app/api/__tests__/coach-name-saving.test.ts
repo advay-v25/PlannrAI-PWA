@@ -54,6 +54,15 @@ it.each(['', '   '])('%j resets it by removing the key', async coach_name => {
     expect(bio(db)).toEqual({ failure_modes: [] });
 });
 
+it('a page from before "Ask before changing" went still sends it: no error, and nothing is written', async () => {
+    const db = setup();
+    const before = structuredClone(db.tables);
+    expect(await save(db, { ask_before_changes: false })).not.toHaveProperty('error');
+    expect(db.tables).toEqual(before);
+    await save(db, { ask_before_changes: false, buffer_min: 15 });
+    expect(db.tables.profile_preferences[0]).toEqual({ ...before.profile_preferences[0], buffer_min: 15 });
+});
+
 it('a bad name is refused before anything is saved', async () => {
     const db = setup();
     const before = structuredClone(db.tables);

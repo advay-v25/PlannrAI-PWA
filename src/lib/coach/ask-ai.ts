@@ -44,6 +44,7 @@ export function actOrAskRules(left: number): string {
 - Fill small gaps with a sensible default and say so: "Added groceries, 18:00 to 19:00."
 - If the user asks what you think ("should I skip gym?"), answer that and change nothing.
 - If the user asked for exactly that ("replace Reading with Gym"), do not ask them to confirm it.
+- There is no setting for this. If they want to be asked first: you ask before you remove something they did not mention, or touch what is locked.
 
 WHEN TO ASK:
 Only when the answer changes what happens and you cannot find it in the calendar, the goals, the saved preferences or this conversation:
@@ -216,7 +217,7 @@ const amount = (value: unknown) => (Number(value) > 0 ? Math.round(Number(value)
 const defined = (fields: Record<string, unknown>) => Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined && v !== null));
 const MEALS = ['breakfast', 'lunch', 'dinner'];
 const TIMES_OF_DAY = ['morning', 'afternoon', 'evening', 'flexible'];
-const PLAIN_SETTINGS = ['wind_down_min', 'allow_weekend_work', 'weekend_intensity', 'ask_before_changes', 'notifications_enabled', 'is_workout_protected'];
+const PLAIN_SETTINGS = ['wind_down_min', 'allow_weekend_work', 'weekend_intensity', 'notifications_enabled', 'is_workout_protected'];
 
 /** From the model's words to what the patch service expects. Null when it names nothing real. */
 function toOperation(raw: any, names: Names, ctx: CoachContext): any | null {

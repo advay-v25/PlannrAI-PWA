@@ -50,7 +50,6 @@ export interface ProfilePreferences {
     /** Likewise for the calendar. */
     calendar_theme?: CalendarTheme | null;
     proactive_level: 'off' | 'low' | 'standard';
-    ask_before_changes: boolean;
     max_ai_options: 1 | 2 | 3;
     low_energy_mode: boolean;
     overwhelm_mode: boolean;
@@ -99,7 +98,6 @@ export const DEFAULT_PREFERENCES: Omit<ProfilePreferences, 'user_id' | 'updated_
     pillar_spacing_preference: 'cluster_ok',
 
     proactive_level: 'standard',
-    ask_before_changes: true,
     max_ai_options: 3,
     low_energy_mode: false,
     overwhelm_mode: false,

@@ -38,7 +38,6 @@ export const PreferencesUpdateSchema = z.object({
     chat_theme: z.unknown().optional(), // checked by cleanChatTheme
     calendar_theme: z.unknown().optional(), // checked by cleanCalendarTheme
     proactive_level: z.enum(['off', 'low', 'standard']).optional(),
-    ask_before_changes: z.boolean().optional(),
     max_ai_options: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
     low_energy_mode: z.boolean().optional(),
     overwhelm_mode: z.boolean().optional(),
