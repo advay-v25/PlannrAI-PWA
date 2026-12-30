@@ -20,9 +20,6 @@ export const POST = secureApiRoute(
             travel_time_after?: number;
         };
 
-        console.log("ANCHOR REQUEST USER", context.userId);
-        console.log("ANCHOR PAYLOAD", payload);
-
         // 1. Validation (Explicit 400)
         const validation = validateRequiredFields(payload, ['title', 'start_time', 'end_time', 'days_of_week']);
         if (!validation.valid) {
