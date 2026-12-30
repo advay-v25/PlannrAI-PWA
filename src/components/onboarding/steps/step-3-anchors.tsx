@@ -157,7 +157,7 @@ export function Step3Anchors() {
                 <div className="space-y-6 max-md:space-y-3.5">
                     <div className="flex items-center justify-between px-2">
                         <h3 className="text-sm font-bold text-[var(--text-primary)]/80 tracking-widest uppercase">Your Commitments</h3>
-                        <div className="text-[10px] font-black tracking-[0.2em] text-white bg-[var(--color-primary)] px-3 py-1.5 rounded-full shadow-[0_0_15px_var(--color-primary-glow)]">
+                        <div className="text-[10px] font-black tracking-[0.2em] text-white bg-[var(--color-primary-fill)] px-3 py-1.5 rounded-full shadow-[0_0_15px_var(--color-primary-glow)]">
                             {commitments.length} BLOCKS
                         </div>
                     </div>
@@ -249,7 +249,7 @@ export function Step3Anchors() {
                                                             onClick={() => toggleEditDay(d.id)}
                                                             className={`flex-1 py-2 text-[10px] font-bold rounded-lg border transition-all duration-300 ${
                                                                 editComm.days_of_week?.includes(d.id)
-                                                                ? 'bg-[var(--color-primary)] text-white border-transparent shadow-[0_0_10px_var(--color-primary-glow)]'
+                                                                ? 'bg-[var(--color-primary-fill)] text-white border-transparent shadow-[0_0_10px_var(--color-primary-glow)]'
                                                                 : 'bg-[var(--glass-bg-active)] border-[var(--glass-border)] text-[var(--text-primary)]/40 hover:bg-[var(--glass-bg)] hover:text-[var(--text-primary)]'
                                                             }`}
                                                         >
@@ -274,7 +274,7 @@ export function Step3Anchors() {
                                                     type="button"
                                                     onClick={() => handleSaveEdit(i)}
                                                     disabled={!editComm.title || !editComm.days_of_week?.length}
-                                                    className="flex-1 py-2 rounded-xl bg-[var(--color-primary)] text-white text-[10px] font-black uppercase tracking-widest disabled:opacity-50 hover:scale-[1.01] transition-all"
+                                                    className="flex-1 py-2 rounded-xl bg-[var(--color-primary-fill)] text-white text-[10px] font-black uppercase tracking-widest disabled:opacity-50 hover:scale-[1.01] transition-all"
                                                 >
                                                     Save
                                                 </button>
@@ -401,7 +401,7 @@ export function Step3Anchors() {
                                                 onClick={() => toggleDay(d.id)}
                                                 className={`flex-1 py-3 text-xs font-bold rounded-xl border transition-all duration-300 ${
                                                     newComm.days_of_week?.includes(d.id) 
-                                                    ? 'bg-[var(--color-primary)] text-white border-transparent shadow-[0_0_15px_var(--color-primary-glow)] scale-110 z-10' 
+                                                    ? 'bg-[var(--color-primary-fill)] text-white border-transparent shadow-[0_0_15px_var(--color-primary-glow)] scale-110 z-10' 
                                                     : 'bg-[var(--glass-bg-active)] border-[var(--glass-border)] text-[var(--text-primary)]/40 hover:bg-[var(--glass-bg)] hover:text-[var(--text-primary)] hover:border-[var(--glass-border)]'
                                                 }`}
                                             >
@@ -415,7 +415,7 @@ export function Step3Anchors() {
                                     <button onClick={() => setIsAdding(false)} className="flex-[0.4] py-4 text-xs font-bold uppercase tracking-widest text-[var(--text-primary)]/50 hover:text-[var(--text-primary)] border border-[var(--glass-border)] rounded-2xl hover:bg-[var(--glass-bg)] hover:border-[var(--glass-border)] transition-all bg-[var(--glass-bg-active)]">
                                         Cancel
                                     </button>
-                                    <button onClick={handleSaveNew} disabled={!newComm.title} className="flex-1 py-4 text-sm font-black uppercase tracking-widest bg-[var(--color-primary)] text-white rounded-2xl disabled:opacity-50 disabled:grayscale hover:scale-[1.02] active:scale-95 transition-all shadow-[0_0_20px_rgba(var(--color-primary-rgb),0.3)]">
+                                    <button onClick={handleSaveNew} disabled={!newComm.title} className="flex-1 py-4 text-sm font-black uppercase tracking-widest bg-[var(--color-primary-fill)] text-white rounded-2xl disabled:opacity-50 disabled:grayscale hover:scale-[1.02] active:scale-95 transition-all shadow-[0_0_20px_rgba(var(--color-primary-rgb),0.3)]">
                                         Lock Block
                                     </button>
                                 </div>

@@ -158,7 +158,7 @@ export default function CoreConstraints({ preferences, savedMeals, onChange }: P
                                         onClick={() => onChange({ two_meals_selection: opt.id })}
                                         className={`flex-1 py-2 px-2 max-md:px-1 max-md:min-h-11 rounded-md text-xs font-semibold text-center transition-colors border ${
                                             (preferences.two_meals_selection ?? 'breakfast_dinner') === opt.id
-                                                ? 'bg-[var(--color-primary)] text-white border-transparent'
+                                                ? 'bg-[var(--color-primary-fill)] text-white border-transparent'
                                                 : 'bg-[var(--color-bg-primary)] text-[var(--text-secondary)] border-[var(--glass-border)] hover:bg-[var(--glass-bg-hover)]'
                                         }`}
                                     >

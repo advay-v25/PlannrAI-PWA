@@ -242,7 +242,7 @@ export default function CommitmentsManager({ commitments, hasFailed, loadCommitm
                                         key={day}
                                         onClick={() => toggleDay(day)}
                                         className={`flex-1 py-2 max-md:h-10 max-md:py-0 rounded-lg text-xs font-bold transition-all ${days.includes(day)
-                                                ? 'bg-[var(--color-primary)] text-[var(--text-primary-inverse,white)]'
+                                                ? 'bg-[var(--color-primary-fill)] text-[var(--text-primary-inverse,white)]'
                                                 : 'bg-[var(--color-bg-primary)] border border-[var(--glass-border)] text-[var(--text-tertiary)] hover:bg-[var(--glass-bg-hover)]'
                                             }`}
                                     >
@@ -253,8 +253,8 @@ export default function CommitmentsManager({ commitments, hasFailed, loadCommitm
                         </div>
                         <button
                             onClick={handleSave}
-                            className="w-full py-2.5 rounded-xl text-sm font-bold bg-[var(--color-primary)] text-white
-                                hover:brightness-110 transition-all"
+                            className="w-full py-2.5 rounded-xl text-sm font-bold bg-[var(--color-primary-fill)] text-white
+                                hover:brightness-90 dark:hover:brightness-110 transition-all"
                         >
                             <Check className="w-3.5 h-3.5 inline mr-1.5" />
                             {editId ? 'Update' : 'Add'} Commitment

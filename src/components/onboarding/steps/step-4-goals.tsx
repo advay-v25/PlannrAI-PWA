@@ -114,7 +114,7 @@ export function Step4Goals() {
                                 <button
                                     key={i}
                                     onClick={() => addDraftGoal(t.title, false, t.minutes)}
-                                    className="px-5 py-2.5 rounded-full border border-[var(--glass-border)] bg-[var(--glass-bg-active)] hover:bg-[var(--color-primary)] hover:border-[var(--color-primary)] hover:text-white transition-all duration-300 text-sm font-semibold tracking-wide whitespace-nowrap shadow-sm hover:shadow-md hover:scale-105 active:scale-95"
+                                    className="px-5 py-2.5 rounded-full border border-[var(--glass-border)] bg-[var(--glass-bg-active)] hover:bg-[var(--color-primary-fill)] hover:border-[var(--color-primary)] hover:text-white transition-all duration-300 text-sm font-semibold tracking-wide whitespace-nowrap shadow-sm hover:shadow-md hover:scale-105 active:scale-95"
                                 >
                                     + {t.title}
                                 </button>
@@ -246,7 +246,7 @@ export function Step4Goals() {
                                                                     key={e}
                                                                     onClick={() => updateGoal(i, { energy_demand: e })}
                                                                     className={`flex-1 text-[9px] font-black py-2 rounded-xl transition-all uppercase tracking-tighter ${goal.energy_demand === e
-                                                                        ? 'bg-[var(--color-primary)] text-white shadow-[0_0_15px_var(--color-primary-glow)]'
+                                                                        ? 'bg-[var(--color-primary-fill)] text-white shadow-[0_0_15px_var(--color-primary-glow)]'
                                                                         : 'text-[var(--text-primary)]/40 hover:text-[var(--text-primary)]'
                                                                     }`}
                                                                 >
@@ -263,7 +263,7 @@ export function Step4Goals() {
                                                                     key={p}
                                                                     onClick={() => updateGoal(i, { importance: p })}
                                                                     className={`flex-1 text-[9px] font-black py-2 rounded-xl transition-all uppercase tracking-tighter ${goal.importance === p
-                                                                        ? 'bg-[var(--color-primary)] text-white shadow-[0_0_15px_var(--color-primary-glow)]'
+                                                                        ? 'bg-[var(--color-primary-fill)] text-white shadow-[0_0_15px_var(--color-primary-glow)]'
                                                                         : 'text-[var(--text-primary)]/40 hover:text-[var(--text-primary)]'
                                                                     }`}
                                                                 >
@@ -305,7 +305,7 @@ export function Step4Goals() {
                                                 <button 
                                                     onClick={() => setEditingGoalIndex(null)} 
                                                     disabled={!goal.title} 
-                                                    className="w-full py-5 max-md:py-3 bg-[var(--color-primary)] text-white font-black text-xs tracking-[0.3em] uppercase rounded-2xl disabled:opacity-50 mt-4 hover:scale-[1.01] active:scale-95 transition-all shadow-xl hover:shadow-[0_0_30px_var(--color-primary-glow)]"
+                                                    className="w-full py-5 max-md:py-3 bg-[var(--color-primary-fill)] text-white font-black text-xs tracking-[0.3em] uppercase rounded-2xl disabled:opacity-50 mt-4 hover:scale-[1.01] active:scale-95 transition-all shadow-xl hover:shadow-[0_0_30px_var(--color-primary-glow)]"
                                                 >
                                                     SAVE CALIBRATION
                                                 </button>

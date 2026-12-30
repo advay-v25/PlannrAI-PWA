@@ -844,7 +844,7 @@ export default function WeeklyReviewPage() {
                                 <div className="flex justify-center">
                                     <button
                                         onClick={() => setWeekStart(reviewWindow.last_monday)}
-                                        className="px-5 py-2.5 rounded-xl bg-[var(--color-primary)] text-white text-sm font-bold hover:brightness-110 transition-all"
+                                        className="px-5 py-2.5 rounded-xl bg-[var(--color-primary-fill)] text-white text-sm font-bold hover:brightness-90 dark:hover:brightness-110 transition-all"
                                     >
                                         View last week instead
                                     </button>
@@ -866,7 +866,7 @@ export default function WeeklyReviewPage() {
                             {reviewWindow && weekStart !== reviewWindow.last_monday && (
                                 <button
                                     onClick={() => setWeekStart(reviewWindow.last_monday)}
-                                    className="mt-2 px-5 py-2.5 rounded-xl bg-[var(--color-primary)] text-white text-sm font-bold hover:brightness-110 transition-all"
+                                    className="mt-2 px-5 py-2.5 rounded-xl bg-[var(--color-primary-fill)] text-white text-sm font-bold hover:brightness-90 dark:hover:brightness-110 transition-all"
                                 >
                                     View last week instead
                                 </button>
@@ -1249,7 +1249,7 @@ export default function WeeklyReviewPage() {
                                 <button
                                     onClick={applySemiAuto}
                                     disabled={isExecuting}
-                                    className="w-full py-4 max-md:py-3 rounded-xl font-bold bg-[var(--color-primary)] text-white hover:brightness-110 flex items-center justify-center gap-2 disabled:opacity-50 transition-all shadow-lg shadow-[var(--color-primary)]/20"
+                                    className="w-full py-4 max-md:py-3 rounded-xl font-bold bg-[var(--color-primary-fill)] text-white hover:brightness-90 dark:hover:brightness-110 flex items-center justify-center gap-2 disabled:opacity-50 transition-all shadow-lg shadow-[var(--color-primary)]/20"
                                 >
                                     <BusyLabel isBusy={isExecuting} busy="Applying…"><Target className="w-5 h-5" /> Apply {approvedChanges.size} {approvedChanges.size === 1 ? 'Change' : 'Changes'}</BusyLabel>
                                 </button>

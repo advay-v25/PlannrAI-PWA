@@ -193,7 +193,7 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
                                         type="button"
                                         aria-pressed={importance === imp}
                                         onClick={() => setImportance(imp)}
-                                        className={`flex-1 rounded-xl py-2 max-md:py-2.5 flex flex-col max-md:flex-row items-center justify-center gap-2 text-[10px] sm:text-xs font-semibold capitalize transition-all ${importance === imp ? 'bg-[var(--color-primary)] text-white dark:bg-white dark:text-black shadow-md' : 'bg-[var(--glass-bg)] text-[var(--text-secondary)] hover:bg-[var(--glass-bg-hover)] hover:text-[var(--text-primary)]'}`}
+                                        className={`flex-1 rounded-xl py-2 max-md:py-2.5 flex flex-col max-md:flex-row items-center justify-center gap-2 text-[10px] sm:text-xs font-semibold capitalize transition-all ${importance === imp ? 'bg-[var(--color-primary-fill)] text-white dark:bg-white dark:text-black shadow-md' : 'bg-[var(--glass-bg)] text-[var(--text-secondary)] hover:bg-[var(--glass-bg-hover)] hover:text-[var(--text-primary)]'}`}
                                     >
                                         <PriorityBlocks importance={imp} color="currentColor" size="choice" />
                                         {imp}
@@ -214,7 +214,7 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
                                         key={t}
                                         onClick={() => setPreferredTime(t)}
                                         className={`flex-1 py-2 rounded-xl text-xs font-semibold capitalize transition-all ${preferredTime === t
-                                            ? 'bg-[var(--color-primary)] text-white dark:bg-white dark:text-black shadow-md'
+                                            ? 'bg-[var(--color-primary-fill)] text-white dark:bg-white dark:text-black shadow-md'
                                             : 'bg-[var(--glass-bg-subtle)] text-[var(--text-secondary)] hover:bg-[var(--glass-bg-hover)] hover:text-[var(--text-primary)]'}`}
                                     >
                                         {t}
@@ -273,7 +273,7 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
                                     <button
                                         key={e}
                                         onClick={() => setEnergy(e)}
-                                        className={`px-4 py-1.5 rounded-md text-xs font-semibold capitalize transition-all ${energy === e ? 'bg-[var(--color-primary)] text-white dark:bg-white dark:text-black shadow-md' : 'text-[var(--text-tertiary)] hover:text-[var(--text-primary)]'}`}
+                                        className={`px-4 py-1.5 rounded-md text-xs font-semibold capitalize transition-all ${energy === e ? 'bg-[var(--color-primary-fill)] text-white dark:bg-white dark:text-black shadow-md' : 'text-[var(--text-tertiary)] hover:text-[var(--text-primary)]'}`}
                                     >
                                         {e}
                                     </button>
@@ -283,7 +283,7 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
                     </div>
 
                     <button
-                        className="w-full py-4 max-md:py-3 text-base font-bold rounded-xl bg-[var(--color-primary)] text-white dark:bg-white dark:text-black hover:bg-[var(--color-primary-hover)] dark:hover:bg-gray-100 transition-all shadow-lg hover:shadow-xl hover:-translate-y-0.5 disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:shadow-lg flex items-center justify-center gap-2"
+                        className="w-full py-4 max-md:py-3 text-base font-bold rounded-xl bg-[var(--color-primary-fill)] text-white dark:bg-white dark:text-black hover:bg-[var(--color-primary-fill-hover)] dark:hover:bg-gray-100 transition-all shadow-lg hover:shadow-xl hover:-translate-y-0.5 disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:shadow-lg flex items-center justify-center gap-2"
                         onClick={handleSubmit}
                         disabled={!title || isSubmitting}
                     >

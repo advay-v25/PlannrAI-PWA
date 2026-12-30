@@ -10,7 +10,7 @@ const glassButtonVariants = cva(
         variants: {
             variant: {
                 default: "bg-[var(--glass-bg)] border border-[var(--glass-border)] text-[var(--text-primary)] hover:bg-[var(--glass-bg-hover)] hover:border-[var(--glass-border-highlight)] shadow-sm backdrop-blur-md",
-                primary: "bg-[var(--color-primary)] text-white hover:bg-[var(--color-primary)]/90 shadow-[0_0_20px_rgba(255,77,0,0.3)] hover:shadow-[0_0_30px_rgba(255,77,0,0.5)] border border-[var(--color-primary)]/50",
+                primary: "bg-[var(--color-primary-fill)] text-white hover:bg-[var(--color-primary-fill-hover)] dark:hover:bg-[var(--color-primary)]/90 shadow-[0_0_20px_rgba(255,77,0,0.3)] hover:shadow-[0_0_30px_rgba(255,77,0,0.5)] border border-[var(--color-primary)]/50",
                 ghost: "hover:bg-[var(--glass-bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
                 glow: "bg-[var(--glass-bg)] border border-[var(--glass-border)] text-[var(--color-primary)] shadow-[0_0_15px_rgba(255,77,0,0.1)] hover:shadow-[0_0_25px_rgba(255,77,0,0.2)] hover:border-[var(--color-primary)]/30",
                 danger: "bg-red-500/10 border border-red-500/20 text-red-500 hover:bg-red-500/20 hover:border-red-500/40",

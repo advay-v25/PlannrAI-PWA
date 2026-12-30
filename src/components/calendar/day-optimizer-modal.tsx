@@ -41,7 +41,7 @@ const ModeCard = ({ mode, icon: Icon, title, desc, selectedMode, onSelect }: any
             }`}
     >
         <div className="flex items-center gap-3 mb-2">
-            <div className={`p-2 rounded-lg ${selectedMode === mode ? 'bg-[var(--color-primary)] text-white' : 'bg-[var(--glass-bg)] dark:bg-white/10 text-[var(--text-tertiary)]'}`}>
+            <div className={`p-2 rounded-lg ${selectedMode === mode ? 'bg-[var(--color-primary-fill)] text-white' : 'bg-[var(--glass-bg)] dark:bg-white/10 text-[var(--text-tertiary)]'}`}>
                 <Icon className="w-5 h-5" />
             </div>
             <span className="font-bold capitalize">{title}</span>

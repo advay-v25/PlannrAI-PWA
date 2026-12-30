@@ -261,7 +261,7 @@ export function ConfirmChangesModal({
                             <button
                                 onClick={onConfirm}
                                 disabled={isApplying}
-                                className="px-5 py-2.5 max-md:h-11 max-md:flex-1 rounded-xl bg-[var(--color-primary)] text-white text-sm font-bold hover:brightness-110 transition-all disabled:opacity-50"
+                                className="px-5 py-2.5 max-md:h-11 max-md:flex-1 rounded-xl bg-[var(--color-primary-fill)] text-white text-sm font-bold hover:brightness-90 dark:hover:brightness-110 transition-all disabled:opacity-50"
                             >
                                 <BusyLabel isBusy={!!isApplying} busy={isPlanning ? 'Planning week…' : 'Applying…'}>{applyLabel}</BusyLabel>
                             </button>

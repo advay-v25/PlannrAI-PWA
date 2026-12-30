@@ -117,7 +117,7 @@ export function CommandCenter({
                 <div className="flex flex-col max-md:grid max-md:grid-cols-[auto_auto_minmax(0,1fr)] xl:flex-row items-stretch gap-4 max-md:gap-2.5 w-full">
                     <button 
                         onClick={() => onAction('generate_schedule')}
-                        className="flex-none flex items-center justify-center gap-2 bg-gradient-to-br from-[var(--color-primary)] to-orange-600 hover:scale-[1.02] active:scale-[0.98] text-white border border-white/10 px-6 py-4 max-md:px-3.5 max-md:h-11 max-md:py-0 max-md:rounded-xl rounded-2xl text-sm font-bold shadow-[0_0_20px_var(--color-primary-glow)] transition-all"
+                        className="flex-none flex items-center justify-center gap-2 bg-gradient-to-br from-[var(--color-primary-fill)] to-[var(--color-primary-fill)] dark:to-orange-600 hover:scale-[1.02] active:scale-[0.98] text-white border border-white/10 px-6 py-4 max-md:px-3.5 max-md:h-11 max-md:py-0 max-md:rounded-xl rounded-2xl text-sm font-bold shadow-[0_0_20px_var(--color-primary-glow)] transition-all"
                     >
                         Plan My Day
                     </button>

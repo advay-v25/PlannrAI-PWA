@@ -239,7 +239,7 @@ export function Step6Generate() {
                                     </div>
 
                                     {opt.recommended && (
-                                        <div className="absolute -top-3 left-6 bg-[var(--color-primary)] text-white text-[10px] font-bold px-3 py-1 rounded-full tracking-wide shadow-lg z-10">
+                                        <div className="absolute -top-3 left-6 bg-[var(--color-primary-fill)] text-white text-[10px] font-bold px-3 py-1 rounded-full tracking-wide shadow-lg z-10">
                                             Recommended
                                         </div>
                                     )}
@@ -253,7 +253,7 @@ export function Step6Generate() {
                                                 <p className="text-sm text-[var(--text-primary)]/70 mt-2 leading-relaxed font-medium pr-8">{opt.summary}</p>
                                             </div>
                                             {selectedOption === opt.id && (
-                                                <div className="bg-[var(--color-primary)] text-white p-1.5 rounded-full shadow-lg scale-110 ml-4 flex-shrink-0">
+                                                <div className="bg-[var(--color-primary-fill)] text-white p-1.5 rounded-full shadow-lg scale-110 ml-4 flex-shrink-0">
                                                     <Check className="w-5 h-5 stroke-[3]" />
                                                 </div>
                                             )}

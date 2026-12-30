@@ -56,7 +56,7 @@ export function QuickCaptureFAB() {
                 className={`p-4 rounded-full shadow-lg transition-all flex items-center justify-center
                     ${isOpen 
                         ? 'bg-[var(--glass-bg-elevated)] border border-[var(--glass-border)] text-[var(--text-primary)] rotate-45' 
-                        : 'bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white hover:scale-105'
+                        : 'bg-[var(--color-primary-fill)] hover:bg-[var(--color-primary-fill-hover)] dark:hover:bg-[var(--color-primary-hover)] text-white hover:scale-105'
                     }`}
             >
                 <Plus size={24} strokeWidth={2.5} />

@@ -151,7 +151,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                                 isSidebarCollapsed && "justify-center px-0"
                             )}
                         >
-                            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-orange-400 to-orange-600 flex items-center justify-center group-hover:scale-110 transition-transform shadow-[0_0_10px_rgba(249,115,22,0.5)] flex-shrink-0">
+                            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[var(--color-primary-fill)] to-[var(--color-primary-fill)] dark:from-orange-400 dark:to-orange-600 flex items-center justify-center group-hover:scale-110 transition-transform shadow-[0_0_10px_rgba(249,115,22,0.5)] flex-shrink-0">
                                 <Sparkles className="w-4 h-4 text-white" />
                             </div>
                             {!isSidebarCollapsed && (

@@ -547,7 +547,7 @@ function CreateHabitStackWithAI({ onCreated, onCancel, todayBlocks = [], goals =
                             {messages.map((msg, i) => (
                                 <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                                     <div className={`max-w-[85%] p-3 rounded-2xl text-sm ${msg.role === 'user'
-                                        ? 'bg-[var(--color-primary)] text-white'
+                                        ? 'bg-[var(--color-primary-fill)] text-white'
                                         : 'bg-[var(--glass-bg)] text-[var(--text-primary)]'
                                         }`}>
                                         <p className="whitespace-pre-wrap">{msg.content}</p>

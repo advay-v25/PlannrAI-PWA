@@ -29,6 +29,9 @@
   --color-primary: hsl(16, 95%, 54%);       /* slightly muted, less bright */
   --color-primary-hover: hsl(16, 95%, 60%);
   --color-primary-soft: hsl(16, 95%, 40%);
+  /* Under white words and white icons. On the orange itself they are too pale in light mode */
+  --color-primary-fill: #d63d05;
+  --color-primary-fill-hover: #bd3604;
   --bubble-them-plain: #ebe7e2;
   --bubble-them: var(--bubble-them-plain); /* Donna's side of the chat, unless a theme sets its own */
 
@@ -38,14 +41,14 @@
   --cal-plain-line: #e7e4dc;
   --cal-block: var(--cal-plain-block);
   --cal-line: var(--cal-plain-line);
-  --cal-mind: #7c6fc0;
-  --cal-body: #5f9377;
-  --cal-craft: #b9954c;
-  --cal-fixed: #6e7889;
-  --cal-meal: #b97f6e;
-  --cal-break: #8f8c84;
-  --cal-time: #8f8c84;
-  --cal-travel: #8f8c84;
+  --cal-mind: #7162bf;
+  --cal-body: #4b7960;
+  --cal-craft: #886b31;
+  --cal-fixed: #667081;
+  --cal-meal: #a25d49;
+  --cal-break: #726f67;
+  --cal-time: #726f67;
+  --cal-travel: #726f67;
   --cal-night: rgba(64, 56, 96, 0.045);     /* the hours of sleep, behind the blocks */
   --color-primary-muted: hsla(16, 95%, 54%, 0.1);
   --color-primary-glow: hsla(16, 95%, 54%, 0.35);
@@ -223,6 +226,8 @@
 }
 
 .dark {
+  --color-primary-fill: var(--color-primary);
+  --color-primary-fill-hover: var(--color-primary-hover);
   --bubble-them-plain: #1c1c22;
   --bubble-them: var(--bubble-them-plain);
   --cal-plain-block: #1b1b20;
@@ -1753,6 +1758,14 @@ textarea::placeholder {
  * On a light page these are too pale to read as text. The words get a darker shade of the same colour;
  * icons, buttons and the dark look keep theirs. The calendar with a theme picks its own.
  */
+/* What is done, missed or cancelled steps back in the calendar: the block, not its words. In dark mode it fades
+   as a whole, and in a theme it does not (`STATUS_STYLES` in week-grid.tsx). */
+html:not(.dark) .block-over:not(.calendar-look *) {
+  --cal-block: #f8f6f2;
+  --cal-line: #efece6;
+  box-shadow: none;
+}
+
 html:not(.dark) :is(.app-frame, .setup) :not(svg, h1 *, .calendar-look *):is(.text-\[var\(--color-primary\)\], .text-\[var\(--color-primary\)\]\/90) {
   color: color-mix(in srgb, var(--color-primary) 72%, black);
 }

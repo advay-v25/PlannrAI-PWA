@@ -18,6 +18,7 @@ import { useIsPhone } from '@/hooks/use-is-phone';
 import { dayUnder, dropTime, endAtNext, FIRST_HOUR, heightOf, LAPTOP, nightHours, openingHour, PHONE, startEdge, type GridSize, type HeldBlock } from '@/lib/calendar/grid-size';
 import { SLOW_SCROLL } from '@/lib/drag-scroll';
 import { getEventCoordinates } from '@dnd-kit/utilities';
+import { fadedMark } from './faded-mark';
 import { HeldBlockCard, placeOf, type Place, type Point } from './held-block';
 import { PhoneBlock } from './phone-block';
 import { PhoneDays } from './phone-days';
@@ -290,11 +291,14 @@ const PRIORITY_PLACE = {
     day: { left: 9, top: 10, from: 46 },
 };
 
-/** Not in a theme: there every block looks the same, and only its tick or the line through its title tells. */
+/**
+ * Not in a theme: there every block looks the same, and only its tick or the line through its title tells.
+ * In light mode the words would be too pale to read, so only the block itself steps back (`block-over` in globals.css).
+ */
 const STATUS_STYLES: Record<string, string> = {
-    done: 'opacity-60 saturate-50 themed:opacity-100 themed:filter-none',
-    missed: 'opacity-40 saturate-0 themed:opacity-100 themed:filter-none',
-    cancelled: 'opacity-25 saturate-0 line-through themed:opacity-100 themed:filter-none themed:no-underline',
+    done: 'block-over dark:opacity-60 dark:saturate-50 themed:opacity-100 themed:filter-none',
+    missed: 'block-over dark:opacity-40 dark:saturate-0 themed:opacity-100 themed:filter-none',
+    cancelled: 'block-over dark:opacity-25 dark:saturate-0 line-through themed:opacity-100 themed:filter-none themed:no-underline',
 };
 
 export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick, viewMode = 'week', planningPhase = null, incomingBlocks, wakeTime, windDownTime, topHour, toNow = 0, loadPhase = 'done' }: WeekGridProps) {
@@ -610,14 +614,14 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                     </div>
                                     <div className={cn(
                                         "w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold transition-all shadow-inner",
-                                        isToday ? "bg-gradient-to-tr from-orange-500/80 to-purple-500/80 text-white dark:text-[var(--text-primary)] backdrop-blur-md border border-white/40 dark:border-white/30 shadow-[0_0_15px_rgba(249,115,22,0.4)] themed:bg-none themed:bg-[var(--cal-chosen)] themed:text-[var(--cal-chosen-text)] themed:border-[var(--bubble-line)] themed:shadow-none" : "text-[var(--text-secondary)] hover:bg-[var(--glass-bg)]"
+                                        isToday ? "bg-gradient-to-tr from-[var(--color-primary-fill)] to-purple-600 dark:from-orange-500/80 dark:to-purple-500/80 text-white dark:text-[var(--text-primary)] backdrop-blur-md border border-white/40 dark:border-white/30 shadow-[0_0_15px_rgba(249,115,22,0.4)] themed:bg-none themed:bg-[var(--cal-chosen)] themed:text-[var(--cal-chosen-text)] themed:border-[var(--bubble-line)] themed:shadow-none" : "text-[var(--text-secondary)] hover:bg-[var(--glass-bg)]"
                                     )}>
                                         {format(day, 'd')}
                                     </div>
                                     {isWaiting && <div className={cn('text-[9px] font-mono', skeletonLook(loadPhase, true))}>0/0</div>}
                                     {!isWaiting && dayBlocks.length > 0 && (
                                         <div className="text-[9px] text-[var(--text-tertiary)] font-mono">
-                                            <span className={done === dayBlocks.length ? "text-emerald-400/80 drop-shadow-[0_0_5px_rgba(52,211,153,0.5)] themed:text-[var(--text-primary)] themed:drop-shadow-none" : ""}>
+                                            <span className={done === dayBlocks.length ? "text-emerald-800 dark:text-emerald-400/80 dark:drop-shadow-[0_0_5px_rgba(52,211,153,0.5)] themed:text-[var(--text-primary)] themed:drop-shadow-none" : ""}>
                                                 {done}/{dayBlocks.length}
                                             </span>
                                         </div>
@@ -652,7 +656,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                         ))}
                         {isPhone && nowDayIndex >= 0 && (
                             <div
-                                className="absolute left-0 right-1.5 py-0.5 text-right text-[10px] leading-[13px] font-bold tracking-tight tabular-nums whitespace-nowrap rounded bg-[var(--color-bg-primary)] text-orange-600 dark:text-orange-400 themed:text-[var(--text-primary)]"
+                                className="absolute left-0 right-1.5 py-0.5 text-right text-[10px] leading-[13px] font-bold tracking-tight tabular-nums whitespace-nowrap rounded bg-[var(--color-bg-primary)] text-orange-700 dark:text-orange-400 themed:text-[var(--text-primary)]"
                                 style={{ top: size.room + nowTop, transform: 'translateY(-50%)' }}
                             >
                                 {format(new Date(), 'H:mm')}
@@ -675,7 +679,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                 viewMode === 'day' && 'min-w-0 max-w-full',
                                 isToday && "bg-[var(--glass-bg)] themed:bg-transparent",
                                 isToday && viewMode === 'week' && "themed:bg-[var(--cal-today)]",
-                                isPast && "bg-[var(--glass-bg)] opacity-80 themed:bg-transparent themed:opacity-100"
+                                isPast && "bg-[var(--glass-bg)] dark:opacity-80 themed:bg-transparent themed:opacity-100"
                             )} style={{ ...room, backgroundImage: night, minWidth: viewMode === 'day' ? undefined : size.day }}>
                               <div className="relative">
                                 {/* Hour Droppables */}
@@ -1015,7 +1019,7 @@ function BlockFace({ block, travel: resolvedTravel, layout, isDayView, size }: C
                         color="currentColor"
                         size={isLow ? `${view}Low` : view}
                         // In the padding, so the title does not move, and faded where the title is
-                        className={cn("absolute", isLow && "-translate-y-1/2", colors.text, isMissed && "opacity-70 themed:opacity-100")}
+                        className={cn("absolute", isLow && "-translate-y-1/2", colors.text, fadedMark(isDone, isMissed))}
                         style={{ left, top: isLow ? '50%' : top }}
                     />
                 )}
@@ -1024,11 +1028,11 @@ function BlockFace({ block, travel: resolvedTravel, layout, isDayView, size }: C
                         "text-[12px] font-bold leading-tight tracking-tight flex-1",
                         isDayView ? "text-[13px]" : "",
                         colors.text,
-                        isMissed && "line-through opacity-70 themed:opacity-100"
+                        isMissed && "line-through dark:opacity-70 themed:opacity-100"
                     )}>
                         {block.title || block.context || 'Untitled'}
                     </span>
-                    {isDone && <Check className="w-3.5 h-3.5 text-emerald-400 themed:text-[var(--cal-tick)] shrink-0" />}
+                    {isDone && <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 themed:text-[var(--cal-tick)] shrink-0" />}
                     {(block.block_type === 'anchor' || block.block_type === 'meal') && <Lock className={cn("w-3 h-3 shrink-0", colors.metaText)} />}
                 </div>
 

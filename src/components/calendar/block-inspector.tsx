@@ -164,7 +164,7 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
                         <span className={cn("text-[10px] font-bold uppercase tracking-widest", blockMeta.color, "themed:text-[var(--text-secondary)]")}>
                             {blockMeta.label}
                         </span>
-                        {isDone && <span className="text-[10px] bg-emerald-500/20 text-emerald-400 themed:text-[var(--text-primary)] px-1.5 py-0.5 rounded font-bold">DONE</span>}
+                        {isDone && <span className="text-[10px] bg-emerald-500/20 text-emerald-800 dark:text-emerald-400 themed:text-[var(--text-primary)] px-1.5 py-0.5 rounded font-bold">DONE</span>}
                         {isMissed && <span className="text-[10px] bg-red-500/20 text-red-400 themed:text-[var(--text-primary)] px-1.5 py-0.5 rounded font-bold">MISSED</span>}
                     </div>
 

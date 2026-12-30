@@ -70,7 +70,7 @@ export function ReviewPrompts({ daily }: { daily: ReturnType<typeof useDailyRevi
                             <div className="mt-4 max-md:mt-2.5 flex gap-2">
                                 <button
                                     onClick={() => router.push('/app/daily-review')}
-                                    className="flex-1 min-h-11 px-4 rounded-xl bg-[var(--color-primary-soft)] text-white text-sm font-bold hover:brightness-110 transition-all"
+                                    className="flex-1 min-h-11 px-4 rounded-xl bg-[var(--color-primary-soft)] text-white text-sm font-bold hover:brightness-90 dark:hover:brightness-110 transition-all"
                                 >
                                     Open review
                                 </button>

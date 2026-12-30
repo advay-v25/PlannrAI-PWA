@@ -127,7 +127,7 @@ export function MondayReviewPrompt({ isHeld, place }: { isHeld: boolean; place: 
                         <div className="mt-4 max-md:mt-2.5 flex gap-2">
                             <button
                                 onClick={start}
-                                className="flex-1 px-4 py-2.5 rounded-xl bg-[var(--color-primary)] text-white text-sm font-bold hover:brightness-110 transition-all"
+                                className="flex-1 px-4 py-2.5 rounded-xl bg-[var(--color-primary-fill)] text-white text-sm font-bold hover:brightness-90 dark:hover:brightness-110 transition-all"
                             >
                                 Start weekly review
                             </button>

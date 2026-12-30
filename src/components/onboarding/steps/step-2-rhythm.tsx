@@ -114,7 +114,7 @@ export function Step2Rhythm() {
                                     onClick={() => updateData({ wind_down_mins: mins })}
                                     className={`py-3.5 rounded-2xl text-xs font-bold font-mono transition-all duration-300 flex-1 border ${
                                         data.wind_down_mins === mins
-                                            ? 'bg-[var(--color-primary)] text-white shadow-[0_0_20px_var(--color-primary-glow)] scale-[1.03] border-transparent'
+                                            ? 'bg-[var(--color-primary-fill)] text-white shadow-[0_0_20px_var(--color-primary-glow)] scale-[1.03] border-transparent'
                                             : 'bg-[var(--glass-bg-active)] text-[var(--text-primary)]/50 border-[var(--glass-border)] hover:bg-[var(--glass-bg)] hover:text-[var(--text-primary)] hover:scale-[1.02]'
                                     }`}
                                 >
@@ -134,7 +134,7 @@ export function Step2Rhythm() {
                                     onClick={() => updateData({ morning_routine_mins: mins })}
                                     className={`py-3.5 rounded-2xl text-xs font-bold font-mono transition-all duration-300 flex-1 border ${
                                         data.morning_routine_mins === mins
-                                            ? 'bg-[var(--color-primary)] text-white shadow-[0_0_20px_var(--color-primary-glow)] scale-[1.03] border-transparent'
+                                            ? 'bg-[var(--color-primary-fill)] text-white shadow-[0_0_20px_var(--color-primary-glow)] scale-[1.03] border-transparent'
                                             : 'bg-[var(--glass-bg-active)] text-[var(--text-primary)]/50 border-[var(--glass-border)] hover:bg-[var(--glass-bg)] hover:text-[var(--text-primary)] hover:scale-[1.02]'
                                     }`}
                                 >
@@ -161,7 +161,7 @@ export function Step2Rhythm() {
                                     onClick={() => updateData({ chronotype: opt.id as 'lark' | 'bear' | 'owl' | 'wolf' })}
                                     className={`py-3.5 px-3 rounded-2xl text-left transition-all duration-300 border ${
                                         data.chronotype === opt.id
-                                            ? 'bg-[var(--color-primary)] text-white shadow-[0_0_20px_var(--color-primary-glow)] scale-[1.02] border-transparent'
+                                            ? 'bg-[var(--color-primary-fill)] text-white shadow-[0_0_20px_var(--color-primary-glow)] scale-[1.02] border-transparent'
                                             : 'bg-[var(--glass-bg-active)] border-[var(--glass-border)] hover:bg-[var(--glass-bg)] hover:scale-[1.01]'
                                     }`}
                                 >
@@ -195,7 +195,7 @@ export function Step2Rhythm() {
                                     })}
                                     className={`py-5 rounded-3xl text-sm font-bold tracking-wide transition-all duration-300 flex-1 flex flex-col items-center justify-center gap-2 border ${
                                         data.meals_per_day === num 
-                                            ? 'bg-[var(--color-primary)] text-white shadow-[0_0_25px_var(--color-primary-glow)] scale-[1.02] border-transparent' 
+                                            ? 'bg-[var(--color-primary-fill)] text-white shadow-[0_0_25px_var(--color-primary-glow)] scale-[1.02] border-transparent' 
                                             : 'bg-[var(--glass-bg-active)] text-[var(--text-primary)]/50 border-[var(--glass-border)] hover:bg-[var(--glass-bg)] hover:text-[var(--text-primary)] hover:scale-[1.01]'
                                     }`}
                                 >
@@ -230,7 +230,7 @@ export function Step2Rhythm() {
                                             isDisabled
                                                 ? 'bg-[var(--glass-bg)] text-[var(--text-primary)]/20 border-white/[0.03] cursor-not-allowed shadow-none'
                                                 : isSelected
-                                                    ? 'bg-[var(--color-primary)] text-white shadow-[0_0_20px_var(--color-primary-glow)] scale-[1.03] border-transparent'
+                                                    ? 'bg-[var(--color-primary-fill)] text-white shadow-[0_0_20px_var(--color-primary-glow)] scale-[1.03] border-transparent'
                                                     : 'bg-[var(--glass-bg-active)] text-[var(--text-primary)]/50 border-[var(--glass-border)] hover:bg-[var(--glass-bg)] hover:text-[var(--text-primary)] hover:scale-[1.02]'
                                         }`}
                                     >
@@ -296,7 +296,7 @@ export function Step2Rhythm() {
                                     onClick={() => updateData({ default_buffer_duration: mins })}
                                     className={`py-3.5 rounded-2xl text-xs font-bold font-mono transition-all duration-300 flex-1 border ${
                                         data.default_buffer_duration === mins 
-                                            ? 'bg-[var(--color-primary)] text-white shadow-[0_0_20px_var(--color-primary-glow)] scale-[1.03] border-transparent' 
+                                            ? 'bg-[var(--color-primary-fill)] text-white shadow-[0_0_20px_var(--color-primary-glow)] scale-[1.03] border-transparent' 
                                             : 'bg-[var(--glass-bg-active)] text-[var(--text-primary)]/50 border-[var(--glass-border)] hover:bg-[var(--glass-bg)] hover:text-[var(--text-primary)] hover:scale-[1.02]'
                                     }`}
                                 >
@@ -343,7 +343,7 @@ export function Step2Rhythm() {
                                         updateData({ two_meals_selection: val });
                                         setPendingSwitch(null);
                                     }}
-                                    className="flex-1 py-2.5 rounded-xl bg-[var(--color-primary)] hover:shadow-[0_0_15px_rgba(251,146,60,0.4)] text-xs font-bold text-white transition-colors duration-300"
+                                    className="flex-1 py-2.5 rounded-xl bg-[var(--color-primary-fill)] hover:shadow-[0_0_15px_rgba(251,146,60,0.4)] text-xs font-bold text-white transition-colors duration-300"
                                 >
                                     Switch
                                 </button>

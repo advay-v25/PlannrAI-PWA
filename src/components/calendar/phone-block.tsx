@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 import { Check } from 'lucide-react';
 import { PriorityMark } from '@/components/goals/priority-blocks';
+import { fadedMark } from './faded-mark';
 import type { Importance } from '@/lib/goals/importance';
 import { fitOnPhone } from '@/lib/calendar/grid-size';
 import { cn } from '@/lib/utils';
@@ -33,10 +34,10 @@ export function PhoneBlock({ block, importance, height, isDayView, colors, isDon
     const isTiny = height < 13;
     const isFull = fit.kind === 'full';
     const lines = isFull ? fit.lines : 1;
-    const faded = isMissed && 'opacity-70 themed:opacity-100';
+    const faded = isMissed && 'dark:opacity-70 themed:opacity-100';
     const name: string = block.title || block.context || 'Untitled';
     const kind = block.goal?.category || block.goal?.pillar || block.pillar || block.block_type;
-    const tick = isDone && !isTiny && <Check className={cn('shrink-0 relative z-20 text-emerald-400 themed:text-[var(--cal-tick)]', isLine ? 'w-2.5 h-2.5' : 'w-3 h-3')} aria-hidden="true" />;
+    const tick = isDone && !isTiny && <Check className={cn('shrink-0 relative z-20 text-emerald-700 dark:text-emerald-400 themed:text-[var(--cal-tick)]', isLine ? 'w-2.5 h-2.5' : 'w-3 h-3')} aria-hidden="true" />;
     // In a week the names need the whole line
     const isTickBelow = isFull && !isDayView;
     const [start, end] = [plain(block.start_time), plain(block.end_time)];
@@ -53,7 +54,7 @@ export function PhoneBlock({ block, importance, height, isDayView, colors, isDon
                     importance={importance}
                     color="currentColor"
                     size={isLine ? 'lying' : isFull ? (isDayView ? 'day' : 'week') : (isDayView ? 'dayLow' : 'weekLow')}
-                    className={cn('z-20', !isLine && 'absolute', !isLine && !isFull && 'top-1/2 -translate-y-1/2', isFull && 'top-1.5', isDayView ? 'left-[9px]' : 'left-1', isLine && 'left-0', colors.text, faded)}
+                    className={cn('z-20', !isLine && 'absolute', !isLine && !isFull && 'top-1/2 -translate-y-1/2', isFull && 'top-1.5', isDayView ? 'left-[9px]' : 'left-1', isLine && 'left-0', colors.text, fadedMark(isDone, !!isMissed))}
                 />
             )}
             <div className={cn('flex min-w-0 gap-1', isFull ? 'items-start' : 'flex-1 items-center')}>

@@ -193,7 +193,7 @@ export default function OnboardingPage() {
                     <button
                         onClick={handleNext}
                         disabled={isSaving}
-                        className="group relative px-7 py-3 md:py-3.5 rounded-full text-base font-bold tracking-wide bg-[var(--color-primary)] text-white hover:scale-105 active:scale-95 transition-all duration-300 shadow-lg disabled:opacity-50 disabled:pointer-events-none overflow-hidden"
+                        className="group relative px-7 py-3 md:py-3.5 rounded-full text-base font-bold tracking-wide bg-[var(--color-primary-fill)] text-white hover:scale-105 active:scale-95 transition-all duration-300 shadow-lg disabled:opacity-50 disabled:pointer-events-none overflow-hidden"
                     >
                         {/* Shimmer effect */}
                         <div className="absolute inset-0 block w-full h-full transform -translate-x-full group-hover:animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-white/50 to-transparent" />
@@ -256,7 +256,7 @@ export default function OnboardingPage() {
                                             }}
                                             className={`py-3 rounded-2xl text-xs font-bold transition-all duration-300 flex-1 border tracking-wide ${
                                                 isSelected
-                                                    ? 'bg-[var(--color-primary)] text-white dark:text-white shadow-[0_0_20px_var(--color-primary-glow)] scale-[1.03] border-[var(--color-primary)]/50'
+                                                    ? 'bg-[var(--color-primary-fill)] text-white dark:text-white shadow-[0_0_20px_var(--color-primary-glow)] scale-[1.03] border-[var(--color-primary)]/50'
                                                     : 'bg-[var(--glass-bg-active)] text-[var(--text-tertiary)] border-[var(--glass-border)] hover:bg-[var(--glass-bg)] hover:text-[var(--text-primary)] hover:scale-[1.02]'
                                             }`}
                                         >
@@ -292,7 +292,7 @@ export default function OnboardingPage() {
                                         setPopupSelectedMeals([]);
                                         nextStep();
                                     }}
-                                    className="flex-1 py-2.5 rounded-xl bg-[var(--color-primary)] hover:shadow-[0_0_15px_rgba(251,146,60,0.4)] text-xs font-bold text-white transition-colors duration-300 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none"
+                                    className="flex-1 py-2.5 rounded-xl bg-[var(--color-primary-fill)] hover:shadow-[0_0_15px_rgba(251,146,60,0.4)] text-xs font-bold text-white transition-colors duration-300 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none"
                                 >
                                     Confirm & Next
                                 </button>

@@ -230,7 +230,7 @@ function Review({ review, canReschedule, reload }: { review: DayReview; canResch
                         type="button"
                         disabled={chosen.length === 0 || isTooMany}
                         onClick={() => router.push(`/app/coach?context=reschedule_missed&blocks=${chosen.join(',')}`)}
-                        className="mt-4 max-md:mt-0 w-full min-h-12 max-md:min-h-11 px-4 py-2 rounded-xl text-sm font-bold bg-[var(--color-primary-soft)] text-white hover:brightness-110 disabled:bg-[var(--glass-bg-active)] disabled:text-[var(--text-secondary)] disabled:cursor-not-allowed"
+                        className="mt-4 max-md:mt-0 w-full min-h-12 max-md:min-h-11 px-4 py-2 rounded-xl text-sm font-bold bg-[var(--color-primary-soft)] text-white hover:brightness-90 dark:hover:brightness-110 disabled:bg-[var(--glass-bg-active)] disabled:text-[var(--text-secondary)] disabled:cursor-not-allowed"
                     >
                         {chosen.length > 0 ? `Reschedule ${chosen.length} with ${coach}` : `Reschedule with ${coach}`}
                     </button>

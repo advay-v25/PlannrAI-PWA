@@ -225,8 +225,8 @@ export default function SettingsPage() {
                                 onClick={saveChanges}
                                 disabled={isSaving || hasInvalidName}
                                 className="px-4 py-1.5 max-md:h-10 max-md:px-6 max-md:text-sm rounded-lg text-xs font-semibold
-                                    bg-[var(--color-primary)] text-white
-                                    hover:brightness-110 disabled:opacity-50 transition-all flex items-center gap-1.5"
+                                    bg-[var(--color-primary-fill)] text-white
+                                    hover:brightness-90 dark:hover:brightness-110 disabled:opacity-50 transition-all flex items-center gap-1.5"
                             >
                                 <BusyLabel isBusy={isSaving} busy="Saving…"><Save className="w-3 h-3" /> Save</BusyLabel>
                             </button>

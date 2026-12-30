@@ -204,7 +204,7 @@ export function CommitmentModal({ onClose, onSuccess }: CommitmentModalProps) {
                                         key={day.id}
                                         onClick={() => toggleDay(day.id)}
                                         className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold transition-all ${isSelected
-                                            ? 'bg-[var(--color-primary)] text-white shadow-lg shadow-[var(--color-primary)]/20'
+                                            ? 'bg-[var(--color-primary-fill)] text-white shadow-lg shadow-[var(--color-primary)]/20'
                                             : 'bg-[var(--glass-bg)] text-[var(--text-tertiary)] hover:bg-[var(--glass-bg-hover)]'
                                             }`}
                                     >

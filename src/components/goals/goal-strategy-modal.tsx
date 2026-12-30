@@ -452,7 +452,7 @@ export function GoalStrategyModal({
                                                                     key={idx}
                                                                     onClick={() => toggleDay(idx)}
                                                                     className={`w-8 h-8 rounded-full text-xs font-bold transition-all ${selectedDays.includes(idx)
-                                                                        ? 'bg-[var(--color-primary)] text-white'
+                                                                        ? 'bg-[var(--color-primary-fill)] text-white'
                                                                         : 'bg-[var(--glass-bg)] dark:bg-white/10 text-[var(--text-tertiary)] dark:text-[var(--color-text-tertiary)] hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/20'
                                                                         }`}
                                                                 >
@@ -471,7 +471,7 @@ export function GoalStrategyModal({
                                                                     key={option.value}
                                                                     onClick={() => setScheduledWeeks(option.value)}
                                                                     className={`px-3 py-2 rounded-lg text-xs font-medium transition-all ${scheduledWeeks === option.value
-                                                                        ? 'bg-[var(--color-primary)] text-white'
+                                                                        ? 'bg-[var(--color-primary-fill)] text-white'
                                                                         : 'bg-[var(--glass-bg)] dark:bg-white/10 text-[var(--text-tertiary)] dark:text-[var(--color-text-tertiary)] hover:bg-[var(--glass-bg-hover)] dark:hover:bg-white/20'
                                                                         }`}
                                                                 >
