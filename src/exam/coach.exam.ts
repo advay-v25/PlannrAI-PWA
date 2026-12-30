@@ -168,7 +168,7 @@ it('the exam', async () => {
             const old = results[q.id];
             if (old && !env('AGAIN') || old && env('AGAIN') === 'wrong' && isRight(old)) continue;
             try { await q.run(); } catch (error) {
-                if (error instanceof Enough) { print(`\nStopped: ${error.message}.`); break; }
+                if (error instanceof Enough) { print(`not asked  ${q.id}: ${error.message}`); enough = null; continue; } // the next one may have saved answers
                 if (!(error instanceof RanOut)) throw error;
                 if (env('MODEL') || env('WITHOUT')) { print(`no answer  ${q.id}`); if (calls === 0 || ++silent < 3) continue; }
                 print(`\nNo AI answers any more at "${q.id}". Run it again later, and it goes on from here.`);

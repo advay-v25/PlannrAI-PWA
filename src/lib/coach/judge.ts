@@ -218,7 +218,7 @@ export function held(to: Where | null, block: any | null, text: string, env: Pic
         }
     }
     // "To Saturday morning", and the AI only gave Saturday. "The evening one to Friday" says which one it is
-    const goal = open.match(/^[^]*\b(?:to|into|for|on|in)\b([^]*)$/i)?.[1] ?? '';
+    const goal = open.match(/\b(?:mov\w*|put|shift\w*|push\w*|re-?schedul\w*|chang\w*|postpon\w*|bring)\b[^]*\b(?:to|into|for|on|in)\b([^]*)$/i)?.[1] ?? '';
     const part = (partsSaid(open).find(p => p === (to?.part === 'night' || to?.part === 'tonight' ? 'evening' : to?.part))
         ?? (partsSaid(goal).length === 1 && !to?.part ? partsSaid(goal)[0] : undefined)) as DayPart | undefined;
     if (part && !dest.times) dest.part = part;
