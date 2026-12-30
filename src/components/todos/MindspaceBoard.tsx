@@ -13,7 +13,7 @@ import { Loader2, Plus, Trash2, CheckCircle2, Circle, Archive, GripHorizontal, C
 import { Handoff } from '@/components/ui/handoff';
 import { Blank } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
-import { format, formatDistanceToNow, startOfWeek, endOfWeek, isWithinInterval, subDays } from 'date-fns';
+import { format, formatDistanceToNow, startOfWeek, endOfWeek, isWithinInterval, parseISO, subDays } from 'date-fns';
 import { RichTextEditor } from './RichTextEditor';
 import { WeeklyStatsBar } from './WeeklyStatsBar';
 import { DndContext, DragOverlay, PointerSensor, TouchSensor, useSensor, useSensors, defaultDropAnimationSideEffects, type DragStartEvent, type DragEndEvent } from '@dnd-kit/core';
@@ -319,7 +319,7 @@ function Board({ todos, addTodo, updateTodo, deleteTodo, deleteTodoWithUndo, reo
             const desc = todo.description || '';
             const completedMatch = desc.match(/\[completed:([^\]]+)\]/);
             if (completedMatch && completedMatch[1]) {
-                const completedDate = new Date(completedMatch[1]);
+                const completedDate = parseISO(completedMatch[1]);
                 if (isWithinInterval(completedDate, { start, end })) {
                     completedCount++;
                 }

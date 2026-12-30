@@ -89,3 +89,13 @@ it('the server is told of a new due date under the name it knows (§9)', async (
     expect(board).toMatch(/dueDate: editDueDate \|\| null/);
     expect(board).not.toMatch(/due_date:/);
 });
+
+it('Prompt 94: a change that was not saved stays on the screen, says so, and can be sent again', async () => {
+    post.mockRejectedValueOnce(new Error('offline'));
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    await hook().updateTodo('a', { title: 'a long thought' });
+    expect(hook().todos.find(n => n.id === 'a')!.title).toBe('a long thought');
+    expect(error.mock.calls[0][0]).toBe('Your note is not saved yet.');
+    error.mock.calls[0][1].action.onClick();
+    expect(post).toHaveBeenLastCalledWith('/api/todos', { action: 'update_todo', todoId: 'a', title: 'a long thought' });
+});

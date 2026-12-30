@@ -87,9 +87,21 @@ export function useTodos() {
         }
     };
 
+    /** What was written stays on the screen, or it would be lost. */
+    const notSaved = (e: unknown, retry: () => void) => {
+        console.error('Failed to save note:', e);
+        toast.error('Your note is not saved yet.', { duration: 10_000, action: { label: 'Try again', onClick: retry } });
+    };
+
     const toggleTodo = async (todoId: string, isCompleted: boolean) => {
         setTodos(prev => prev.map(t => t.id === todoId ? { ...t, is_completed: isCompleted } : t));
-        const result = await apiClient.post<any>('/api/todos', { action: 'toggle_todo', todoId, isCompleted });
+        let result: any;
+        try {
+            result = await apiClient.post<any>('/api/todos', { action: 'toggle_todo', todoId, isCompleted });
+        } catch (e) {
+            notSaved(e, () => void toggleTodo(todoId, isCompleted));
+            return;
+        }
         dispatchAppEvent({ type: 'calendar-refresh' });
 
         // Cross-feature: If calendar block was synced, dispatch recompute
@@ -115,7 +127,12 @@ export function useTodos() {
             }
             return t;
         }));
-        await apiClient.post('/api/todos', { action: 'update_todo', todoId, ...updates });
+        try {
+            await apiClient.post('/api/todos', { action: 'update_todo', todoId, ...updates });
+        } catch (e) {
+            notSaved(e, () => void updateTodo(todoId, updates));
+            return;
+        }
         dispatchAppEvent({ type: 'calendar-refresh' });
     };
 
