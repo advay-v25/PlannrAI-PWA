@@ -1,5 +1,5 @@
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { format, startOfWeek } from 'date-fns';
 import { apiClient } from '@/lib/api-client';
@@ -74,12 +74,20 @@ export function useCalendar(initialDate: Date = new Date()) {
     const [loadedWeek, setLoadedWeek] = useState<string | null>(null);
     const week = weekOf(selectedDate).start;
 
+    // Whoever asks for a reload may be from a week that was left: a toast with Undo, or an answer that took long
+    const shownDate = useRef(selectedDate);
+    useEffect(() => { shownDate.current = selectedDate; }, [selectedDate]);
+    /** Counts the loads: an answer that was overtaken by a newer one is thrown away. */
+    const loads = useRef(0);
+
     const loadData = useCallback(async () => {
+        const mine = ++loads.current;
         setState(prev => ({ ...prev, isLoading: true }));
         try {
-            const { start: startStr, end: endStr } = weekOf(selectedDate);
+            const { start: startStr, end: endStr } = weekOf(shownDate.current);
 
             const data = await apiClient.schedule.summary(startStr, endStr);
+            if (mine !== loads.current) return;
 
             setState({
                 blocks: data.blocks || [],
@@ -92,16 +100,17 @@ export function useCalendar(initialDate: Date = new Date()) {
             });
             setLoadedWeek(startStr);
         } catch (e: any) {
+            if (mine !== loads.current) return;
             console.error("Failed to load calendar", e);
             setState(prev => ({ ...prev, isLoading: false, error: e }));
             showToast("Failed to load schedule", "error");
         }
-    }, [selectedDate, showToast]);
+    }, [showToast]);
 
     // Initial Load & Refresh on Date Change
     useEffect(() => {
         loadData();
-    }, [loadData]);
+    }, [loadData, selectedDate]);
 
     // Listen for calendar-refresh events (from coach undo)
     useAppEvent('calendar-refresh', () => {
@@ -233,7 +242,7 @@ export function useCalendar(initialDate: Date = new Date()) {
     /** False when the change was refused, for example because something is already at the new time. */
     const updateBlock = async (id: string, updates: any): Promise<boolean> => {
         // Optimistic Update
-        const originalBlocks = [...state.blocks];
+        const original = state.blocks.find(b => b.id === id);
         setState(prev => ({
             ...prev,
             blocks: prev.blocks.map(b => b.id === id ? withChanges(b, updates) : b)
@@ -248,8 +257,8 @@ export function useCalendar(initialDate: Date = new Date()) {
             showToast("Block updated", "success");
             return true;
         } catch (e: any) {
-            // Revert
-            setState(prev => ({ ...prev, blocks: originalBlocks }));
+            // Revert only this one: another may have changed meanwhile
+            if (original) setState(prev => ({ ...prev, blocks: prev.blocks.map(b => b.id === id ? original : b) }));
             showToast(e.message || "Failed to update block", "error");
             return false;
         }
@@ -281,7 +290,6 @@ export function useCalendar(initialDate: Date = new Date()) {
         }
 
         // Regular block deletion
-        const originalBlocks = [...state.blocks];
         setState(prev => ({
             ...prev,
             blocks: prev.blocks.filter(b => b.id !== id)
@@ -291,8 +299,12 @@ export function useCalendar(initialDate: Date = new Date()) {
             await apiClient.schedule.deleteBlock(id);
             showToast("Block deleted", "success");
         } catch (e: any) {
-            // Revert
-            setState(prev => ({ ...prev, blocks: originalBlocks }));
+            // Back, unless another week is shown by now
+            if (targetBlock) setState(prev => {
+                const { start, end } = weekOf(shownDate.current);
+                const belongs = targetBlock.date >= start && targetBlock.date <= end && !prev.blocks.some(b => b.id === id);
+                return belongs ? { ...prev, blocks: [...prev.blocks, targetBlock] } : prev;
+            });
             showToast(e.message || "Failed to delete block", "error");
         }
     };
