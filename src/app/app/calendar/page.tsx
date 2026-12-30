@@ -476,7 +476,8 @@ function CalendarPageInner() {
                             <AnimatePresence onExitComplete={() => setIsMonthOnTop(false)}>
                                 {showMiniCalendar && (
                                     <>
-                                        <div className="fixed inset-0 z-40" onClick={() => setShowMiniCalendar(false)} />
+                                        {/* The bar is frosted, so "fixed" goes by the bar and not by the screen */}
+                                        <div className="fixed top-0 left-0 w-screen h-dvh z-40" onClick={() => setShowMiniCalendar(false)} />
                                         <motion.div 
                                             initial={{ opacity: 0, y: -10, scale: 0.95 }}
                                             animate={{ opacity: 1, y: 0, scale: 1 }}
