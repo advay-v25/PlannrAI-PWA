@@ -253,6 +253,9 @@ export const apiClient = {
                     return data;
                 } catch (e) {
                     console.error(`[apiClient] JSON Parse Failed for ${endpoint}:`, e);
+                    // Half an answer, or none. For a page that is not "there is nothing": ask once more, and then say so.
+                    // A change was made by then, and must not be made twice.
+                    if (mayRepeat) throw Object.assign(new Error('The answer did not arrive whole.'), { isServerError: true });
                     return {} as T;
                 }
 

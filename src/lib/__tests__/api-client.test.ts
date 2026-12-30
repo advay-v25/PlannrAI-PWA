@@ -54,3 +54,22 @@ it('Prompt 94: after a change, a GET from before it is not joined', async () => 
     expect(await apiClient.get('/api/goals-now')).toEqual({ goals: 'new' });
     expect(fetch).toHaveBeenCalledTimes(3);
 });
+
+it('Prompt 96: an answer that is empty or cut in half is not "there is nothing"', async () => {
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+    for (const [n, half] of ['', '{"ok":true,"data":[{"ti'].entries()) {
+        const get = jest.fn()
+            .mockResolvedValueOnce(new Response(half, { status: 200 }))
+            .mockResolvedValueOnce(new Response('{"notes":[1]}', { status: 200 }));
+        (global as any).fetch = get;
+        expect(await apiClient.get(`/api/notes-half-${n}`)).toEqual({ notes: [1] });
+    }
+    (global as any).fetch = jest.fn().mockImplementation(async () => new Response('', { status: 200 }));
+    await expect(apiClient.get('/api/notes-never')).rejects.toThrow('did not arrive whole');
+    // A change was made by then: it is not sent again
+    const post = jest.fn().mockResolvedValue(new Response('', { status: 200 }));
+    (global as any).fetch = post;
+    await apiClient.post('/api/notes-half', {});
+    expect(post).toHaveBeenCalledTimes(1);
+    log.mockRestore();
+}, 10_000);
