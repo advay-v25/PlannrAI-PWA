@@ -24,5 +24,5 @@ export const DELETE = secureApiRoute(
 
         return apiSuccess({ success: true });
     },
-    { requireAuth: true, auditAction: 'habit_stack_delete' }
+    { requireAuth: true }
 );

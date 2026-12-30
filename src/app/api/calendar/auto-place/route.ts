@@ -26,4 +26,4 @@ export const POST = secureApiRoute(async (context, rawBody) => {
         console.error('[auto-place API] Error:', e);
         return apiError(plain(e, "Couldn't find a place for that. Try again."), 500, 'AUTO_PLACE_ERROR');
     }
-}, { requireAuth: true, requireCsrf: true, rateLimit: 'userStrict', auditAction: 'calendar_auto_place' });
+}, { requireAuth: true, requireCsrf: true, rateLimit: 'userStrict' });

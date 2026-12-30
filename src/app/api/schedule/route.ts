@@ -90,7 +90,7 @@ export const POST = secureApiRoute(
             return apiError(plain(e, "Couldn't add that block. Try again."), 400); // 400 for conflict/validation errors
         }
     },
-    { requireAuth: true, auditAction: 'schedule_create' }
+    { requireAuth: true }
 );
 
 // PUT - Update a schedule block (mainly for status)
@@ -161,7 +161,7 @@ export const PUT = secureApiRoute(
             return apiError(plain(e, "Couldn't save that block. Try again."), 400);
         }
     },
-    { requireAuth: true, auditAction: 'schedule_update' }
+    { requireAuth: true }
 );
 
 // DELETE - Delete a schedule block
@@ -194,5 +194,5 @@ export const DELETE = secureApiRoute(
             return apiError(plain(e, "Couldn't remove that block. Try again."), 400);
         }
     },
-    { requireAuth: true, auditAction: 'schedule_delete' }
+    { requireAuth: true }
 );

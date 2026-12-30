@@ -575,5 +575,5 @@ export const POST = secureApiRoute(
 
         return NextResponse.json({ success: false, error: 'Unhandled action' }, { status: 400 });
     },
-    { requireAuth: true, rateLimit: 'aiCoach', auditAction: 'coach_quick_action' }
+    { requireAuth: true, rateLimit: 'aiCoach' }
 );

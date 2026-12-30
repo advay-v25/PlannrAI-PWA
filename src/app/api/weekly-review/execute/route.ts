@@ -60,7 +60,7 @@ export const POST = secureApiRoute(
             claim.release();
         }
     },
-    { requireAuth: true, rateLimit: 'aiWeeklyReview', auditAction: 'weekly_review_execute' }
+    { requireAuth: true, rateLimit: 'aiWeeklyReview' }
 );
 
 async function execute(context: SecureApiContext, body: unknown, claim: Claim) {

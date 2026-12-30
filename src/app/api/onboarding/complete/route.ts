@@ -241,5 +241,5 @@ export const POST = secureApiRoute(
             message: 'Onboarding completed successfully'
         });
     },
-    { requireAuth: process.env.NODE_ENV !== 'development', auditAction: 'onboarding_complete' }
+    { requireAuth: process.env.NODE_ENV !== 'development' }
 );

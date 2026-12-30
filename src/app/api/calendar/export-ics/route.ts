@@ -82,5 +82,5 @@ export const GET = secureApiRoute(
             },
         });
     },
-    { requireAuth: true, auditAction: 'calendar_export' }
+    { requireAuth: true }
 );

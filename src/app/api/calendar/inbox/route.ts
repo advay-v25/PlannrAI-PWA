@@ -25,4 +25,4 @@ export const POST = secureApiRoute(async (context, rawBody) => {
         console.error('[inbox API] Error:', e);
         return apiError(plain(e, "Couldn't add that. Try again."), 500, 'INBOX_ERROR');
     }
-}, { requireAuth: true, requireCsrf: true, rateLimit: 'userStrict', auditAction: 'calendar_inbox_add' });
+}, { requireAuth: true, requireCsrf: true, rateLimit: 'userStrict' });

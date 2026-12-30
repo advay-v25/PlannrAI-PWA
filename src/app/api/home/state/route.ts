@@ -306,5 +306,5 @@ export const GET = secureApiRoute(
             });
         }
     },
-    { requireAuth: true, auditAction: 'home_state_read' }
+    { requireAuth: true }
 );

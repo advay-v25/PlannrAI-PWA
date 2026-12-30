@@ -110,5 +110,5 @@ export const POST = secureApiRoute(
             return apiSuccess({ strategy: fallbackStrategy, source: 'fallback' });
         }
     },
-    { requireAuth: true, auditAction: 'goal_strategy_generate' }
+    { requireAuth: true }
 );

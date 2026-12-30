@@ -132,4 +132,4 @@ export const POST = secureApiRoute(async (context, rawBody) => {
             auth_identity_deleted: true,
         },
     });
-}, { requireAuth: true, requireCsrf: true, rateLimit: 'userStrict', auditAction: 'delete_account' });
+}, { requireAuth: true, requireCsrf: true, rateLimit: 'userStrict', auditAction: 'account_deleted' });

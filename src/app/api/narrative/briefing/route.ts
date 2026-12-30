@@ -75,5 +75,5 @@ export const POST = secureApiRoute(
             });
         }
     },
-    { requireAuth: true, auditAction: 'narrative_briefing' }
+    { requireAuth: true }
 );

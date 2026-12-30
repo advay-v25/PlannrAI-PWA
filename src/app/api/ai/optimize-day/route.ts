@@ -410,7 +410,7 @@ OUTPUT FORMAT (JSON):
             return apiError("Optimization failed. Try again.", 422, API_ERROR_CODES.INTERNAL_ERROR);
         }
     },
-    { requireAuth: true, rateLimit: 'aiPlanDay', auditAction: 'ai_optimize_day' }
+    { requireAuth: true, rateLimit: 'aiPlanDay' }
 );
 
 function subtractMinutes(time: string, mins: number): string {

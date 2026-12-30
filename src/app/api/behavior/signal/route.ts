@@ -42,5 +42,5 @@ export const POST = secureApiRoute(
             return apiSuccess({ ok: false, ignored: true, error: 'Not saved', requestId });
         }
     },
-    { requireAuth: true, auditAction: 'log_signal' } 
+    { requireAuth: true } 
 );

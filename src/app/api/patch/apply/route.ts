@@ -32,7 +32,6 @@ export const POST = secureApiRoute(
     },
     {
         requireAuth: true,
-        auditAction: 'patch_apply',
     }
 );
 

@@ -100,5 +100,5 @@ export const PUT = secureApiRoute(
 
         return apiSuccess({ profile });
     },
-    { requireAuth: true, auditAction: 'profile_update' }
+    { requireAuth: true }
 );

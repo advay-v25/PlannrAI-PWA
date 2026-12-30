@@ -49,5 +49,5 @@ export const POST = secureApiRoute(
 
         return apiSuccess({ plan: aiRes?.plan || aiRes });
     },
-    { requireAuth: true, auditAction: 'goal_decomposition' }
+    { requireAuth: true }
 );

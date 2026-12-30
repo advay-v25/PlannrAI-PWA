@@ -115,7 +115,7 @@ export const POST = secureApiRoute(
         }
         return apiSuccess({ commitment: data }, 201);
     },
-    { requireAuth: true, auditAction: 'anchor_create' }
+    { requireAuth: true }
 );
 
 // DELETE - Remove an anchor
@@ -158,7 +158,7 @@ export const DELETE = secureApiRoute(
 
         return apiSuccess({ success: true });
     },
-    { requireAuth: true, auditAction: 'anchor_delete' }
+    { requireAuth: true }
 );
 
 // PUT - Update an anchor
@@ -230,7 +230,7 @@ export const PUT = secureApiRoute(
 
         return apiSuccess({ commitment: data });
     },
-    { requireAuth: true, auditAction: 'anchor_update' }
+    { requireAuth: true }
 );
 
 // GET - List anchors
@@ -249,5 +249,5 @@ export const GET = secureApiRoute(
 
         return apiSuccess({ commitments: data });
     },
-    { requireAuth: true, auditAction: 'anchor_list' }
+    { requireAuth: true }
 );

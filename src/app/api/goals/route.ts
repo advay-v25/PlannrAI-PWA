@@ -200,7 +200,7 @@ export const POST = secureApiRoute(
 
         return apiSuccess({ goal }, 201);
     },
-    { requireAuth: true, auditAction: 'goal_create' }
+    { requireAuth: true }
 );
 
 // PUT - Update a goal
@@ -301,7 +301,7 @@ export const PUT = secureApiRoute(
 
         return apiSuccess({ goal, blocksRemoved, scheduleChanged: true });
     },
-    { requireAuth: true, auditAction: 'goal_update' }
+    { requireAuth: true }
 );
 
 // DELETE - Delete a goal (cascades to subtasks)
@@ -362,5 +362,5 @@ export const DELETE = secureApiRoute(
 
         return apiSuccess({ success: true });
     },
-    { requireAuth: true, auditAction: 'goal_delete' }
+    { requireAuth: true }
 );

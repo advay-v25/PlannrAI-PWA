@@ -61,7 +61,7 @@ export const POST = secureApiRoute(
 
         return apiSuccess({ subscribed: true });
     },
-    { requireAuth: true, auditAction: 'push_subscribe' }
+    { requireAuth: true }
 );
 
 export const DELETE = secureApiRoute(
@@ -86,5 +86,5 @@ export const DELETE = secureApiRoute(
 
         return apiSuccess({ unsubscribed: true });
     },
-    { requireAuth: true, auditAction: 'push_unsubscribe' }
+    { requireAuth: true }
 );

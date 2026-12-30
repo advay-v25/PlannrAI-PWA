@@ -238,5 +238,5 @@ export const GET = secureApiRoute(
             insight
         });
     },
-    { requireAuth: true, auditAction: 'home_summary' }
+    { requireAuth: true }
 );

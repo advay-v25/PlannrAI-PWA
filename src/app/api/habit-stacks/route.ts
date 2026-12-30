@@ -74,7 +74,7 @@ export const POST = secureApiRoute(
 
         return apiSuccess({ stack }, 201);
     },
-    { requireAuth: true, auditAction: 'habit_stack_create' }
+    { requireAuth: true }
 );
 
 // PUT - Update or complete a habit stack
@@ -230,6 +230,6 @@ export const PUT = secureApiRoute(
 
         return apiSuccess({ stack });
     },
-    { requireAuth: true, auditAction: 'habit_stack_update' }
+    { requireAuth: true }
 );
 

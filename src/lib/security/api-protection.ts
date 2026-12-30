@@ -45,8 +45,8 @@ export interface SecureApiOptions {
     // Rate limit type for this endpoint
     rateLimit?: RateLimitType;
 
-    // Audit log action name
-    auditAction?: string;
+    // Written to the security log once it is done
+    auditAction?: 'data_export' | 'account_deleted';
 
     // Require CSRF token (Double Submit Cookie) for mutations
     requireCsrf?: boolean;
@@ -94,14 +94,14 @@ export function secureApiRoute(
     return async (request: NextRequest, nextContext?: any): Promise<NextResponse> => {
         const ip = getClientIP(request);
         const isDev = process.env.NODE_ENV === 'development';
-        console.log(`[API HIT] ${request.method} ${request.nextUrl.pathname} ip=${ip}`);
+        console.log(`[API HIT] ${request.method} ${request.nextUrl.pathname}`);
 
         // 0. CORS origin check (production only)
         if (!isDev) {
             const origin = request.headers.get('origin');
             if (origin && !isAllowedOrigin(origin, request.headers.get('host'))) {
                 await logSuspiciousActivity(undefined, `Blocked cross-origin request from ${origin}`, request, {
-                    endpoint: request.url,
+                    endpoint: request.nextUrl.pathname,
                     origin,
                 });
                 return apiError('Forbidden', 403);
@@ -124,10 +124,6 @@ export function secureApiRoute(
             }
 
             if (requireAuth && (!user || authError)) {
-                await logSuspiciousActivity(undefined, 'Unauthenticated API access attempt', request, {
-                    endpoint: request.url,
-                });
-
                 return apiError('Unauthorized', 401);
             }
 
@@ -199,7 +195,7 @@ export function secureApiRoute(
                 const csrfCookie = request.cookies.get('csrf_token')?.value;
                 if (!csrfHeader || !csrfCookie || csrfHeader !== csrfCookie) {
                     console.warn(`[CSRF FAILURE] Header: ${csrfHeader ? 'yes' : 'no'}, Cookie: ${csrfCookie ? 'yes' : 'no'}`);
-                    await logSuspiciousActivity(user?.id, 'CSRF validation failed', request, { endpoint: request.url });
+                    await logSuspiciousActivity(user?.id, 'CSRF validation failed', request, { endpoint: request.nextUrl.pathname });
                     return apiError('Invalid or missing CSRF token', 403, 'CSRF_FAILED');
                 }
             }
@@ -246,31 +242,15 @@ export function secureApiRoute(
                 response.headers.set(key, value);
             }
 
-            // 7. Log successful access
-            if (auditAction) {
-                await logAuditEvent({
-                    userId: user?.id,
-                    action: 'data_access',
-                    ipAddress: ip,
-                    userAgent: request.headers.get('user-agent') || undefined,
-                    metadata: {
-                        endpoint: request.nextUrl.pathname,
-                        action: auditAction,
-                    },
-                    success: response.status < 400,
-                });
+            // 7. The security log. A deleted account has no id any more that could be written down.
+            if (auditAction && response.status < 400) {
+                await logAuditEvent({ action: auditAction, userId: auditAction === 'account_deleted' ? undefined : context.userId });
             }
 
             return response;
 
         } catch (error: any) {
             console.error('API error details:', error, error.stack);
-
-            // Log error
-            await logSuspiciousActivity(undefined, 'API error', request, {
-                endpoint: request.url,
-                error: error instanceof Error ? error.message : 'Unknown error',
-            });
 
             // Sanitize error for production — never expose internals
             const safeMessage = sanitizeError(error, isDev);

@@ -294,5 +294,5 @@ export const POST = secureApiRoute(
                     : 'Understood. Let me know when you need guidance.',
         });
     },
-    { requireAuth: true, auditAction: 'next_move_action' }
+    { requireAuth: true }
 );

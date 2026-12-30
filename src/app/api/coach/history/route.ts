@@ -64,4 +64,4 @@ export const GET = secureApiRoute(async (context) => {
             undo_token: patch_applied?.undone ? null : patch_applied?.undo_token ?? null,
         })),
     });
-}, { requireAuth: true, rateLimit: 'userStrict', auditAction: 'fetch_coach_history' });
+}, { requireAuth: true, rateLimit: 'userStrict' });

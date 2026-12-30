@@ -276,7 +276,7 @@ Energy level today: ${energy_level || 'unknown'}/5
             message: 'Deviation classified and logged',
         });
     },
-    { requireAuth: true, auditAction: 'deviation_classify' }
+    { requireAuth: true }
 );
 
 // GET - List deviations with patterns
