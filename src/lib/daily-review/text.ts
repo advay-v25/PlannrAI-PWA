@@ -23,7 +23,7 @@ export function promptLine({ weekday, done, total, reschedule, rescheduleCounted
     }
     if (done === total && losses.length === 0) return `${weekday}: everything done.`;
     const count = `${weekday}: ${done} of ${total} done.`;
-    if (movable === 0) return count;
+    if (movable === 0) return losses.some(l => l.movedTo) ? `${count} The rest was moved to another day.` : count;
     // Exactly the ones that were not done, not just as many
     const areTheRest = movable === total - done && rescheduleCounted === movable;
     if (done === 0 && areTheRest) return `${count} You can reschedule ${movable === 1 ? 'it' : 'them'}.`;

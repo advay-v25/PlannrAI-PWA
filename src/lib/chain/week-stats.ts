@@ -17,6 +17,7 @@ import { buildProposals, untouchedGoals, type GoalUsage, type ProposedChange, ty
 import { dryRunWeek, reviewPlanWeek, type DryRunResult } from '@/lib/scheduling/dry-run';
 import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
 import { DAY_BLOCK_FIELDS, goalInfo, reviewDay, type DayBlock, type DayReview, type MissedGoalInfo } from '@/lib/daily-review/day';
+import { loadRescheduled } from '@/lib/daily-review/load';
 import { canBeReviewed, reviewDays } from '@/lib/daily-review/which-day';
 
 /**
@@ -555,7 +556,7 @@ export async function computeWeekStats(
 
     // One block query covers the week plus a day either side (the chain's edge
     // behaviour), and one goals query covers the metrics.
-    const [blocksRes, goalsRes, openDays] = await Promise.all([
+    const [blocksRes, goalsRes, openDays, rescheduled] = await Promise.all([
         supabase
             .from('schedule_blocks')
             .select(DAY_BLOCK_FIELDS)
@@ -565,6 +566,7 @@ export async function computeWeekStats(
             .order('date', { ascending: true }),
         fetchReviewGoals(supabase, userId),
         reviewDays(supabase, userId),
+        loadRescheduled(supabase, userId, weekStart),
     ]);
 
     if (blocksRes.error) throw blocksRes.error;
@@ -597,7 +599,7 @@ export async function computeWeekStats(
     });
 
     const byDay = dayStats.filter((d) => !d.is_future).map(({ date }) => ({
-        ...reviewDay(date, blocksByDate.get(date) as DayBlock[] || [], goals, today),
+        ...reviewDay(date, blocksByDate.get(date) as DayBlock[] || [], goals, today, 0, rescheduled),
         can_open: canBeReviewed(date, openDays),
     }));
 

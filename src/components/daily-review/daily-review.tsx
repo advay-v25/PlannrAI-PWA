@@ -17,7 +17,7 @@ import { asking, freshAhead, keepAhead } from '@/lib/ahead';
 import { apiClient } from '@/lib/api-client';
 import { dispatchAppEvent } from '@/lib/events';
 import type { DayReview, MissedRow } from '@/lib/daily-review/day';
-import { lengthText } from '@/lib/daily-review/text';
+import { lengthText, weekdayOf } from '@/lib/daily-review/text';
 import { shiftIsoDate } from '@/lib/weekly-review/window';
 
 /** As many blocks as Donna takes at once. */
@@ -270,14 +270,14 @@ function Losses({ losses }: { losses: DayReview['losses'] }) {
     if (losses.length === 0) return <p className="text-sm text-[var(--text-secondary)]">Nothing missed.</p>;
     return (
         <ul className="space-y-2 max-md:space-y-1.5">
-            {losses.map(({ title, minutes, importance, pillar }, i) => (
+            {losses.map(({ title, minutes, importance, pillar, movedTo }, i) => (
                 <li key={i} className="flex items-start gap-2 text-sm text-[var(--text-secondary)]">
                     <span className="w-1.5 h-5 shrink-0 flex items-center justify-center">
                         {importance
                             ? <PriorityMark importance={importance} color={pillarColorOf(pillar)} size="line" />
                             : <span aria-hidden className="text-red-700 dark:text-red-500">•</span>}
                     </span>
-                    <span className="min-w-0 break-words">{title}, {lengthText(minutes)}</span>
+                    <span className="min-w-0 break-words">{title}, {lengthText(minutes)}{movedTo && `, moved to ${weekdayOf(movedTo)} ${format(parseISO(movedTo), 'd MMMM')}`}</span>
                 </li>
             ))}
         </ul>
