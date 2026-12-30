@@ -174,6 +174,26 @@ describe('what the user wrote counts for more than what the model made of it', (
         expect(at(db, 'Study group')).toEqual([`${TOMORROW} 14:00-15:00`]);
     });
 
+    it.each(['ok good night', 'okay bye', 'ok gn'])('"%s" is not a yes to "Should I?"', async goodbye => {
+        const db = setup();
+        await send(db, 'add study group today at 2pm');
+        const { id } = db.tables.schedule_blocks.at(-1);
+        ai(db, { say: 'Want it later?', ops: [move(id, TODAY, '19:00', '20:00')] });
+        await send(db, 'my friend is coming over');
+        const reply = await send(db, goodbye);
+        expect(JSON.stringify(reply)).toMatch(/Good night\. Sleep well\.|See you later\./);
+        expect(at(db, 'Study group')).toEqual([`${TODAY} 14:00-15:00`]);
+    });
+
+    it('"actually no, tomorrow" is the same', async () => {
+        const db = setup();
+        await send(db, 'add study group today at 2pm');
+        const { id } = db.tables.schedule_blocks.at(-1);
+        ai(db, { ops: [move(id, TOMORROW, '14:00', '15:00')] });
+        await send(db, 'actually no, tomorrow');
+        expect(at(db, 'Study group')).toEqual([`${TOMORROW} 14:00-15:00`]);
+    });
+
     it('"i meant friday" moves what was just added', async () => {
         const db = setup();
         await send(db, 'add study group today at 2pm');

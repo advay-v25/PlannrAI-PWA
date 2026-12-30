@@ -265,6 +265,8 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
 const ABOUT_LENGTH = /\b(?:short\w*|long\w*|less|more|only|just|till?|until|ends?|finish\w*|extend\w*|cut|trim|reduce|half|from|\d+(?:\.\d+)?\s*(?:m|mins?|minutes?|h|hrs?|hours?))\b|\d\s*(?:-|–|to)\s*\d/i;
 /** The time in these may be that of something else: "i have a meeting at 6, put study before it" */
 const OTHER_TIME = /\b(?:before|after|by|till?|until|so|because|cause|since|then|when|while|have|got|but)\b|\d\s*(?:-|–|to)\s*\d/i;
+/** "actually no, tomorrow", "i meant saturday": only counts as one when they also say the new day or time. */
+const TAKES_BACK = /^\W*(?:(?:actually|oh|oops|ah|hm+)\W+)*(?:no|nope|wait|sorry)\b|\bi meant?\b/i;
 const CORRECTS = /\b(?:i meant?|no|not|wait|sorry|instead|rather)\b/i;
 
 /**
@@ -289,7 +291,8 @@ function asSaid(raw: any, said: string, alone: boolean, env: CoachEnv, ctx: Coac
     }
     const type = typeOf(op);
     const block = type === 'move_block' ? blocksIn(ctx).find(b => b.id === blockOf(op)) : null;
-    if (block && alone && /\bi meant?\b/i.test(newest) && justDone(block.title)) op = { ...op, corrects: true };
+    if (block && alone && TAKES_BACK.test(newest) && justDone(block.title)
+        && (daysNamed(newest, env.today).includes(op.date) || findTimes(newest).some(t => t.readings.includes(hhmm(op.to_start))))) op = { ...op, corrects: true };
     if (!(type === 'create_block' && op.payload) && !(block && op.to_start)) return op;
 
     const now = block ? { date: op.date, start: op.to_start, end: op.to_end } : { date: op.payload.date, start: op.payload.start_time, end: op.payload.end_time };

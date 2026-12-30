@@ -19,7 +19,7 @@ import {
 } from './response-generator';
 import { suggestImprovement, takeSuggestion } from './suggestions';
 import { undoableChanges, undoCoachChange } from './undo';
-import { asksForLater, isThanks, lengthSaid, mergeDestination, NEXT_BLOCK, nextDay, readAnswer, readRequest, readTakeBack, unread, withoutName, type ReadRequest } from './understand';
+import { asksForLater, goodbye, isThanks, lengthSaid, mergeDestination, NEXT_BLOCK, nextDay, readAnswer, readRequest, readTakeBack, unread, withoutName, type ReadRequest } from './understand';
 import { type ChangeRecord, describeApplied, hhmm, lengthOf, listNames, othersDone, minutesOf, nameIs, timeAndDay, dayName, whenLabel } from './wording';
 import { toHHMM } from '@/lib/calendar/travel';
 
@@ -93,6 +93,10 @@ export async function handleMessage(env: CoachEnv, typed: string): Promise<Outco
         if (agrees && last.changes?.length && last.changes.every(c => c.kind === 'removed')) return say(`${nameIs(last.changes[0].title)} off already.`);
     }
     if (takeBack) return undoLatest(env, message);
+
+    // Whatever she asked last is dropped with it
+    const bye = goodbye(message);
+    if (bye) return say(bye);
 
     if (pending) {
         const outcome = await handleAnswer(env, pending, message);

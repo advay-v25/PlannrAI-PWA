@@ -101,6 +101,15 @@ export const SINGLES: Single[] = [
 ];
 
 export const TALKS: Talk[] = [
+    { id: 'another-day', turns: [
+        { say: 'can you put cricket tomorrow at 2pm for an hour', does: [re(`^added cricket ${FRI} 14:00-15:00`)] },
+        { say: 'actually no, saturday', does: [re(`^moved cricket .* > ${SAT}`)] },
+    ] },
+    { id: 'friend-over', turns: [
+        { say: 'my friend is coming over tonight', not: [CLAIMS] },
+        { say: 'around 8', not: [CLAIMS, /can't find|what is it called/i] },
+        { say: 'ok good night', not: [CLAIMS] },
+    ] },
     { id: 'second-one', turns: [
         { say: 'move gym', asks: true },
         { say: 'the second one', does: [/^moved Gym/] },

@@ -210,6 +210,8 @@ export type Answer =
 
 const NO = /^(?:no|nope|nah|no thanks|no thank you|never ?mind|forget (?:it|that|about it)|leave it|drop it|not now|don't|don’t|don't bother|stop)(?:[,.!\s]+(?:thanks|thank you|leave it|never ?mind|forget it|don't|it's fine|it’s fine))*[.!\s]*$/i;
 const YES = /\b(?:yes|yeah|yep|yup|sure|ok|okay|do it|go for it|go ahead|sounds good|perfect|great|please do|that works|works)\b/i;
+/** "ok good night" ends the talk. The "ok" in it is not a yes. */
+const GOODBYE = /\b(?:good ?night|gn|bye|goodbye|see (?:you|ya)|ttyl|talk (?:to you )?later)\b/i;
 /** "ok thanks" to a list of times is good manners, not a choice. */
 const POLITE = /^(?:ok|okay|cool|great|perfect|sure)?[,.!\s]*(?:thanks|thank you|ty|cheers)[.!\s]*$/i;
 const ORDINALS: Array<[RegExp, number]> = [
@@ -229,7 +231,7 @@ const byOrder = <T>(text: string, list: T[], when: (item: T) => string): T | und
 const FILLER = new Set(`hmm hm um uh nah a about again and around at be better can could day did do does fine for go good great how i i'd i'll i'm in instead is it it's
     just let's lets like make maybe me mean meant my no of ok okay on one or option perfect please pls prefer slot so sounds sure thanks that that's the them
     then there think this time to try want we what which with work works would yes yeah yep yup you slot block early late earlier later than
-    move put reschedule shift change`.split(/\s+/));
+    move put reschedule shift change wait actually sorry oh oops`.split(/\s+/));
 
 /** Harmless in an answer, but in a request they change what is meant. */
 const MEANINGFUL = new Set(['early', 'earlier', 'late', 'later', 'than', 'instead', 'no']);
@@ -260,6 +262,13 @@ function leftover(message: string, known: string[], strict = false): string[] {
 export const isThanks = (message: string) =>
     /^(?:(?:ok(?:ay)?|cool|great|perfect|nice|awesome|thanks|thank you|thx|ty|cheers)\b(?: (?:so much|very much|a lot|again|donna)\b)*[\s,.!\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F]*)+$/iu.test(message.trim())
     && !/^ok(?:ay)?\W*$/i.test(message.trim());
+
+/** Only a goodbye, and nothing asked: what she says back. "good night, move gym to 5" is a request. */
+export function goodbye(message: string): string | null {
+    const text = message.trim();
+    if (!GOODBYE.test(text) || !/^(?:(?:ok(?:ay)?|alright|well|thanks?|thank you|thx|good ?night|gn|bye+|goodbye|see (?:you|ya)|ttyl|talk (?:to you )?later|later|tomorrow|donna|for now|then|im|i['’]?m|going|off|to|bed|sleep)\b[\s,.!\p{Extended_Pictographic}\uFE0F]*)+$/iu.test(text)) return null;
+    return /\b(?:night|gn|bed|sleep)\b/i.test(text.replace(/goodnight/i, 'night')) ? 'Good night. Sleep well.' : 'See you later.';
+}
 
 /** "my next block", "the next one", "what's next". Not "next Friday" or "the next two". */
 export const NEXT_BLOCK = /^(?:(?:(?:my|the)\s+)?next\s+(?:block|one|session|event|task|thing)|what(?:['’]?s| is)\s+next)\b/i;
@@ -340,7 +349,7 @@ export function readAnswer(message: string, clock: Clock, waiting: {
     const text = message.trim();
     if (NO.test(text)) return { type: 'drop' };
     const dates = findDates(text, clock.today);
-    if (asksAboutOption(text) || dates.some(d => !d.date)) return { type: 'new' };
+    if (GOODBYE.test(text) || asksAboutOption(text) || dates.some(d => !d.date)) return { type: 'new' };
 
     const { options = [], candidates = [] } = waiting;
     const known = [waiting.subject || '', ...candidates.map(c => c.title)].flatMap(toWords);
