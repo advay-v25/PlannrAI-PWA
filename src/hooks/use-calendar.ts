@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { format, startOfWeek } from 'date-fns';
 import { asking, freshAhead, keepAhead } from '@/lib/ahead';
 import { apiClient } from '@/lib/api-client';
+import { useComeBack } from '@/hooks/use-come-back';
 import { lateAnswers } from '@/lib/late-answers';
 import type { ScheduleBlock, Goal, Commitment, HabitStack } from '@/types/database';
 import { useToast } from '@/components/ui/toast';
@@ -98,9 +99,9 @@ export function useCalendar(initialDate: Date = new Date()) {
     const reload = useRef(() => {});
     const [late] = useState(() => lateAnswers(() => reload.current()));
 
-    const loadData = useCallback(async () => {
+    const loadData = useCallback(async (isQuiet?: unknown) => {
         const counts = late.ask();
-        setState(prev => ({ ...prev, isLoading: true }));
+        if (isQuiet !== true) setState(prev => ({ ...prev, isLoading: true }));
         try {
             const { start: startStr, end: endStr } = weekOf(shownDate.current);
 
@@ -122,6 +123,7 @@ export function useCalendar(initialDate: Date = new Date()) {
         } catch (e: any) {
             if (!counts()) return;
             console.error("Failed to load calendar", e);
+            if (isQuiet === true) return;
             setState(prev => ({ ...prev, isLoading: false, error: e }));
             showToast("Failed to load schedule", "error");
         }
@@ -132,6 +134,8 @@ export function useCalendar(initialDate: Date = new Date()) {
     useEffect(() => {
         loadData();
     }, [loadData, selectedDate]);
+
+    useComeBack(() => { if (!state.isLoading) void loadData(true); });
 
     // Listen for calendar-refresh events (from coach undo)
     useAppEvent('calendar-refresh', () => {

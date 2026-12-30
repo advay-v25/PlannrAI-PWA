@@ -1,4 +1,5 @@
 const post = jest.fn(), get = jest.fn(), error = jest.fn(), dismiss = jest.fn(), shown = jest.fn();
+jest.mock('@/hooks/use-come-back', () => ({ useComeBack: () => {} }));
 jest.mock('@/lib/api-client', () => ({ apiClient: { post: (...a: any[]) => post(...a), get: (...a: any[]) => get(...a) } }));
 jest.mock('@/lib/events', () => ({ dispatchAppEvent: jest.fn() }));
 jest.mock('sonner', () => ({ toast: Object.assign((...a: any[]) => shown(...a), { error: (...a: any[]) => error(...a), dismiss: (...a: any[]) => dismiss(...a) }) }));

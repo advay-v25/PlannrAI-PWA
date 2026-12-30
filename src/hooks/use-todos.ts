@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { asking, freshAhead, keepAhead } from '@/lib/ahead';
 import { apiClient } from '@/lib/api-client';
+import { useComeBack } from '@/hooks/use-come-back';
 import { lateAnswers } from '@/lib/late-answers';
 import { toast } from 'sonner';
 import { dispatchAppEvent } from '@/lib/events';
@@ -46,8 +47,8 @@ export function useTodos() {
         },
     ));
 
-    const loadTodos = useCallback(async () => {
-        setHasFailed(false);
+    const loadTodos = useCallback(async (isQuiet?: unknown) => {
+        if (isQuiet !== true) setHasFailed(false);
         let counts = () => true;
         try {
             const asked = asking('notes');
@@ -62,6 +63,7 @@ export function useTodos() {
         } catch (e) {
             if (!counts()) return;
             console.error("Failed to load todos:", e);
+            if (isQuiet === true) return;
             setHasFailed(true);
         }
     }, [late]);
@@ -70,6 +72,7 @@ export function useTodos() {
         reload.current = () => void loadTodos();
         loadTodos();
     }, [loadTodos]);
+    useComeBack(() => { if (!isLoading) void loadTodos(true); });
 
     const addTodo = async (title: string, description?: string, dueDate?: string, priority?: 'low' | 'medium' | 'high') => {
         const orderIndex = todos.length > 0 ? Math.max(...todos.map(t => t.order_index || 0)) + 1 : 0;
@@ -105,9 +108,10 @@ export function useTodos() {
     };
 
     /** What was written stays on the screen, or it would be lost. */
-    const notSaved = (e: unknown, retry: () => void) => {
+    const notSaved = (todoId: string, e: unknown, retry: () => void) => {
         console.error('Failed to save note:', e);
-        toast.error('Your note is not saved yet.', { duration: 10_000, action: { label: 'Try again', onClick: retry } });
+        // Nothing else tells it, so it stays until the note is saved
+        toast.error('Your note is not saved yet.', { id: `note-${todoId}`, duration: Infinity, action: { label: 'Try again', onClick: retry } });
     };
 
     const toggleTodo = async (todoId: string, isCompleted: boolean) => {
@@ -115,8 +119,9 @@ export function useTodos() {
         let result: any;
         try {
             result = await post<any>({ action: 'toggle_todo', todoId, isCompleted });
+            toast.dismiss(`note-${todoId}`);
         } catch (e) {
-            notSaved(e, () => { if (shown.current.find(t => t.id === todoId)?.is_completed === isCompleted) void toggleTodo(todoId, isCompleted); });
+            notSaved(todoId, e, () => { if (shown.current.find(t => t.id === todoId)?.is_completed === isCompleted) void toggleTodo(todoId, isCompleted); });
             return;
         }
         dispatchAppEvent({ type: 'calendar-refresh' });
@@ -146,8 +151,9 @@ export function useTodos() {
         }));
         try {
             await post({ action: 'update_todo', todoId, ...updates });
+            toast.dismiss(`note-${todoId}`);
         } catch (e) {
-            notSaved(e, () => {
+            notSaved(todoId, e, () => {
                 // As it is by now: it may have been changed again, and that was saved
                 const now = shown.current.find(t => t.id === todoId);
                 if (!now) return;

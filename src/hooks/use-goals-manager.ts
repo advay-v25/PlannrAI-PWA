@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react
 import { useGoalsStore, useUserStore } from '@/stores'; // Assuming these exist
 import { asking, freshAhead, keepAhead } from '@/lib/ahead';
 import { apiClient } from '@/lib/api-client';
+import { useComeBack } from '@/hooks/use-come-back';
 import { lateAnswers } from '@/lib/late-answers';
 import { confirmFirst } from '@/components/ui/confirm-dialog';
 import { useToast } from '@/components/ui/toast';
@@ -133,9 +134,11 @@ export function useGoalsManager() {
      * that must never appear: the obvious response is to recreate goals that
      * already exist.
      */
-    const fetchGoals = useCallback(async () => {
-        setLoading(true);
-        setLoadError(null);
+    const fetchGoals = useCallback(async (isQuiet?: unknown) => {
+        if (isQuiet !== true) {
+            setLoading(true);
+            setLoadError(null);
+        }
         const counts = late.ask();
         try {
             const asked = asking('goals');
@@ -148,6 +151,7 @@ export function useGoalsManager() {
         } catch (error: any) {
             if (!counts()) return;
             console.error('Failed to fetch goals:', error);
+            if (isQuiet === true) return;
             const rateLimited = error?.status === 429;
             const retryAfter = Number(error?.details?.retryAfter) || 0;
             setLoadError({
@@ -167,6 +171,7 @@ export function useGoalsManager() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
     useEffect(() => { reload.current = () => void fetchGoals(); }, [fetchGoals]);
+    useComeBack(() => { if (hasLoaded) void fetchGoals(true); });
 
     return {
         goals,

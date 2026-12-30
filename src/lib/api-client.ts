@@ -1,4 +1,5 @@
 import { changedAtAddress } from '@/lib/ahead';
+import { inTurn } from '@/lib/in-turn';
 import { createClient } from '@/lib/supabase/client';
 import type { ChannelType, AIResponse, Patch } from '@/lib/ai/schemas';
 import type { HabitStack, ScheduleBlock, Goal, BlockStatus, Commitment } from '@/types/database';
@@ -38,9 +39,9 @@ const MAX_RETRIES = 1; // Only 1 retry to avoid cascading abort waits
  */
 const inFlightGets = new Map<string, { answer: Promise<any>; since: number }>();
 /** Something was changed. What was asked before that may hold the old data, so nobody joins it any more. */
-const change = <T,>(endpoint: string, request: Promise<T>) => {
+const change = <T,>(endpoint: string, send: () => Promise<T>, hurry?: boolean) => {
     changedAtAddress(endpoint);
-    return request.finally(() => {
+    return inTurn(endpoint, send, hurry).finally(() => {
         inFlightGets.clear();
         changedAtAddress(endpoint);
     });
@@ -94,6 +95,17 @@ async function fetchWithTimeout(resource: RequestInfo, options: RequestInit & { 
         clearTimeout(id);
         throw e;
     }
+}
+
+/** The server does not know this person any more, and neither does the browser: trying again will not help, so say what does. */
+async function saySignedOut() {
+    if (typeof window === 'undefined' || !window.location?.pathname.startsWith('/app')) return;
+    const { data } = await createClient().auth.getSession();
+    if (data.session) return;
+    const { toast } = await import('sonner');
+    toast.error('You are signed out. What you change now is not saved.', {
+        id: 'signed-out', duration: Infinity, action: { label: 'Sign in', onClick: () => window.location.assign('/login') },
+    });
 }
 
 export const apiClient = {
@@ -188,6 +200,7 @@ export const apiClient = {
                             continue;
                         }
                     }
+                    if (response.status === 401) void saySignedOut();
                     if (response.status >= 400 && response.status < 500) {
                         // Client error - do not retry
                         if (throwOnError) {
@@ -299,27 +312,27 @@ export const apiClient = {
     },
 
     async post<T>(endpoint: string, body: any, options?: ApiOptions) {
-        return change(endpoint, this.fetch<T>(endpoint, {
+        return change(endpoint, () => this.fetch<T>(endpoint, {
             ...options,
             method: 'POST',
             body: JSON.stringify(body)
-        }));
+        }), options?.keepalive);
     },
 
     async put<T>(endpoint: string, body: any, options?: ApiOptions) {
-        return change(endpoint, this.fetch<T>(endpoint, {
+        return change(endpoint, () => this.fetch<T>(endpoint, {
             ...options,
             method: 'PUT',
             body: JSON.stringify(body)
-        }));
+        }), options?.keepalive);
     },
 
     async delete<T>(endpoint: string, body?: any, options?: ApiOptions) {
-        return change(endpoint, this.fetch<T>(endpoint, {
+        return change(endpoint, () => this.fetch<T>(endpoint, {
             ...options,
             method: 'DELETE',
             body: body ? JSON.stringify(body) : undefined
-        }));
+        }), options?.keepalive);
     },
 
     // Unified AI & Patch Pipeline

@@ -1,7 +1,8 @@
 const post = jest.fn(), get = jest.fn(), error = jest.fn();
+jest.mock('@/hooks/use-come-back', () => ({ useComeBack: () => {} }));
 jest.mock('@/lib/api-client', () => ({ apiClient: { post: (...a: any[]) => post(...a), get: (...a: any[]) => get(...a) } }));
 jest.mock('@/lib/events', () => ({ dispatchAppEvent: jest.fn() }));
-jest.mock('sonner', () => ({ toast: Object.assign(jest.fn(), { error: (...a: any[]) => error(...a) }) }));
+jest.mock('sonner', () => ({ toast: Object.assign(jest.fn(), { error: (...a: any[]) => error(...a), dismiss: () => {} }) }));
 
 /** Just enough of React to call the hook again after its state changed. */
 let slots: any[] = [], at = 0;
