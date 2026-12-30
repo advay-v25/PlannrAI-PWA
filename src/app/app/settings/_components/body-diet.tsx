@@ -95,6 +95,18 @@ export default function BodyDiet({ preferences, onChange }: Props) {
                             onCheckedChange={(c: boolean) => onChange({ is_workout_protected: c })}
                         />
                     </div>
+
+                    <div className="flex items-center justify-between">
+                        <div className="space-y-0.5">
+                            <Label>Two sport blocks a day</Label>
+                            <p className="text-xs text-[var(--text-tertiary)]">For two sport goals. Off means one a day.</p>
+                        </div>
+                        <Switch
+                            aria-label="Two sport blocks a day"
+                            checked={!!preferences.two_body_blocks}
+                            onCheckedChange={(c: boolean) => onChange({ two_body_blocks: c })}
+                        />
+                    </div>
                 </CardContent>
             </Card>
         </div>

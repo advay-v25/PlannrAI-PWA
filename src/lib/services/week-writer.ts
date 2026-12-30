@@ -24,6 +24,7 @@ import { countsAsTime, hasStarted, isDone, keepsItsPlace, nextQuarter } from '@/
 import { isForGoal, isLocked } from '@/lib/calendar/locked';
 import { NO_ROOM_CODES, type SkipCode } from '@/lib/calendar/no-room';
 import { findOtherPlaces, isBody, type OnTheDay, type PlannedGoal } from './another-place';
+import { bodyFitsAt, bodyLimitOf, type BodyOnDay } from '@/lib/calendar/body-limit';
 import { placeRescheduled } from './place-rescheduled';
 import { logText, tagOf } from '@/lib/log-tag';
 
@@ -64,6 +65,8 @@ export interface SkippedBlock {
     reason: string;
     /** For everything that has to know what kind of reason it is. */
     code: SkipCode;
+    /** Lost only because a day has one sport block, as Settings says. */
+    body_limit?: boolean;
 }
 
 export interface WeekWriteResult {
@@ -482,11 +485,15 @@ async function writePlan(
 
     // ── 6. Per-goal daily minute limits ──────────────────────────────
     if (enforceGoalDailyLimits && targetDates.length > 0) {
-        const { data: userGoals } = await supabase
-            .from('goals')
-            .select('id, title, minutes_per_day, days_per_week, pillar, importance, priority')
-            .eq('user_id', userId)
-            .eq('status', 'active');
+        const [{ data: userGoals }, { data: settings }] = await Promise.all([
+            supabase
+                .from('goals')
+                .select('id, title, minutes_per_day, days_per_week, pillar, importance, priority')
+                .eq('user_id', userId)
+                .eq('status', 'active'),
+            supabase.from('profiles').select('bio_data').eq('id', userId).maybeSingle(),
+        ]);
+        const bodyLimit = bodyLimitOf(settings?.bio_data);
 
         goals = userGoals || [];
         const limits = new Map<string, number>();
@@ -538,13 +545,33 @@ async function writePlan(
         }
 
         const batchByDateGoal = new Map<string, number>();
+        // What the user puts there is theirs, and a week that is copied stays as it was
+        const isPlanned = !UNRESTRICTED_ACTIONS.has(action) && action !== 'weekly_review';
+        const bodyInPlan: OnTheDay[] = [];
+        const asBody = (b: OnTheDay): BodyOnDay => ({
+            goal_id: goals.find(g => isForGoal(b, g))?.id, start: timeToMin(b.start_time), end: timeToMin(b.end_time),
+        });
         candidates = candidates.filter((b) => {
-            // The planner keeps to this itself, but not for what was locked since
+            // The planner keeps to this itself, but not for what was locked since, or when the setting was changed
             if (b.date >= today && isBody(b, goals)) {
-                const other = survivors.find((s: any) => s.date === b.date && (isLocked(s) || fromNow) && isBody(s, goals));
-                if (other) return skip(b, 'body_day', `"${other.title}" stays on this day, and one body block a day is the limit`);
+                const others: OnTheDay[] = UNRESTRICTED_ACTIONS.has(action) ? [] : [
+                    ...survivors.filter((s: any) => (isLocked(s) || fromNow) && isBody(s, goals)), ...(isPlanned ? bodyInPlan : []),
+                ].filter(o => o.date === b.date);
+                const mine = asBody(b);
+                if (others.length > 0 && !bodyFitsAt(mine, mine.goal_id, others.map(asBody), bodyLimit)) {
+                    skip(b, 'body_day', `"${others[0].title}" stays on this day, and there is no place for another body block next to it`);
+                    // With two sport goals, the setting would have made room
+                    if (bodyLimit === 1 && goals.filter(g => g.pillar === 'body').length > 1 && !others.some(o => asBody(o).goal_id === mine.goal_id)) {
+                        result.skipped[result.skipped.length - 1].body_limit = true;
+                    }
+                    return false;
+                }
             }
-            if (!b.goal_id || !limits.has(b.goal_id)) return true;
+            const accept = () => {
+                if (isBody(b, goals)) bodyInPlan.push(b);
+                return true;
+            };
+            if (!b.goal_id || !limits.has(b.goal_id)) return accept();
             const key = `${b.date}|${b.goal_id}`;
             const limit = limits.get(b.goal_id)!;
             const mins = Math.max(0, timeToMin(b.end_time) - timeToMin(b.start_time));
@@ -564,7 +591,7 @@ async function writePlan(
                 return skip(b, 'daily_limit', `would put ${total}min on this goal today (limit ${limit}min/day)`);
             }
             batchByDateGoal.set(key, (batchByDateGoal.get(key) || 0) + mins);
-            return true;
+            return accept();
         });
     }
 

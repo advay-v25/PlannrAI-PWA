@@ -66,6 +66,8 @@ export interface ProfilePreferences {
     workout_preference: 'gym' | 'sports' | 'walk' | 'mixed';
     workout_min_per_day: number;
     is_workout_protected: boolean;
+    /** Lives on profiles.bio_data. Missing means one sport block a day. */
+    two_body_blocks?: boolean;
 
     // Routines
     default_morning_stack_id?: string;

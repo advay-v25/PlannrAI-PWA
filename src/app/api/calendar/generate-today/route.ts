@@ -13,6 +13,8 @@ import { format } from 'date-fns';
 import { DEFAULT_TIMEZONE, getUserToday } from '@/lib/timezone';
 import { blocksThatStay, countsAsTime, nextQuarter } from '@/lib/calendar/from-now';
 import { isForGoal } from '@/lib/calendar/locked';
+import { bodyLimitOf, mustShareDays, placeForBody, type BodyOnDay } from '@/lib/calendar/body-limit';
+import { BODY_WIND_DOWN_GAP_MINS } from '@/lib/calendar/ai/plan-week';
 import { isDate } from '@/lib/valid';
 import { plannedMeals, type Meal } from '@/lib/calendar/day-settings';
 import { fitMorningRoutine, mergeIntervals, occupiedRanges, resolvedAnchorRanges, toHHMM, type DayEdges } from '@/lib/calendar/travel';
@@ -323,7 +325,8 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
 9. Meals are exactly these, at these times: ${mealsText}. No exceptions.
 10. If there's a large commitment (e.g., Work 9-5), fill morning and evening windows intelligently, not just 1 block
 11. ${startsAt > 0 ? 'Generate only as many blocks as fit in the time that is left' : 'Generate 10-20 blocks for a FULL, COMPLETE day — not just 3-4 blocks'}
-12. EVERY goal block MUST have a 2-4 item checklist. The checklist MUST be derived directly from the 'AI Strategy' provided for that goal. DO NOT INVENT RANDOM TASKS if an AI Strategy is provided.`;
+12. EVERY goal block MUST have a 2-4 item checklist. The checklist MUST be derived directly from the 'AI Strategy' provided for that goal. DO NOT INVENT RANDOM TASKS if an AI Strategy is provided.
+13. ${bodyLimitOf(ctx.user.bio_data) === 2 ? 'At most two BODY goal blocks, for two different goals and at least 2 hours apart' : 'At most ONE BODY goal block'}`;
 
             // 6. Call AI
             const response = await callAI<{ blocks: any[]; summary: string; philosophy: string }>({
@@ -339,6 +342,7 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
             let blocks: any[];
             let summary: string;
             let philosophy: string;
+            let isFallback = false;
 
             // Generate Morning Routine block programmatically
             const morningRoutineBlock = morningRoutineBufferMins > 0 ? {
@@ -359,6 +363,7 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
             } else {
                 // Fallback: generate flow-state-aware deterministic schedule
                 console.warn('[GenerateToday] AI failed, using fallback:', response.error);
+                isFallback = true;
                 const fb = generateFlowStateFallback({ ...ctx, goals: sortedGoals }, targetDate, morningRoutineBufferMins > 0 ? effectiveWakeTime : planFrom, windDownTime, phases, scheduleMode.strategy, morningRoutineBufferMins, wakeTime);
                 blocks = fb.blocks;
                 summary = fb.summary;
@@ -436,7 +441,15 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
 
                 const processedDay: any[] = dayBlocks.filter(isPinned);
                 let lastEndTime = 0;
-                let bodyGoalCount = stays.filter((b: any) => b.pillar === 'body').length;
+                const isBody = (b: any) => (goalMap.get(b.goal_id)?.pillar ?? (b.block_type === 'goal' ? b.pillar : null)) === 'body'
+                    || (b.block_type === 'goal' && !b.goal_id && /workout|gym|exercise|football/i.test(b.title || ''));
+                const asBody = (b: any): BodyOnDay => ({
+                    goal_id: b.goal_id ?? ctx.goals.find(g => isForGoal(b, g))?.id, start: timeToMinutes(b.start_time), end: timeToMinutes(b.end_time),
+                });
+                const bodyToday: BodyOnDay[] = stays.filter(isBody).map(asBody);
+                const hasBodyGoal = dayBlocks.some(b => isBody(b) && b.goal_id);
+                /** Another sport block for a day that has one. It gets a place when everything else has. */
+                const moreBody: any[] = [];
 
                 for (let i = 0; i < dayBlocks.length; i++) {
                     if (isPinned(dayBlocks[i])) continue;
@@ -452,11 +465,9 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
                         lastEndTime = Math.max(lastEndTime, bStart + duration);
                         continue;
                     }
-                    const isBodyGoal = b.pillar === 'body' || b.block_type === 'body' || (b.title && (b.title.toLowerCase().includes('workout') || b.title.toLowerCase().includes('gym') || b.title.toLowerCase().includes('exercise') || b.title.toLowerCase().includes('football')));
-
-                    // Max two body goals per day rule
-                    if (isBodyGoal && bodyGoalCount >= 2) {
-                        console.log(`[GenerateToday] Skipping extra body goal ${tagOf(b)}`);
+                    const isBodyGoal = isBody(b);
+                    if (isBodyGoal && (bodyToday.length > 0 || (!b.goal_id && hasBodyGoal))) {
+                        moreBody.push(b);
                         continue;
                     }
 
@@ -477,45 +488,46 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
                     // Apply shifted times
                     b.start_time = minToTime(bStart);
                     b.end_time = minToTime(bStart + duration);
-                    if (isBodyGoal) bodyGoalCount++;
+                    if (isBodyGoal) bodyToday.push(asBody(b));
 
                     processedDay.push(b);
                     lastEndTime = bStart + duration;
                 }
 
-                // If there are exactly 2 body goals, reorder them to the ends of the day
-                const reorderBodyGoals = (blocks: any[]) => {
-                    const bodyBlocks = blocks.filter(b => b.pillar === 'body' || b.block_type === 'body' || (b.title && (b.title.toLowerCase().includes('workout') || b.title.toLowerCase().includes('gym') || b.title.toLowerCase().includes('exercise') || b.title.toLowerCase().includes('football'))));
-                    if (bodyBlocks.length < 2) return blocks;
-
-                    const activeBodyBlocks = bodyBlocks.slice(0, 2);
-                    const nonBodyBlocks = blocks.filter(b => !activeBodyBlocks.includes(b));
-                    const goalSlots = nonBodyBlocks.filter(b => b.block_type === 'goal' || b.block_type === 'flex');
-
-                    if (goalSlots.length === 0) return blocks;
-
-                    goalSlots.sort((a, b) => timeToMinutes(a.start_time) - timeToMinutes(b.start_time));
-
-                    // First body goal goes to the first goal slot, second body goal to the last goal slot
-                    const orderedGoals = [activeBodyBlocks[0], ...goalSlots, activeBodyBlocks[1]];
-                    const allGoalTimes = [
-                        ...goalSlots.map(g => ({ start: g.start_time, end: g.end_time })),
-                        ...activeBodyBlocks.map(g => ({ start: g.start_time, end: g.end_time }))
-                    ].sort((a, b) => timeToMinutes(a.start) - timeToMinutes(b.start));
-
-                    for (let i = 0; i < orderedGoals.length; i++) {
-                        if (i < allGoalTimes.length) {
-                            orderedGoals[i].start_time = allGoalTimes[i].start;
-                            orderedGoals[i].end_time = allGoalTimes[i].end;
-                        }
+                // As many sport blocks as Settings allows, for different goals and with time between them
+                const bodyGoals = ctx.goals.filter(g => g.pillar === 'body');
+                const bodyOtherDays = (ctx.schedule.target_week || [])
+                    .filter(b => b.date !== targetDate && isBody(b) && countsAsTime(b, ctx.current))
+                    .map(b => ({ date: b.date, goal_id: asBody(b).goal_id }));
+                // The day without the AI has place for a few goals only, and leaves the other sport goals out
+                if (isFallback) {
+                    const there = [...bodyToday, ...moreBody].map(b => b.goal_id);
+                    moreBody.push(...bodyGoals.filter(g => !there.includes(g.id) && minutesToday(g) < g.minutes_per_day).map(g => ({
+                        date: targetDate, title: g.title, block_type: 'goal', goal_id: g.id, pillar: 'body', status: 'planned', energy_demand: g.energy_demand,
+                        start_time: '17:00', end_time: minToTime(1020 + Math.min(g.minutes_per_day || 45, 60)),
+                        checklist: [{ text: `Complete ${g.title} session` }, { text: 'Track performance/metrics' }],
+                    })));
+                }
+                for (const b of moreBody) {
+                    const start = timeToMinutes(b.start_time);
+                    const minutes = timeToMinutes(b.end_time) - start;
+                    const isNeeded = !!b.goal_id && mustShareDays(targetDate, bodyGoals,
+                        [...bodyToday.map(t => ({ date: targetDate, goal_id: t.goal_id })), ...bodyOtherDays], { weekends: ctx.user.weekend_intensity !== 'off' });
+                    const at = isNeeded ? placeForBody(
+                        { minutes, wanted: start, goalId: b.goal_id },
+                        [...taken, ...processedDay.map(asBody)], bodyToday, bodyLimitOf(ctx.user.bio_data),
+                        { from: Math.max(timeToMinutes(effectiveWakeTime), startsAt), until: evening - BODY_WIND_DOWN_GAP_MINS }
+                    ) : null;
+                    if (at === null) {
+                        console.log(`[GenerateToday] Skipping extra body goal ${tagOf(b)}`);
+                        continue;
                     }
+                    const placed = { ...b, start_time: minToTime(at), end_time: minToTime(at + minutes) };
+                    processedDay.push(placed);
+                    bodyToday.push(asBody(placed));
+                }
 
-                    const otherBlocks = nonBodyBlocks.filter(b => b.block_type !== 'goal' && b.block_type !== 'flex');
-                    return [...otherBlocks, ...orderedGoals].sort((a, b) => timeToMinutes(a.start_time) - timeToMinutes(b.start_time));
-                };
-
-                return reorderBodyGoals(processedDay)
-                    .sort((a, b) => timeToMinutes(a.start_time) - timeToMinutes(b.start_time));
+                return processedDay.sort((a, b) => timeToMinutes(a.start_time) - timeToMinutes(b.start_time));
             };
 
             const cleanBlocks = blocks

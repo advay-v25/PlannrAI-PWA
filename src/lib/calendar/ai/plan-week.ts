@@ -13,6 +13,7 @@ import { isForGoal, isLocked } from '@/lib/calendar/locked';
 import { countsAsTime, hasStarted, keepsItsPlace, minutesTaken, nextQuarter } from '@/lib/calendar/from-now';
 import { RELEASED_STATUSES } from '@/lib/calendar/released';
 import { LOCKED_REASON } from '@/lib/calendar/no-room';
+import { bodyLimitOf, mayAddBody, ONE_A_DAY_REASON, roomForBody, type BodyLimit } from '@/lib/calendar/body-limit';
 import {
     computeDayPhases,
     type DayPhase,
@@ -40,6 +41,8 @@ export interface GoalPlacement {
     skipped_reason?: string;
     /** Without the locked blocks it would have had more room. */
     held_up_by_locks?: boolean;
+    /** With two sport blocks a day it would have had more time. */
+    held_up_by_body_limit?: boolean;
 }
 
 export interface WeekPlanVariant {
@@ -341,8 +344,10 @@ export function runSwapPass(params: {
     /** Upper bound override for body goals (the wind-down exclusion). */
     bodyUpperBound: Map<string, number>;
     bufferMins: number;
+    /** What of this free time a body goal may use, with the body blocks that are on the day by now. */
+    bodyRoom?: (goalId: string, date: string, free: Array<{ start: number; end: number }>, blocks: TimedBlock[]) => Array<{ start: number; end: number }>;
 }): { relocations: number; placed: number } {
-    const { blocks, label, needs, dayBounds, bodyUpperBound, bufferMins } = params;
+    const { blocks, label, needs, dayBounds, bodyUpperBound, bufferMins, bodyRoom } = params;
     let relocations = 0;
     let placed = 0;
 
@@ -358,9 +363,9 @@ export function runSwapPass(params: {
                 : bounds.upper;
 
             // 1. Windows that would hold it, ignoring current goal occupancy.
-            const candidateWindows = freeIntervalsOn(blocks, dateStr, bounds.lower, upper, {
-                ignoreGoalBlocks: true,
-            }).filter(w => (w.end - w.start) >= need.sessionMins + bufferMins);
+            const wholeDay = freeIntervalsOn(blocks, dateStr, bounds.lower, upper, { ignoreGoalBlocks: true });
+            const candidateWindows = (need.pillar === 'body' && bodyRoom ? bodyRoom(need.goalId, dateStr, wholeDay, blocks) : wholeDay)
+                .filter(w => (w.end - w.start) >= need.sessionMins + bufferMins);
             if (candidateWindows.length === 0) continue;
 
             for (const win of candidateWindows) {
@@ -1633,6 +1638,7 @@ export async function generateWeekPlan(
         try {
             const variant = build(locks);
             if (locks.hasLocked) nameLocksAsReason(variant, () => build({ ...locks, zones: locks.unlockedZones, quiet: true }));
+            if (bodyLimitOf(context.user.bio_data) === 1) nameBodyLimitAsReason(variant, context.goals, () => build({ ...locks, bodyLimit: 2, quiet: true }));
             variants.push(variant);
         } catch (e) {
             if (e instanceof VariantValidationError) {
@@ -1703,6 +1709,8 @@ interface WeekLocks {
     startsAt?: { date: string; minute: number };
     /** Planning only to compare. Says nothing in the log. */
     quiet?: boolean;
+    /** The same, with another limit than the one in Settings. */
+    bodyLimit?: BodyLimit;
 }
 
 function readLocks(
@@ -1756,12 +1764,34 @@ function readLocks(
     return locks;
 }
 
+const shortIn = (v: WeekPlanVariant, id: string) => {
+    const p = v.stats.goal_placements?.find(g => g.goal_id === id);
+    return p ? Math.max(0, p.target_mins - p.placed_mins) : 0;
+};
+
+/** With two sport goals: would one that is short have had more time with two sport blocks a day? Then the setting is why. */
+function nameBodyLimitAsReason(variant: WeekPlanVariant, goals: CalendarContext['goals'], buildWithTwo: () => WeekPlanVariant): void {
+    const body = new Set(goals.filter(g => g.pillar === 'body').map(g => g.id));
+    const short = (variant.stats.goal_placements || []).filter(p => body.has(p.goal_id) && !p.held_up_by_locks && shortIn(variant, p.goal_id) > 0);
+    if (body.size < 2 || short.length === 0) return;
+    let withTwo: WeekPlanVariant;
+    try {
+        withTwo = buildWithTwo();
+    } catch (e) {
+        if (e instanceof VariantValidationError) return;
+        throw e;
+    }
+    for (const p of short) {
+        if (shortIn(withTwo, p.goal_id) >= shortIn(variant, p.goal_id)) continue;
+        p.held_up_by_body_limit = true;
+        p.skipped_reason = ONE_A_DAY_REASON;
+        variant.stats.unscheduled_minutes[p.title] ??= shortIn(variant, p.goal_id);
+        variant.stats.unscheduled_reasons = { ...variant.stats.unscheduled_reasons, [p.title]: [ONE_A_DAY_REASON] };
+    }
+}
+
 /** Would a goal that is short have had more time without the locked blocks? Then that is why. */
 function nameLocksAsReason(variant: WeekPlanVariant, buildWithout: () => WeekPlanVariant): void {
-    const shortIn = (v: WeekPlanVariant, id: string) => {
-        const p = v.stats.goal_placements?.find(g => g.goal_id === id);
-        return p ? Math.max(0, p.target_mins - p.placed_mins) : 0;
-    };
     const short = (variant.stats.goal_placements || []).filter(p => shortIn(variant, p.goal_id) > 0);
     if (short.length === 0) return;
     let without: WeekPlanVariant;
@@ -1782,7 +1812,7 @@ function nameLocksAsReason(variant: WeekPlanVariant, buildWithout: () => WeekPla
 
 export interface GoalShortfall {
     goal_id: string; title: string; target_mins: number; placed_mins: number
-    short_by_mins: number; reason: string; held_up_by_locks: boolean
+    short_by_mins: number; reason: string; held_up_by_locks: boolean; held_up_by_body_limit: boolean
 }
 
 /** The goals a plan could not give all their time, and why. */
@@ -1797,6 +1827,7 @@ export function shortfallsOf(variant: WeekPlanVariant | undefined): GoalShortfal
             short_by_mins: p.target_mins - p.placed_mins,
             reason: p.skipped_reason || 'no window could hold it',
             held_up_by_locks: !!p.held_up_by_locks,
+            held_up_by_body_limit: !!p.held_up_by_body_limit,
         }));
 }
 
@@ -1857,6 +1888,9 @@ function generateVariant(
     const withHeld = () => (locks.held.length > 0 ? [...blocks, ...locks.held] : blocks);
     /** The body blocks that hold this day. */
     const bodyOn = (date: string) => [...withHeld(), ...locks.heldBody].filter(b => b.date === date && b.pillar === 'body');
+    const bodyLimit = locks.bodyLimit ?? bodyLimitOf(ctx.user.bio_data);
+    const asRanges = (onDay: Array<{ start_time: string; end_time: string; goal_id?: string | null }>) =>
+        onDay.map(b => ({ goal_id: b.goal_id, start: timeToMinutes(b.start_time), end: timeToMinutes(b.end_time) }));
     const unscheduled_minutes: Record<string, number> = {};
 
     // Track workload per day to intelligently distribute goals
@@ -2552,9 +2586,14 @@ function generateVariant(
 
         const allDays = [1, 2, 3, 4, 5, 6, 7];
         const MAX_PASS = 5;
+        // A body goal that is short after all of these goes through them once more, and may then
+        // have the second place of a day, if there is one. So separate days always come first.
+        const LAST_PASS = goal.pillar === 'body' && bodyLimit > 1 ? MAX_PASS * 2 + 1 : MAX_PASS;
 
-        for (let pass = 0; pass <= MAX_PASS; pass++) {
+        for (let round = 0; round <= LAST_PASS; round++) {
             if (remainingWeeklyMins <= 0) break;
+            const isSharing = round > MAX_PASS;
+            const pass = isSharing ? round - MAX_PASS - 1 : round;
 
             const isRelaxedEnergy = pass >= 2;
             const isRelaxedSession = pass >= 3;
@@ -2599,12 +2638,12 @@ function generateVariant(
                 const blocksThisDayForGoal = withHeld().filter(b => b.date === dateStr && b.goal_id === goal.id);
                 const scheduledToday = blocksThisDayForGoal.reduce((sum, b) => sum + (timeToMinutes(b.end_time) - timeToMinutes(b.start_time)), 0);
 
-                // Body goals: no more than 1 block per day for this goal, AND max 1 body block globally across all goals
+                // Body goals: no more than 1 block per day for this goal, and only this one body block a day unless it is sharing
                 if (goal.pillar === 'body') {
                     const bodyToday = bodyOn(dateStr);
                     if (bodyToday.some(b => b.goal_id === goal.id)) { reject(goal.id, dateStr, 'body: already has its one block today'); continue; }
                     const otherBodyBlocks = bodyToday.filter(b => b.goal_id !== goal.id);
-                    if (otherBodyBlocks.length > 0) { reject(goal.id, dateStr, `body: another body block already holds today ("${otherBodyBlocks[0].title}")`); continue; }
+                    if (!mayAddBody(goal.id, asRanges(bodyToday), isSharing ? bodyLimit : 1)) { reject(goal.id, dateStr, `body: another body block already holds today ("${otherBodyBlocks[0].title}")`); continue; }
                     // A body goal may not spread beyond its own stated cadence.
                     // "One body block per day globally" means every extra day a
                     // body goal takes is a day permanently denied to every other
@@ -2622,7 +2661,7 @@ function generateVariant(
                     // body goal its own round-robin lane of days in the early
                     // (strict) passes; later passes fall back to whatever's left.
                     const bodyLane = bodyGoalDayQuota.get(goal.id);
-                    if (bodyLane && !bodyLane.has(isoDay)) { reject(goal.id, dateStr, 'body day-lane: this day belongs to another body goal'); continue; }
+                    if (!isSharing && bodyLane && !bodyLane.has(isoDay)) { reject(goal.id, dateStr, 'body day-lane: this day belongs to another body goal'); continue; }
                 } else {
                     // Mind/craft goals:
                     // Only restrict max 2 blocks per day in Pass 0 (Strict) to preserve strategy
@@ -2669,7 +2708,7 @@ function generateVariant(
                     goalEnergy,
                     strategyId,
                     isRelaxedBuffer,
-                    isFinalPass: pass === MAX_PASS && goalHasNothingYet,
+                    isFinalPass: !isSharing && pass === MAX_PASS && goalHasNothingYet,
                     preWindDownGapBonus: failureAdjustments.preWindDownGapBonus,
                 });
 
@@ -2700,6 +2739,8 @@ function generateVariant(
                 if (cursor < effectiveDayWindDown) {
                     windows.push({ start: cursor, end: effectiveDayWindDown });
                 }
+
+                if (isSharing) windows = roomForBody(windows, goal.id, asRanges(bodyOn(dateStr)), bodyLimit);
 
                 // Body spacing (afternoon for recovery) - ONLY in PASS 0!
                 if (goal.pillar === 'body' && pass === 0) {
@@ -2734,7 +2775,8 @@ function generateVariant(
                         // which point every day has been tried at full length)
                         // AND only when §2b's gate says the day genuinely
                         // cannot hold the work.
-                        const isLastChance = pass === MAX_PASS;
+                        // Never on a day with other sport.
+                        const isLastChance = pass === MAX_PASS && !isSharing;
                         if (!isLastChance) { reject(goal.id, dateStr, `no window holds the full ${remainingToPlace}m (pass ${pass}; deferring to another day)`); continue; }
 
                         // §2 rung 4 — MANDATORY. We are at the end of the
@@ -3063,11 +3105,11 @@ function generateVariant(
             pillar: g.pillar,
             sessionMins: Math.min(g.minutes_per_day || 60, unscheduled_minutes[g.title]),
             dates: [...swapDayBounds.keys()].filter(d =>
-                // one body block per day, and never a second block for the same
-                // goal on a day it already occupies
-                !(g.pillar === 'body' && bodyOn(d).length > 0) &&
+                // no more body blocks than a day may have, and never a second block
+                // for the same goal on a day it already occupies
+                !(g.pillar === 'body' && !mayAddBody(g.id, asRanges(bodyOn(d)), bodyLimit)) &&
                 !withHeld().some(b => b.date === d && b.block_type === 'goal' && b.goal_id === g.id)
-            ),
+            ).sort((a, b) => (g.pillar === 'body' ? bodyOn(a).length - bodyOn(b).length : 0)),
         }))
         .filter(n => n.sessionMins >= MIN_BLOCK_MINS && n.dates.length > 0);
 
@@ -3079,6 +3121,14 @@ function generateVariant(
         const { relocations, placed } = runSwapPass({
             blocks: inTheWeek, label, needs: swapNeeds,
             dayBounds: swapDayBounds, bodyUpperBound: swapBodyUpper, bufferMins: swapBuffer,
+            bodyRoom: (goalId, date, free, now) => {
+                // `now` has the locked ones too: they are part of what stands
+                const placed = now.filter(b => b.pillar === 'body' && b.block_type === 'goal' && !standing.includes(b));
+                const all = [...placed, ...locks.held, ...locks.heldBody].filter(b => b.pillar === 'body');
+                const days = new Set(all.filter(b => b.goal_id === goalId).map(b => b.date)).size;
+                if (days >= Math.max(1, sortedGoals.find(g => g.id === goalId)?.days_per_week || 5)) return [];
+                return roomForBody(free, goalId, asRanges(all.filter(b => b.date === date)), bodyLimit);
+            },
         });
         blocks.splice(0, blocks.length, ...inTheWeek.filter(b => !standing.includes(b)) as PlanBlock[]);
         if (relocations > 0) {
@@ -3547,7 +3597,7 @@ function generateVariant(
                     // Structural limits that the per-day rejections only imply.
                     if (goal && (goal.days_per_week || 5) > plannableDayCount) {
                         reasons.push(`wants ${goal.days_per_week} days but this plan has ${plannableDayCount} (${daysNote})`);
-                    } else if (goal && goal.pillar === 'body' && bodySessionsNeeded > plannableDayCount) {
+                    } else if (goal && goal.pillar === 'body' && bodyLimit === 1 && bodySessionsNeeded > plannableDayCount) {
                         reasons.push(`body goals need ${bodySessionsNeeded} sessions but only one fits per day across ${plannableDayCount} days`);
                     }
                     const counts = new Map<string, number>();

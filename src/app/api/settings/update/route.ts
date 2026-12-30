@@ -73,6 +73,10 @@ export const POST = secureApiRoute(
         const coachName = coachNameInput ? cleanCoachName(coachNameInput) : null;
         if (coachNameInput && !coachName) return apiError(COACH_NAME_HELP, 400);
 
+        // Two sport blocks a day is kept there too
+        const twoBodyBlocks = patch.two_body_blocks;
+        delete patch.two_body_blocks;
+
         // So do the looks of the chat and the calendar. Anything that is not a theme means the default.
         const themes = {
             ...('chat_theme' in patch && { chat_theme: cleanChatTheme(patch.chat_theme) }),
@@ -84,7 +88,7 @@ export const POST = secureApiRoute(
             const toStore = Object.fromEntries(Object.entries(themes).map(([key, theme]) => [key, theme ?? undefined]));
             const { error } = await updateBioData(supabase, userId, () => toStore);
             if (error) return apiError('Failed to update settings', 500);
-            if (Object.keys(validation.data).length === 0 && coachNameInput === undefined && chronotypePatch === undefined) {
+            if (Object.keys(validation.data).length === 0 && coachNameInput === undefined && chronotypePatch === undefined && twoBodyBlocks === undefined) {
                 return apiSuccess({ preferences: themes });
             }
         }
@@ -152,11 +156,13 @@ export const POST = secureApiRoute(
 
         // 5. Everything kept on the profile, in one write: bio_data is saved whole, so
         // a second write could wipe what the first one added
-        if (affectsSchedule || coachNameInput !== undefined) {
+        if (affectsSchedule || coachNameInput !== undefined || twoBodyBlocks !== undefined) {
             const { error: profileError } = await updateProfileRow(supabase, userId, ({ bio_data, body_preferences }) => {
                 const bioData = { ...bio_data };
                 if (coachName) bioData.coach_name = coachName;
                 else if (coachNameInput !== undefined) delete bioData.coach_name;
+                if (twoBodyBlocks) bioData.two_body_blocks = true;
+                else if (twoBodyBlocks === false) delete bioData.two_body_blocks;
                 if (affectsSchedule) {
                     bioData.needs_rescheduling = true;
                     bioData.pending_goal_update = 'your updated constraints';
@@ -174,7 +180,11 @@ export const POST = secureApiRoute(
             }
         }
 
-        return apiSuccess({ preferences: coachNameInput === undefined ? updated : { ...updated, coach_name: coachName ?? '' } });
+        return apiSuccess({ preferences: {
+            ...updated,
+            ...(coachNameInput !== undefined && { coach_name: coachName ?? '' }),
+            ...(twoBodyBlocks !== undefined && { two_body_blocks: twoBodyBlocks }),
+        } });
     },
     { requireAuth: true }
 );

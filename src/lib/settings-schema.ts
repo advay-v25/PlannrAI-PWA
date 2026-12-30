@@ -50,12 +50,13 @@ export const PreferencesUpdateSchema = z.object({
     workout_preference: z.enum(['gym', 'sports', 'walk', 'mixed']).optional(),
     workout_min_per_day: z.number().min(0).max(180).optional(),
     is_workout_protected: z.boolean().optional(),
+    two_body_blocks: z.boolean().optional(),
     default_morning_stack_id: z.string().uuid().nullable().optional(),
     default_night_stack_id: z.string().uuid().nullable().optional(),
 });
 
 /** Kept elsewhere than in profile_preferences: on the profile, by /api/settings/update. */
-const ON_THE_PROFILE = ['chronotype', 'coach_name', 'chat_theme', 'calendar_theme'];
+const ON_THE_PROFILE = ['chronotype', 'coach_name', 'chat_theme', 'calendar_theme', 'two_body_blocks'];
 
 /** The columns of profile_preferences this may write. Fields it does not know are dropped; a wrong value is refused. */
 export function preferencesFrom(fields: unknown): Record<string, unknown> {

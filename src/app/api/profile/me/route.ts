@@ -1,6 +1,7 @@
 
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { createClient } from '@/lib/supabase/server';
+import { bodyLimitOf } from '@/lib/calendar/body-limit';
 import { cleanCalendarTheme } from '@/lib/calendar-themes';
 import { cleanChatTheme } from '@/lib/chat-themes';
 import { cleanCoachName } from '@/lib/coach/coach-name';
@@ -90,6 +91,7 @@ export const GET = secureApiRoute(
             coach_name: cleanCoachName(bioData?.coach_name) ?? '',
             chat_theme: cleanChatTheme(bioData?.chat_theme),
             calendar_theme: cleanCalendarTheme(bioData?.calendar_theme),
+            two_body_blocks: bodyLimitOf(bioData) === 2,
         };
 
         return apiSuccess({

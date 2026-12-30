@@ -4,6 +4,7 @@ import { isForGoal } from '@/lib/calendar/locked';
 import { resolvedAnchorRanges, toHHMM } from '@/lib/calendar/travel';
 import { BIO_MAX_DRIFT_MINS, BODY_WIND_DOWN_GAP_MINS } from '@/lib/calendar/ai/plan-week';
 import { importanceRank, type HasImportance } from '@/lib/goals/importance';
+import { aroundBody, bodyLimitOf, mayAddBody } from '@/lib/calendar/body-limit';
 import type { BlockDraft } from './week-writer';
 
 export interface PlannedGoal extends HasImportance { id: string; title: string; minutes_per_day?: number | null; days_per_week?: number | null; pillar?: string | null }
@@ -29,7 +30,7 @@ export function isBody(b: Pick<OnTheDay, 'title' | 'block_type' | 'goal_id' | 'p
 /**
  * A goal whose time was taken after the plan was made gets another free place: on the same day,
  * else as near to it as there is one. The rules are the planner's: awake and before winding down,
- * its buffer, the minutes per day of a goal, one body block a day, and no weekend the plan leaves free.
+ * its buffer, the minutes per day of a goal, the body blocks a day may have, and no weekend the plan leaves free.
  * A meal stays on its day, and near its time.
  * Adds what it finds to `onTheWeek`, and gives back what has a place now.
  */
@@ -53,13 +54,17 @@ export async function findOtherPlaces<B extends BlockDraft>(
     const windDown = (minutesOf(settings.sleep_start) - settings.wind_down_mins + 1440) % 1440;
     const evening = windDown > wake ? windDown : 1439;
 
+    const bodyLimit = bodyLimitOf(profile.data?.bio_data);
+    const bodyOn = (date: string) => onTheWeek.filter(b => b.date === date && isBody(b, goals))
+        .map(b => ({ goal_id: goals.find(g => isForGoal(b, g))?.id, start: minutesOf(b.start_time), end: endOf(b) }));
+
     const placeOn = (date: string, block: B, goal?: PlannedGoal): number | null => {
         const length = endOf(block) - minutesOf(block.start_time);
         const today = onTheWeek.filter(b => b.date === date);
         const planned = goal ? today.filter(b => isForGoal(b, goal)).reduce((sum, b) => sum + endOf(b) - minutesOf(b.start_time), 0) : 0;
         if (goal && planned + length > (goal.minutes_per_day || 60)) return null;
         const body = isBody(block, goals);
-        if (body && today.some(b => isBody(b, goals))) return null;
+        if (body && !mayAddBody(goal?.id, bodyOn(date), bodyLimit)) return null;
 
         const fixed = (commitments.data || []).filter((c: any) => !c.days_of_week || c.days_of_week.map(Number).includes(weekdayOf(date)));
         const buffer = settings.default_buffer_duration;
@@ -70,6 +75,7 @@ export async function findOtherPlaces<B extends BlockDraft>(
                 start: minutesOf(b.start_time) - buffer,
                 end: endOf(b) + (body && b.block_type === 'meal' ? AFTER_MEAL_FOR_BODY : buffer),
             })),
+            ...(body ? aroundBody(bodyOn(date)) : []),
         ];
         const lightDay = isWeekend(date) && settings.weekend_intensity === 'light';
         const until = (lightDay ? Math.min(LIGHT_WEEKEND_ENDS, evening) : evening) - (body ? BODY_WIND_DOWN_GAP_MINS : 0);
@@ -93,7 +99,8 @@ export async function findOtherPlaces<B extends BlockDraft>(
         if (!goal && block.block_type !== 'meal') continue;
         const nearest = days
             .filter(date => (goal || date === block.date) && date >= now.date && (date === block.date || weekends || !isWeekend(date)))
-            .sort((a, b) => Math.abs(daysApart(a, block.date)) - Math.abs(daysApart(b, block.date)) || b.localeCompare(a));
+            // Sport shares a day only when no other day is free
+            .sort((a, b) => (isBody(block, goals) ? bodyOn(a).length - bodyOn(b).length : 0) || Math.abs(daysApart(a, block.date)) - Math.abs(daysApart(b, block.date)) || b.localeCompare(a));
         for (const date of nearest) {
             const start = placeOn(date, block, goal);
             if (start === null) continue;

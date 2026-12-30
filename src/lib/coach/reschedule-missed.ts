@@ -2,6 +2,7 @@ import { isImmutableTarget } from './block-resolver';
 import { loadCalendarDays, nearestFree, whatIsAt, type CalendarDays } from './free-time';
 import { chatDay, dayName, hhmm, lengthOf, listNames, minutesOf, moveLine, RESCHEDULE_MISSED } from './wording';
 import { nextDay } from './understand';
+import { aroundBody, mayAddBody } from '@/lib/calendar/body-limit';
 import { toHHMM } from '@/lib/calendar/travel';
 import { importanceRank, type HasImportance } from '@/lib/goals/importance';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -75,14 +76,21 @@ export function planMoves(
         const minutes = lengthOf(block.start_time, block.end_time) || SHORTEST;
         const around = minutesOf(block.start_time);
         const own = keepPlace && days.includes(block.date) ? [block.date] : [];
-        const allowed = [...own, ...days.filter(date => !own.includes(date))].filter(date => !isBody(block)
-            || !plan.blocks.some(b => b.date === date && !released.includes(b.status) && isBody(b)));
+        const bodyOn = (date: string) => (!isBody(block) ? [] : plan.blocks
+            .filter(b => b.date === date && !released.includes(b.status) && isBody(b))
+            .map(b => ({ goal_id: b.goal_id, start: minutesOf(b.start_time), end: minutesOf(b.start_time) + lengthOf(b.start_time, b.end_time) })));
+        const possible = [...own, ...days.filter(date => !own.includes(date))]
+            .filter(date => !isBody(block) || mayAddBody(block.goal_id, bodyOn(date), calendar.bodyLimit ?? 1));
+        // Two sport blocks on one day only when no other day has room
+        const shared = possible.filter(date => bodyOn(date).length > 0);
+        const allowed = possible.filter(date => !shared.includes(date));
         const quiet = allowed.filter(date => keepPlace || moves.filter(m => m.date === date).length < A_DAY);
         const start = (date: string, length: number) =>
-            nearestFree(plan, date, length, around, { notBefore: notBefore(date), endBy: calendar.windDownStart });
+            nearestFree(plan, date, length, around, { notBefore: notBefore(date), endBy: calendar.windDownStart, keepOff: aroundBody(bodyOn(date)) });
 
         // Not only on a quarter hour, and one that has begun may finish
-        const free = own.includes(allowed[0]) && !isOver(block, now) && around + minutes <= calendar.windDownStart
+        const free = own.length > 0 && possible.includes(block.date) && !isOver(block, now) && around + minutes <= calendar.windDownStart
+            && !aroundBody(bodyOn(block.date)).some(r => r.start < around + minutes && r.end > around)
             && !whatIsAt(plan, block.date, around, around + minutes);
         const findIn = (dates: string[]) => {
             for (const date of dates) {
@@ -101,7 +109,8 @@ export function planMoves(
             return null;
         };
         const others = allowed.filter(date => !quiet.includes(date));
-        const found = (free ? { date: block.date, at: around, length: minutes } : null) ?? findIn(quiet) ?? findIn(others) ?? longestIn(quiet) ?? longestIn(others);
+        const found = (free ? { date: block.date, at: around, length: minutes } : null) ?? findIn(quiet) ?? findIn(others) ?? longestIn(quiet) ?? longestIn(others)
+            ?? findIn(shared) ?? longestIn(shared);
         if (!found) {
             left.push(block);
             continue;

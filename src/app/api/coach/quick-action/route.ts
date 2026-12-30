@@ -10,6 +10,7 @@ import { canBeRescheduled, isOver, rescheduleMissed } from '@/lib/coach/reschedu
 import { listNames, moveLine as describeMove, QUICK_ACTION_LABELS, shortenedNote } from '@/lib/coach/wording';
 import { isLocked } from '@/lib/calendar/locked';
 import { resolveDaySettings } from '@/lib/calendar/context-builder';
+import { aroundBody, bodyLimitOf, mayAddBody } from '@/lib/calendar/body-limit';
 import { getCommitmentTravel, mergeIntervals, occupiedRanges } from '@/lib/calendar/travel';
 
 const BlockIds = z.array(z.string().uuid()).min(1).max(20);
@@ -136,12 +137,11 @@ function isHighPriority(goal: Goal): boolean {
     return false;
 }
 
-function hasBodyBlockOnDay(allBlocks: Block[], goals: Goal[], date: string): boolean {
-    return allBlocks.some(b => {
-        if (b.date !== date || b.status === 'missed') return false;
-        const goal = goals.find(g => g.id === b.goal_id);
-        return goal?.pillar === 'body' && b.block_type === 'goal';
-    });
+const isBodyBlock = (b: Block, goals: Goal[]) => b.block_type === 'goal' && goals.find(g => g.id === b.goal_id)?.pillar === 'body';
+
+function bodyOnDay(allBlocks: Block[], goals: Goal[], date: string) {
+    return allBlocks.filter(b => b.date === date && b.status !== 'missed' && isBodyBlock(b, goals))
+        .map(b => ({ goal_id: b.goal_id, start: timeToMinutes(b.start_time), end: timeToMinutes(b.end_time) }));
 }
 
 export const POST = secureApiRoute(
@@ -218,7 +218,7 @@ export const POST = secureApiRoute(
         const [profileRes, prefsRes] = await Promise.all([
             supabase
                 .from('profiles')
-                .select('timezone, sleep_start, sleep_end, wind_down_mins, morning_routine_mins')
+                .select('timezone, sleep_start, sleep_end, wind_down_mins, morning_routine_mins, bio_data')
                 .eq('id', user.id)
                 .single(),
             supabase
@@ -308,6 +308,26 @@ export const POST = secureApiRoute(
 
         const moveLine = (block: Block, date: string, start: string, end: string) => describeMove(block, date, start, end, today);
 
+        const bodyLimit = bodyLimitOf(profile?.bio_data);
+        /**
+         * The days a block may go to, and the time on each that other sport keeps free.
+         * A day that has sport already comes last. `onDays` is the calendar as it is by now.
+         */
+        const daysFor = (block: Block, dates: string[], onDays: Block[]) => {
+            if (!isBodyBlock(block, goals)) return dates.map(date => ({ date, keepFree: [] as Block[] }));
+            return dates
+                .map(date => ({ date, body: bodyOnDay(onDays, goals, date) }))
+                .filter(d => mayAddBody(block.goal_id, d.body, bodyLimit))
+                .sort((a, b) => a.body.length - b.body.length)
+                .map(({ date, body }) => ({
+                    date,
+                    keepFree: aroundBody(body).map((r): Block => ({
+                        id: 'around-body', date, title: 'around body', block_type: 'goal', status: 'planned',
+                        start_time: minutesToTime(Math.max(0, r.start)), end_time: minutesToTime(Math.min(1439, r.end)),
+                    })),
+                }));
+        };
+
         // ── BRANCH: reduce_today_load ─────────────────────────────────────────
         if (action === 'reduce_today_load') {
             const actionableToday = todayBlocks.filter(b =>
@@ -338,14 +358,13 @@ export const POST = secureApiRoute(
             for (const candidate of candidates) {
                 const durationMins = timeToMinutes(candidate.end_time) - timeToMinutes(candidate.start_time);
                 const effectiveDuration = Math.max(durationMins, 30);
-                const candidateGoal = goals.find(g => g.id === candidate.goal_id);
+                const byNow = [...allBlocks, ...movedResults.map(r => ({ ...r.block, date: r.toDate, start_time: r.toStart, end_time: r.toEnd }))];
 
                 let placed = false;
-                for (const futureDate of futureDates) {
-                    if (candidateGoal?.pillar === 'body' && hasBodyBlockOnDay(allBlocks, goals, futureDate)) continue;
-
+                for (const { date: futureDate, keepFree } of daysFor(candidate, futureDates, byNow)) {
                     const tentative = tentativeByDate.get(futureDate) || [];
                     const combinedBlocks: Block[] = [
+                        ...keepFree,
                         ...allBlocks.filter(b => b.date === futureDate),
                         ...tentative.map(t => ({
                             id: 'tentative',
@@ -441,47 +460,28 @@ export const POST = secureApiRoute(
             for (const block of overdue) {
                 const durationMins = timeToMinutes(block.end_time) - timeToMinutes(block.start_time);
                 const effectiveDuration = Math.max(durationMins, 30);
-                const blockGoal = goals.find(g => g.id === block.goal_id);
+                // Later today first, then later in the week. What is over and was not done is no sport for today
+                const byNow = [
+                    ...allBlocks.filter(b => !overdue.includes(b)),
+                    ...movedResults.map(r => ({ ...r.block, date: r.toDate, start_time: r.toStart, end_time: r.toEnd })),
+                ];
                 let placed = false;
-
-                // 1. Try later today
-                if (!placed) {
-                    const tentToday = tentativeByDate.get(today) || [];
+                for (const { date, keepFree } of daysFor(block, [today, ...futureDates], byNow)) {
+                    const taken = tentativeByDate.get(date) || [];
                     const combined: Block[] = [
-                        ...allBlocks.filter(b => b.date === today),
-                        ...tentToday.map(t => ({ id: 'tentative', date: today, start_time: minutesToTime(t.start), end_time: minutesToTime(t.end), title: 'tentative', block_type: 'goal', status: 'planned' } as Block)),
+                        ...keepFree,
+                        ...allBlocks.filter(b => b.date === date),
+                        ...taken.map(t => ({ id: 'tentative', date, start_time: minutesToTime(t.start), end_time: minutesToTime(t.end), title: 'tentative', block_type: 'goal', status: 'planned' } as Block)),
                     ];
-                    const slot = findFreeSlot(combined, today, effectiveDuration, wakeTime, sleepTime, windDownMins, morningRoutineMins, currentTime);
-                    if (slot) {
-                        ops.push({ type: 'move_block', block_id: block.id, title: block.title || block.context, new_start: slot.start, new_end: slot.end, new_date: today });
-                        movedResults.push({ block, toDate: today, toStart: slot.start, toEnd: slot.end, dayName: 'today', sameDay: true });
-                        const tent = tentativeByDate.get(today) || [];
-                        tent.push({ start: timeToMinutes(slot.start), end: timeToMinutes(slot.end) });
-                        tentativeByDate.set(today, tent);
-                        placed = true;
-                    }
-                }
-
-                // 2. Try later in the week
-                if (!placed) {
-                    for (const futureDate of futureDates) {
-                        if (blockGoal?.pillar === 'body' && hasBodyBlockOnDay(allBlocks, goals, futureDate)) continue;
-                        const tent = tentativeByDate.get(futureDate) || [];
-                        const combined: Block[] = [
-                            ...allBlocks.filter(b => b.date === futureDate),
-                            ...tent.map(t => ({ id: 'tentative', date: futureDate, start_time: minutesToTime(t.start), end_time: minutesToTime(t.end), title: 'tentative', block_type: 'goal', status: 'planned' } as Block)),
-                        ];
-                        const slot = findFreeSlot(combined, futureDate, effectiveDuration, wakeTime, sleepTime, windDownMins, morningRoutineMins);
-                        if (slot) {
-                            ops.push({ type: 'move_block', block_id: block.id, title: block.title || block.context, new_start: slot.start, new_end: slot.end, new_date: futureDate });
-                            movedResults.push({ block, toDate: futureDate, toStart: slot.start, toEnd: slot.end, dayName: getDayName(futureDate), sameDay: false });
-                            const t2 = tentativeByDate.get(futureDate) || [];
-                            t2.push({ start: timeToMinutes(slot.start), end: timeToMinutes(slot.end) });
-                            tentativeByDate.set(futureDate, t2);
-                            placed = true;
-                            break;
-                        }
-                    }
+                    const sameDay = date === today;
+                    const slot = findFreeSlot(combined, date, effectiveDuration, wakeTime, sleepTime, windDownMins, morningRoutineMins, sameDay ? currentTime : undefined);
+                    if (!slot) continue;
+                    ops.push({ type: 'move_block', block_id: block.id, title: block.title || block.context, new_start: slot.start, new_end: slot.end, new_date: date });
+                    movedResults.push({ block, toDate: date, toStart: slot.start, toEnd: slot.end, dayName: sameDay ? 'today' : getDayName(date), sameDay });
+                    taken.push({ start: timeToMinutes(slot.start), end: timeToMinutes(slot.end) });
+                    tentativeByDate.set(date, taken);
+                    placed = true;
+                    break;
                 }
 
                 if (!placed) droppedResults.push(block);
