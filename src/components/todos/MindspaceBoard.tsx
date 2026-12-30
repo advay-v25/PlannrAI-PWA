@@ -57,11 +57,12 @@ function readLabels(): typeof DEFAULT_LABELS {
         const stored = localStorage.getItem('plannrai_mindspace_labels') || localStorage.getItem('plannrai_color_labels');
         parsed = stored && JSON.parse(stored);
     } catch { }
-    if (!parsed) return DEFAULT_LABELS;
+    if (!parsed || typeof parsed !== 'object') return DEFAULT_LABELS;
 
-    // Clean up old emojis that might be stuck in local storage
+    // Clean up old emojis that might be stuck in local storage. What is not a name cannot be drawn.
     Object.keys(parsed).forEach(key => {
-        if (typeof parsed[key] === 'string') {
+        if (typeof parsed[key] !== 'string') delete parsed[key];
+        else {
             parsed[key] = parsed[key].replace('📝', '').replace('💡', '').replace('🔥', '').replace('💼', '').replace('🏠', '').trim();
         }
     });

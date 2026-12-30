@@ -92,7 +92,8 @@ export function useGoalsManager() {
             });
         } catch (error) {
             console.error('Failed to delete goal:', error);
-            showToast('Failed to delete goal on server.', 'error');
+            showToast('Could not delete the goal. It is still there.', 'error');
+            fetchGoals(); // It was taken off the page before it was asked
         }
     };
 

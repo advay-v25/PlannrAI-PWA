@@ -13,17 +13,17 @@ export function RealTimeIndicator({ className, showCountdown = true }: RealTimeI
 
   useEffect(() => {
     // Initialize last sync from localStorage if available
-    const saved = localStorage.getItem('plannrai-last-sync');
-    if (saved) {
-      setLastSync(new Date(saved));
-    }
+    try {
+      const saved = localStorage.getItem('plannrai-last-sync');
+      if (saved) setLastSync(new Date(saved));
+    } catch { /* storage is blocked */ }
 
     // Listen for sync events dispatched elsewhere in the app
     const handleSync = (event: CustomEvent) => {
       setShowIndicator(true);
       const now = new Date();
       setLastSync(now);
-      localStorage.setItem('plannrai-last-sync', now.toISOString());
+      try { localStorage.setItem('plannrai-last-sync', now.toISOString()); } catch { /* storage is blocked or full */ }
       
       // Hide after 3 seconds
       setTimeout(() => setShowIndicator(false), 3000);
