@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client';
 import { GlassCard } from '@/components/ui/glass-card';
 import { GlassButton } from '@/components/ui/glass-button';
 import { GlassInput } from '@/components/ui/glass-input';
+import { clearStoredPages } from '@/lib/stored-pages';
 import { Lock, CheckCircle2 } from 'lucide-react';
 
 export default function ResetPasswordPage() {
@@ -55,6 +56,7 @@ export default function ResetPasswordPage() {
             
             // Sign out so they must log back in with the new password
             await supabase.auth.signOut();
+            clearStoredPages();
 
             // Redirect to login after a brief delay so they can see the success message
             setTimeout(() => {
