@@ -192,6 +192,21 @@ describe('what the user wrote counts for more than what the model made of it', (
         expect(JSON.stringify(await send(db, 'what do i have left today'))).toMatch(/Study group/i);
     });
 
+    it.each(['gonna skip study group today', "i'm gonna skip study group today", "i'll skip study group today"])('"%s" takes it off without the model', async said => {
+        const db = setup();
+        await send(db, 'add study group today at 2pm');
+        await send(db, said);
+        expect(at(db, 'Study group')).toEqual([]);
+    });
+
+    it('"might skip" is not decided', async () => {
+        const db = setup();
+        await send(db, 'add study group today at 2pm');
+        ai(db, { kind: 'chat', say: 'Your call.', ops: [] });
+        await send(db, 'i might skip study group today');
+        expect(at(db, 'Study group')).toEqual([`${TODAY} 14:00-15:00`]);
+    });
+
     it('a time alone does not offer to remove what is not there at that time', async () => {
         const db = setup();
         await send(db, 'add study group today at 2pm');

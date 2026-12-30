@@ -46,7 +46,8 @@ export function withoutName(message: string, name: string): string {
 
 const VERBS: Array<[CoachRequest['kind'], RegExp]> = [
     ['replace', /^(?:replace\s+(?=.+\s(?:with|for)\s)|swap\s+(?=.+\sfor\s))/i],
-    ['cancel', /^(?:cancel|delete|remove|drop|scrap|skip)\b/i],
+    // "gonna skip reading tonight": decided, so it goes. "i might skip" is not decided. The "i" may be gone by now.
+    ['cancel', /^(?:(?:i?['’]?m |(?:i )?am )?(?:just )?(?:gonna|going to) |i?['’]?ll )?(?:cancel|delete|remove|drop|scrap|skip)\b/i],
     ['move', /^(?:move|reschedule|shift|postpone|delay|push|bring|change|put)\b/i],
     ['move', /^(?:(?:have\s+)?missed|(?:didn't|didn’t|did not|didnt|couldn't|couldn’t) (?:do|get to|make|finish|go to))\b/i],
     ['done', /^(?:have\s+)?(?:finished|completed|(?:am )?done with|did(?!\s+(?:i|you|we|it|that|my|the|donna)\b))\b|^(?:mark|set|check|tick|cross)\b(?=.*\b(?:done|complete[d]?|finished|off)\b)/i],
