@@ -1323,3 +1323,31 @@ The instructions changed after most of these answers. After the last change, two
 
 - "My friend is coming over tonight", "around 8": she answers "Reading's at 20:00. 21:00 is free, want that?" without saying that it is about the visit.
 - "I need to study chemistry": the AI of Nvidia suggests a goal instead of asking when.
+
+## 35. Last check of the night
+
+Prompt 105, 31 December 2026, from 03:35 IST.
+
+### Real AI, with the final instructions
+
+- **Google (`gemini-3.1-flash-lite`), 20 calls:** Aarav's messages and the list of the prompt. All 12 messages and his conversation are right after repairs. On the first try 11 of 12 were.
+- **Nvidia:** answered nothing. From 03:38 on every call ran into the time limit, also a plain short question straight to the service. At 02:35 it still worked. So the four old conversations ("locked-no", "another-day", "test", "taken") and the list are not asked there.
+- While Nvidia was silent, the code did "move gym to 6", "kal ka gym shift kar do" and "cancel reading tonight" by itself. "Move gym to 6 and cancel reading tonight" it cannot do without an AI.
+
+Repaired:
+
+- "Add dentist friday at 5" went on the to-do list, and the time was lost. A task with a clock time now becomes a block, unless they say "list".
+- "Should I skip gym today" got "it's up to you". One example in the instructions now shows an opinion. It took the place of the example about the friend in Delhi. That message was asked again and is still right.
+- One message ("should i skip gym") and "my friend moved to delhi" were asked with the very last instructions. The others were asked one or two small changes earlier.
+
+### Small ones
+
+- "Around 8" for a friend who comes over: "Reading's at 20:00. Your friend's visit fits at 21:00, want that?" Whatever is not named in the newest message is named in the answer.
+- Lengths of an hour or more are told in hours: "An hour and a half fits at 13:30 today", "5 hours fit at …". Also "45 minutes instead of 2 hours".
+- "I can't do gym tomorrow" offers "Another time", not a second one.
+- "I need to study chemistry": "I'd add Chemistry at 17:30 today. Should I?", also when the AI reads a goal or a task. A goal is only made at once when they say "goal". With "3 times a week" she asks whether to make it one.
+
+### Tests
+
+- `npm test`: 2158 passed, with the random weeks. `tsc --noEmit`: clean. Production build: ok, in a copy and in the repo.
+- Twelve new messages in the exam (`--only=try`).
