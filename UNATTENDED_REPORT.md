@@ -1148,3 +1148,15 @@ Prompt 100, 30 Dec 2026. Commits: `cda025f` (1), `8fd7909` (2), `f31f71d` (3.6),
 Removed routes; reverting `f31f71d` brings them back: `ai/intake`, `ai/morning-briefing`, `ai/optimize-habits`, `ai/suggest-goals`, `ai/translate`, `analytics/overview`, `behavior/log`, `calendar/add-block`, `calendar/anchors`, `calendar/conflicts`, `calendar/conflicts/resolve`, `calendar/resolve-conflict`, `calendar/update-block`, `goals/auto-schedule`, `goals/check-conflicts`, `goals/decompose`, `goals/execute`, `goals/generate-strategy`, `habit-stack`, `habit-stack/[id]/toggle`, `habit-stacks/[id]/complete`, `home/reality-intake`, `intent`, `routines/apply-to-calendar`, `routines/generate`, `schedule/sync`, `schedule/undo`, `settings/apply`, `settings/preview-regenerate`.
 
 `npm test`: 1921 passed, with the old and with the new packages. `tsc --noEmit`: clean. Production build with the new packages: ok, in a copy.
+
+## 31. Three small things in the chat
+
+Prompt 101, 30 Dec 2026. Commits: `4911cf2` (section 1), `15bcde4` (sections 2 and 3). All three points still applied.
+
+- **The review that is due** is one row below the title of the chat, with the same words. The newest message stays where it was when the row closes, and so does the place of someone who has scrolled up. The Monday review uses the same row; its button says "Start" there. On all other pages it is still the card.
+- **A yes to her advice** is done at once, with Undo: "should i skip the assignments then?", "it's better to rest", "yes". She still asks when she only half agreed, when the block is locked, when another day was meant, and for several blocks or a goal. "ok" does not count as a yes here, because it can also mean "I heard you".
+- **A day in order of time.** Free time is told between the blocks and never lies over one. Blocks that were taken off are named apart. The cause was larger than the picture showed: what is fixed every week (college, for example) was missing from the day the AI got, so its time could be called free. The free times in `context-builder.ts` were read by nobody and are gone.
+
+Tests: new cases in `coach-one-answer`, `ask-ai` and `no-ai`. One line of `ask-ai` was changed, because free time is written differently. In the browser: 48 checks at 1280 and 390, dark and light. Real AI: 10 calls, 3 of 3 messages and 2 of 2 conversations right. The new "yes" itself was tested with a made-up AI only.
+
+`npm test`: 1931 passed, with the old and with the new packages. `tsc --noEmit`: clean. Production build with the new packages: ok, in a copy.
