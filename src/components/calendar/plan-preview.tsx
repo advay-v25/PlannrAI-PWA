@@ -20,7 +20,7 @@ export function PlanPreview({ stays, added }: { stays: PreviewBlock[]; added: Pr
     useEffect(() => {
         const box = list.current;
         const day = box?.querySelector<HTMLElement>(`[data-day="${firstNew}"]`);
-        if (box && day) box.scrollTop = day.offsetTop - box.offsetTop;
+        if (box && day) box.scrollTop = day.offsetTop - 12; // from the list, which is `relative`; 12 is its padding
     }, [firstNew, added]);
 
     const all = [...stays.map(b => ({ ...b, isNew: false })), ...added.map(b => ({ ...b, isNew: true }))]
