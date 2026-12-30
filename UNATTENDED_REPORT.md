@@ -1000,3 +1000,65 @@ Prompt 97. Four commits, section 4 first, as asked.
 - What planning does with today's ticked blocks and with days that are over, and one body block a day: not touched, as asked.
 
 `npm test`: 1708 passed. `tsc --noEmit`: clean. Production build: ok, in a copy.
+
+## 28. The coach gets an answer from the AI again
+
+Prompt 98, commit `0f96cae`. This time the real services were called, with an invented person and week and the fake database.
+
+### Why she could not think
+
+- An ordinary message is about 12,000 tokens. Groq's free plan refuses more than 8,000 (error 413), and Groq was asked first.
+- NVIDIA switched off the model we used on 3 October. Cerebras and the paid OpenRouter models have no credit left (402).
+- Google was asked last, when most of the time was gone.
+
+All seven keys are accepted. The keys were never the problem.
+
+### What `npm run check-ai` showed
+
+| Service | Model | Works | Short question | Real size |
+|---|---|---|---|---|
+| Google | `gemini-3.1-flash-lite` | yes | 1.6 s | 1.0 s |
+| Google | `gemini-3.5-flash-lite` | yes | 0.7 s | 12.7 s |
+| Groq | `gpt-oss-120b` | yes | 0.3 s | 0.4 s |
+| Groq | `gpt-oss-20b` | yes | 0.4 s | 0.6 s |
+| Groq | `qwen3.8-27b` | yes | 0.3 s | 0.6 s |
+| Cerebras | `gpt-oss-120b` | no: no credit left | | |
+| OpenRouter | `nemotron-3.5-super-vl:free` | yes | 0.4 s | 0.6 s |
+| NVIDIA, 3 keys | `qwen4-35b-a3b` | yes | 0.3 to 0.7 s | 0.5 to 11 s |
+
+### What is different
+
+- All model names are in `src/lib/ai/models.json`, each with a variable to change it. A test finds a name anywhere else. Every AI call goes through `callAI`.
+- Changes to the calendar ask Google first, short questions Groq. NVIDIA is last. The older Google model goes first because the newer one took 10 to 13 seconds three times.
+- What cannot work is skipped: too large, no key, no credit, retired, or too many calls. Each model has its own switch.
+- 10 seconds for one try, 25 for a message, and a second service starts after 6.
+- An empty, cut off or broken answer goes to the next service.
+- Home asks for its briefing once for each person and day. The "thinking" after a changed block, which nobody waits for, never uses Google or Groq.
+
+### Ten messages through the whole route
+
+| Message | Answer | Seconds |
+|---|---|---|
+| i want to do gym at 6 instead | Guitar's at 17:30. Does 16:30 work? | 2.2 |
+| how is my week looking | Sam, you're at 44% completion this week, which is a red flag. You're behind on Guitar (135/300min) and need to hit the gym and reading targets today to stay on track. | 1.5 |
+| im so tired today, bad night | I'd take Gym off your calendar, take Guitar off your calendar and take Reading off your calendar. Should I? | 1.7 |
+| what do i have left today | You've got free slots at 13:45–15:00, 16:00–17:30, 18:15–19:00, and 21:00–22:15 today. | 1.4 |
+| can you fit in 30 minutes of guitar somewhere tomorrow | Added Guitar, 16:00 to 16:30 tomorrow. | 2.1 |
+| my friend moved to delhi | I'm sorry to hear that, Sam. Since that's not a task I can schedule, is there anything specific you need to get done today instead? | 1.3 |
+| push maths to saturday morning please | Which one, Maths exam at 10:00 tomorrow, Maths exam at 10:00 on Saturday or Maths exam at 10:00 on Sunday? | 0.0, no AI |
+| whats the best time to study for my exam | You have a 1h 15min window at 13:45 and a 1h 30min window at 16:00. Given your high energy and the upcoming exam, I recommend the 16:00 block for peak focus. | 5.3 |
+| i dont feel like reading tonight | I'd take Reading off your calendar. Should I? | 2.0 |
+| thanks, you are great | Don't get comfortable. Now tell me what you're actually working on this afternoon. | 1.0 |
+
+Every message got an answer. Some answers are poor; that is Prompt 99. With Google taken away, three messages were still answered, in 1.2 to 4.6 seconds.
+
+About 80 real calls were made for this prompt, some 30 of them to Groq, spread over its three models.
+
+### Good to know
+
+- **Free services may use what is sent to them.** Free plans often allow the service to learn from the text, and a free OpenRouter model is now in the list. The privacy page should say which services get calendar and goals. Not looked up for each service.
+- If Vercel has variables such as `NVIDIA_MODEL_LARGE` or `GROQ_MODEL_LARGE` with an old name, they win over the new list. Remove them there.
+- `/api/ai/health` asks only the short question, at most once a minute, and ten times a day for each person.
+- `ai/translate`, `ai/intake`, `intent`, `routines/generate` and `goals/decompose` are not used by any page. They use the list too.
+
+`npm test`: 1751 passed. `tsc --noEmit`: clean. Production build: ok, in a copy.
