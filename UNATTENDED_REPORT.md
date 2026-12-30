@@ -912,3 +912,67 @@ Prompt 95, 30 Dec 2026.
 - Home itself is not among the six, so its preview is an outline until it has been open.
 
 `npm test`: 1592 passed. `tsc --noEmit`: clean. Production build: ok, in a copy.
+
+## 26. Find the mistakes that nobody found yet
+
+Prompt 96, 30 Dec 2026. Round by round: make it go wrong, prove it, repair it, prove it again. The mistake that started this ("Something went wrong" after Get Started) Aarav found himself, after a check of everything had passed it. The checks only tried what works.
+
+### Worst first
+
+- **A page without any styling.** When the one stylesheet failed once, every page stayed plain text on white. React puts the styles and scripts above our small watcher in the first HTML, and the browser runs the watcher only after the styles. What failed quickly failed unseen, sometimes React itself too. The watcher now also looks back: styles are asked for again, and at the end every script has to have arrived. Tried with every file on every page.
+- **Changes that got lost.** An answer from before a change came later and put the old state back, in the calendar, notes, goals and settings. Two quick changes to one note could be saved in the wrong order. Undo of a planned week also removed what was added or changed after it. All three repaired.
+- **Donna:** "yes" could be about an older question; Stop could come too late and still change something; Try again could do it twice; a second change in one answer was not mentioned; "until midnight" was not understood.
+- **Half an answer looked like nothing there.** An empty or cut-off answer showed no notes, no goals, an empty calendar, and broke the daily review. It is asked for again now, and after that the page says it could not load.
+- **"Not saved yet" went away after ten seconds**, and then nothing said that a note was only on the screen. It stays now. A signed-out tab says that it is signed out.
+- **Another tab or the phone:** notes, goals and calendar stayed old until a reload. They look again when you come back after 20 seconds or more.
+- **Numbers that did not agree:** Home, Goals and the reviews counted partly done, cancelled and fixed blocks differently. A block past midnight counted as minus twenty hours. A changed commitment changed in Settings and not in the calendar.
+- **The weekly review** could not be sent again after it broke off, and repeated its failure for minutes.
+- **Your data as a download** stopped at 1000 rows for each table, and left out what could not be read without saying so.
+- **Going Back while Home was loading**, a file that hangs, and a preview that could not be drawn left the way in stuck.
+
+### The six that were known
+
+- "Everything done" after moved blocks: the day keeps showing them as moved. They are counted only on their new day.
+- The date and "Medium Priority" in a note fit from 360 wide; the bin moved down to Cancel and Save.
+- "Open Calendar" keeps free of the round plus at every scroll position.
+- The first setup page fits in 1280x720. From 1280x600 on, Next is in sight.
+- Light mode: orange, red, green, blue and purple words are a darker shade, only as text. In the weekly review the beam is lighter in light mode, because it runs from white into purple under the same text and no colour is readable on both. The dark look is unchanged.
+- The log has no names of blocks, goals or commitments, and a test keeps them out.
+
+### What was tried
+
+- Every script and every answer of the server failing once on every page (some 720 and 90 tries), every answer failing for good, as a wrong page, empty, and cut in half. That was at 1288 wide; at 390 the answers failing once and cut in half, and the styles, the core files and the file of each page. For moving from page to page only the file of the page itself, and the page answers of the two reviews.
+- Answers of 0.3 to 4 seconds in any order while moving through ten pages; double presses; offline while saving; signed out on five pages; two tabs; the next morning in an open tab.
+- Blocked, full and broken browser storage, no service worker, 200% zoom, reduced motion. No, 200 and overlapping blocks, a name of 120 letters, a block over midnight, deleted goals, everything empty that may be empty, an account from before the newest columns. These at 1288 and 390 wide.
+- Five reviewers who did not know the code. Each of their findings was tried before it was believed.
+- Once during these checks the page of a past day showed a wrong date (10 January). It did not come back in later rounds, and no cause was found.
+
+### Kept found
+
+Tests went from 1592 to 1646. New kinds: an answer that comes too late, changes out of order, a file that failed before anyone was watching, half an answer, a wrong question to the server, and a log without names.
+
+### Good to know
+
+- "Try again" while Donna is still answering happens once, but only if both reach the same running server.
+- `block-status` changed only in how a goal's total counts partly done blocks.
+- Wrong questions to the server now get 400 or 404 instead of 500, so their own message reaches the screen.
+- The notes that were archived are still limited to five and seven days, so the number of notes done in a weekly review can be too low.
+
+### Left, with advice
+
+- **Blocks before 06:00 are not visible in the calendar.** The grid starts at 6. Advice: let it start at the hour of the first block. Too large for this round, because dragging counts from the same hour.
+- **Plan Week does not know about locked blocks**: a goal placed on one is dropped without a word. Donna can push a locked block aside. Both are planner decisions, so not touched.
+- **Deleting the account** says "No data was removed" when a part of it already was. Only the sentence is wrong; the route was off limits.
+- **`rate_limits`** has no row protection in the database. Needs a migration.
+- Some AI routes have no AI limit of their own, only the general one. The longest text is limited now in two of them.
+- Not used by any page, and could go: `goals/execute`, `settings/apply`, `home/reality-intake`.
+- Subscribing to notifications on a device that another account used, and actual times by the server's clock: not changed.
+- **Still below 4.5 to 1 in light mode:** white words on orange buttons (3.3), and the calendar's own block colours (2.0 to 4.5, past blocks are faded on purpose). Those are the approved colours.
+
+### Not possible here
+
+- A real iPhone, the real Google page, answers of a real AI, the real database. The last page of all (`global-error.tsx`) loading itself anew was not tried in a browser.
+
+The checks of section 1 of Prompt 95 passed once more at the end: every way in, both buttons, both widths, and all 53 files Home needs.
+
+`npm test`: 1646 passed. `tsc --noEmit`: clean. Production build: ok, in a copy.
