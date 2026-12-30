@@ -840,3 +840,51 @@ Prompt 93, 30 Dec 2026.
 
 - An AI that sends back something broken counts as "did not understand" when it reads the message. In the later steps the code only hears that all of them failed, so there it counts as "no AI".
 - On a Friday, "put reading on Friday" moves today's Reading to next Friday, also when there are more in the week. That was so before; now she says it.
+
+## 24. Everything checked once more
+
+Prompt 94, 30 Dec 2026. The short version is `prompt-queue/GOOD_MORNING.md`.
+
+### How
+
+- Everything since before Prompt 77 (`80fab38`) was read by three fresh reviewers. Each finding was tried or traced before it was repaired.
+- Every page at 1440x900, 1280x720, 820x1180, 390x844 and 360x640, light and dark, with a normal week and with a new, empty account. The coach in all seven themes.
+- The app was used at 1280 and 390 with a made-up backend: goals, planning twice with a locked block, dragging and holding, done and incomplete, notes, Donna, both reviews, every setting, signing out and in as somebody else.
+- Things going wrong: slow, no and failing answers, no network, a sign-in that ran out, two calendar tabs, midnight in India and Los Angeles, the night the clock changes, less motion, only the keyboard.
+
+### Repaired
+
+- **Donna** (`8cab07d`): "add … later" stays an addition, only blocks that were named are turned into a second one, and "6 or so" goes to the AI.
+- **Log** (`a69d2ec`): commitments are no longer written to the log in full.
+- **Menu and logo** (`c97c341`): previews also work next to the review card; an empty Home is not kept as a preview; Get Started works when the app was open before.
+- **Review card** (`72c8a15`): it covered the coach's message box on a laptop.
+- **Calendar** (`599d684`): Undo after changing the week, or a slow answer, could empty the week on screen; one failed change took others back with it.
+- **Goals** (`7372f76`): editing a goal of more than 180 minutes, or an uneven number, changed its minutes.
+- **Notes** (`043c323`): a note that could not be saved now says so, with Try again.
+- **Home and Settings** (`a284eee`, `2be881a`): a suggestion that was dealt with goes away; a setting changed while saving is kept; an empty day is not called finished; a goal's title can be read in light mode.
+- **Drop-downs** (`52c483c`): they work with the keyboard, and a failed save keeps what was chosen on the screen.
+- **Windows** (`f85e342`): Escape closes the window on top, Enter opens a block, and the chosen "Archetype" shows its name instead of "bear".
+- **A new day** (`1f5000d`): Home notices midnight, and Home and the calendar go to the new day when the app is opened again.
+
+### Speed
+
+- At phone size on a computer slowed down four times: 58 to 60 pictures a second everywhere, as in section 18. The logo's journeys: 53 to 62.
+- The heartbeat shows one gap of half a second in each round. The light is off the screen of a phone then, so nothing moves.
+- JavaScript for the first view, compressed, before Prompt 77 and now: front page 256 and 274 kB (+7%), Home 304 and 344 (+13%), calendar 356 and 414 (+16%), coach 330 and 380 (+15%). The old version was built without one small package that is no longer installed.
+- Seven pages, twenty times round: memory goes from 10.9 to 12.6 MB and levels off; listeners stay at 548.
+
+### Older, and left for Aarav
+
+- **Planning a week in the middle of it** also puts blocks on the days that are over (on a Friday: meals, sleep and Assignments on Monday to Thursday), and removes today's ticked and running blocks. It is how a week is planned, so it was not touched.
+- **Settings gives no warning** when it is left with unsaved changes. The prompt expected one, but there never was one.
+- After missed blocks were moved, the review of that day no longer knows them and says "Everything done".
+- `profile_preferences.meals_per_day` now goes before `profiles.meals_per_day`. Where the two differ in an old account, the number of meals can change.
+- A block has no handles to make it longer or shorter; that is done with Edit next to its time. "Skip" is called "Incomplete" and is saved as missed.
+- In a note on a phone the date and the priority are cut off; at 360 wide the round plus covers "Open Calendar" until the page is scrolled; at 1280x720 the Next button of the first setup page is half below the edge.
+- Names of blocks are still in some lines of the log.
+
+### Not possible here
+
+- A real iPhone, the real Google page, answers of a real AI, and the real database.
+
+`npm test`: 1574 passed. `tsc --noEmit`: clean. The linter shows no new faults. Production build: ok, in a copy.
