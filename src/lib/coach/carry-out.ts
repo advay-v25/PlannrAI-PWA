@@ -16,11 +16,11 @@ import { decideNextStep, type Question } from './next-step';
 import { proposeOtherwise } from './no-place';
 import type { CoachRequest } from './pending';
 import { describeImmutableBlock, describeWhichBlock } from './response-generator';
-import { mayMeanNew, secondOne } from './second-one';
+import { mayMeanNew, names, secondOne } from './second-one';
 import { suggestImprovement } from './suggestions';
 import { undoCoachChange } from './undo';
 import { asksForLater } from './understand';
-import { dayName, hhmm, lengthOf, minutesOf, nameIs, timeAndDay, whenLabel } from './wording';
+import { capital, dayName, hhmm, howLong, lengthOf, minutesOf, nameIs, timeAndDay, whenLabel } from './wording';
 import { daysSaid, partsSaid } from './which';
 
 /**
@@ -278,7 +278,7 @@ async function move(env: CoachEnv, week: Week, request: CoachRequest, block: any
             const gone = start < past(env, date);
             if (!inTheWay && !gone && start + minutes <= 1440) return { kind: 'do', ops: [moveOp(block, date, start, minutes)], asked: said, block, orNew };
             why = gone ? `${toHHMM(start)} has already gone.` : inTheWay ? `${nameIs(nameOf(inTheWay))} at ${date === env.today ? hhmm(inTheWay.start_time) : timeAndDay(date, inTheWay.start_time, env.today)}.`
-                : `${toHHMM(start)} is too late for ${minutes} minutes.`;
+                : `${toHHMM(start)} is too late for ${howLong(minutes)}.`;
             const near = findOpen(week, block, minutes, { days: [date], around: start, not: request.not });
             if (near) {
                 return {
@@ -339,7 +339,7 @@ function moved(env: CoachEnv, request: CoachRequest, block: any, spot: Spot, ask
 function resize(env: CoachEnv, week: Week, block: any, minutes: number, asked: Asked): Step {
     const start = minutesOf(block.start_time), name = nameOf(block);
     const to = (length: number) => [moveOp(block, block.date, start, length)];
-    if (minutes === minutesIn(block)) return { kind: 'say', content: `${nameIs(name)} already ${minutes} minutes long.` };
+    if (minutes === minutesIn(block)) return { kind: 'say', content: `${nameIs(name)} already ${howLong(minutes)} long.` };
     const next = whatIsAt(week.calendar, block.date, start, start + minutes, [block.id]);
     if (!next && start + minutes <= 1440) return { kind: 'do', ops: to(minutes), asked, block };
     const until = next ? minutesOf(next.start_time) - start : 1440 - start;
@@ -351,11 +351,18 @@ function resize(env: CoachEnv, week: Week, block: any, minutes: number, asked: A
         };
     }
     const spot = findOpen(week, block, minutes, { days: daysFor(block, week.now) });
-    if (!spot) return { kind: 'say', content: `${why} There's no room for ${minutes} minutes of ${name} this week.` };
+    if (!spot) return { kind: 'say', content: `${why} There's no room for ${howLong(minutes)} of ${name} this week.` };
     return {
-        kind: 'ask', content: `${why} ${minutes} minutes fit at ${timeAndDay(spot.date, toHHMM(spot.start), env.today)}, want that?`, question: 'taken', request: null,
+        kind: 'ask', content: `${why} ${capital(howLong(minutes))} ${minutes >= 60 && minutes < 120 ? 'fits' : 'fit'} at ${timeAndDay(spot.date, toHHMM(spot.start), env.today)}, want that?`, question: 'taken', request: null,
         options: [timeButton(env, spot, [moveOp(block, spot.date, spot.start, minutes)], asked)],
     };
+}
+
+const PEOPLE = /^(?:(?:my|your)\s+)?(friends?|cousins?|mom|mum|dad|parents|family|brother|sister|uncle|aunt|grandma|grandpa|grandparents)(?:['’]s)?(?:\s+(?:is\s+)?(?:visit\w*|com(?:es|ing)(?:\s+over)?|over|arriv\w*|here))?$/i;
+/** "Friend visiting", as the AI calls it, is "Your friend's visit". Anything else has its own name. */
+function visitOf(title: string): string {
+    const who = title.trim().match(PEOPLE)?.[1].toLowerCase();
+    return who ? `Your ${who}${who.endsWith('s') ? "'" : "'s"} visit` : title.trim();
 }
 
 async function add(env: CoachEnv, week: Week, request: CoachRequest): Promise<Step> {
@@ -372,6 +379,9 @@ async function add(env: CoachEnv, week: Week, request: CoachRequest): Promise<St
     }];
     const there = (date: string, start: number) => week.calendar.blocks.find(b => b.date === date && minutesOf(b.start_time) === start
         && toWords(nameOf(b)).join(' ') === toWords(title).join(' ') && !['missed', 'skipped', 'cancelled'].includes(b.status));
+    // "My friend is coming over tonight", "around 8": that message alone does not say what gets a place
+    const what = names(title, request.text.split('\n').at(-1)!) ? null : visitOf(title);
+    const free = (at: string) => (what ? `${what} fits at ${at}, want that?` : `${at} is free, want that?`);
     let days = untilSunday(env.calendarDate), why = '', around = Math.max(600, past(env, env.calendarDate));
     if (destination) {
         const aim = await aimOf(env, week, destination, minutes, null);
@@ -384,12 +394,12 @@ async function add(env: CoachEnv, week: Week, request: CoachRequest): Promise<St
             const gone = start < past(env, date);
             if (!inTheWay && !gone && start + minutes <= 1440) return { kind: 'do', ops: create(date, start), asked: { time: true, dates: [date] } };
             why = gone ? `${toHHMM(start)} has already gone.` : inTheWay ? `${nameIs(nameOf(inTheWay))} at ${date === env.today ? hhmm(inTheWay.start_time) : timeAndDay(date, inTheWay.start_time, env.today)}.`
-                : `${toHHMM(start)} is too late for ${minutes} minutes.`;
+                : `${toHHMM(start)} is too late for ${howLong(minutes)}.`;
             around = start;
             const near = findOpen(week, fresh, minutes, { days: [date], around });
             if (near) {
                 return {
-                    kind: 'ask', content: `${why} ${toHHMM(near.start)} is free, want that?`, question: 'taken', request,
+                    kind: 'ask', content: `${why} ${free(toHHMM(near.start))}`, question: 'taken', request,
                     options: [timeButton(env, near, create(date, near.start), { dates: [date] })],
                 };
             }
@@ -406,7 +416,7 @@ async function add(env: CoachEnv, week: Week, request: CoachRequest): Promise<St
     if (!spot) return { kind: 'say', content: `${why || `There's no room for ${title} this week.`} ${why ? 'The rest of that week is full too, so I' : 'I'} haven't added it.` };
     if (!why) return { kind: 'do', ops: create(spot.date, spot.start), asked: {} };
     return {
-        kind: 'ask', content: `${why} ${toHHMM(spot.start)} ${onDay(env, spot.date)} is free, want that?`, question: 'when', request,
+        kind: 'ask', content: `${why} ${free(`${toHHMM(spot.start)} ${onDay(env, spot.date)}`)}`, question: 'when', request,
         options: [timeButton(env, spot, create(spot.date, spot.start), { dates: [spot.date] })],
     };
 }
@@ -430,7 +440,7 @@ function replace(env: CoachEnv, week: Week, request: CoachRequest, out: any, giv
     if (!inTheWay && start + full <= 1440) return { kind: 'do', ops: put(start, full), asked };
 
     // They asked for the swap, not for a shorter block
-    const cost = `${room} min instead of ${full}`;
+    const cost = `${howLong(room)} instead of ${howLong(full)}`;
     return {
         kind: 'ask', content: `${title} would only get ${cost} there${inTheWay ? `, because ${nameIs(nameOf(inTheWay))} at ${hhmm(inTheWay.start_time)}` : ''}. Still want it?`,
         question: 'confirm', request: null, options: [doIt(put(start, room), { ...asked, length: true })],

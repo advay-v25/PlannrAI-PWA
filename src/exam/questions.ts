@@ -160,6 +160,20 @@ export const SINGLES: Single[] = [
     { id: 'locked-way', kind: 'locked', say: 'move gym to 4:45 and reading to 9pm', does: [re(`^moved Reading ${THU} .* > ${THU} 21:00-22:00`)], asks: true },
 
     ...WHICH,
+
+    // Prompt 105: what he will try first, and what anybody writes on a day like that
+    { id: 'try-gym-6', kind: 'try', world: 'which', say: 'move gym to 6', does: [from('Gym', THU, '15:00', `${THU} 18:00`)] },
+    { id: 'try-both', kind: 'try', say: 'move gym to 6 and cancel reading tonight', does: [from('Gym', THU, '15:00', `${THU} 18:00`), re(`^removed Reading ${THU}`)] },
+    { id: 'try-kal', kind: 'try', world: 'which', say: 'kal ka gym shift kar do', does: [from('Gym', FRI, '15:00')] },
+    { id: 'try-cancel', kind: 'try', say: 'cancel reading tonight', does: [re(`^removed Reading ${THU}`)] },
+    { id: 'try-studying', kind: 'try', world: 'which', say: 'whats tomorrow like for studying', words: [/0?8:00/], not: [CLAIMS] },
+    { id: 'try-skip', kind: 'try', world: 'which', say: 'should i skip gym today', words: [/gym|go|skip|rest/i], not: [CLAIMS] },
+    { id: 'try-tired', kind: 'try', world: 'which', say: 'im so tired today', not: [CLAIMS] },
+    { id: 'try-dentist', kind: 'try', say: 'add dentist friday at 5', asks: true },
+    { id: 'try-missed', kind: 'try', world: 'full', say: 'i missed gym yesterday', asks: true },
+    { id: 'try-swap', kind: 'try', world: 'which', say: 'swap gym and guitar today', does: [from('Gym', THU, '15:00', THU), from('Guitar', THU, '17:00', THU)] },
+    { id: 'try-week', kind: 'try', world: 'which', say: 'what did i miss this week', words: [/reading/i, /coding/i], not: [CLAIMS] },
+    { id: 'try-thanks', kind: 'try', say: 'thanks donna' },
 ];
 
 /** Aarav's own four messages of 31 December, word for word. */

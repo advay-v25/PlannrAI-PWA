@@ -263,7 +263,7 @@ describe('14: making something longer', () => {
     it('pushes nothing: says what is there, and where it would fit', async () => {
         const db = setup([block('Gym', '14:00', '15:00'), block('Reading', '15:00', '16:00')]);
         model(db, does({ type: 'update_block', block_id: 'Gym', changes: { end_time: '15:30' } }));
-        expect(text(await talk(db, 'make gym 90 minutes'))).toBe("Reading's at 15:00. 90 minutes fit at 13:30 today, want that?");
+        expect(text(await talk(db, 'make gym 90 minutes'))).toBe("Reading's at 15:00. An hour and a half fits at 13:30 today, want that?");
         expect(at(db, 'Reading')).toBe(`${TODAY} 15:00-16:00`);
     });
 });

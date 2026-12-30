@@ -157,7 +157,9 @@ describe('what the user wrote counts for more than what the model made of it', (
     it('a time that was her own idea gives way when it is taken; one that was asked for does not', async () => {
         const db = setup();
         ai(db, { ops: [add('Chemistry', TODAY, '17:15', '18:15')] });
-        await send(db, 'i need to study chemistry');
+        // Nobody said when, so it is an offer
+        expect(text(await send(db, 'i need to study chemistry'))).toMatch(/^I'd add Chemistry at \d\d:\d\d today\. Should I\?$/);
+        await send(db, 'yes');
         expect(at(db, 'Chemistry')).toHaveLength(1);
         ai(db, { ops: [add('History', TODAY, '17:15', '18:15')] });
         expect(text(await send(db, 'i need to study history, 17:15 maybe'))).toMatch(/^Gym's at 17:00\. 18:00 is free, want that\?/);

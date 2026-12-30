@@ -49,7 +49,7 @@ export interface Reading {
 }
 
 /** How Donna writes. */
-export const HOW_TO_WRITE = `Write like a text message: one or two short sentences, never more than three, with contractions. Answer first. No headings, lists or emoji, and no words like protocol, optimize or schedule block. 24-hour times. Say today, tomorrow or a weekday. Be direct and honest. Don't end with a question out of habit.`;
+export const HOW_TO_WRITE = `Write like a text message: one or two short sentences, never more than three, with contractions. Answer first. No headings, lists or emoji, and no words like protocol, optimize or schedule block. 24-hour times, and 90 minutes is an hour and a half. Say today, tomorrow or a weekday. Be direct and honest. Don't end with a question out of habit.`;
 
 export function instructions({ user }: Pick<CoachContext, 'user'>): string {
     return `You are ${user.coach_name}. Say your name only when they ask who you are.
@@ -71,7 +71,7 @@ to: only what they said about the new place, otherwise null. Together when they 
 {"do":"replace","id":"b2","with":"b5"} b2 comes off and b5 takes its place, or "title":"Gym" for something new
 {"do":"add","title":"Groceries","to":{"day":"2027-01-02","time":"18:00","length":60},"goal":"g1"} time on the calendar. goal only if it belongs to one
 {"do":"add_task","title":"Buy milk","due":"2027-01-02"} something to remember, without a time
-{"do":"add_goal","title":"Spanish","pillar":"mind","minutes_per_day":30,"days_per_week":4} pillar: mind, body or craft
+{"do":"add_goal","title":"Spanish","pillar":"mind","minutes_per_day":30,"days_per_week":4} only when they say goal, otherwise add. pillar: mind, body or craft
 {"do":"change","id":"g1","days_per_week":3} also title, due, minutes_per_day, status (paused, active), time_of_day
 {"do":"add_commitment","title":"Choir","start":"18:00","end":"19:30","days":[2]} every week, 0 is Sunday. Only with days and times they gave
 {"do":"replan","scope":"day"} or week: only when they want all of it planned again, also "my day got messed up, fix it"

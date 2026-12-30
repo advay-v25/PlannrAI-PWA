@@ -8,6 +8,8 @@ import { hhmm, type BlockTime, type ChangeRecord } from './wording';
 
 /** Only about a block that is there already. */
 const MOVES = /\b(?:re-?schedul\w*|mov(?:e|ed|ing)|shift\w*|postpon\w*|delay\w*|push\w*|bring|chang\w*|switch\w*|swap\w*|replace\w*|miss(?:ed)?|didn['’]?t|another (?:time|day|slot)|earlier|later|instead)\b/i;
+/** "I can't do gym tomorrow": nobody who cannot make it wants two */
+const CANNOT = /\b(?:can['’]?t|cannot|won['’]?t|not able|unable|no time)\b/i;
 const EITHER = /\b(?:put|schedule|book|plan|block out|pencil|fit|squeeze|slot|set|place|do|have|get|need|want|like)\b/i;
 /** "another gym", but not "another hour of gym" or "another time". */
 const ONE_MORE = String.raw`(?:another|one more|an? (?:second|extra|additional))\s+(?!(?:\d|half|hours?\b|hrs?\b|min|days?\b|weeks?\b|times?\b|ones?\b|blocks?\b|sessions?\b|slots?\b|things?\b|few\b|couple\b))`;
@@ -20,7 +22,7 @@ export const names = (title: string, said: string) => {
 };
 
 /** Were these words about a block of this name, without saying whether it is the one that is there? */
-export const mayMeanNew = (said: string, title: string) => EITHER.test(said) && !MOVES.test(said) && names(title, said);
+export const mayMeanNew = (said: string, title: string) => EITHER.test(said) && !MOVES.test(said) && !CANNOT.test(said) && names(title, said);
 /** "Add gym later today" is an addition: with "add", only a word that asks for a move itself says otherwise. */
 export const asksForNew = (said: string) => ALWAYS_NEW.test(said) && !MOVES.test(said.replace(/\b(?:earlier|later|instead)\b/gi, ''));
 

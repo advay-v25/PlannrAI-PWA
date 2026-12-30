@@ -193,7 +193,7 @@ describe('no place at all this week', () => {
     beforeEach(() => jest.setSystemTime(new Date(`${WED}T14:00:00Z`))); // 19:30
 
     it.each<[string, any, string]>([
-        ['shorter', { choice: 'shorter', parts: [{ day: THU, time: '17:00', minutes: 45 }] }, "Your week's full. Want 45 minutes of Gym at 17:00 tomorrow instead of 60?"],
+        ['shorter', { choice: 'shorter', parts: [{ day: THU, time: '17:00', minutes: 45 }] }, "Your week's full. Want 45 minutes of Gym at 17:00 tomorrow instead of an hour?"],
         ['in two', { choice: 'split', parts: [{ day: THU, time: '17:00', minutes: 30 }, { day: FRI, time: '18:00', minutes: 30 }] }, "Your week's full. Want Gym in two parts, 30 minutes at 17:00 tomorrow and 30 minutes at 18:00 on Friday?"],
         ['next week', { choice: 'next_week', parts: [{ day: MON, time: '17:00', minutes: 60 }] }, "Your week's full. Monday at 17:00 is free, want that?"],
         ['no AI', null, FALLBACK],

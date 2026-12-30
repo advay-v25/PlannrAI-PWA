@@ -55,7 +55,7 @@ export function unaskedFor(ops: any[], said: string, ctx: Pick<CoachContext, 'go
     };
     return asksAdvice(said) || ops.some(op => {
         switch (typeOf(op)) {
-            case 'create_goal': return !/\bgoal\b|\bstart\b|\bwant to\b/i.test(said);
+            case 'create_goal': return !/\bgoals?\b/i.test(said);
             // The block and the goal have the same name; only "goal" says which is meant
             case 'update_goal': case 'delete_goal':
                 return !mentions((ctx.goals || []).find(g => g.id === op.goal_id)?.title) || !/\bgoals?\b/i.test(said);
@@ -312,7 +312,7 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
                     continue;
                 }
                 if (there) { notes.push(`${nameIs((there.title || there.context).trim())} already at ${timeAndDay(there.date, there.start_time, env.today)}.`); continue; }
-                if (!request.destination && !ASKS.add.test(own)) unsure = true;
+                if (!request.destination && (!ASKS.add.test(own) || (NEEDS_TO.test(own) && !PUTS.test(own)))) unsure = true;
             }
             requests.push(request);
             continue;
@@ -419,6 +419,13 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
         // "Today, after dinner" for chemistry: a goal of that name as well is the AI's own idea
         return !weekly && !(typeOf(op) === 'create_goal' && reading.wants.length > 0 && !/\bgoals?\b/i.test(text));
     });
+    // "I need to study chemistry" is not a goal yet, and no task to forget about: she offers the first free place
+    if (requests.length === 0 && notes.length === 0 && ops.length === 1 && isWork(ops[0], text)) {
+        const [op] = ops.splice(0);
+        const { destination, minutes } = held(null, null, text, env);
+        requests.push({ kind: 'add', text, title: op.title, destination, minutes, leftToDonna: true });
+        unsure = true;
+    }
     // Hours nobody named are made up, and would block out every week
     const madeUp = ops.find(op => typeOf(op) === 'create_anchor' && !/\d|\bnoon\b/.test(`${text}\n${said.about}`));
     if (madeUp) return say(`From when to when is ${madeUp.title}, and on which days? Then I'll keep that time free every week.`, 'ask');
@@ -460,6 +467,13 @@ function dayTalkedAbout(to: Where | null, text: string, about: string, env: Coac
     const only = /\b(?:there|that day)\b/i.test(text) && new Set(days).size === 1 ? days[0] : null;
     const day = to?.day && days.includes(to.day) ? to.day : only;
     return day === env.today ? env.calendarDate : day;
+}
+const NEEDS_TO = /\b(?:need|have|want|got) to\b|\b(?:gotta|must|should)\b/i;
+const PUTS = /\b(?:add|schedule|put|book|plan|block|fit|squeeze|find)\b/i;
+/** A goal nobody called a goal, or studying put on the list. How often a week makes it a goal after all. */
+function isWork(op: any, text: string): boolean {
+    if (/\b(?:goals?|list|remind|daily|every|each)\b|\b(?:times|days|hours) (?:a|per) (?:day|week)\b/i.test(text)) return false;
+    return typeOf(op) === 'create_goal' || (typeOf(op) === 'create_todo' && !op.payload?.due_date && NEEDS_TO.test(text) && /\b(?:study|revise|practi[sc]e|prepare)\b/i.test(text));
 }
 const EVERY_WEEK = /\b(?:every|always|any ?more|for good|forever|commitment|no longer|from now on)\b/i;
 /** The other one of two that trade places, by the name and the day they wrote. */

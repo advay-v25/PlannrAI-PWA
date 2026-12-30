@@ -8,7 +8,7 @@ import { afterOps, brokenRule, findOpen, mayGiveWay, untilSunday, type Asked, ty
 import { weekdayOf } from './facts';
 import { whatIsAt } from './free-time';
 import type { CoachRequest } from './pending';
-import { dayName, hhmm, lengthOf, listNames, minutesOf, timeAndDay, whenLabel } from './wording';
+import { dayName, hhmm, howLong, lengthOf, listNames, minutesOf, timeAndDay, whenLabel } from './wording';
 
 /**
  * The code found no place this week. Only then the AI may think of something: a shorter one,
@@ -78,8 +78,8 @@ export async function proposeOtherwise(env: CoachEnv, week: Week, request: Coach
         const ops = normalizePatchForService({ operations: move(parts, instead) }).ops;
         if (fits && !inTheWay && parts.every(p => p.minutes >= SHORTEST) && !brokenRule(week, afterOps(week.calendar.blocks, ops), asked)) {
             const off = instead ? ` ${instead.title} is lower priority and comes off.` : '';
-            const said = choice === 'shorter' ? `Want ${total} minutes of ${name} at ${place(parts[0])} instead of ${minutes}?`
-                : choice === 'split' ? `Want ${name} in two parts, ${listNames(parts.map(p => `${p.minutes} minutes at ${place(p)}`))}?`
+            const said = choice === 'shorter' ? `Want ${howLong(total)} of ${name} at ${place(parts[0])} instead of ${howLong(minutes)}?`
+                : choice === 'split' ? `Want ${name} in two parts, ${listNames(parts.map(p => `${howLong(p.minutes)} at ${place(p)}`))}?`
                     : free(parts[0]);
             return ask(`${full} ${said}${off}`, parts, asked, instead);
         }

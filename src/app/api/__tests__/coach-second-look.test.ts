@@ -8,6 +8,7 @@ jest.mock('@/lib/ai/unified-client', () => ({ callAI: (...a: any[]) => callAI(..
 import { POST as message } from '../coach/message/route';
 import { POST as apply } from '../coach/apply/route';
 import { POST as undo } from '../coach/undo/route';
+import { howLong } from '@/lib/coach/wording';
 
 const TUE = '2026-12-29', WED = '2026-12-30', THU = '2026-12-31', FRI = '2027-01-01', SAT = '2027-01-02', SUN = '2027-01-03', MON = '2027-01-04';
 const block = (id: string, title: string, date: string, at: string, extra: any = {}) => ({
@@ -343,5 +344,54 @@ describe('5. the reserve understands a little more', () => {
         const { db, res } = await did(text);
         expect(db.tables.schedule_blocks).toEqual(DAY);
         expect(res.text).not.toMatch(/^(?:Moved|Done)/);
+    });
+});
+
+describe('Prompt 105', () => {
+    beforeEach(noon);
+    const reads = (data: any) => callAI.mockResolvedValue({ success: true, data });
+    const READING = [block('read', 'Reading', WED, '20:00-21:00')];
+
+    it.each(['Friend visiting', "Friend's visit", 'Friend coming over', 'Friend', 'My friend'])('"around 8" says that it is about the friend, called "%s"', async title => {
+        const db = setup(READING);
+        reads({ kind: 'chat', say: 'Nice! What time?' });
+        await say(db, 'my friend is coming over tonight');
+        reads({ kind: 'change', answers: true, wants: [{ do: 'add', title, to: { day: WED, time: '20:00' } }] });
+        expect((await say(db, 'around 8')).text).toBe("Reading's at 20:00. Your friend's visit fits at 21:00, want that?");
+    });
+    it('what they name themselves is not said again', async () => {
+        const db = setup(READING);
+        reads({ kind: 'change', wants: [{ do: 'add', title: 'History', to: { day: WED, time: '20:00' } }] });
+        expect((await say(db, 'add history at 8 tonight')).text).toBe("Reading's at 20:00. 21:00 is free, want that?");
+    });
+    it.each([[1, '1 minute'], [45, '45 minutes'], [60, 'an hour'], [75, 'an hour and 15 minutes'], [90, 'an hour and a half'], [120, '2 hours'], [135, '2 hours and 15 minutes'], [150, '2 and a half hours'], [300, '5 hours']])('%i minutes is "%s"', (minutes, said) => expect(howLong(minutes)).toBe(said));
+    it('a length of hours is told in hours', async () => {
+        const db = setup([block('thu', 'Studying', THU, '08:00-09:00'), block('gym', 'Gym', THU, '09:00-10:00')]);
+        expect((await say(db, 'I want to study for 5 hours tomorrow')).text).toMatch(/^Gym's at 09:00\. 5 hours fit at \d\d:\d\d .*want that\?$/);
+    });
+    it.each([["I can't do gym tomorrow", true], ["I can't do gym tomorrow", false], ['i cant do gym tomorrow', false], ["won't make gym tomorrow", true]])('"%s" offers another time, not a second one (AI: %s)', async (text, ai) => {
+        const db = setup([block('gym', 'Gym', THU, '18:00-19:00')]);
+        if (ai) answers(db, [{ do: 'move', id: 'gym', to: null }]); else nobody();
+        const res = await say(db, text);
+        expect(res.text).toMatch(/^Moved Gym to /);
+        expect(res.options.map(o => o.title)).toEqual(['Another time']);
+    });
+    it.each([
+        ['as a goal', { do: 'add_goal', title: 'Chemistry' }], ['as a task', { do: 'add_task', title: 'Study chemistry' }], ['as a block', { do: 'add', title: 'Chemistry', to: null }],
+    ])('"I need to study chemistry", read %s: she offers the first free place', async (_, want) => {
+        const db = setup(READING);
+        reads({ kind: 'change', wants: [want] });
+        const res = await say(db, 'i need to study chemistry');
+        expect(res.text).toMatch(/^I'd add (?:Study c|C)hemistry at \d\d:\d\d today\. Should I\?$/);
+        expect([db.tables.goals.length, db.tables.todos.length, db.tables.schedule_blocks.length]).toEqual([5, 0, 1]);
+        await say(db, 'yes');
+        expect([db.tables.goals.length, db.tables.todos.length, db.tables.schedule_blocks.length]).toEqual([5, 0, 2]);
+    });
+    it('a goal is a goal when they say so', async () => {
+        const db = setup(READING);
+        reads({ kind: 'change', wants: [{ do: 'add_goal', title: 'Chemistry' }] });
+        await say(db, 'make chemistry a goal');
+        expect(db.tables.goals).toHaveLength(6);
+        await say(setup(READING), 'i want to do chemistry 3 times a week').then(r => expect(r.text).toBe("I'd add a goal, Chemistry. Should I?"));
     });
 });

@@ -70,20 +70,28 @@ export function chatNames(chats: { day: string | null; last_message_at: string }
     });
 }
 
-/** " (43 min instead of 120)" when a move shortens the block, otherwise nothing. */
+/** "45 minutes", "an hour", "an hour and a half", "5 hours", "2 hours and 15 minutes" */
+export function howLong(minutes: number): string {
+    const hours = Math.floor(minutes / 60), rest = minutes % 60;
+    if (hours === 0) return `${rest} ${rest === 1 ? 'minute' : 'minutes'}`;
+    if (rest === 30) return hours === 1 ? 'an hour and a half' : `${hours} and a half hours`;
+    return `${hours === 1 ? 'an hour' : `${hours} hours`}${rest ? ` and ${rest} ${rest === 1 ? 'minute' : 'minutes'}` : ''}`;
+}
+
+/** " (43 minutes instead of 2 hours)" when a move shortens the block, otherwise nothing. */
 export function shortenedNote(block: { start_time: string; end_time: string }, start: string, end: string): string {
     const before = lengthOf(block.start_time, block.end_time);
     const after = lengthOf(start, end);
-    return after < before ? ` (${after} min instead of ${before})` : '';
+    return after < before ? ` (${howLong(after)} instead of ${howLong(before)})` : '';
 }
 
-/** "Reading: tomorrow at 10:00 (43 min instead of 120)" */
+/** "Reading: tomorrow at 10:00 (43 minutes instead of 2 hours)" */
 export const moveLine = (
     block: { title?: string | null; context?: string | null; start_time: string; end_time: string },
     date: string, start: string, end: string, today: string
 ) => `${(block.title || block.context || 'A block').trim()}: ${dayName(date, today)} at ${hhmm(start)}${shortenedNote(block, start, end)}`;
 
-const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+export const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** "Today at 18:30" */
 export const whenLabel = (date: string, start: string, today: string) =>
@@ -141,7 +149,7 @@ export function describeApplied(all: ChangeRecord[], today: string): string {
             return `Done. ${title} now runs from ${hhmm(to!.start)} to ${hhmm(to!.end)}${dayName(to!.date, today) === 'today' ? '' : ` ${/^[A-Z]/.test(dayName(to!.date, today)) ? 'on ' : ''}${dayName(to!.date, today)}`}.`;
         }
         return (stayed ? `Done. ${nameIs(title)} at ${timeAndDay(to!.date, to!.start, today)}` : `Moved ${movedTo(moved[0], today)}`)
-            + (length < before ? `, ${length} min instead of ${before}` : '')
+            + (length < before ? `, ${howLong(length)} instead of ${howLong(before)}` : '')
             + (removed.length ? `, and ${removed[0].title} is off` : '')
             + '.';
     }
