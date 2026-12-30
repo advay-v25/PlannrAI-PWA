@@ -1,11 +1,12 @@
 import { createClient } from '@/lib/supabase/server';
 import { NextResponse } from 'next/server';
 import { logAuthEvent } from '@/lib/security/audit-logger';
+import { safeNext } from '@/lib/security/safe-next';
 
 export async function GET(request: Request) {
     const { searchParams, origin } = new URL(request.url);
     const code = searchParams.get('code');
-    const next = searchParams.get('next') ?? '/app';
+    const next = safeNext(searchParams.get('next'), origin, '/app');
 
     if (code) {
         console.log('[Auth Callback]: Exchanging code for session...');
