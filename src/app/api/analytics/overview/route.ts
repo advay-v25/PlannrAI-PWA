@@ -5,7 +5,7 @@ export const GET = secureApiRoute(
     async (context) => {
         const { userId, supabase } = context;
         const { searchParams } = new URL(context.request.url);
-        const days = parseInt(searchParams.get('days') || '30');
+        const days = Math.min(Math.max(parseInt(searchParams.get('days') || '30', 10) || 30, 1), 365);
 
         const today = new Date();
         const startDate = format(subDays(today, days), 'yyyy-MM-dd');

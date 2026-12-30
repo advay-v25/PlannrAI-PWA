@@ -409,7 +409,7 @@ OUTPUT FORMAT (JSON):
 
         } catch (error: any) {
             console.error("Critical Optimization Failure:", error);
-            return apiError(error.message || "Optimization failed. Try again.", 422, API_ERROR_CODES.INTERNAL_ERROR, { stack: error.stack });
+            return apiError("Optimization failed. Try again.", 422, API_ERROR_CODES.INTERNAL_ERROR);
         }
     },
     { requireAuth: true, rateLimit: 'aiPlanDay', auditAction: 'ai_optimize_day' }

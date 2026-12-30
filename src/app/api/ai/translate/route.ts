@@ -79,7 +79,7 @@ export const POST = secureApiRoute(
     async (context, body) => {
         const validation = validateRequiredFields(body, ['goal_id']);
         if (!validation.valid) {
-            return apiError(`Missing required fields: ${validation.missing.join(', ')}`);
+            return apiError(`Missing required fields: ${validation.missing.join(', ')}`, 400);
         }
 
         const { goal_id, regenerate } = body as { goal_id: string; regenerate?: boolean };

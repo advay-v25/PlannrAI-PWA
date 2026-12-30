@@ -1,6 +1,7 @@
 
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { executeAI } from '@/lib/ai/ai-service';
+import { isDate } from '@/lib/valid';
 
 export const maxDuration = 60;
 
@@ -11,6 +12,8 @@ export const POST = secureApiRoute(
         const { text, date } = body as { text: string; date: string };
 
         if (!text) return apiError('Text required', 400);
+        if (typeof text !== 'string' || text.length > 5000) return apiError('Text is too long', 400);
+        if (!isDate(date)) return apiError('Invalid date. Use YYYY-MM-DD', 400);
 
         // Construct Context
         const { data: schedule } = await supabase.from('schedule_blocks').select('*').eq('user_id', userId).eq('date', date);

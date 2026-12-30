@@ -1,5 +1,5 @@
 import { logText } from '@/lib/log-tag';
-import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
+import { secureApiRoute, apiSuccess, apiError, type SecureApiContext } from '@/lib/security/api-protection';
 import { PatchService } from '@/lib/services/patch-service';
 import { chooseWeekMode } from '@/lib/scheduling/dry-run';
 import { gateReviewWindow } from '@/lib/weekly-review/server-gate';
@@ -48,8 +48,22 @@ const RESPONSE_BY_MODE: Record<ExecutionMode, 'accepted' | 'partial' | 'ignored'
     manual: 'ignored',
 };
 
+/** Lets go of the week, whichever way the run ended: a failed one may be tried again at once. */
+type Claim = { release: () => void };
+
 export const POST = secureApiRoute(
     async (context, body) => {
+        const claim: Claim = { release: () => {} };
+        try {
+            return await execute(context, body, claim);
+        } finally {
+            claim.release();
+        }
+    },
+    { requireAuth: true, rateLimit: 'aiWeeklyReview', auditAction: 'weekly_review_execute' }
+);
+
+async function execute(context: SecureApiContext, body: unknown, claim: Claim) {
         const { mode, changes = [], report, weekStart: requestedWeekStart } = (body as any) || {};
         const { userId, supabase } = context;
 
@@ -102,10 +116,15 @@ export const POST = secureApiRoute(
         // Only goals named in `changes` are ever touched — there is no blanket
         // update anywhere in this route.
         // If anything below throws, waiters must not hang for the full TTL.
-        const failSafe = setTimeout(() => {
+        let finished = false;
+        const giveUp = () => {
+            clearTimeout(failSafe);
+            if (finished) return;
             settleFirstRun({ success: false, mode, replanned: false, plan_error: 'Run did not complete.' });
-            recentRuns.delete(idempotencyKey);
-        }, maxDuration * 1000);
+            if (willPlan) recentRuns.delete(idempotencyKey);
+        };
+        const failSafe = setTimeout(giveUp, maxDuration * 1000);
+        claim.release = giveUp;
 
         const applied: any[] = [];
         const skipped: { goal_id: string; reason: string }[] = [];
@@ -343,10 +362,10 @@ export const POST = secureApiRoute(
         };
 
         // Release anyone waiting on this run's result.
-        clearTimeout(failSafe);
         settleFirstRun(responseBody);
+        finished = true;
+        // Nothing was planned, so pressing again has to plan and not repeat the same answer
+        if (planError) recentRuns.delete(idempotencyKey);
 
         return apiSuccess(responseBody);
-    },
-    { requireAuth: true, rateLimit: 'aiWeeklyReview', auditAction: 'weekly_review_execute' }
-);
+}

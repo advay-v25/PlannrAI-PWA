@@ -19,7 +19,7 @@ export const POST = secureApiRoute(
             .eq('user_id', context.userId)
             .single();
 
-        if (!rec) return apiError('Recommendation not found');
+        if (!rec) return apiError('Recommendation not found', 404);
 
         // Calculate end time
         const [h, m] = start_time.split(':').map(Number);

@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { secureApiRoute, apiSuccess, apiError, validateRequiredFields } from '@/lib/security/api-protection';
 import { createClient } from '@/lib/supabase/server';
+import { isDate } from '@/lib/valid';
 
 // GET - List schedule blocks for a date range
 export const GET = secureApiRoute(
@@ -10,13 +11,12 @@ export const GET = secureApiRoute(
         const endDate = url.searchParams.get('end');
 
         if (!startDate || !endDate) {
-            return apiError('Start and end dates are required');
+            return apiError('Start and end dates are required', 400);
         }
 
         // Validate date format
-        const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
-        if (!dateRegex.test(startDate) || !dateRegex.test(endDate)) {
-            return apiError('Invalid date format. Use YYYY-MM-DD');
+        if (!isDate(startDate) || !isDate(endDate)) {
+            return apiError('Invalid date format. Use YYYY-MM-DD', 400);
         }
 
         const supabase = await createClient();
@@ -45,7 +45,7 @@ export const POST = secureApiRoute(
     async (context, body) => {
         const validation = validateRequiredFields(body, ['date', 'start_time', 'end_time']);
         if (!validation.valid) {
-            return apiError(`Missing required fields: ${validation.missing.join(', ')}`);
+            return apiError(`Missing required fields: ${validation.missing.join(', ')}`, 400);
         }
 
         const { date, start_time, end_time, goal_id, context: blockContext } = body as {
@@ -58,17 +58,17 @@ export const POST = secureApiRoute(
 
         // Validate date format
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-            return apiError('Invalid date format. Use YYYY-MM-DD');
+            return apiError('Invalid date format. Use YYYY-MM-DD', 400);
         }
 
         // Validate time format
         if (!/^\d{2}:\d{2}$/.test(start_time) || !/^\d{2}:\d{2}$/.test(end_time)) {
-            return apiError('Invalid time format. Use HH:MM');
+            return apiError('Invalid time format. Use HH:MM', 400);
         }
 
         // Validate time logic (End > Start)
         if (end_time <= start_time) {
-            return apiError('End time must be after start time');
+            return apiError('End time must be after start time', 400);
         }
 
         const supabase = await createClient();
@@ -96,7 +96,7 @@ export const PUT = secureApiRoute(
     async (context, body) => {
         const validation = validateRequiredFields(body, ['id']);
         if (!validation.valid) {
-            return apiError(`Missing required fields: ${validation.missing.join(', ')}`);
+            return apiError(`Missing required fields: ${validation.missing.join(', ')}`, 400);
         }
 
         const { id, status, context: blockContext } = body as {
@@ -119,7 +119,7 @@ export const PUT = secureApiRoute(
         }
 
         if (Object.keys(updates).length === 0) {
-            return apiError('No valid updates provided');
+            return apiError('No valid updates provided', 400);
         }
 
         const supabase = await createClient();
@@ -166,7 +166,7 @@ export const DELETE = secureApiRoute(
     async (context, body) => {
         const validation = validateRequiredFields(body, ['id']);
         if (!validation.valid) {
-            return apiError(`Missing required fields: ${validation.missing.join(', ')}`);
+            return apiError(`Missing required fields: ${validation.missing.join(', ')}`, 400);
         }
 
         const { id } = body as { id: string };

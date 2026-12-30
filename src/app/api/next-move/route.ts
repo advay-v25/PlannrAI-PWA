@@ -255,7 +255,7 @@ export const POST = secureApiRoute(
         };
 
         if (!action) {
-            return apiError('action is required');
+            return apiError('action is required', 400);
         }
 
         const supabase = await createClient();

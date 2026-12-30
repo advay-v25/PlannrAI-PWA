@@ -7,7 +7,7 @@ import { addDays, format } from 'date-fns';
 export const POST = secureApiRoute(
     async (context, body) => {
         const validation = validateRequiredFields(body, ['goal_id']);
-        if (!validation.valid) return apiError('Missing goal_id');
+        if (!validation.valid) return apiError('Missing goal_id', 400);
 
         const { goal_id } = body as { goal_id: string };
 
@@ -20,7 +20,7 @@ export const POST = secureApiRoute(
             .eq('id', goal_id)
             .single();
 
-        if (!goal) return apiError('Goal not found');
+        if (!goal) return apiError('Goal not found', 404);
 
         // 2. Fetch Schedule Context (Next 7 days)
         const today = new Date();

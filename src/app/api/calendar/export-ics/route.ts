@@ -1,3 +1,4 @@
+import { isDate } from '@/lib/valid';
 import { secureApiRoute, apiError } from '@/lib/security/api-protection';
 import { NextResponse } from 'next/server';
 import { getUserToday } from '@/lib/timezone';
@@ -24,6 +25,7 @@ export const GET = secureApiRoute(
         const { userId, supabase } = context;
         const { searchParams } = new URL(context.request.url);
         const date = searchParams.get('date') || await getUserToday(supabase, userId);
+        if (!isDate(date)) return apiError('Invalid date. Use YYYY-MM-DD', 400);
 
         // Fetch blocks for the given date
         const { data: blocks, error } = await supabase

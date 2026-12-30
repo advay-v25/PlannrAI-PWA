@@ -1,4 +1,5 @@
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
+import { isUuid } from '@/lib/valid';
 
 export const GET = secureApiRoute(async (context) => {
     const { supabase, user } = context;
@@ -37,6 +38,7 @@ export const DELETE = secureApiRoute(async (context) => {
     if (!id) {
         return apiError('Missing conversation ID', 400, 'MISSING_ID');
     }
+    if (!isUuid(id)) return apiError('Invalid conversation ID', 400);
 
     // Delete the conversation
     const { error } = await supabase

@@ -248,7 +248,7 @@ export const PUT = secureApiRoute(
         if (data.ai_strategy !== undefined) updates.ai_strategy = data.ai_strategy;
 
         if (Object.keys(updates).length === 0) {
-            return apiError('No valid updates provided');
+            return apiError('No valid updates provided', 400);
         }
 
         const supabase = await createClient();

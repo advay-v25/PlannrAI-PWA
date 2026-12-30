@@ -3,6 +3,9 @@ import { z } from 'zod';
 import { validateWithZod } from '@/lib/security/zod-validator';
 import sanitizeHtml from 'sanitize-html';
 import { getUserToday } from '@/lib/timezone';
+import { isDate } from '@/lib/valid';
+
+const GONE = 'This note is not there any more. Refresh the page.';
 
 const SANITIZE_OPTIONS = {
     allowedTags: ['p', 'b', 'i', 'em', 'strong', 'a', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'br', 'blockquote', 'code', 'table', 'thead', 'tbody', 'tr', 'th', 'td'],
@@ -40,7 +43,7 @@ const CreateTodoSchema = z.object({
     action: z.literal('create_todo'),
     title: z.string().min(1, 'Title is required').max(200, 'Title cannot exceed 200 characters'),
     description: z.string().max(25000, 'Description cannot exceed 25000 characters').nullable().optional(),
-    dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid date format (YYYY-MM-DD)').nullable().optional(),
+    dueDate: z.string().refine(isDate, 'Invalid date (YYYY-MM-DD)').nullable().optional(),
     priority: z.enum(['low', 'medium', 'high']).optional().default('medium'),
     orderIndex: z.number().int().optional().default(0),
 });
@@ -56,7 +59,7 @@ const UpdateTodoSchema = z.object({
     todoId: z.string().uuid('Invalid Todo ID'),
     title: z.string().min(1, 'Title is required').max(200).optional(),
     description: z.string().max(25000).nullable().optional(),
-    dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid date format (YYYY-MM-DD)').nullable().optional(),
+    dueDate: z.string().refine(isDate, 'Invalid date (YYYY-MM-DD)').nullable().optional(),
     priority: z.enum(['low', 'medium', 'high']).optional(),
     isCompleted: z.boolean().optional(),
 });
@@ -133,8 +136,9 @@ export const POST = secureApiRoute(
                     .eq('id', todoId)
                     .eq('user_id', userId)
                     .select()
-                    .single();
+                    .maybeSingle();
                 if (error) throw error;
+                if (!data) return apiError(GONE, 404);
 
                 // Cross-feature sync: If todo has an assigned calendar block, mark it done/planned
                 let synced = false;
@@ -168,8 +172,9 @@ export const POST = secureApiRoute(
                     .eq('id', todoId)
                     .eq('user_id', userId)
                     .select()
-                    .single();
+                    .maybeSingle();
                 if (error) throw error;
+                if (!data) return apiError(GONE, 404);
                 return apiSuccess(data);
             }
 

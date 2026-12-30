@@ -31,7 +31,7 @@ export const POST = secureApiRoute(
     async (context, body) => {
         const validation = validateRequiredFields(body, ['trigger_habit', 'action_habit']);
         if (!validation.valid) {
-            return apiError(`Missing required fields: ${validation.missing.join(', ')}`);
+            return apiError(`Missing required fields: ${validation.missing.join(', ')}`, 400);
         }
 
         const {
@@ -50,7 +50,7 @@ export const POST = secureApiRoute(
 
         // Validate lengths
         if (trigger_habit.length > 200 || action_habit.length > 200) {
-            return apiError('Habit descriptions must be under 200 characters');
+            return apiError('Habit descriptions must be under 200 characters', 400);
         }
 
         const supabase = await createClient();
@@ -82,7 +82,7 @@ export const PUT = secureApiRoute(
     async (context, body) => {
         const validation = validateRequiredFields(body, ['id']);
         if (!validation.valid) {
-            return apiError(`Missing required fields: ${validation.missing.join(', ')}`);
+            return apiError(`Missing required fields: ${validation.missing.join(', ')}`, 400);
         }
 
         const {

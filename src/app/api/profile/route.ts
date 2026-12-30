@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { secureApiRoute, apiSuccess, apiError, validateRequiredFields } from '@/lib/security/api-protection';
 import { validateInput } from '@/lib/security/input-validator';
+import { isTimezone } from '@/lib/valid';
 import { createClient } from '@/lib/supabase/server';
 
 // GET - Get user profile
@@ -27,7 +28,7 @@ export const GET = secureApiRoute(
 export const PUT = secureApiRoute(
     async (context, body) => {
         if (!body || typeof body !== 'object') {
-            return apiError('Invalid request body');
+            return apiError('Invalid request body', 400);
         }
 
         const allowedFields = [
@@ -51,7 +52,7 @@ export const PUT = secureApiRoute(
                 // Validate specific fields
                 if (field === 'timezone' && typeof value === 'string') {
                     const validation = validateInput(value, { maxLength: 50 });
-                    if (!validation.valid) continue;
+                    if (!validation.valid || !isTimezone(validation.sanitized)) return apiError('This time zone is not known', 400);
                     updates[field] = validation.sanitized;
                 } else if ((field === 'sleep_start' || field === 'sleep_end') && typeof value === 'string') {
                     // Validate time format HH:MM
@@ -67,7 +68,7 @@ export const PUT = secureApiRoute(
         }
 
         if (Object.keys(updates).length === 0) {
-            return apiError('No valid updates provided');
+            return apiError('No valid updates provided', 400);
         }
 
         updates.updated_at = new Date().toISOString();
