@@ -7,7 +7,9 @@ type Request = { systemPrompt: string; messages?: Array<{ role: string; content:
 /** Each short name in the facts, with the day it stands under. */
 function named(systemPrompt: string) {
     let date = '';
-    return systemPrompt.slice(systemPrompt.indexOf('Facts from the app')).split('\n').flatMap(line => {
+    return systemPrompt.slice(systemPrompt.indexOf('Facts from the app')).split('\n').flatMap((line): Array<{ short: string; date: string; start?: string; rest: string }> => {
+        // "Goals: g1 Reading, g2 Gym"
+        if (line.startsWith('Goals: ')) return [...line.matchAll(/(g\d+) (.+?)(?=, g\d+ |$)/g)].map(m => ({ short: m[1], date, start: undefined, rest: m[2] }));
         date = line.match(/^(?:Today, |Tomorrow, )?[A-Z][a-z]+day (\d{4}-\d\d-\d\d)$/)?.[1] ?? date;
         const m = line.match(/^(?:[A-Z][a-z]+day (\d{4}-\d\d-\d\d) )?([bgtc]\d+) (?:(\d\d:\d\d)-\d\d:\d\d )?(.+)$/);
         return m ? [{ short: m[2], date: m[1] ?? date, start: m[3], rest: m[4] }] : [];
@@ -23,6 +25,8 @@ function shortFor(request: Request, db: any, id: string, table: string): string 
     return hit?.short ?? 'b999';
 }
 
+const long = (start?: string, end?: string) => (start && end ? Number(end.slice(0, 2)) * 60 + Number(end.slice(3, 5)) - Number(start.slice(0, 2)) * 60 - Number(start.slice(3, 5)) : 0);
+
 function op(request: Request, db: any, raw: any): any {
     const type = String(raw.type || raw.op).replace(/_event$/, '_block');
     const data = raw.data || raw.payload || {};
@@ -31,11 +35,22 @@ function op(request: Request, db: any, raw: any): any {
     const id = (table: string, of: string) => shortFor(request, db, of, table);
     const row = db?.tables.schedule_blocks?.find((b: any) => b.id === block);
     switch (type) {
-        case 'create_block': return { do: 'add', title: data.title, date: data.date, start: data.start_time, end: data.end_time, goal: data.goal_id && id('goals', data.goal_id) };
-        case 'move_block': return { do: 'move', id: id('schedule_blocks', block), date: raw.new_date, start: raw.new_start, end: raw.new_end };
+        // The tests say where it ends up. The AI only says what it read, and the code holds that to the message
+        case 'create_block': return { do: 'add', title: data.title, to: data.date || data.start_time ? { day: data.date, time: data.start_time, ...(long(data.start_time, data.end_time) ? { length: long(data.start_time, data.end_time) } : {}) } : null, goal: data.goal_id && id('goals', data.goal_id) };
+        case 'move_block': {
+            const minutes = long(raw.new_start, raw.new_end);
+            const to = {
+                ...(raw.new_date && raw.new_date !== row?.date ? { day: raw.new_date } : {}),
+                ...(raw.new_start && raw.new_start.slice(0, 5) !== row?.start_time.slice(0, 5) ? { time: raw.new_start } : {}),
+                ...(minutes && row && minutes !== long(row.start_time, row.end_time) ? { length: minutes } : {}), ...raw.to,
+            };
+            return { do: 'move', id: id('schedule_blocks', block), to: Object.keys(to).length ? to : null };
+        }
+        case 'swap': return { do: 'swap', id: id('schedule_blocks', block), with: id('schedule_blocks', raw.with) };
+        case 'replace': return { do: 'replace', id: id('schedule_blocks', block), ...(raw.with ? { with: id('schedule_blocks', raw.with) } : { title: raw.title }) };
         case 'update_block':
             if (changes.status === 'done') return { do: 'done', id: id('schedule_blocks', block) };
-            if (changes.start_time || changes.end_time) return { do: 'move', id: id('schedule_blocks', block), date: changes.date, start: changes.start_time ?? row?.start_time, end: changes.end_time ?? row?.end_time };
+            if (changes.start_time || changes.end_time) return op(request, db, { type: 'move_block', block_id: block, new_date: changes.date, new_start: changes.start_time ?? row?.start_time, new_end: changes.end_time ?? row?.end_time });
             return { do: 'change', id: id('schedule_blocks', block), title: changes.title };
         case 'delete_block': return { do: 'remove', id: id('schedule_blocks', block) };
         case 'create_todo': return { do: 'add_task', title: data.title, due: data.due_date };
@@ -57,20 +72,18 @@ export interface Says {
     kind?: 'chat' | 'question' | 'change' | 'unclear';
     say?: string;
     ops?: any[];
-    options?: Array<{ title: string; ops: any[] }>;
     /** Left out: yes when Donna's last message was a question. */
     answers?: boolean;
 }
 
 /** A successful reply of callAI. */
-export function coachAnswer(request: Request, { kind = 'change', say = 'Done.', ops = [], options = [], answers }: Says, db?: any) {
+export function coachAnswer(request: Request, { kind = 'change', say = 'Done.', ops = [], answers }: Says, db?: any) {
     const last = request.messages?.at(-1);
     return {
         success: true,
         data: {
             kind, say, answers: answers ?? (last?.role === 'assistant' && /\?(?: \(offered: .*\))?$/.test(last.content)),
-            ops: ops.map(o => op(request, db, o)),
-            options: options.map(o => ({ title: o.title, ops: o.ops.map(x => op(request, db, x)) })),
+            wants: ops.map(o => op(request, db, o)),
         },
     };
 }

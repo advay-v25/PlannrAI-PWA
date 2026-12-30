@@ -2,19 +2,17 @@ import { NextResponse } from 'next/server';
 import { buildCoachContext, type CoachContext } from '@/lib/coach/context-builder';
 import { askAI, HISTORY_MESSAGES } from '@/lib/coach/ask-ai';
 import { secureApiRoute, SecureApiContext } from '@/lib/security/api-protection';
-import { ConflictService } from '@/lib/scheduling/conflict-service';
 import { agreedAdvice, asksAboutOption } from '@/lib/coach/understand';
-import { blocksIn } from '@/lib/coach/facts';
-import { logText } from '@/lib/log-tag';
+import { say, type CoachEnv, type Outcome } from '@/lib/coach/act';
 import { getChangesToday } from '@/lib/coach/changes-today';
 import { getCoachDay, getOrCreateDayConversation } from '@/lib/coach/day-conversation';
 import { findReply, replyIdOf, saveCoachMessage, stillExists, takeBackReply, touchConversation } from '@/lib/coach/messages';
 import { withOfferState } from '@/lib/coach/offers';
 import { judge } from '@/lib/coach/judge';
 import { NO_AI, NO_AI_INTENT, withoutAI } from '@/lib/coach/no-ai';
-import { MAX_QUESTIONS } from '@/lib/coach/next-step';
 import { pendingOf, saveMetadata } from '@/lib/coach/pending';
-import { handleMessage, say, type CoachEnv, type Outcome } from '@/lib/coach/requests';
+import { handleAnswers, handleWithoutAI } from '@/lib/coach/requests';
+import { inFull } from '@/lib/coach/which';
 import { nowInTimezone } from '@/lib/timezone';
 
 export const maxDuration = 60;
@@ -31,16 +29,6 @@ interface MessageRequest {
     clientTimezone?: string; // Browser timezone (e.g. "Asia/Kolkata") — used as fallback if profile.timezone is null
 }
 
-/** "tmrw", "sat": the checks go by whole words. The AI gets what was written. */
-const SHORT: Array<[RegExp, string]> = [
-    [/\b(?:tmr+w?|tmw|2mr+w?|tom+or+ow|tommorr?ow)\b/gi, 'tomorrow'], [/\b(?:tdy|2day)\b/gi, 'today'], [/\b(?:tonite|2nite|2night)\b/gi, 'tonight'],
-    [/\bmon\b/gi, 'monday'], [/\btues?\b/gi, 'tuesday'], [/\bweds?\b/gi, 'wednesday'], [/\bthu(?:rs?)?\b/gi, 'thursday'],
-    [/\bfri\b/gi, 'friday'], [/\bsat\b(?!\s+(?:down|next|on|in|with|at the))/gi, 'saturday'], [/\bsun\b(?<!\bthe sun)/gi, 'sunday'],
-];
-const inFull = (text: string) => SHORT.reduce((rest, [short, full]) => rest.replace(short, full), text);
-
-/** Words that only mean something with the messages before. */
-const POINTS_BACK = /\b(?:it|that|this|them|those|these|one|ones|both|again|back|instead|same|too|also|other)\b/i;
 const CONTINUES = /^(?:and|also|plus|same)\b|\b(?:too|as well)\W*$/i;
 const NEW_REQUEST = /\b(?:add|move|cancel|delete|remove|put|schedule|skip|swap|replace|remind|make)\b/i;
 const JUST_YES = /^(?:yes|yeah|yep|yup|ya|sure|ok|okay|do it|go for it|go ahead|sounds good|perfect|great|please|haan)(?:[\s,.!]+(?:please|pls|do it|do that|go ahead|thanks|sure|yes|that works))*[\s.!]*$/i;
@@ -160,7 +148,7 @@ async function reply(context: SecureApiContext, body: any): Promise<NextResponse
         const env: CoachEnv = {
             supabase, userId: user.id, conversation, today, coachName,
             calendarDate: nowInTimezone(timezone, now).date, time: currentTime,
-            context: () => (coachContext ??= buildCoachContext(user.id, supabase, undefined, timezone)),
+            context: () => (coachContext ??= buildCoachContext(user.id, supabase, undefined, timezone)), deadline,
         };
         // Stop deletes the message. Whatever was asked for is then no longer wanted. Nor is it when nobody waits for it.
         const tooLate = () => Date.now() - startTime > NOBODY_WAITS_AFTER_MS;
@@ -218,30 +206,24 @@ async function reply(context: SecureApiContext, body: any): Promise<NextResponse
         };
 
         if (await stopped()) return stop();
-        const handled = await handleMessage(env, message);
+        const handled = await handleAnswers(env, message);
         if (handled) return respond(handled, 'request');
 
         const ctx = await env.context();
         ctx.changes_today = await getChangesToday(supabase, user.id, conversationId);
         ctx.deadline = deadline;
         const before = pendingOf(conversation);
-        ctx.questions_left = Math.max(1, MAX_QUESTIONS - (before?.asked.length ?? 0));
 
         // What the calendar says by itself needs no AI: "what's left", "what's tomorrow like", "what's on my list"
         const known = withoutAI(message, ctx);
         if (known) return respond(say(known), 'question');
 
-        let reading = await askAI(message, conversationHistory, ctx);
-        if (reading && reading.ops.length > 1) {
-            // One change finds its own place. Several together have to fit as they are, so she gets one more try.
-            const { errors } = ConflictService.validateAIPatch(blocksIn(ctx), reading.ops);
-            if (errors.length > 0) {
-                console.warn('[Coach AI] Conflict detected. Trying once more:', logText(errors));
-                reading = await askAI(message, conversationHistory, ctx,
-                    `Your first answer can't be done: ${errors.join('; ')}. Fixed blocks stay where they are. Answer again without that.`) ?? reading;
-            }
+        const reading = await askAI(message, conversationHistory, ctx);
+        if (!reading) {
+            // The plain things still work: the code reads those by itself
+            const plain = await handleWithoutAI(env, message, conversationHistory);
+            return plain ? respond(plain, 'request') : respond(say(NO_AI), NO_AI_INTENT);
         }
-        if (!reading) return respond(say(NO_AI), NO_AI_INTENT);
         if (await stopped()) return stop();
 
         // A question asked earlier counts, unless this is about something else
@@ -250,25 +232,15 @@ async function reply(context: SecureApiContext, body: any): Promise<NextResponse
         const asked = answers && before && !before.suggestion ? before.asked : [];
         /** The user's own words about this request: only what is in them counts as asked for. */
         const said = saidAbout(message, conversationHistory, answers, asked.length);
-        /** What "it" can be. */
-        const about = POINTS_BACK.test(message) || answers ? [...conversationHistory.slice(-2).map(m => m.content)].join('\n') : '';
-
         /** "Should I skip gym then?" "Better to rest." "Yes" */
         const last = (role: string) => conversationHistory.filter(m => m.role === role).at(-1)?.content ?? '';
         // "ok" and "great" can also mean that they have heard it
         const agreed = JUST_YES.test(message.trim()) && !/^(?:ok|great|perfect)/i.test(message.trim()) && !before && conversationHistory.at(-1)?.role === 'assistant'
             ? agreedAdvice(last('user'), last('assistant')) : null;
 
-        let outcome = await judge(env, reading, asked, said, about, agreed);
-        if (!outcome) {
-            // It asked again with no questions left. Once more, told so plainly.
-            ctx.questions_left = 0;
-            reading = await askAI(message, conversationHistory, ctx);
-            if (await stopped()) return stop();
-            if (!reading) return respond(say(NO_AI), NO_AI_INTENT);
-            outcome = await judge(env, reading, asked, said, about, agreed)
-                ?? say("I can't tell what you want changed, so I've left everything as it is.");
-        }
+        const outcome = await judge(env, reading, asked, {
+            message, text: said, agreed, about: conversationHistory.slice(-2).map(m => m.content).join('\n'),
+        }, hint => askAI(message, conversationHistory, ctx, hint));
         return respond(outcome, reading.kind);
 
     } catch (error) {

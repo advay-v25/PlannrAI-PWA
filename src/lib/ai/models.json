@@ -47,7 +47,8 @@
     }
   },
   "lists": {
-    "coach": ["geminiLiteOlder", "geminiLite", "groqLarge", "groqSmall", "cerebras", "nvidia", "openrouterFree"],
+    "read": ["geminiLiteOlder", "groqLarge", "geminiLite", "groqSmall", "nvidia", "cerebras", "openrouterFree"],
+    "move": ["groqLarge", "geminiLite", "cerebras", "nvidia", "openrouterFree"],
     "quick": ["groqQuick", "groqSmall", "geminiLiteOlder", "geminiLite", "cerebras", "openrouterFree", "nvidia"],
     "work": ["geminiLite", "groqLarge", "cerebras", "openrouterFree", "nvidia"],
     "background": ["openrouterFree", "nvidia"]

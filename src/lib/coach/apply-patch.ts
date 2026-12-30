@@ -1,24 +1,26 @@
 import { logText } from '@/lib/log-tag';
 import { clearNeedsRescheduling } from '@/lib/bio-data';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { isImmutableTarget } from '@/lib/coach/block-resolver';
-import { LOCKED_IN_THE_WAY, PatchService, type LockedInTheWay } from '@/lib/services/patch-service';
-import { getUserToday } from '@/lib/timezone';
+import { afterOps, brokenRule, loadWeek, type Asked, type Broken, type Now } from '@/lib/coach/core-rules';
+import { PatchService } from '@/lib/services/patch-service';
+import { getUserToday, getUserTimezone, nowInTimezone } from '@/lib/timezone';
 import { heldUpNote, noRoomNote } from '@/lib/calendar/no-room';
 import { isLocked } from '@/lib/calendar/locked';
 import type { ChangeRecord } from './wording';
 
 export type ApplyResult =
     | { ok: true; undoToken: string | null; changes: ChangeRecord[]; applied: number; errors: string[]; /** What the user should know besides: a block that no longer fitted */ note: string | null }
-    | { ok: false; reason: 'rejected' | 'failed' | 'partial'; errors: string[] }
-    /** Nothing was changed: these are locked, and would have to make way */
-    | { ok: false; reason: 'locked'; errors: string[]; locked: LockedInTheWay[] };
+    /** `broken`: nothing was changed, because it would break one of the core rules */
+    | { ok: false; reason: 'rejected' | 'failed' | 'partial'; errors: string[]; broken?: Broken };
+
+/** `asked`: what the user said themselves. Everything besides it has to keep to the core rules. */
+export interface CoachPatch { operations: any[]; asked?: Asked; reason?: string }
 
 /**
  * The only way a coach change reaches the calendar, whether the user picked an
  * option or Donna acted without asking. Both go through the same safety checks.
  */
-export async function applyCoachPatch(userId: string, patch: any, supabase: SupabaseClient): Promise<ApplyResult> {
+export async function applyCoachPatch(userId: string, patch: CoachPatch, supabase: SupabaseClient, now?: Now): Promise<ApplyResult> {
     const normalized = normalizePatchForService(patch);
     normalized.undoable = true;
 
@@ -28,15 +30,14 @@ export async function applyCoachPatch(userId: string, patch: any, supabase: Supa
         return { ok: false, reason: 'failed', errors: missing };
     }
 
-    const rejected = await validateCoachOps(normalized, userId, supabase);
-    if (rejected.length > 0) {
-        console.warn('[Coach Apply] Validation rejected ops:', logText(rejected));
-        return { ok: false, reason: 'rejected', errors: rejected };
+    const broken = await ruleBrokenBy(normalized, patch.asked, userId, supabase, now);
+    if (broken) {
+        console.warn('[Coach Apply] Breaks a core rule:', broken.rule);
+        return { ok: false, reason: 'rejected', errors: [`Breaks a core rule: ${broken.rule}`], broken };
     }
 
     const before = await blocksById(normalized.ops.map((o: any) => o.event_id).filter(Boolean), userId, supabase);
     const result = await PatchService.applyPatch(userId, normalized, supabase, 'coach');
-    if (result.code === LOCKED_IN_THE_WAY) return { ok: false, reason: 'locked', errors: result.errors, locked: result.locked! };
     if (!result.success) {
         console.error('[Coach Apply] Patch failed:', result.errors);
         return { ok: false, reason: result.changes === 0 ? 'failed' : 'partial', errors: result.errors || [] };
@@ -62,18 +63,29 @@ export async function applyCoachPatch(userId: string, patch: any, supabase: Supa
     };
 }
 
-/** What of this the user should say yes to first: locked blocks it would push, and locked ones it would remove. */
-export async function lockedBy(userId: string, patch: any, supabase: SupabaseClient): Promise<{ pushed: LockedInTheWay[]; removed: string[] }> {
-    const normalized = normalizePatchForService(patch);
-    if ((await resolveBlockIds(normalized, userId, supabase)).length > 0) return { pushed: [], removed: [] };
-    const gone = normalized.ops.filter((o: any) => o.op === 'delete_event').map((o: any) => o.event_id);
-    const { data, error } = gone.length > 0
-        ? await supabase.from('schedule_blocks').select('id, title, context, status, is_locked').eq('user_id', userId).in('id', gone)
-        : { data: [], error: null };
+/** The gate, before anything is written. */
+async function ruleBrokenBy(patch: any, asked: Asked | undefined, userId: string, supabase: SupabaseClient, now?: Now): Promise<Broken | null> {
+    const ops = ((patch.ops || []) as any[]).filter(o => /^(?:create|move|update|delete)(?:_event)?$/.test(o.op));
+    if (ops.length === 0) return null;
+    const known = await blocksById(ops.map(o => o.event_id).filter(Boolean), userId, supabase);
+    const dates = [...known.values()].map(b => b.date)
+        .concat(ops.flatMap(o => [o.date, o.new_date, (o.fields || o.payload || o.event)?.date]).filter(Boolean));
+    if (dates.length === 0) return null;
+    const week = await loadWeek(supabase, userId, dates, now ?? await clockOf(userId, supabase));
+    return brokenRule(week, afterOps(week.calendar.blocks, ops), asked);
+}
+
+async function clockOf(userId: string, supabase: SupabaseClient): Promise<Now> {
+    const { data } = await supabase.from('profiles').select('timezone').eq('id', userId).maybeSingle();
+    return nowInTimezone(getUserTimezone(data?.timezone));
+}
+
+/** The names of the locked blocks among these. Taking one off is asked first. */
+export async function lockedAmong(ids: string[], userId: string, supabase: SupabaseClient): Promise<string[]> {
+    if (ids.length === 0) return [];
+    const { data, error } = await supabase.from('schedule_blocks').select('id, title, context, status, is_locked').eq('user_id', userId).in('id', ids);
     if (error) throw new Error(`Could not read the calendar: ${error.message}`);
-    const pushed = (await validateCoachOps(normalized, userId, supabase)).length > 0 ? []
-        : await PatchService.lockedInTheWay(userId, normalized, supabase);
-    return { pushed, removed: (data || []).filter(isLocked).map((b: any) => b.title || b.context || 'it') };
+    return (data || []).filter(isLocked).map((b: any) => b.title || b.context || 'it');
 }
 
 async function blocksById(ids: string[], userId: string, supabase: SupabaseClient): Promise<Map<string, any>> {
@@ -271,7 +283,6 @@ export function normalizePatchForService(patch: any): any {
 
         return {
             ops,
-            ...(patch.may_move?.length ? { may_move: patch.may_move } : {}),
             undoable: patch.undoable !== false,
             reason: patch.reason || 'Coach action',
             scope: ops.some((o: any) => o.op === 'replan_week') ? 'week' : (patch.scope || 'day'),
@@ -329,166 +340,4 @@ async function resolveBlockIds(patch: any, userId: string, supabase: SupabaseCli
         else missing.push(`No block to ${op.op.replace('_event', '')}: ${op.title || op.event_id || 'unnamed'}`);
     }
     return missing;
-}
-
-/**
- * Server-side validation: reject coach operations that violate hard rules.
- * Returns an array of error strings. Empty = all valid.
- */
-async function validateCoachOps(patch: any, userId: string, supabase: any): Promise<string[]> {
-    if (!patch.ops || !Array.isArray(patch.ops)) return [];
-
-    const errors: string[] = [];
-
-    // Collect all move/create target slots
-    const targetSlots: Array<{ op: string; date: string; start: string; end: string; title: string; blockId?: string }> = [];
-
-    // For move/update ops without full date/time context, look up current state
-    const checkBlockIds: string[] = [];
-    for (const op of patch.ops) {
-        if (op.event_id && ['move_event', 'move', 'update_event', 'update'].includes(op.op)) {
-            checkBlockIds.push(op.event_id);
-        }
-    }
-
-    // Fetch current state for blocks being moved or updated
-    let blockDataMap: Record<string, any> = {};
-    if (checkBlockIds.length > 0) {
-        const { data: blocks } = await supabase
-            .from('schedule_blocks')
-            .select('id, date, start_time, end_time')
-            .eq('user_id', userId)
-            .in('id', checkBlockIds);
-        if (blocks) {
-            blockDataMap = blocks.reduce((acc: Record<string, any>, b: any) => ({ ...acc, [b.id]: b }), {});
-        }
-    }
-
-    for (const op of patch.ops) {
-        if (op.op === 'move_event' || op.op === 'move') {
-            const date = op.date || op.new_date || (op.event_id && blockDataMap[op.event_id]?.date);
-            const start = op.to_start || op.new_start || (op.event_id && blockDataMap[op.event_id]?.start_time);
-            const end = op.to_end || op.new_end || (op.event_id && blockDataMap[op.event_id]?.end_time);
-            if (date && start && end) {
-                targetSlots.push({ op: 'move', date, start, end, title: op.title || '', blockId: op.event_id });
-            }
-        }
-        if (op.op === 'update_event' || op.op === 'update') {
-            const blockData = op.event_id ? blockDataMap[op.event_id] : null;
-            // Only a mark or a name: it stays where it is, so nothing new can be in its way
-            const isElsewhere = ['date', 'start_time', 'end_time'].some(key => op.fields?.[key] && !String(blockData?.[key]).startsWith(op.fields[key]));
-            if (blockData && isElsewhere) {
-                const date = op.fields?.date || blockData.date;
-                const start = op.fields?.start_time || blockData.start_time;
-                const end = op.fields?.end_time || blockData.end_time;
-                if (date && start && end) {
-                    targetSlots.push({ op: 'update', date, start, end, title: op.title || '', blockId: op.event_id });
-                }
-            }
-        }
-        if (op.op === 'create_event' || op.op === 'create') {
-            const p = op.payload || {};
-            if (p.date && p.start_time && p.end_time) {
-                targetSlots.push({ op: 'create', date: p.date, start: p.start_time, end: p.end_time, title: p.title || '' });
-            }
-        }
-    }
-
-    if (targetSlots.length === 0) return [];
-
-    // Get all unique dates we need to check
-    const dates = [...new Set(targetSlots.map(s => s.date))];
-
-    // Fetch all blocks on those dates
-    const { data: existingBlocks } = await supabase
-        .from('schedule_blocks')
-        .select('id, title, context, block_type, goal_id, date, start_time, end_time')
-        .eq('user_id', userId)
-        .in('date', dates);
-
-    if (!existingBlocks) return [];
-
-    // Helper: check if two time ranges overlap
-    const overlaps = (s1: string, e1: string, s2: string, e2: string): boolean => {
-        const toMin = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
-        const a1 = toMin(s1), a2 = toMin(e1), b1 = toMin(s2), b2 = toMin(e2);
-        return a1 < b2 && b1 < a2;
-    };
-
-    // Collect IDs being deleted in this patch (they won't be there after)
-    const deletedIds = new Set(
-        patch.ops
-            .filter((o: any) => o.op === 'delete_event' || o.op === 'delete')
-            .map((o: any) => o.event_id)
-            .filter(Boolean)
-    );
-
-    // Simulate post-patch state for moved/updated blocks
-    for (const b of existingBlocks) {
-        const moveOp = patch.ops.find((o: any) => (o.op === 'move_event' || o.op === 'move') && o.event_id === b.id);
-        if (moveOp) {
-            if (moveOp.date || moveOp.new_date) b.date = moveOp.date || moveOp.new_date;
-            if (moveOp.to_start || moveOp.new_start) b.start_time = moveOp.to_start || moveOp.new_start;
-            if (moveOp.to_end || moveOp.new_end) b.end_time = moveOp.to_end || moveOp.new_end;
-        }
-        const updateOp = patch.ops.find((o: any) => (o.op === 'update_event' || o.op === 'update') && o.event_id === b.id);
-        if (updateOp && updateOp.fields) {
-            if (updateOp.fields.date) b.date = updateOp.fields.date;
-            if (updateOp.fields.start_time) b.start_time = updateOp.fields.start_time;
-            if (updateOp.fields.end_time) b.end_time = updateOp.fields.end_time;
-        }
-    }
-
-
-    // Check if the patch includes a replan_day operation, which handles auto-cascading
-    const hasReplan = patch.ops.some((o: any) => o.op === 'replan_day' || o.op === 'replan_week');
-
-    // Check each target slot against immutable blocks
-    for (const slot of targetSlots) {
-        const dayBlocks = existingBlocks.filter((b: any) => b.date === slot.date);
-        for (const block of dayBlocks) {
-            // Skip the block being moved (it won't be in its old slot anymore)
-            if (slot.blockId && block.id === slot.blockId) continue;
-            // Skip blocks being deleted in the same patch
-            if (deletedIds.has(block.id)) continue;
-            
-            // Check for overlaps: Coach patches can cascade flexible blocks,
-            // so we ONLY reject overlaps with IMMUTABLE blocks (sleep, meal, wind_down, anchor).
-            if (isImmutableTarget(block)) {
-                if (overlaps(slot.start, slot.end, block.start_time, block.end_time)) {
-                    errors.push(
-                        `Cannot ${slot.op} "${slot.title}" at ${slot.start}-${slot.end} — overlaps with immutable ${block.block_type} block "${block.title}" (${block.start_time}-${block.end_time})`
-                    );
-                }
-            }
-        }
-    }
-
-    // Check for same-goal swap: if there's a delete + move/create for the same goal, reject
-    const deleteOps = patch.ops.filter((o: any) => o.op === 'delete_event' || o.op === 'delete');
-    const moveCreateOps = patch.ops.filter((o: any) =>
-        ['move_event', 'move', 'create_event', 'create'].includes(o.op)
-    );
-
-    if (deleteOps.length > 0 && moveCreateOps.length > 0) {
-        for (const delOp of deleteOps) {
-            if (!delOp.event_id) continue;
-            const deletedBlock = existingBlocks.find((b: any) => b.id === delOp.event_id);
-            if (!deletedBlock || !deletedBlock.goal_id) continue;
-
-            for (const mcOp of moveCreateOps) {
-                const mcId = mcOp.event_id || mcOp.block_id;
-                if (mcId) {
-                    const movedBlock = existingBlocks.find((b: any) => b.id === mcId);
-                    if (movedBlock && movedBlock.goal_id === deletedBlock.goal_id) {
-                        errors.push(
-                            `Same-goal swap rejected: removing "${deletedBlock.title}" and adding/moving "${movedBlock.title}" — both belong to the same goal. This results in no net change.`
-                        );
-                    }
-                }
-            }
-        }
-    }
-
-    return errors;
 }

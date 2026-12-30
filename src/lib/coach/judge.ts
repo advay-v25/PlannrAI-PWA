@@ -1,31 +1,30 @@
-import { DAY_WORDS, hasEnded, isImmutableTarget, resolveComingDay, STOPWORDS } from './block-resolver';
-import { isAboutPart, withoutReasons } from './clauses';
-import { findDates, findTimes, leavesItToDonna, parseDestination } from './destination';
-import { asksAdvice } from './understand';
-import { toWords } from './block-resolver';
-import { endsInTheNight, statedLength } from './busy-window';
+import { hasEnded, isDestinationAt, STOPWORDS, toWords } from './block-resolver';
+import { act, say, type CoachEnv, type Outcome } from './act';
+import { carryOut } from './carry-out';
+import { splitClauses } from './clauses';
 import type { CoachContext } from './context-builder';
-import { loadCalendarDays, nearestFree, whatIsAt } from './free-time';
-import { lockedBy } from './apply-patch';
-import { decideNextStep, type Question } from './next-step';
-import { targetsOf } from './offers';
-import type { CoachRequest } from './pending';
-import { act, advance, say, type CoachEnv, type Outcome } from './requests';
-import { alike, asksForNew, mayMeanNew, names } from './second-one';
-import { dayName, hhmm, lengthOf, listNames, nameIs, minutesOf, timeAndDay } from './wording';
-import { toHHMM } from '@/lib/calendar/travel';
-import type { ProposedOption } from '@/types/coach-v4';
-import type { LockedInTheWay } from '@/lib/services/patch-service';
-import type { Reading } from './ask-ai';
+import { findTimes, parseDestination, type DayPart, type Destination } from './destination';
 import { blocksIn } from './facts';
+import { decideNextStep, type Question } from './next-step';
+import type { CoachRequest } from './pending';
+import { kindOf, lastReply, putBackWrongOne } from './requests';
+import { asksAdvice, lengthSaid } from './understand';
+import { asksForNew, mayMeanNew, names } from './second-one';
+import { statedLength } from './busy-window';
+import { dayName, hhmm, lengthOf, listNames, minutesOf, nameIs, timeAndDay } from './wording';
+import { toHHMM } from '@/lib/calendar/travel';
+import type { Reading, Want, Where } from './ask-ai';
+import { daysSaid, inFull, isMeant, namedIn, partsSaid, type Goes, type Look } from './which';
 
 /**
- * The model is told when to ask and when to act. This holds it to that: what it
- * wants to do is weighed here, and `decideNextStep` has the last word.
+ * Holds what the AI read to what they wrote. The AI says which blocks and what they said about the
+ * new place. Here it is checked that those are the blocks, and that they did say it. Then the
+ * code does it (carry-out.ts), or asks.
  */
 
 const typeOf = (op: any): string => String(op.type || op.op || '').replace(/_event$/, '_block');
 const blockOf = (op: any): string | undefined => op.block_id || op.event_id;
+
 const newTimes = (op: any) => {
     const f = op.changes || op.fields || {};
     return typeOf(op) === 'move_block'
@@ -35,117 +34,42 @@ const newTimes = (op: any) => {
 
 const ASKS_FOR_REPLAN = /\b(?:re-?plan|redo|re-?generate|rebuild|re-?organi[sz]e|re-?arrange|plan|start over)\b.*\b(?:day|today|week|schedule|calendar|morning|afternoon|evening|everything)\b/i;
 const TO_REPAIR = /\b(?:day|today|schedule|calendar|afternoon|evening|everything)\b.*\b(?:fix|sort)\b|\b(?:fix|sort out)\b.*\b(?:day|today|schedule|calendar|afternoon|evening|everything)\b/i;
-
-/** The days a request names, without the ones it rules out: "tomorrow, not today". */
-function daysNamed(said: string, today?: string): string[] {
-    if (!today) return [];
-    const text = withoutReasons(said);
-    return [
-        ...[...text.matchAll(new RegExp(`(?<!\\bnot )\\b(?:${DAY_WORDS}|yesterday)\\b`, 'gi'))].map(m => resolveComingDay(m[0], today).targetDate),
-        ...findDates(text, today).flatMap(d => d.date || []),
-    ];
-}
-
 /** Words in a title that do not tell it from any other, so finding one in a message means nothing. */
 const COMMON = new Set([...STOPWORDS, 'morning', 'afternoon', 'evening', 'night', 'session', 'daily', 'weekly', 'and', 'your', 'you', 'time']);
 /** Naming something is not asking for it to change: "gym was tough" asks for nothing. */
 const ASKS = {
-    remove: /\b(?:cancel|delete|remove|drop|skip|scrap|clear|get rid|take\b.*\b(?:off|out)|replace|swap|instead|free up|call off|ditch|(?:don['’]?t|do not|no longer) need|any ?more\b)/i,
-    move: /\b(?:moved?|moving|remove|take|prefer|rather|nicer|(?<!\b(?:was|felt|went|is)\s)better|re-?schedule|shift|push|postpone|delay|bring|change|put|swap|switch|replace|make|fit|find|place|later|earlier|sooner|instead|miss|missed|catch up|make up|didn['’]?t|did not|couldn['’]?t|can['’]?t|extend|longer|short|shorter|shorten|cut|reduce|trim|start|end|finish|until|back|forward|tomorrow|schedule|split|do)\b/i,
-    add: /\b(?:add|schedule|put|book|plan|block|create|set|make|find|fit|need|want|remind|pencil|start|include|squeeze|give me|new|split|do|have|got|break|at \d)\b/i,
+    move: /\b(?:mov(?:e|ed|ing)|re-?schedul\w*|shift\w*|push\w*|put|postpon\w*|delay\w*|bring|swap|switch|change|start|make|miss(?:ed|ing)?|can['’]?t|cannot|won['’]?t|could ?n['’]?t|not able|later|earlier|sooner|instead|rather|better|shorter|longer|shorten|extend|until|till|do|fit|find|another|other|new|kar\w*|badal\w*|baad|pehle)\b/i,
+    remove: /\b(?:cancel\w*|delete|remove|drop|skip\w*|scrap|clear|get rid|take\b.*\b(?:off|out)|replace|swap|instead|free up|call off|ditch|off|no|not|won['’]?t|can['’]?t|(?:don['’]?t|do not|no longer) need|any ?more|hata\w*|nahi|mat|chhod\w*|chod\w*)\b/i,
+    add: /\b(?:add|schedule|put|book|plan|block|create|set|make|find|fit|need|want|remind|pencil|start|include|squeeze|give me|new|split|do|have|got|break|daal\w*|rakh\w*|meeting|at \d)\b/i,
 };
 
-export interface Weighed { unasked: boolean; destructive: boolean }
-
-/** What the user asked for, against what these operations would do. Pure, so it can be tested directly. */
-export function weigh(ops: any[], said: string, ctx: Pick<CoachContext, 'schedule' | 'goals' | 'commitments'> & { current?: { date: string; calendar_date?: string; time?: string } }, /** The messages before, when this one points back at them */ about = ''): Weighed {
-    const words = toWords(`${said}\n${about}`);
+/** Goals, commitments, settings: did they ask for this? Blocks are looked at one by one, in `judge`. */
+export function unaskedFor(ops: any[], said: string, ctx: Pick<CoachContext, 'goals' | 'commitments'>): boolean {
+    const words = toWords(said);
     const mentions = (title?: string | null) => {
         const all = toWords(title || '').filter(w => w.length > 2);
         const telling = all.filter(w => !COMMON.has(w));
-        // A block called just "Morning" has nothing else to go by
         return telling.length > 0 ? telling.some(w => words.includes(w)) : all.length > 0 && all.every(w => words.includes(w));
     };
-    const clock = ctx.current?.time ? { calendarDate: ctx.current.calendar_date ?? ctx.current.date, time: ctx.current.time } : null;
-    const blocks = new Map(blocksIn(ctx).map(b => [b.id, b]));
-    const goalTitle = (id: string) => (ctx.goals || []).find(g => g.id === id)?.title;
-
-    const part = isAboutPart(said);
-    const days = daysNamed(said, ctx.current?.date);
-    /** Is this the day or the time they wrote? Then it was asked for, whatever the verb: "football is on sunday now". */
-    const times = findTimes(said).flatMap(t => t.readings);
-    const saidWhere = (to: { date?: string; start?: string }) =>
-        (!!to.date && days.includes(to.date)) || (!!to.start && times.includes(hhmm(to.start)));
-    const length = statedLength(said);
-    let unasked = asksAdvice(said);
-    let destructive = false;
-    for (const op of ops) {
-        const block = blocks.get(blockOf(op)!);
-        const named = mentions(block?.title || block?.context || op.title);
+    return asksAdvice(said) || ops.some(op => {
         switch (typeOf(op)) {
-            case 'delete_block':
-                destructive = true;
-                if (!named || !ASKS.remove.test(said) || part || (block && days.length > 0 && !days.includes(block.date))) unasked = true;
-                // What is over or done is a record of the day
-                if (block && (block.status === 'done' || (clock && hasEnded(block, clock)))) unasked = true;
-                break;
-            case 'move_block':
-            case 'update_block': {
-                if (op.corrects) break; // "no i meant saturday", about what was just added
-                const to = newTimes(op);
-                if ((op.changes || op.fields)?.status === 'done' && part) unasked = true;
-                if (!named) unasked = true;
-                if (!to.date && !to.start && !to.end) break; // marked done, renamed
-                const minutes = to.start && to.end ? minutesOf(to.end) - minutesOf(to.start) : 0;
-                if (!ASKS.move.test(said) && !saidWhere({ date: to.date === block?.date ? undefined : to.date, start: to.start }) && length !== minutes) unasked = true;
-                const shorter = block && to.start && to.end
-                    && minutesOf(to.end) - minutesOf(to.start) < minutesOf(block.end_time) - minutesOf(block.start_time);
-                if (shorter && !/\b(?:short|shorter|shorten|cut|reduce|trim|less|only|just|\d+\s*(?:min|minutes?|h|hours?))\b/i.test(said)) unasked = true;
-                break;
-            }
-            case 'create_goal':
-                destructive = true;
-                if (!/\bgoal\b|\bstart\b|\bwant to\b/i.test(said)) unasked = true;
-                break;
-            case 'update_goal':
-            case 'delete_goal':
-                destructive = true;
-                // The block and the goal have the same name; only "goal" says which is meant
-                if (!mentions(goalTitle(op.goal_id)) || !/\bgoals?\b/i.test(said)) unasked = true;
-                break;
-            case 'create_block':
-                // "cricket on sunday 2 to 4"
-                if (!ASKS.add.test(said) && !(mentions(op.title) && saidWhere({ date: op.payload?.date, start: op.payload?.start_time }))) unasked = true;
-                break;
-            case 'delete_todo':
-                destructive = true;
-                if (!mentions(op.title) || !ASKS.remove.test(said)) unasked = true;
-                break;
-            case 'create_todo':
-            case 'update_todo':
-            case 'update_memory':
-                break;
-            case 'create_anchor':
-            case 'delete_anchor':
-                destructive = true;
-                if (!mentions(op.title || op.data?.title || op.payload?.title
-                    || (ctx.commitments || []).find(c => c.id === op.anchor_id)?.title)) unasked = true;
-                break;
-            case 'replan_day':
-            case 'replan_week':
-                if (!ASKS_FOR_REPLAN.test(said)) unasked = true;
-                break;
-            default: // settings, and anything added later
-                destructive = true;
-                unasked = true;
+            case 'create_goal': return !/\bgoal\b|\bstart\b|\bwant to\b/i.test(said);
+            // The block and the goal have the same name; only "goal" says which is meant
+            case 'update_goal': case 'delete_goal':
+                return !mentions((ctx.goals || []).find(g => g.id === op.goal_id)?.title) || !/\bgoals?\b/i.test(said);
+            case 'update_block': return !mentions(op.title); // another name for it
+            case 'delete_todo': return !mentions(op.title) || !ASKS.remove.test(said);
+            case 'create_todo': case 'update_todo': case 'update_memory': return false;
+            case 'create_anchor': case 'delete_anchor':
+                return !mentions(op.title || op.data?.title || op.payload?.title || (ctx.commitments || []).find(c => c.id === op.anchor_id)?.title);
+            case 'replan_day': case 'replan_week': return !ASKS_FOR_REPLAN.test(said) && !TO_REPAIR.test(said);
+            default: return true; // settings, and anything added later
         }
-    }
-    // Several at once is fine when every one of them was named
-    return { unasked, destructive };
+    });
 }
 
 /** "I'd move Gym to 17:00 today and take Reading off your calendar. Should I?" */
-export function describePlan(ops: any[], ctx: Pick<CoachContext, 'schedule' | 'goals'>, today: string, pushed: string[] = [], /** Pushed as well, but locked */ locked: LockedInTheWay[] = []): string {
+export function describePlan(ops: any[], ctx: Pick<CoachContext, 'schedule' | 'goals'>, today: string): string {
     const blocks = new Map(blocksIn(ctx).map(b => [b.id, b]));
     const parts = ops.flatMap(op => {
         const block = blocks.get(blockOf(op)!);
@@ -179,349 +103,310 @@ export function describePlan(ops: any[], ctx: Pick<CoachContext, 'schedule' | 'g
             default: return ['change something else'];
         }
     });
-    const cost = pushed.length > 0 ? ` That pushes ${listNames(pushed)} later.` : '';
-    const held = locked.length > 0 ? ` ${listNames(locked.map(b => b.title))} ${locked.length > 1 ? 'are' : 'is'} locked and would move to ${listNames(locked.map(b => hhmm(b.to!)))}.` : '';
-    return `I'd ${listNames(parts.length ? parts : ['change a few things'])}.${cost}${held} Should I?`;
+    return `I'd ${listNames(parts.length ? parts : ['change a few things'])}. Should I?`;
 }
 
 const CLAIMS_DONE = /^(?:done|moved|added|cancel+ed|deleted|removed|rescheduled|scheduled)\b|\bI(?:'ve|’ve| have| just)? (?:moved|added|cancel+ed|deleted|removed|rescheduled|scheduled|marked)\b/i;
 
-const NOT_FOUND = "I couldn't find the rest of what you meant on your calendar, so I left that.";
 
 /** What talk can leave behind: something to remember. Anything else in it was not asked for. */
 const fitsTalk = (op: any) => typeOf(op) === 'update_memory';
 
-/** Null when the model asked something it may no longer ask: call it again with no questions left. */
-export async function judge(env: CoachEnv, reading: Reading, asked: Question[], said: string, about = '', agreed: string | null = null): Promise<Outcome | null> {
-    const ctx = await env.context();
-    const { kind } = reading;
-    // Asked about one thing, she agreed, and they said yes: that is the order for it
-    if (agreed && reading.ops.length === 1 && await isOneFreeBlock(env, reading.ops[0], agreed, ctx)) [said, about] = [agreed, ''];
-    const plain = reading.say;
-    const talk = kind === 'chat' || kind === 'question';
-    const meant = kind === 'unclear' ? [] : talk ? reading.ops.filter(fitsTalk) : reading.ops;
-    // "my day got messed up, fix it" asks for a day that works, not for an empty one
-    const emptied = meant.length > 1 && meant.every(op => typeOf(op) === 'delete_block') && (TO_REPAIR.test(said) || ASKS_FOR_REPLAN.test(said)) && !ASKS.remove.test(said);
-    const wanted = emptied ? [{ op: 'replan_day', payload: { mode: 'balanced' } }] : meant.map(op => asSaid(op, said, meant.length === 1, env, ctx));
-    const isThere = (op: any) => typeOf(op) === 'create_block' && blocksIn(ctx).find(b => b.date === op.payload?.date
-        && hhmm(b.start_time) === op.payload.start_time && (b.title || '').toLowerCase() === op.payload.title?.toLowerCase());
-    // Hours nobody named are made up, and would block out every week
-    const madeUp = wanted.find(op => typeOf(op) === 'create_anchor' && !/\d|\bnoon\b/.test(`${said}\n${about}`));
-    if (madeUp) return say(`From when to when is ${madeUp.title}, and on which days? Then I'll keep that time free every week.`, 'ask');
-    // "around 8", and it wants to remove something that is not at 8 and that nobody mentioned
-    const times = findTimes(said).flatMap(t => t.readings);
-    const besides = (op: any) => {
-        const block = typeOf(op) === 'delete_block' && blocksIn(ctx).find(b => b.id === blockOf(op));
-        return !!block && times.length > 0 && !ASKS.remove.test(said) && !names(block.title || block.context || '', `${said}\n${about}`)
-            && !times.some(t => t >= hhmm(block.start_time) && t < hhmm(block.end_time));
-    };
-    if (wanted.length > 0 && wanted.every(besides)) return say('Do you want me to change something for that, or were you just telling me?', 'ask');
-    const ops = asNew(wanted.filter(op => !isThere(op)), said, ctx);
-    const double = wanted.map(isThere).find(Boolean);
-    if (double && ops.length === 0) return say(`${nameIs(double.title)} already at ${timeAndDay(double.date, double.start_time, env.today)}.`);
-    const options = (kind === 'change' ? reading.options : []).slice(0, 3)
-        .map(o => ({ ...o, ledger: { ...o.ledger, ops: asNew(o.ledger.ops, said, ctx) } }));
+// ── Where it goes, as far as they said so ───────────────────────────────────
 
-    if (talk && ops.length > 0) {
-        const outcome = await act(env, ops, plain);
+const REFUSES = /\b(?:miss|can['’]?t|cannot|won['’]?t|not able|no time)\b/i;
+const CORRECTS = /^\W*(?:(?:actually|oh|oops|ah|hm+)\W+)*(?:no|nope|wait|sorry|not that)\b|\bi mean?t?\b/i;
+const LONGER = /\b(?:longer|extend\w*|extra|more|add)\b/i;
+const SHORTER = /\b(?:shorter|shorten|less|cut|reduce|trim|remove|off)\b/i;
+const VAGUE = /\b(?:bit|little|slightly|thoda)\b/i;
+/** "The last half hour of gym", "I did 30 minutes of it": a part, not the whole of it. */
+const isPart = (text: string) => statedLength(text) !== null || /\b(?:half|part|some|most) of\b/i.test(text);
+
+/** Only the parts of a message about this one, when several things are asked. */
+function partFor(text: string, title: string, others: string[]): string {
+    if (others.length === 0) return text;
+    const parts = splitClauses(text).map(c => c.text);
+    const own = parts.findIndex(p => names(title, p));
+    if (own < 0) return text;
+    // "move gym to 6 and to friday": what follows without a name of its own belongs to it
+    const until = parts.findIndex((p, i) => i > own && others.some(other => names(other, p)));
+    return parts.slice(own, until < 0 ? undefined : until).join(', ');
+}
+
+/** What they said about how long it takes, in minutes. */
+function lengthFrom(text: string, to: Where | null, block: any | null, start: string | null): number | undefined {
+    const own = block ? lengthOf(block.start_time, block.end_time) : 0;
+    const amount = statedLength(text);
+    if (to?.until && findTimes(text).some(t => t.readings.includes(to.until!))) {
+        const from = minutesOf(start ?? block?.start_time ?? '');
+        const minutes = minutesOf(to.until) - from;
+        if (minutes > 0) return minutes;
+    }
+    if (block && (LONGER.test(text) || SHORTER.test(text)) && (amount || to?.length)) {
+        if (!amount) return LONGER.test(text) ? own + 30 : own > 45 ? own - 30 : Math.max(15, Math.round(own / 2 / 5) * 5);
+        if (!/\bto\s+(?:just |only |about )?(?:half|an?|\d)/i.test(text)) return LONGER.test(text) ? own + amount : own > amount ? own - amount : undefined;
+    }
+    if (block && !to?.length && !to?.until) return undefined;
+    // "half of gym"
+    if (block && !amount && /\bhalf\b/i.test(text)) return Math.max(15, Math.round(own / 2 / 5) * 5);
+    return lengthSaid(text) ?? amount ?? undefined;
+}
+
+/** The numbers in a text that can be a time. */
+const NUMBERS = /(?<![\d:.])(\d{1,2})(?:[:.](\d\d))?(?![\d:])(?!\s*(?:min|h(?:ou)?rs?\b|days?\b|weeks?\b|times?\b|%|x\b|k\b))/gi;
+/** "Friday, 6 or so" is 18:00 or 06:00. */
+function isWritten(text: string, time: string): boolean {
+    const [h, m] = time.split(':').map(Number);
+    return [...text.matchAll(NUMBERS)].some(([, hour, minute]) => +hour % 12 === h % 12 && +hour <= 24 && Number(minute ?? 0) === m);
+}
+/** The one hour they wrote, when the AI made something else of it. */
+function hourSaid(text: string): string[] | null {
+    const all = [...text.matchAll(NUMBERS)].filter(([, h]) => +h >= 1 && +h <= 12);
+    if (all.length !== 1) return null;
+    const [, h, m = '00'] = all[0];
+    return [+h % 12, (+h % 12) + 12].map(x => `${String(x).padStart(2, '0')}:${m}`);
+}
+/** "2 to 4", "2-4pm": how long that is. */
+function spanSaid(text: string, start: string): number | null {
+    const span = text.match(/(?<![\d:])(\d{1,2}(?::\d\d)?)\s*(?:am|pm)?\s*(?:to|till|until|-|–)\s*(\d{1,2}(?::\d\d)?)(?![\d:])/i);
+    if (!span) return null;
+    const [from, to] = [span[1], span[2]].map(t => minutesOf(t.includes(':') ? t : `${t}:00`) % 720);
+    return from === minutesOf(start) % 720 ? (to - from + 720) % 720 || null : null;
+}
+
+interface Held { destination: Destination | null; minutes?: number; goes: Goes }
+
+/** What the AI read about the new place, without what they did not say. */
+export function held(to: Where | null, block: any | null, text: string, env: Pick<CoachEnv, 'today' | 'calendarDate' | 'time'>, corrects = false): Held {
+    // "I'll miss studying tomorrow morning, reschedule it": tomorrow morning is where it does not go
+    const parts = splitClauses(text).map(c => c.text);
+    const open = block && parts.length > 1 ? parts.filter(p => !REFUSES.test(p)).join(', ') : text;
+    const dest: Destination = {};
+    const own = parseDestination(open, env, !block);
+    const days = daysSaid(open, env);
+    const lengthOnly = !!block && (LONGER.test(open) || SHORTER.test(open)) && statedLength(open) !== null;
+
+    const said = days.find(d => to?.day && d.dates.includes(to.day)) ?? (to?.day && days.length === 1 ? days[0] : undefined);
+    if (said) {
+        const day = said.dates.includes(to!.day!) && to!.day! >= env.today ? to!.day! : said.dates[0];
+        const date = day === env.today ? env.calendarDate : day;
+        // "tomorrow's gym" is where it is now
+        if (!block || date !== block.date || isDestinationAt(open, said.index)) dest.date = date;
+    } else if (own?.date && days.some(d => isDestinationAt(open, d.index) && d.dates.includes(own.date!))) dest.date = own.date;
+
+    const times = findTimes(open);
+    const time = times.find(t => to?.time && t.readings.includes(to.time)) ?? (to?.time && times.length === 1 ? times[0] : undefined)
+        ?? (own?.times && !to?.until && !lengthOnly ? times.find(t => own.times!.every(r => t.readings.includes(r))) : undefined);
+    const span = to?.time ? spanSaid(open, to.time) : null;
+    if (to?.time && (span || (!time && isWritten(open, to.time)))) {
+        dest.times = [to.time];
+        dest.bound = 'at';
+    } else if (to?.time && !time && hourSaid(open)) {
+        dest.times = hourSaid(open)!;
+        dest.bound = 'at';
+    } else if (time) {
+        const isWhereItIs = !!block && !dest.date && time.readings.includes(hhmm(block.start_time))
+            && (corrects || (!isDestinationAt(open, time.index) && !/\b(?:put|set|make|keep)\b/i.test(open)));
+        if (!isWhereItIs) {
+            dest.times = to?.time && time.readings.includes(to.time) ? [to.time, ...time.readings.filter(r => r !== to.time)] : time.readings;
+            const lead = open.slice(0, time.index).match(/\b(after|before|by)\s+(?:about\s+|around\s+)?$/i)?.[1].toLowerCase();
+            dest.bound = lead === 'after' ? 'after' : lead ? 'before' : 'at';
+        }
+    }
+    const part = partsSaid(open).find(p => p === (to?.part === 'night' || to?.part === 'tonight' ? 'evening' : to?.part)) as DayPart | undefined;
+    if (part && !dest.times) dest.part = part;
+    const side = to?.after ? 'after' : to?.before ? 'before' : null;
+    let besideId: string | undefined;
+    if (side && !dest.times && /\b(?:after|before|baad|pehle|pahle)\b/i.test(open)) {
+        besideId = side === 'after' ? to!.afterId : to!.beforeId;
+        dest.near = { side, name: (side === 'after' ? to!.after : to!.before)!.toLowerCase(), ...(besideId ? { id: besideId } : {}) };
+    } else if (own?.near && !dest.times) dest.near = own.near;
+    if (block && !dest.times && !dest.near && !lengthOnly) {
+        if (own?.shift !== undefined) dest.shift = own.shift;
+        else if (VAGUE.test(open) && /\b(?:earlier|sooner|later)\b/i.test(open)) dest.shift = /\blater\b/i.test(open) ? 30 : -30;
+        // Later on its own is for the search in carry-out.ts, which may take another day
+        else if (/\b(?:earlier|sooner)\b/i.test(open) && !/\bearlier (?:today|this|on)\b/i.test(open) && !dest.date && !dest.part) Object.assign(dest, { times: [hhmm(block.start_time)], bound: 'before', date: block.date });
+    }
+    const minutes = span ?? lengthFrom(open, to, block, dest.times?.[0] ?? null);
+    return {
+        destination: Object.keys(dest).length > 0 ? dest : null, minutes: minutes && minutes > 0 ? minutes : undefined,
+        goes: { date: dest.date, time: dest.times?.[0], part: dest.part, besideId },
+    };
+}
+
+// ── The verdict ─────────────────────────────────────────────────────────────
+
+const MANY = /\b(?:all|both|every\w*|each|rest|dono|sab|sabhi)\b/i;
+const KIND = { move: 'move', remove: 'cancel', done: 'done', swap: 'swap', replace: 'replace' } as const;
+
+export interface Said {
+    /** The newest message */
+    message: string;
+    /** That, with what it answers */
+    text: string;
+    /** The last two messages before it */
+    about: string;
+    /** "Should I skip gym?" "Better to rest." "Yes": the question, as an order */
+    agreed: string | null;
+}
+
+/**
+ * `again` asks the AI once more, told what does not fit. Null when it is not to be asked again.
+ */
+export async function judge(env: CoachEnv, reading: Reading, asked: Question[], said: Said, again: ((hint: string) => Promise<Reading | null>) | null): Promise<Outcome> {
+    const ctx = await env.context();
+    const { kind, say: plain } = reading;
+    const message = inFull(said.message), text = said.agreed ? inFull(said.agreed) : inFull(said.text);
+    const talk = kind === 'chat' || kind === 'question';
+    if (talk || kind === 'unclear') return talkBack(env, reading, asked);
+
+    const blocks = blocksIn(ctx);
+    const last = await lastReply(env);
+    const changed = last?.patch_applied?.undo_token && !last.patch_applied.undone ? last.patch_applied.changes || [] : [];
+    const corrects = CORRECTS.test(message);
+    const many = MANY.test(text);
+
+    // "My whole day got messed up, can you fix it": planning it again, not emptying it
+    const named = (w: Want) => names(w.block?.title || w.block?.context || w.title || '', text);
+    if (reading.wants.length > 0 && !reading.wants.some(named) && TO_REPAIR.test(text)) {
+        const replan = [{ op: 'replan_day' }];
+        return { content: describePlan(replan, ctx, env.today), mode: 'propose', options: [{ id: 'opt_1', title: 'Do it', impact: '', plan: true, recommended: true, ledger: { ops: replan } }], pending: { request: null, asked: [...asked, 'confirm'] } };
+    }
+    const requests: CoachRequest[] = [], notes: string[] = [], hints: string[] = [];
+    let unsure = asksAdvice(text), open: CoachRequest | null = null;
+    const several = reading.wants.length > 1;
+    const titleOf = (w: Want): string => w.block?.title || w.block?.context || w.title || '';
+    for (const want of reading.wants) {
+        const title = titleOf(want);
+        const own = partFor(text, title, reading.wants.filter(w => w !== want && titleOf(w) !== title).map(titleOf));
+        if (want.do === 'add') {
+            const request = asAddition(want, own, message, env, blocks, changed);
+            if (!request) { unsure = true; continue; }
+            if (request.kind === 'add') {
+                // "One hour is enough for gym", with Gym there already
+                const there = !asksForNew(text) && !request.destination?.times && blocks.find(b => b.date === (request.destination?.date ?? env.calendarDate)
+                    && b.status === 'planned' && !hasEnded(b, env) && toWords(b.title || b.context || '').join(' ') === toWords(request.title!).join(' '));
+                if (there) { notes.push(`${nameIs((there.title || there.context).trim())} already at ${timeAndDay(there.date, there.start_time, env.today)}.`); continue; }
+                if (!request.destination && !ASKS.add.test(own)) unsure = true;
+            }
+            requests.push(request);
+            continue;
+        }
+        if (want.missing || !want.block) {
+            notes.push(`I can't find ${want.missing ?? 'that'} on your calendar.`);
+            continue;
+        }
+        const { block } = want;
+        const { destination, minutes, goes } = want.do === 'move' ? held(want.to, block, own, env, corrects) : { destination: null, minutes: undefined, goes: {} };
+        const request: CoachRequest = {
+            kind: KIND[want.do], text: own, destination, minutes, ...(want.with ? { with_id: want.with.id } : {}), ...(want.title ? { title: want.title } : {}),
+            may_mean_new: want.do === 'move' && mayMeanNew(own, title),
+        };
+        const look: Look = { blocks, clock: env, kind: KIND[want.do], about: inFull(`${said.about}\n${text}`), recent: changed.flatMap(c => c.block_id ?? []) };
+        // "Remove reading today" "And tomorrow": the newest message says which one, the ones before only what
+        const verdict = isMeant(block, text.includes('\n') && namedIn(message, blocks).length === 0 ? message : own, goes, look);
+        const covered = !verdict.ok && many && verdict.candidates.length > 0 && verdict.candidates.every(c => reading.wants.some(w => w.do === want.do && w.block?.id === c.id));
+        // "Everything after 5 tomorrow": not one of them has a name here, so she says which ones she takes
+        const oneOfAll = !verdict.ok && many && several && verdict.candidates.length === 0;
+        if (oneOfAll) unsure = true;
+        if (verdict.ok || covered || oneOfAll) {
+            if (want.do === 'remove' && (!ASKS.remove.test(text) || isPart(own))) unsure = true;
+            if (want.do === 'done' && isPart(own)) unsure = true;
+            // "Gym was tough today"
+            if (want.do === 'move' && !destination && !minutes && !ASKS.move.test(text)) unsure = true;
+            // "Add another gym" is never about the one that is there
+            if (want.do === 'move' && asksForNew(own) && destination && names(title, own)) {
+                requests.push({ kind: 'add', text: own, title, destination, minutes: minutes ?? lengthOf(block.start_time, block.end_time), details: { block_type: block.block_type, goal_id: block.goal_id, pillar: block.pillar } });
+            } else requests.push({ ...request, block_id: block.id });
+            continue;
+        }
+        // "My friend comes around 8" asks for nothing
+        if (want.do !== 'swap' && want.do !== 'replace' && namedIn(own, [block]).length === 0 && !(want.do === 'done' ? /\b(?:done|did|finish\w*|complete\w*|tick\w*|mark\w*|ho gaya|kar liya)\b/i : ASKS[want.do]).test(own)) {
+            notes.push('Do you want me to change something, or were you just telling me?');
+            continue;
+        }
+        if (again && !verdict.unknown && verdict.candidates.length > 0 && !verdict.candidates.some(c => c.id === block.id)) {
+            hints.push(`${called(verdict.candidates, own)} That is ${orList(verdict.candidates.map(c => reading.shortFor(c.id)))}. ${reading.shortFor(block.id)} is ${title.trim()}, ${dayName(block.date, env.today)} ${hhmm(block.start_time)}.`);
+        }
+        // Nothing they wrote is about it, and something else is: the AI added that by itself
+        if (several && verdict.candidates.every(c => c.id === block.id)) continue;
+        if (verdict.candidates.length > 0) open ??= { ...request, candidates: verdict.candidates.slice(0, 5).map(c => c.id) };
+        else notes.push('Which one do you mean?');
+    }
+
+    if (hints.length > 0 && again) {
+        const second = await again(`Your first answer had the wrong block. ${hints.join(' ')} Answer again.`);
+        if (second) return judge(env, second, asked, said, null);
+    }
+
+    // "I bought the milk": done, not taken off
+    const ops = reading.ops.map(op => (typeOf(op) === 'delete_todo' && !ASKS.remove.test(text) && names(op.title || '', text)
+        ? { op: 'update_todo', todo_id: op.todo_id, title: op.title, fields: { is_completed: true } } : op));
+    // Hours nobody named are made up, and would block out every week
+    const madeUp = ops.find(op => typeOf(op) === 'create_anchor' && !/\d|\bnoon\b/.test(`${text}\n${said.about}`));
+    if (madeUp) return say(`From when to when is ${madeUp.title}, and on which days? Then I'll keep that time free every week.`, 'ask');
+    if (ops.length > 0 && unaskedFor(ops, text, ctx)) unsure = true;
+
+    // One that is not clear is asked about, after the others are done
+    if (open) requests.push(open);
+    if (requests.length === 0 && ops.length === 0) {
+        if (notes.length > 0) {
+            const all = [...new Set(notes)].join(' ');
+            return say(all.replace(/calendar\.$/, "calendar, so I haven't changed anything. What is it called?"), /already at/.test(all) ? 'acknowledge' : 'ask');
+        }
+        if (reading.dropped > 0) return say("I can't find that on your calendar or your list, so I haven't changed anything. What is it called?", 'ask');
+        return talkBack(env, reading, asked);
+    }
+
+    const right = corrects ? await putBackWrongOne(env, requests.flatMap(r => [r.block_id, ...(r.candidates || [])]).filter((id): id is string => !!id)) : (o: Outcome) => o;
+    if (requests.length === 0) {
+        const replan = ops.map(typeOf).find(t => t.startsWith('replan_'));
+        if (!unsure) return act(env, ops, { wording: replan ? `Done. I've redone ${replan === 'replan_week' ? 'your week' : 'the rest of today'}.` : plain });
+    }
+    const outcome = right(await carryOut(env, requests, asked, { more: ops, check: unsure ? all => describePlan(all, ctx, env.today) : undefined }));
+    return notes.length > 0 ? { ...outcome, content: `${outcome.content} ${[...new Set(notes)].join(' ')}` } : outcome;
+}
+
+const orList = (list: string[]) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} or ${list.at(-1)}`);
+/** They wrote "studying". */
+function called(candidates: any[], text: string): string {
+    const word = toWords(text).find(w => w.length > 2 && candidates.some(c => names(c.title || c.context || '', w)));
+    return word ? `They wrote "${word}".` : 'They mean another one.';
+}
+
+/** A new block, or the one she just added when they put it right: "no i meant saturday". */
+function asAddition(want: Want, text: string, message: string, env: CoachEnv, blocks: any[], changed: Array<{ block_id?: string; title: string; kind: string }>): CoachRequest | null {
+    const title = want.title!;
+    const just = changed.find(c => c.kind === 'added' && c.block_id && c.title.toLowerCase() === title.toLowerCase());
+    const block = just && blocks.find(b => b.id === just.block_id);
+    if (block && !asksForNew(message) && (CORRECTS.test(message) || (!names(title, message) && !/\b(?:and|too|also|as well|again|both|plus|twice|more)\b/i.test(message)))) {
+        const { destination, minutes } = held(want.to, block, message, env);
+        return { kind: 'move', text: message, block_id: block.id, destination, minutes, may_mean_new: false };
+    }
+    const { destination, minutes } = held(want.to, null, text, env);
+    return {
+        kind: 'add', text, title, destination, minutes, leftToDonna: true,
+        ...(want.goal ? { details: { block_type: 'goal', goal_id: want.goal.id, pillar: want.goal.category || want.goal.pillar } } : {}),
+    };
+}
+
+/** Nothing on the calendar changes. */
+async function talkBack(env: CoachEnv, { kind, say: plain, ops: all, wants }: Reading, asked: Question[]): Promise<Outcome> {
+    const talk = kind !== 'change' && kind !== 'unclear';
+    const ops = talk ? all.filter(fitsTalk) : [];
+    if (ops.length > 0) {
+        const outcome = await act(env, ops, { wording: plain });
         return outcome.mode === 'executed' && plain ? { ...outcome, content: plain } : outcome;
     }
-    if (ops.length > 0) {
-        const outcome = await weighAndAct(env, ops, plain, asked, said, about, ctx);
-        return reading.dropped > 0 && outcome.mode === 'executed' ? { ...outcome, content: `${outcome.content} ${NOT_FOUND}` } : outcome;
-    }
-    if (options.length === 1) return weighAndAct(env, options[0].ledger.ops, plain, asked, said, about, ctx, options[0]);
-
-    if (options.length > 1) {
-        const usable = await withLocked(env, await onlyFree(env, options));
-        if (usable.length === 0) {
-            // Every time she had is taken: look for others, or say so
-            const request = asRequest(options[0].ledger.ops[0], said);
-            return request ? advance(env, { ...request, destination: null }, asked) : say("Those times are all taken, so I've left everything as it is.");
-        }
-        const next = decideNextStep({
-            target: 'clear', destination: 'given', slot: 'free', unasked: false, destructive: false, modelAsks: true,
-        }, asked);
-        if (next.step === 'ask') {
-            return {
-                content: plain || 'Which works?', mode: 'propose', options: usable.map((o, i) => tidy(o, i, ctx, said)),
-                pending: { request: null, asked: [...asked, 'open'] },
-            };
-        }
-        const safe = usable.find(o => !weigh(o.ledger.ops, said, ctx, about).unasked);
-        return safe ? act(env, safe.ledger.ops, plain) : say("I'd have to change something you didn't mention, so I've left it.");
-    }
-
-    // It knew what to do, but to something that does not exist
-    if (kind === 'change' && reading.dropped > 0 && !plain.endsWith('?')) {
-        return say("I can't find that on your calendar or your list, so I haven't changed anything. What is it called?", 'ask');
-    }
     if (!plain) return say("I didn't get that. Can you say it another way?", 'ask');
-    if (plain.endsWith('?') && !talk) {
-        const next = decideNextStep({
-            target: 'clear', destination: 'given', slot: 'not_needed', unasked: false, destructive: false, modelAsks: true,
-        }, asked);
-        if (next.step !== 'ask') return null;
-        return { content: plain, mode: 'ask', pending: { request: null, asked: [...asked, 'open'] } };
-    }
-    if (kind !== 'question' && CLAIMS_DONE.test(plain)) {
+    if (kind !== 'question' && (CLAIMS_DONE.test(plain) || (talk && wants.length > 0 && /\bI(?:'ll|’ll| will)\b/i.test(plain)))) {
         console.warn('[Coach] The model claimed a change it did not make');
         return say("I haven't changed anything yet. Tell me what to move and when, and I'll do it.");
     }
+    if (plain.endsWith('?') && !talk) {
+        const next = decideNextStep({ target: 'clear', destination: 'given', slot: 'not_needed', unasked: false, destructive: false, modelAsks: true }, asked);
+        if (next.step !== 'ask') return say("I can't tell what you want changed, so I've left everything as it is.");
+        return { content: plain, mode: 'ask', pending: { request: null, asked: [...asked, 'open'] } };
+    }
     return say(plain, plain.endsWith('?') ? 'ask' : 'acknowledge');
-}
-
-/** One block that can be undone, not locked, and no doubt about which. */
-async function isOneFreeBlock(env: CoachEnv, op: any, asked: string, ctx: CoachContext): Promise<boolean> {
-    if (!['delete_block', 'move_block'].includes(typeOf(op))) return false;
-    const clock = { calendarDate: env.calendarDate, time: env.time };
-    const ahead = blocksIn(ctx).filter(b => b.status === 'planned' && !hasEnded(b, clock));
-    const block = ahead.find(b => b.id === blockOf(op));
-    if (!block || isImmutableTarget(block)) return false;
-    // "gym" without a day is today's, or the only one there is
-    const same = ahead.filter(b => names(b.title || b.context || '', asked));
-    const onDay = same.filter(b => b.date === block.date);
-    if (onDay.length !== 1 || onDay[0].id !== block.id) return false;
-    if (daysNamed(asked, env.today).length === 0 && block.date !== env.today && same.length > 1) return false;
-    const { data, error } = await env.supabase.from('schedule_blocks').select('id, is_locked').eq('user_id', env.userId).eq('id', block.id).maybeSingle();
-    return !error && !!data && !data.is_locked;
-}
-
-const ABOUT_LENGTH = /\b(?:short\w*|long\w*|less|more|only|just|till?|until|ends?|finish\w*|extend\w*|cut|trim|reduce|half|from|\d+(?:\.\d+)?\s*(?:m|mins?|minutes?|h|hrs?|hours?))\b|\d\s*(?:-|–|to)\s*\d/i;
-/** The time in these may be that of something else: "i have a meeting at 6, put study before it" */
-const OTHER_TIME = /\b(?:before|after|by|till?|until|so|because|cause|since|then|when|while|have|got|but)\b|\d\s*(?:-|–|to)\s*\d/i;
-/** "actually no, tomorrow", "i meant saturday": only counts as one when they also say the new day or time. */
-const TAKES_BACK = /^\W*(?:(?:actually|oh|oops|ah|hm+)\W+)*(?:no|nope|wait|sorry)\b|\bi meant?\b/i;
-const ONE_MORE = /\b(?:and|too|also|as well|again|both|plus|twice|more)\b/i;
-const CORRECTS = /\b(?:i meant?|no|not|wait|sorry|instead|rather)\b/i;
-
-/**
- * What the user wrote counts for more than what the model made of it, and what they did not
- * say stays as it is: the one day they named, the time, how long a block is.
- */
-function asSaid(raw: any, said: string, alone: boolean, env: CoachEnv, ctx: CoachContext): any {
-    const newest = said.split('\n').at(-1)!;
-    let op = raw;
-    // "i called the dentist": it is done, and nobody asked to throw it away
-    if (typeOf(op) === 'delete_todo' && !ASKS.remove.test(said) && names(op.title || '', said)) {
-        return { op: 'update_todo', todo_id: op.todo_id, title: op.title, fields: { is_completed: true } };
-    }
-    const justDone = (title?: string | null) => !!title && !!ctx.changes_today?.at(-1)?.startsWith(`${title}: `);
-    // "no i meant saturday" about what was just added moves it, and does not add another
-    // So does only a time: "i need to study chemistry", "today, after dinner"
-    if (typeOf(op) === 'create_block' && alone && !asksForNew(newest)
-        && (CORRECTS.test(newest) || (!names(op.payload.title, newest) && !ONE_MORE.test(newest)))) {
-        const same = blocksIn(ctx).filter(b => (b.title || '').toLowerCase() === op.payload.title.toLowerCase());
-        if (same.length === 1 && justDone(same[0].title)) {
-            const { date, start_time, end_time } = op.payload;
-            op = { op: 'move_event', corrects: true, event_id: same[0].id, title: same[0].title, date, to_start: start_time, to_end: end_time };
-        }
-    }
-    const type = typeOf(op);
-    const block = type === 'move_block' ? blocksIn(ctx).find(b => b.id === blockOf(op)) : null;
-    if (block && alone && TAKES_BACK.test(newest) && justDone(block.title)
-        && (daysNamed(newest, env.today).includes(op.date) || findTimes(newest).some(t => t.readings.includes(hhmm(op.to_start))))) op = { ...op, corrects: true };
-    if (!(type === 'create_block' && op.payload) && !(block && op.to_start)) return op;
-
-    const now = block ? { date: op.date, start: op.to_start, end: op.to_end } : { date: op.payload.date, start: op.payload.start_time, end: op.payload.end_time };
-    let { date, start } = now;
-    let minutes = lengthOf(now.start, now.end);
-    if (block && !ABOUT_LENGTH.test(said)) minutes = lengthOf(block.start_time, block.end_time);
-    // "a bit earlier" is half an hour, or the nearest that is free
-    const bit = block && date === block.date && !/\d/.test(said) && newest.match(/\b(?:a (?:little )?bit|a little|slightly)\b.*\b(earlier|sooner|later)\b/i)?.[1].toLowerCase();
-    if (bit) start = toHHMM(Math.max(0, minutesOf(block!.start_time) + (bit === 'later' ? 30 : -30)));
-    if (alone) {
-        const days = [...new Set(daysNamed(newest, env.today))];
-        if (days.length === 1 && days[0] !== block?.date && days[0] >= env.today) [date] = days;
-        const place = parseDestination(newest, env, !block);
-        if (place?.times && place.bound === 'at' && findTimes(newest).length === 1 && !OTHER_TIME.test(newest) && !place.times.includes(hhmm(start))) {
-            const off = (t: string) => Math.abs(minutesOf(t) - minutesOf(start));
-            [start] = [...place.times].sort((a, b) => off(a) - off(b));
-        }
-        // Only another day: the time stays
-        const all = parseDestination(said, env, true);
-        if (block && date !== block.date && all?.date && !all.times && !all.part && !all.near && all.shift === undefined) start = hhmm(block.start_time);
-    }
-    if (date === now.date && start === now.start && minutes === lengthOf(now.start, now.end)) return op;
-    const end = toHHMM(Math.min(minutesOf(start) + minutes, 1439));
-    return block ? { ...op, date, to_start: start, to_end: end } : { ...op, payload: { ...op.payload, date, start_time: start, end_time: end } };
-}
-
-/** "Add" and "another" never move what is there, also when the model thinks so. */
-function asNew(ops: any[], said: string, ctx: CoachContext): any[] {
-    if (!asksForNew(said)) return ops;
-    return ops.map(op => {
-        const block = ['move_block', 'update_block'].includes(typeOf(op)) && blocksIn(ctx).find(b => b.id === blockOf(op));
-        const to = newTimes(op);
-        const date = to.date || (block && block.date);
-        // The same start is a change of its length: "add 30 min to gym"
-        // A block nobody mentioned is not wanted twice: moving that one has to be asked
-        if (!block || !names(block.title || block.context || '', said) || !to.start || !to.end || (date === block.date && hhmm(to.start) === hhmm(block.start_time))) return op;
-        return { type: 'create_block', data: alike(block, { date, start: to.start, end: to.end }) };
-    });
-}
-
-async function weighAndAct(
-    env: CoachEnv, ops: any[], plain: string, asked: Question[], said: string, about: string, ctx: CoachContext, option?: ProposedOption
-): Promise<Outcome> {
-    const { unasked: beyond, destructive } = weigh(ops, said, ctx, about);
-    const request = ops.length === 1 ? asRequest(ops[0], said) : null;
-    // One move or addition finds a free place by itself. Anything else would push what is in the way.
-    const locked = request && !beyond ? [] : (await lockedBy(env.userId, { operations: ops }, env.supabase)).pushed;
-    const held = locked.map(b => b.title);
-    const pushed = beyond || request ? [] : (await inTheWay(env, ops, ctx)).filter(title => !held.includes(title));
-    // Only something locked is in the way, or it cannot make way: `act` asks about that, or says so
-    if (locked.length > 0 && ((!beyond && pushed.length === 0) || locked.some(b => !b.to))) return act(env, ops, plain);
-    const unasked = beyond || pushed.length > 0;
-    if (!unasked) {
-        // One block going somewhere: the same path as a request read without the model, so it lands on free time
-        if (request) {
-            const chosen = request.kind !== 'move' || saysWhen(ops[0], said, env, ctx) || leavesItToDonna(said);
-            // The time is the model's own idea: the user has not said when
-            const title = request.kind === 'move' && blocksIn(ctx).find(b => b.id === request.block_id);
-            const own = request.kind === 'add' ? parseDestination(said, env, true) : null;
-            const guessed = request.kind === 'add' && !own?.times;
-            // "after dinner", "in the evening": the code finds the free time there
-            const near = own?.near && blocksIn(ctx).some(b => b.date === request.destination?.date && names(b.title || '', own.near!.name));
-            const place = guessed && (near || own?.part) ? { ...own, date: request.destination?.date } : request.destination;
-            const known = { ...request, destination: place, ...(guessed ? { guessed } : {}), may_mean_new: !!title && mayMeanNew(said, title.title || title.context || '') };
-            return advance(env, chosen ? known : { ...known, destination: null }, asked);
-        }
-        const replan = ops.map(typeOf).find(t => t.startsWith('replan_'));
-        return act(env, ops, replan ? `Done. I've redone ${replan === 'replan_week' ? 'your week' : 'the rest of today'}.` : plain);
-    }
-    const next = decideNextStep({ target: 'clear', destination: 'given', slot: 'free', unasked, destructive }, asked);
-    if (next.step === 'ask') {
-        return {
-            content: describePlan(ops, ctx, env.today, pushed, locked), mode: 'propose',
-            options: [{ ...(option || {}), id: 'opt_1', title: 'Do it', impact: '', plan: true, recommended: true, ledger: { ops, ...(locked.length > 0 ? { may_move: locked.map(b => b.id) } : {}) } }],
-            pending: { request: null, asked: [...asked, next.question] },
-        };
-    }
-    return say(`${describePlan(ops, ctx, env.today).replace(/\. Should I\?$/, '')}, but you didn't ask for that, so I've left it.`);
-}
-
-/** Did the user say where it should go? The day or time the block has now is not an answer to that. */
-function saysWhen(op: any, said: string, env: CoachEnv, ctx: CoachContext): boolean {
-    if (parseDestination(said, env)) return true;
-    const block = blocksIn(ctx).find(b => b.id === blockOf(op));
-    const to = newTimes(op);
-    // Only its length changes
-    if (block && (to.date || block.date) === block.date && hhmm(to.start) === hhmm(block.start_time)) return true;
-    // "cancel gym today and do it tomorrow" names two days
-    if (to.date && to.date !== block?.date && daysNamed(said, env.today).includes(to.date)) return true;
-    // "a bit earlier": how much is left to her
-    const by = block && (to.date || block.date) === block.date ? minutesOf(to.start) - minutesOf(block.start_time) : 0;
-    if ((by < 0 && /\b(?:earlier|sooner)\b/i.test(said)) || (by > 0 && /\blater\b/i.test(said))) return true;
-    const loose = parseDestination(said, env, true);
-    if (!loose) return false;
-    return !!(loose.part || loose.near || loose.shift !== undefined)
-        || (!!loose.times && !loose.times.includes(hhmm(block?.start_time || '')))
-        || (!!loose.date && loose.date !== block?.date);
-}
-
-/** The titles of blocks these operations would land on, which are not part of them. */
-async function inTheWay(env: CoachEnv, ops: any[], ctx: CoachContext): Promise<string[]> {
-    const blocks = new Map(blocksIn(ctx).map(b => [b.id, b]));
-    const own = ops.map(blockOf).filter(Boolean) as string[];
-    const targets = ops.flatMap(op => {
-        const type = typeOf(op);
-        const block = blocks.get(blockOf(op)!);
-        const data = op.data || op.payload || op.event || {};
-        const to = type === 'create_block' ? { date: data.date, start: data.start_time, end: data.end_time } : newTimes(op);
-        if (!['create_block', 'move_block', 'update_block'].includes(type) || !(to.date || to.start || to.end)) return [];
-        const date = to.date || block?.date, start = to.start || block?.start_time, end = to.end || block?.end_time;
-        return date && start && end ? [{ date, start: minutesOf(start), end: minutesOf(end) }] : [];
-    });
-    if (targets.length === 0) return [];
-    const calendar = await loadCalendarDays(env.supabase, env.userId, [...new Set(targets.map(t => t.date))]);
-    const titles = targets.flatMap(t => {
-        const block = t.end > t.start && whatIsAt(calendar, t.date, t.start, t.end, own);
-        return block ? [block.title || 'something else'] : [];
-    });
-    return [...new Set(titles)];
-}
-
-/** How long that is. An end in the night means until midnight: a block ends on the day it starts. */
-function minutesTo(start: string, end: string): number {
-    const from = minutesOf(start), to = minutesOf(end);
-    return to > from ? to - from : endsInTheNight(from, to) ? 1440 - from : 0;
-}
-
-/** A single move or addition with a time, in the engine's terms. */
-function asRequest(op: any, text: string): CoachRequest | null {
-    const type = typeOf(op);
-    if (type === 'move_block') {
-        const { date, start, end } = newTimes(op);
-        if (!blockOf(op) || !start || !end) return null;
-        return {
-            kind: 'move', text: '', block_id: blockOf(op), destination: { date, times: [hhmm(start)], bound: 'at' },
-            minutes: minutesTo(start, end) || undefined,
-        };
-    }
-    if (type === 'create_block') {
-        const data = op.data || op.payload || op.event || {};
-        if (!data.title || !data.date || !data.start_time) return null;
-        const { title, date, start_time, end_time, ...details } = data;
-        const minutes = end_time ? minutesTo(start_time, end_time) : 0;
-        return {
-            kind: 'add', text, title, details, minutes: minutes > 0 ? minutes : undefined,
-            destination: { date, times: [hhmm(start_time)], bound: 'at' },
-        };
-    }
-    return null;
-}
-
-/** Options that only move or add one block must land on free time. One that does not gets the nearest that is. */
-async function onlyFree(env: CoachEnv, options: ProposedOption[]): Promise<ProposedOption[]> {
-    const single = (o: ProposedOption) => (o.ledger.ops.length === 1 ? targetsOf(o)[0] : undefined);
-    const dates = [...new Set(options.map(o => single(o)?.date).filter(Boolean))] as string[];
-    if (dates.length === 0) return options;
-    const calendar = await loadCalendarDays(env.supabase, env.userId, dates);
-    return options.flatMap(option => {
-        const target = single(option);
-        if (!target) return [option];
-        const start = minutesOf(target.start);
-        const minutes = minutesOf(target.end) - start;
-        const past = target.date < env.calendarDate ? 1441 : target.date === env.calendarDate ? minutesOf(env.time) : 0;
-        const own = target.id ? [target.id] : [];
-        if (minutes <= 0) return [];
-        if (start >= past && !whatIsAt(calendar, target.date, start, start + minutes, own)) return [option];
-        const free = nearestFree(calendar, target.date, minutes, start, { ignore: own, notBefore: past });
-        if (free === null) return [];
-        const [op] = option.ledger.ops as any[];
-        const times = { from: toHHMM(free), to: toHHMM(Math.min(free + minutes, 1439)) };
-        const data = op.data || op.payload || op.event;
-        const moved = typeOf(op) === 'move_block'
-            ? { type: 'move_block', block_id: blockOf(op), title: op.title, new_date: target.date, new_start: times.from, new_end: times.to }
-            : { type: 'create_block', data: { ...data, start_time: times.from, end_time: times.to } };
-        return [{ ...option, ledger: { ...option.ledger, ops: [moved as any] } }];
-    });
-}
-
-/** An option of several steps may push something locked. Its row says so, and picking it is the yes to that. */
-async function withLocked(env: CoachEnv, options: ProposedOption[]): Promise<ProposedOption[]> {
-    const looked = await Promise.all(options.map(async option => {
-        if (option.ledger.ops.length < 2) return option;
-        const { pushed } = await lockedBy(env.userId, { operations: option.ledger.ops }, env.supabase);
-        if (pushed.length === 0) return option;
-        if (pushed.some(b => !b.to)) return null;
-        return {
-            ...option, description: `Moves ${listNames(pushed.map(b => `${b.title} (locked) to ${hhmm(b.to!)}`))}`,
-            ledger: { ...option.ledger, may_move: pushed.map(b => b.id) },
-        };
-    }));
-    return looked.filter((o): o is ProposedOption => !!o);
-}
-
-/** The row says when, or what; the second line says what it costs. */
-function tidy(option: ProposedOption, i: number, ctx: CoachContext, said: string): ProposedOption {
-    const blocks = blocksIn(ctx);
-    const removed = (option.ledger.ops as any[]).filter(op => typeOf(op) === 'delete_block')
-        .map(op => blocks.find(b => b.id === blockOf(op))?.title || op.title).filter(Boolean);
-    const { unasked } = weigh(option.ledger.ops, said, ctx);
-    return {
-        ...option, id: `opt_${i + 1}`,
-        ...(removed.length && unasked ? { replaces: listNames(removed), description: `Replaces ${listNames(removed)}` } : {}),
-    };
 }

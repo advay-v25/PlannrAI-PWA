@@ -5,6 +5,7 @@
  * The fake has no row-level security, so a delete without `user_id` shows up as someone
  * else's missing row.
  */
+import { askedFor } from '@/test-utils/asked';
 import { fakeSupabase } from '@/test-utils/fake-supabase';
 import { columnsByTable } from '@/test-utils/schema';
 
@@ -243,7 +244,7 @@ describe('todos', () => {
 describe('coach/apply and coach/undo', () => {
     const offer = (...ops: any[]) => supabase.tables.coach_messages.push({
         id: 'm1', user_id: 'u1', conversation_id: 'c1', role: 'assistant', content: 'Which?', mode: 'propose', selected_option_id: null,
-        created_at: new Date().toISOString(), options: [{ id: 'opt_1', title: 'Do it', ledger: { ops } }],
+        created_at: new Date().toISOString(), options: [{ id: 'opt_1', title: 'Do it', ledger: { ops, asked: askedFor(...ops) } }],
     });
     const tap = async () => (await call(applyOption, { message_id: 'm1', option_id: 'opt_1' })).json();
     it('removes only the block that was offered, and undo brings it back', async () => {

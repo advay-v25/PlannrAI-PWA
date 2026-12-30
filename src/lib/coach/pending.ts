@@ -5,21 +5,23 @@ import type { Question } from './next-step';
 
 /** One thing the user wants, as far as it has been worked out. */
 export interface CoachRequest {
-    kind: 'move' | 'cancel' | 'done' | 'add' | 'replace';
+    kind: 'move' | 'cancel' | 'done' | 'add' | 'replace' | 'swap';
     /** What they wrote. Later answers do not change it. */
     text: string;
     /** The block it is about, once known. */
     block_id?: string;
     /** The blocks it could be about, when Donna had to ask. */
     candidates?: string[];
+    /** The other one, for a swap or when one takes the place of another. */
+    with_id?: string;
+    /** Where it must not go: what was offered before, for "another time". */
+    not?: Array<{ date: string; start: number; end: number }>;
     /** What to add, or what to put in place of the block being replaced. */
     title?: string;
     destination?: Destination | null;
     /** "you pick" */
     leftToDonna?: boolean;
     minutes?: number;
-    /** The time is Donna's idea, so when it is taken the nearest one is as good. */
-    guessed?: boolean;
     /** The words that asked for a move could also mean a new block. Only set when `text` does not have them. */
     may_mean_new?: boolean;
     /** Anything else a new block should carry (goal, checklist). */

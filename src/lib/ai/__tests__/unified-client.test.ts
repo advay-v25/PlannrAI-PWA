@@ -1,13 +1,13 @@
 /** Prompt 98: the way through the list of AI services, with made-up answers. */
 import { readdirSync, readFileSync, statSync } from 'fs';
 import { join } from 'path';
-import { callAI, getCircuitStates, resetCircuits } from '../unified-client';
+import { callAI, getCircuitStates, lastTries, resetCircuits } from '../unified-client';
 import { modelsFor } from '../models';
 import list from '../models.json';
 
 const KEYS = Object.values(list.services).flatMap(s => s.keys);
 const before = { ...process.env };
-const [FIRST, SECOND, THIRD] = modelsFor('coach').map(m => m.name);
+const [FIRST, SECOND] = modelsFor('read').map(m => m.name);
 
 type Reply = { status?: number; content?: string | null; finish?: string; headers?: Record<string, string>; body?: string; ms?: number; error?: boolean };
 let asked: Array<{ url: string; model: string; key: string; body: any; stopped: boolean }>;
@@ -16,7 +16,7 @@ const good: Reply = { content: '{"ok":true}' };
 const say = (over: Record<string, Reply | Reply[]>) => { replies = over; };
 const names = () => asked.map(a => a.model);
 const why = (r: any) => r.attempts.map((a: any) => a.why);
-const ask = (over: any = {}) => callAI({ purpose: 'coach', prompt: 'answer in json', requireJSON: true, ...over });
+const ask = (over: any = {}) => callAI({ purpose: 'read', prompt: 'answer in json', requireJSON: true, ...over });
 
 beforeEach(() => {
     jest.useFakeTimers({ now: new Date('2026-12-30T12:00:00Z') });
@@ -94,24 +94,28 @@ describe('the next one is asked', () => {
         for (const m of Object.values(list.models)) replies[m.name] = { status: 500, body: 'secret detail' };
         const r = await run(ask());
         expect(r).toMatchObject({ success: false, error: 'No AI answered' });
-        expect(r.attempts).toHaveLength(modelsFor('coach').length);
+        expect(r.attempts).toHaveLength(modelsFor('read').length);
     });
 });
 
 describe('what cannot work is skipped', () => {
     it('a request that is larger than the model takes, without a call', async () => {
-        say({ [FIRST]: { status: 503 }, [SECOND]: { status: 503 } });
+        const small = modelsFor('read').filter(m => m.service === 'groq');
+        // Everybody before the last small one is busy, so all of them get their turn
+        const until = modelsFor('read').indexOf(small.at(-1)!);
+        say(Object.fromEntries(modelsFor('read').slice(0, until).map(m => [m.name, { status: 503 }])));
         const r = await run(ask({ systemPrompt: 'x'.repeat(42_000) }));
         expect(r.success).toBe(true);
         expect(asked.every(a => !a.url.includes('groq'))).toBe(true);
-        expect(why(r).filter((w: string) => w === 'too large')).toHaveLength(2);
+        expect(why(r).filter((w: string) => w === 'too large')).toHaveLength(small.length);
     });
 
     it('a service without a key', async () => {
-        delete process.env.GEMINI_API_KEY;
+        const [first] = modelsFor('read');
+        for (const key of list.services[first.service].keys) delete process.env[key];
         const r = await run(ask());
-        expect(why(r)).toEqual(['no key', 'no key', 'ok']);
-        expect(names()).toEqual([THIRD]);
+        expect(why(r)[0]).toBe('no key');
+        expect(names()).toEqual([modelsFor('read').find(m => m.service !== first.service)!.name]);
     });
 
     it.each([401, 402, 404, 410])('after %d for half an hour', async status => {
@@ -153,11 +157,13 @@ describe('what cannot work is skipped', () => {
     });
 
     it('only that model: the other one of the same service is still asked', async () => {
-        say({ [FIRST]: { status: 404 } });
-        const [first, second] = modelsFor('coach');
-        expect(first.service).toBe(second.service);
+        const all = modelsFor('read');
+        const [one, other] = all.filter(m => m.service === 'gemini');
+        say(Object.fromEntries(all.filter(m => m !== other).map(m => [m.name, { status: 404 }])));
         await run(ask());
-        expect((await run(ask())).model).toBe(SECOND);
+        asked = [];
+        expect((await run(ask())).model).toBe(other.name);
+        expect(names()).not.toContain(one.name);
     });
 
     it('only that key: with another key the same model is asked', async () => {
@@ -181,7 +187,7 @@ describe('what cannot work is skipped', () => {
 });
 
 describe('time', () => {
-    const OTHER = modelsFor('coach').find(m => m.service !== modelsFor('coach')[0].service)!.name;
+    const OTHER = modelsFor('read').find(m => m.service !== modelsFor('read')[0].service)!.name;
 
     it('one that was overtaken three times is left out for a minute', async () => {
         say({ [FIRST]: { ...good, ms: 60_000 } });
@@ -248,7 +254,8 @@ describe('what is sent', () => {
     });
 
     it('another model by a variable', async () => {
-        process.env[list.models.geminiLiteOlder.env] = 'a-newer-one';
+        const [first] = Object.values(list.models).filter(m => m.name === FIRST);
+        process.env[first.env] = 'a-newer-one';
         await run(ask());
         expect(names()).toEqual(['a-newer-one']);
     });
@@ -262,12 +269,17 @@ it('writes one line to the log, without what the user or the service said', asyn
     expect(lines[0]).toContain('too many calls (429)');
     expect(lines[0]).toContain('12 tokens');
     expect(lines[0]).not.toMatch(/secret|org_123|made-up/);
+    // The last 20 tries, for /api/ai/health
+    expect(lastTries()).toMatchObject([{ why: 'ok', model: SECOND, purpose: 'read' }, { why: 'too many calls', status: 429, model: FIRST }]);
+    expect(JSON.stringify(lastTries())).not.toMatch(/secret|org_123|made-up/);
+    for (let i = 0; i < 25; i++) await run(ask());
+    expect(lastTries()).toHaveLength(20);
 });
 
 it('what nobody waits for never asks the first ones of the coach', () => {
-    const coach = [...modelsFor('coach').slice(0, 4), ...modelsFor('quick').slice(0, 4)].map(m => m.name);
+    const coach = [...modelsFor('read').slice(0, 4), ...modelsFor('quick').slice(0, 4)].map(m => m.name);
     for (const m of modelsFor('background')) expect(coach).not.toContain(m.name);
-    expect(modelsFor('work')[0].name).not.toBe(modelsFor('coach')[0].name);
+    expect(modelsFor('work')[0].name).not.toBe(modelsFor('read')[0].name);
 });
 
 it('no name of a model anywhere else in src', () => {

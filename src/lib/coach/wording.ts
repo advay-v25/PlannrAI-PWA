@@ -81,7 +81,7 @@ export function shortenedNote(block: { start_time: string; end_time: string }, s
 export const moveLine = (
     block: { title?: string | null; context?: string | null; start_time: string; end_time: string },
     date: string, start: string, end: string, today: string
-) => `${block.title || block.context}: ${dayName(date, today)} at ${hhmm(start)}${shortenedNote(block, start, end)}`;
+) => `${(block.title || block.context || 'A block').trim()}: ${dayName(date, today)} at ${hhmm(start)}${shortenedNote(block, start, end)}`;
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -101,13 +101,10 @@ export const nameIs = (title: string) => (/s$/i.test(title) ? `${title} is` : `$
 export const listNames = (names: string[]) =>
     names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
-/** "from 14:00 to 18:30 today", "from today 17:00 to Fri 1 Jan, 09:00" */
-function fromTo(from: BlockTime, to: BlockTime, today: string): string {
-    if (from.date === to.date) return `from ${hhmm(from.start)} to ${timeAndDay(to.date, to.start, today)}`;
-    return `from ${dayName(from.date, today)} ${hhmm(from.start)} to ${dayName(to.date, today)}, ${hhmm(to.start)}`;
-}
+/** "Gym to 18:30", "Studying to 16:00 tomorrow". Today is only said when it was on another day. */
+const movedTo = ({ title, from, to }: ChangeRecord, today: string) =>
+    `${title} to ${to!.date === today && (!from || from.date === today) ? hhmm(to!.start) : timeAndDay(to!.date, to!.start, today)}`;
 
-/** "Done. I moved Gym from 14:00 to 18:30 today." */
 export function othersDone(ops: any[], goals: Array<{ id: string; title: string }>): string[] {
     const goal = (op: any) => goals.find(g => g.id === op.goal_id)?.title;
     const said = (op: any, verb: string) => `${verb} your ${goal(op) ? `${goal(op)} ` : ''}goal`;
@@ -125,7 +122,9 @@ export function othersDone(ops: any[], goals: Array<{ id: string; title: string 
     }))];
 }
 
-export function describeApplied(changes: ChangeRecord[], today: string): string {
+/** "Moved Gym to 18:30." */
+export function describeApplied(all: ChangeRecord[], today: string): string {
+    const changes = all.map(c => ({ ...c, title: c.title.trim() }));
     const moved = changes.filter(c => c.kind === 'moved' && c.to);
     const added = changes.filter(c => c.kind === 'added' && c.to);
     const removed = changes.filter(c => c.kind === 'removed');
@@ -138,11 +137,12 @@ export function describeApplied(changes: ChangeRecord[], today: string): string 
         if (stayed && length > before && !removed.length) {
             return `Done. ${title} now runs from ${hhmm(to!.start)} to ${hhmm(to!.end)}${dayName(to!.date, today) === 'today' ? '' : ` ${/^[A-Z]/.test(dayName(to!.date, today)) ? 'on ' : ''}${dayName(to!.date, today)}`}.`;
         }
-        return (stayed ? `Done. ${nameIs(title)} at ${timeAndDay(to!.date, to!.start, today)}` : `Done. I moved ${title} ${fromTo(from, to!, today)}`)
+        return (stayed ? `Done. ${nameIs(title)} at ${timeAndDay(to!.date, to!.start, today)}` : `Moved ${movedTo(moved[0], today)}`)
             + (length < before ? `, ${length} min instead of ${before}` : '')
             + (removed.length ? `, and ${removed[0].title} is off` : '')
             + '.';
     }
+    if (moved.length > 1 && moved.length === changes.length) return `Moved ${listNames(moved.map(c => movedTo(c, today)))}.`;
     if (moved.length === 1 && added.length === 1 && changes.length === 2 && moved[0].title === added[0].title) {
         return `Done. ${nameIs(moved[0].title)} at ${timeAndDay(moved[0].to!.date, moved[0].to!.start, today)}, and there's a second one at ${timeAndDay(added[0].to!.date, added[0].to!.start, today)}.`;
     }
@@ -166,7 +166,7 @@ export function describeApplied(changes: ChangeRecord[], today: string): string 
         named('listed').length && `added ${listNames(named('listed'))} to your list`,
         named('ticked').length && `ticked off ${listNames(named('ticked'))}`,
         named('unlisted').length && `took ${listNames(named('unlisted'))} off your list`,
-        moved.length && `moved ${listNames(moved.map(c => c.title))}`,
+        moved.length && `moved ${listNames(moved.map(c => movedTo(c, today)))}`,
         added.length && `added ${listNames(added.map(c => c.title))}`,
         removed.length && `took ${listNames(removed.map(c => c.title))} off your calendar`,
     ].filter(Boolean) as string[];

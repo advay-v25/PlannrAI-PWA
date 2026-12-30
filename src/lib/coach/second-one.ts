@@ -43,6 +43,8 @@ export function secondOne(first: FirstOne, changes: ChangeRecord[]): any[] | nul
         again: `Ask me to add another ${title} and I will.`,
         back: { title, date: was.date, start: was.start_time, end: was.end_time },
         ledger: {
+            // Back where it was, whatever time that is, and the new one where it is now
+            asked: { blocks: [first.id], time: true, length: true, dates: [was.date, to.date] },
             ops: [
                 // With the mark it had: moving it took that off
                 { type: 'update_block', block_id: first.id, title, changes: { ...was, ...(['missed', 'skipped'].includes(first.status) ? { status: first.status } : {}) } },

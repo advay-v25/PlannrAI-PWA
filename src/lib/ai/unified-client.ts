@@ -99,8 +99,13 @@ export function getCircuitStates(): Record<string, { state: string; failures: nu
         : { state: 'CLOSED', failures: s.failures }]));
 }
 
+/** The last tries here, the newest first, to see in a minute why nobody answers. Nothing anybody wrote. */
+const MOST_TRIES = 20;
+const tries: Array<{ at: string; purpose: Purpose } & Attempt> = [];
+export const lastTries = () => [...tries].reverse();
+
 /** For tests. */
-export const resetCircuits = () => switches.clear();
+export const resetCircuits = () => { switches.clear(); tries.length = 0; };
 
 /** How long "too many calls" lasts, in milliseconds: from the header, or from the text. */
 export function waitFrom(headers: { get(name: string): string | null }, body: string): number {
@@ -267,7 +272,7 @@ export async function callAI<T = any>(options: AICallOptions): Promise<AIRespons
     const chars = messages.reduce((n, m) => n + m.content.length, 0);
 
     const waiting = modelsFor(purpose);
-    const secondAfter = purpose === 'coach' ? SECOND_AFTER_IN_CHAT_MS : SECOND_AFTER_MS;
+    const secondAfter = purpose === 'read' ? SECOND_AFTER_IN_CHAT_MS : SECOND_AFTER_MS;
     const asking = new Map<Attempt, { model: Model; id: string; from: number }>();
     const attempts: Attempt[] = [];
     const stop = new AbortController();
@@ -338,6 +343,8 @@ export async function callAI<T = any>(options: AICallOptions): Promise<AIRespons
     options.signal?.removeEventListener('abort', cancel);
 
     for (const a of attempts) if (a.why === 'too slow' && !a.ms) a.ms = Date.now() - started;
+    tries.push(...attempts.map(a => ({ at: new Date(started).toISOString(), purpose, ...a })));
+    tries.splice(0, tries.length - MOST_TRIES);
     // One line for each question. Nothing the user wrote, and nothing the service wrote back.
     const line = `[AI] ${purpose} ${Date.now() - started}ms, about ${Math.ceil(chars / 3)} tokens: `
         + (attempts.map(a => `${a.provider}/${a.model} ${a.why}${a.status ? ` (${a.status})` : ''} ${a.ms}ms`).join(' > ') || 'no time left')

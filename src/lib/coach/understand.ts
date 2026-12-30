@@ -376,6 +376,8 @@ export function readAnswer(message: string, clock: Clock, waiting: {
 
     const ordinal = ORDINALS.find(([pattern]) => pattern.test(text));
 
+    // "Do you mean Studying at 08:00?" "Yes"
+    if (candidates.length === 1 && YES.test(text) && !/^(?:no|nope|nah)\b/i.test(text)) return { type: 'which', ids: [candidates[0].id], destination };
     if (candidates.length > 0) {
         const which = pickCandidates(text, candidates, ordinal?.[1], destination);
         if (which) return which;

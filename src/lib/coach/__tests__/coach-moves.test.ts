@@ -1,7 +1,6 @@
 import { getBusyWindows } from '../busy-window';
 import { buildCoachContext } from '../context-builder';
-import { handleMessage } from '../requests';
-import { computeRescheduleOptions } from '../response-generator';
+import { handleMessage } from '@/test-utils/coach-alone';
 import { fakeSupabase } from '@/test-utils/fake-supabase';
 
 jest.mock('@/lib/ai/unified-client', () => ({ callAI: jest.fn().mockResolvedValue({ success: false }) }));
@@ -33,96 +32,19 @@ async function reply(message: string, blocks: any[], user: any = {}, current: an
         today: ctx.current.date, calendarDate: ctx.current.calendar_date, coachName: 'Donna', time: ctx.current.time, context: async () => ctx,
     }, message))!;
 }
-const moveOf = (option: any) => option.ledger.ops.find((o: any) => o.type === 'move_block');
 
 beforeEach(() => { jest.spyOn(console, 'log').mockImplementation(() => {}); });
 afterEach(() => { jest.restoreAllMocks(); });
-
-/** Fills every day but the given gaps, through Sunday. */
-const restOfWeekFull = ['2026-12-25', '2026-12-26', '2026-12-27']
-    .map(date => block(`full-${date}`, 'Conference', '07:00', '23:00', 'anchor', { date }));
-
-describe('B3: bedtime after midnight', () => {
-    it.each(['00:00', '01:00', '02:30'])('an empty day has free time with a %s bedtime', sleep_start => {
-        const gym = block('gym', 'Gym', '08:00', '09:00', 'goal', { status: 'missed' });
-        const { opt1, opt2 } = computeRescheduleOptions(gym, 60, context([gym], { sleep_start }));
-        expect(opt1).toMatchObject({ date: TODAY, start: '13:00', end: '14:00' });
-        expect(opt2).not.toBeNull();
-    });
-});
-
-describe('B1: the day starts after the morning routine', () => {
-    it('never offers a slot before 10:45 to someone who wakes at 10:00 with a 45-minute routine', () => {
-        const gym = block('gym', 'Gym', '18:00', '19:00');
-        const { opt2 } = computeRescheduleOptions(gym, 60, context([gym], { sleep_end: '10:00', morning_routine_mins: 45 }));
-        expect(opt2!.start).toBe('10:45');
-    });
-});
-
-describe('B4: options that can be applied', () => {
-    it('leaves out days with no room, and recommends the first real option', async () => {
-        const gym = block('gym', 'Gym', '08:00', '09:00', 'goal', { status: 'missed' });
-        const today = block('today', 'Conference', '09:00', '23:00', 'anchor');
-        const res = await reply('reschedule my gym', [gym, today]);
-        expect(res.options!.length).toBeGreaterThan(0);
-        for (const option of res.options!) expect(option.ledger.ops.length).toBeGreaterThan(0);
-        expect(res.options!.map((o: any) => !!o.recommended)).toEqual(
-            res.options!.map((_: any, i: number) => i === 0));
-        expect(moveOf(res.options![0]).new_date).not.toBe(TODAY);
-    });
-
-    it('says so when nothing is left', async () => {
-        const gym = block('gym', 'Gym', '08:00', '09:00', 'goal', { status: 'missed' });
-        const today = block('today', 'Conference', '09:00', '23:00', 'anchor');
-        const res = await reply('reschedule my gym', [gym, today, ...restOfWeekFull]);
-        expect(res.options).toBeFalsy();
-        expect(res.content).toMatch(/^There's no room for Gym this week\./);
-    });
-});
-
-describe('B5: shortened moves', () => {
-    // 45 minutes free at 13:00, nothing after it today
-    const gym = block('gym', 'Gym', '08:00', '10:00', 'goal', { status: 'missed' });
-    const evening = block('evening', 'Dinner out', '13:45', '23:00', 'anchor');
-
-    it('says how much shorter the block gets', async () => {
-        const res = await reply('reschedule my gym', [gym, evening, ...restOfWeekFull]);
-        expect(res.options).toHaveLength(1);
-        expect(res.options![0].description).toBe('45 min instead of 120');
-    });
-
-    it('puts full-length options first and recommends one of them', async () => {
-        const res = await reply('reschedule my gym', [gym, evening]);
-        expect(res.options!.map((o: any) => o.description)).toEqual([undefined, '45 min instead of 120']);
-        expect(res.options!.map((o: any) => o.recommended)).toEqual([true, false]);
-    });
-
-    it('never replaces a block too short to hold it, or runs past the one it replaces', () => {
-        const short = block('short', 'Stretch', '18:00', '18:15');
-        const dinner = block('dinner', 'Dinner', '18:15', '19:00', 'meal');
-        const target = block('gym', 'Gym', '08:00', '10:00');
-        expect(computeRescheduleOptions(target, 120, context([target, short, dinner])).opt3).toBeNull();
-
-        const reading = block('reading', 'Reading', '20:00', '20:45');
-        const { opt3 } = computeRescheduleOptions(target, 120, context([target, short, dinner, reading]));
-        expect(opt3).toMatchObject({ start: '20:00', end: '20:45', shrunk: true });
-    });
-});
 
 describe('B6: time the user says is taken', () => {
     const message = 'I have a meeting at 2:30pm today, reschedule what I had for then';
     const gym = block('gym', 'Gym', '14:00', '15:00');
     const reading = block('reading', 'Reading', '15:00', '16:00');
 
-    it.each([
-        ['nothing else on', [gym]],
-        ['a block to replace right after', [gym, reading]],
-    ])('offers nothing between 14:30 and 15:30 with %s', async (_name, blocks) => {
+    it.each([['nothing else on', [gym]], ['a block right after', [gym, reading]]])('goes nowhere between 14:30 and 15:30 with %s', async (_name, blocks) => {
         const res = await reply(message, blocks);
-        expect(res.options!.length).toBeGreaterThan(0);
-        for (const move of res.options!.map(moveOf).filter((m: any) => m.new_date === TODAY)) {
-            expect(mins(move.new_start) >= mins('15:30') || mins(move.new_end) <= mins('14:30')).toBe(true);
-        }
+        const { to } = res.applied!.changes[0];
+        expect(to!.date !== TODAY || mins(to!.start) >= mins('15:30') || mins(to!.end) <= mins('14:30')).toBe(true);
     });
 
     it.each([
@@ -136,14 +58,6 @@ describe('B6: time the user says is taken', () => {
         ['meeting at 2:30pm, tell me in 2 hours', '14:30', '15:30'],
     ])('reads "%s"', (text, start_time, end_time) => {
         expect(getBusyWindows(text, gym, TODAY)).toEqual([{ date: TODAY, start_time, end_time }]);
-    });
-});
-
-describe('B7: start times', () => {
-    it('rounds the current time up to the next quarter hour', () => {
-        const gym = block('gym', 'Gym', '08:00', '09:00', 'goal', { status: 'missed' });
-        expect(computeRescheduleOptions(gym, 60, context([gym])).opt1!.start).toBe('13:00');
-        expect(computeRescheduleOptions(gym, 60, context([gym], {}, { time: '13:00' })).opt1!.start).toBe('13:00');
     });
 });
 

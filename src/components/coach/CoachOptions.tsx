@@ -12,6 +12,8 @@ interface CoachOptionsProps {
 
 const SOLID = 'min-h-10 px-4 rounded-full text-sm font-semibold bg-[var(--color-primary-soft)] text-white border border-[var(--bubble-line)] disabled:bg-[var(--chat-surface)] disabled:text-[var(--text-tertiary)]';
 
+const PLAIN = 'min-h-10 px-4 rounded-full text-sm text-[var(--text-primary)] bg-[var(--chat-surface)] border border-[var(--bubble-line)] disabled:text-[var(--text-tertiary)]';
+
 /** Removes or shortens a block, so one tap is not enough. */
 const needsSecondTap = (o: ProposedOption) => !!(o.replaces || o.shortened);
 
@@ -43,6 +45,20 @@ export function CoachOptions({ options, disabled, expired, onChoose }: CoachOpti
         return (
             <div className="mt-2">
                 <button onClick={() => onChoose(options[0])} disabled={off} className={SOLID}>Do it</button>
+                {note}
+            </div>
+        );
+    }
+
+    // What she offers or did, and next to it the next place by the same rules
+    if (options.some(o => o.another)) {
+        return (
+            <div className="mt-2">
+                <div className="flex flex-wrap gap-2">
+                    {options.map(o => (
+                        <button key={o.id} onClick={() => onChoose(o)} disabled={off} className={o.another ? PLAIN : SOLID}>{o.title}</button>
+                    ))}
+                </div>
                 {note}
             </div>
         );

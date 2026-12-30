@@ -83,7 +83,7 @@ export function whatIsAt(calendar: CalendarDays, date: string, start: number, en
     return busyOn(calendar, date, ignore).find(b => b.start < end && b.end > start)?.block ?? null;
 }
 
-/** The free start closest to `around` that day, on a quarter hour. The later one wins a tie. */
+/** The free start closest to `around` that day, on a quarter hour, between the morning routine and the wind-down. The later one wins a tie. */
 export function nearestFree(
     calendar: CalendarDays, date: string, minutes: number, around: number,
     { ignore = [], notBefore = 0, endBy = 1440, keepOff = [] }: { ignore?: string[]; notBefore?: number; endBy?: number; keepOff?: Array<{ start: number; end: number }> } = {}
@@ -91,7 +91,7 @@ export function nearestFree(
     const busy = [...busyOn(calendar, date, ignore), ...keepOff];
     const earliest = Math.ceil(Math.max(calendar.dayStart, notBefore) / 15) * 15;
     let best: number | null = null;
-    for (let start = earliest; start + minutes <= Math.min(calendar.dayEnd, endBy); start += 15) {
+    for (let start = earliest; start + minutes <= Math.min(calendar.windDownStart, endBy); start += 15) {
         if (busy.some(b => b.start < start + minutes && b.end > start)) continue;
         if (best === null || Math.abs(start - around) <= Math.abs(best - around)) best = start;
     }

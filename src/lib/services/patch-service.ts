@@ -1,7 +1,6 @@
 import { plain, PlainError } from '@/lib/api/plain-error';
 import { preferencesFrom } from '@/lib/settings-schema';
 import { RELEASED_STATUSES } from '@/lib/calendar/released';
-import { isLocked } from '@/lib/calendar/locked';
 import { SupabaseClient } from '@supabase/supabase-js';
 import sanitizeHtml from 'sanitize-html';
 import { CalendarEngine } from '@/lib/calendar/calendar-engine';
@@ -76,18 +75,7 @@ export interface Patch {
     reason?: string;
     scope?: 'day' | 'week';
     snapshot_requested?: boolean;
-    /** Locked blocks the user agreed may make way. Blocks this patch moves itself need not be in it. */
-    may_move?: string[];
 }
-
-/** What stops a change of Donna's: it would push something locked, and nobody said yes to that. */
-export const LOCKED_IN_THE_WAY = 'LOCKED_IN_THE_WAY';
-export interface LockedInTheWay {
-    id: string; title: string; date: string; start: string;
-    /** Where it would go. Null when there is no room for it later that day. */
-    to: string | null;
-}
-
 
 export interface PatchOpResult {
     op: PatchOpType;
@@ -102,9 +90,6 @@ export interface PatchResult {
     undo_token: string | null;
     changes: number;
     errors: string[];
-    /** Nothing was written: `locked` says which blocks are in the way. */
-    code?: typeof LOCKED_IN_THE_WAY;
-    locked?: LockedInTheWay[];
     /**
      * Per-op outcomes, in execution order. `success` alone is not enough: the
      * loop below continues past a failing op, so a patch where the goal writes
@@ -117,20 +102,7 @@ const SETTINGS_KEY = 'settings';
 const memoryKey = (op: PatchOp): string | undefined => op.key || op.payload?.key;
 const pick = (row: Record<string, any>, keys: string[]) => Object.fromEntries(keys.map(k => [k, row[k]]));
 
-/** Blocks that had to make way for a patch without being named in it, and where they are now. */
-const pushedBy = (patch: Patch, updates: Array<{ id: string; fields: Record<string, any> }>) => updates
-    .filter(u => !patch.ops.some(op => op.event_id === u.id))
-    .map(u => ({ event_id: u.id, date: u.fields.date as string, start_time: u.fields.start_time as string }));
-
 const BLOCK_OPS = ['create', 'create_event', 'update', 'update_event', 'move', 'move_event', 'delete', 'delete_event'];
-
-/** May this block be pushed along? A locked one only after a yes, or when the patch is about its own time. */
-const mayPush = (patch: Patch, block: any): boolean => !isLocked(block) || !!patch.may_move?.includes(block.id)
-    || patch.ops.some(op => {
-        if (op.event_id !== block.id) return false;
-        const f = op.fields || op.payload || {};
-        return !op.op.startsWith('update') || !!(f.date || f.start_time || f.end_time);
-    });
 
 // --- Unified Patch Service ---
 
@@ -227,72 +199,15 @@ export class PatchService {
     }
 
     /**
-     * Recursively resolves overlapping blocks by shifting them forward in time.
-     * Throws an error if an immutable block is encountered or if shifting pushes past midnight.
-     */
-    private static async cascadeOverlaps(userId: string, date: string, blockId: string, sTime: string, eTime: string, supabase: SupabaseClient, patch: Patch) {
-        const newStart = this.timeToMin(sTime);
-        const newEnd = this.timeToMin(eTime);
-        
-        // Find all blocks on this date
-        const { data: blocks } = await supabase.from('schedule_blocks').select('*').eq('user_id', userId).eq('date', date);
-        if (!blocks) return;
-        
-        // Anchors are protected through their (day-resolved) travel time too.
-        const occupiedMap = this.occupiedByBlock(blocks);
-
-        // Find overlapping blocks
-        for (const block of blocks) {
-            if (block.id === blockId || RELEASED_STATUSES.includes(block.status)) continue;
-            
-            const bStart = this.timeToMin(block.start_time);
-            const bEnd = this.timeToMin(block.end_time);
-            const occupied = occupiedMap.get(block)!;
-            
-            // Overlap condition
-            if (occupied.start < newEnd && occupied.end > newStart) {
-                // If immutable, we cannot cascade it!
-                if (['sleep', 'meal', 'wind_down', 'anchor'].includes(block.block_type)) {
-                    throw new Error(`Cascading failed: Block overlaps with immutable ${block.block_type} block "${block.title}"`);
-                }
-                
-                // Looked at before anything was written, so this is one that was locked in between
-                if (!mayPush(patch, block)) throw new Error('Cascading failed: a locked block is in the way');
-
-                // Cascade it! Push it forward to start at newEnd
-                const duration = bEnd - bStart;
-                const cascadedStart = newEnd;
-                const cascadedEnd = cascadedStart + duration;
-                
-                if (cascadedEnd > 1440) { // beyond midnight
-                    throw new Error(`Cascading failed: Pushes block "${block.title}" beyond midnight`);
-                }
-                
-                const newSTime = this.minToTime(cascadedStart);
-                const newETime = this.minToTime(cascadedEnd);
-                
-                const mark = markAfterMove(block, { date, start_time: newSTime, end_time: newETime }, await this.userNow(userId, supabase));
-                const { error } = await supabase.from('schedule_blocks').update({ start_time: newSTime, end_time: newETime, ...mark }).eq('id', block.id).eq('user_id', userId);
-                if (error) throw new Error(`Cascade update failed: ${error.message}`);
-                
-                // Recursively cascade any new overlaps caused by THIS block
-                await this.cascadeOverlaps(userId, date, block.id, newSTime, newETime, supabase, patch);
-            }
-        }
-    }
-
-    /**
      * Simulates the execution of all operations in the patch in-memory.
      * Computes the final state of all schedule blocks on the affected dates.
-     * Throws an error if any constraint is violated or if cascading fails.
+     * Nothing makes way for anything here: an overlap is an error.
      */
     private static async simulateAndValidatePatch(
         userId: string,
         patch: Patch,
         supabase: SupabaseClient,
-        source: string,
-        /** Filled with the locked blocks that were pushed without a yes, as they are after the simulation */
-        locked: Map<string, any> = new Map()
+        source: string
     ): Promise<{
         success: boolean;
         errors: string[];
@@ -400,52 +315,6 @@ export class PatchService {
             Object.assign(block, setsStatus ? {} : markAfterMove(block, to, now), to);
         };
 
-        // Helper to perform in-memory cascade
-        const simulateCascade = (blockId: string, sTime: string, eTime: string, date: string) => {
-            const newStart = this.timeToMin(sTime);
-            const newEnd = this.timeToMin(eTime);
-            // Anchors are protected through their (day-resolved) travel time too.
-            const occupiedMap = this.occupiedByBlock(
-                simulatedBlocks.filter(b => b.date === date && !deletedIds.has(b.id))
-            );
-
-            for (const block of simulatedBlocks) {
-                if (block.id === blockId || block.date !== date || deletedIds.has(block.id)) continue;
-                if (RELEASED_STATUSES.includes(block.status)) continue;
-
-                const bStart = this.timeToMin(block.start_time);
-                const bEnd = this.timeToMin(block.end_time);
-                const occupied = occupiedMap.get(block)!;
-
-                // Overlap check
-                if (occupied.start < newEnd && occupied.end > newStart) {
-                    if (['sleep', 'meal', 'wind_down', 'anchor'].includes(block.block_type)) {
-                        throw new Error(`Cascading failed: Block overlaps with immutable ${block.block_type} block "${block.title}"`);
-                    }
-
-                    // Pushed all the same, to find out where it would go and what else is in the way
-                    if (!mayPush(patch, block)) locked.set(block.id, block);
-
-                    const duration = bEnd - bStart;
-                    const cascadedStart = newEnd;
-                    const cascadedEnd = cascadedStart + duration;
-
-                    if (cascadedEnd > 1440) {
-                        throw new Error(`Cascading failed: Pushes block "${block.title}" beyond midnight`);
-                    }
-
-                    const newSTime = this.minToTime(cascadedStart);
-                    const newETime = this.minToTime(cascadedEnd);
-
-                    place(block, date, newSTime, newETime);
-                    modifiedBlockIds.add(block.id);
-
-                    // Recurse cascade
-                    simulateCascade(block.id, newSTime, newETime, date);
-                }
-            }
-        };
-
         // Run simulation for each operation
         for (const op of patch.ops) {
             const operation = op.op;
@@ -497,13 +366,6 @@ export class PatchService {
                 simulatedBlocks.push(newBlock);
                 modifiedBlockIds.add(newId);
 
-                if (source === 'coach') {
-                    try {
-                        simulateCascade(newId, sTime, eTime, date);
-                    } catch (cascadeErr: any) {
-                        return { success: false, errors: [cascadeErr.message], updates: [], creates: [], deletes: [], preExecState };
-                    }
-                }
             } 
             else if (operation === 'update' || operation === 'update_event') {
                 const id = op.event_id;
@@ -547,13 +409,6 @@ export class PatchService {
                 place(block, date, sTime, eTime, fields.status !== undefined);
                 Object.assign(block, fields, { start_time: sTime, end_time: eTime, date });
 
-                if (source === 'coach' && takesTime) {
-                    try {
-                        simulateCascade(id, sTime, eTime, date);
-                    } catch (cascadeErr: any) {
-                        return { success: false, errors: [cascadeErr.message], updates: [], creates: [], deletes: [], preExecState };
-                    }
-                }
             }
             else if (operation === 'move' || operation === 'move_event') {
                 const id = op.event_id;
@@ -580,28 +435,21 @@ export class PatchService {
                     eTime = '23:59:59';
                 }
 
-                const cascadeDate = date || block.date;
+                const onDate = date || block.date;
 
-                if (block.goal_id && !this.isOnlyLater(block, { date: cascadeDate, start_time: sTime, end_time: eTime })) {
+                if (block.goal_id && !this.isOnlyLater(block, { date: onDate, start_time: sTime, end_time: eTime })) {
                     const newBlockMins = Math.max(0, this.timeToMin(eTime) - this.timeToMin(sTime));
                     try {
-                        await this.validateGoalConstraints(userId, block.goal_id, cascadeDate, newBlockMins, id, supabase, source);
+                        await this.validateGoalConstraints(userId, block.goal_id, onDate, newBlockMins, id, supabase, source);
                     } catch (goalErr: any) {
                         return { success: false, errors: [goalErr.message], updates: [], creates: [], deletes: [], preExecState };
                     }
                 }
 
                 if (op.rescheduled_from) block.meta = metaWhenRescheduled(block, op.rescheduled_from);
-                place(block, cascadeDate, sTime, eTime);
+                place(block, onDate, sTime, eTime);
                 modifiedBlockIds.add(block.id);
 
-                if (source === 'coach') {
-                    try {
-                        simulateCascade(id, sTime, eTime, cascadeDate);
-                    } catch (cascadeErr: any) {
-                        return { success: false, errors: [cascadeErr.message], updates: [], creates: [], deletes: [], preExecState };
-                    }
-                }
             }
             else if (operation === 'delete' || operation === 'delete_event') {
                 const id = op.event_id;
@@ -709,22 +557,6 @@ export class PatchService {
     }
 
     /**
-     * The locked blocks Donna would push with this, and where to. Writes nothing.
-     * Only a push that nobody agreed to counts.
-     */
-    static async lockedInTheWay(userId: string, patch: Patch, supabase: SupabaseClient): Promise<LockedInTheWay[]> {
-        // The simulation gives new blocks an id, and that is not for the real one
-        const tried: Patch = structuredClone({ ...patch, ops: patch.ops.filter(op => BLOCK_OPS.includes(op.op)) });
-        if (tried.ops.length === 0) return [];
-        const locked = new Map<string, any>();
-        const result = await this.simulateAndValidatePatch(userId, tried, supabase, 'coach', locked);
-        return [...locked.values()].map(block => {
-            const was = result.preExecState[block.id];
-            return { id: block.id, title: block.title || block.context || 'Something', date: was.date, start: was.start_time, to: result.success ? block.start_time : null };
-        });
-    }
-
-    /**
      * Apply a patch to the calendar/goals/settings.
      * Returns undo_token for reversal.
      */
@@ -738,15 +570,6 @@ export class PatchService {
         let changes = 0;
 
         const isBlockModsOnly = patch.ops.length > 0 && patch.ops.every(op => BLOCK_OPS.includes(op.op));
-
-        // Before anything is written, the snapshot included
-        if (source === 'coach') {
-            const locked = await this.lockedInTheWay(userId, patch, supabase);
-            if (locked.length > 0) {
-                console.warn('[PatchService] Locked blocks in the way:', locked.length);
-                return { success: false, undo_token: null, changes: 0, errors: ['A locked block is in the way'], code: LOCKED_IN_THE_WAY, locked };
-            }
-        }
 
         if (isBlockModsOnly) {
             // 1. Create Snapshot (BEFORE applying) — for full-scope undo
@@ -802,7 +625,7 @@ export class PatchService {
                 landed.push(...deletes);
             }
 
-            // B. Updates (including cascaded)
+            // B. Updates
             for (const upd of updates) {
                 const { error: updErr } = await supabase.from('schedule_blocks').update(upd.fields).eq('id', upd.id).eq('user_id', userId);
                 if (updErr) {
@@ -829,11 +652,6 @@ export class PatchService {
             let inversePatch: Patch = { ops: [] };
             try {
                 inversePatch = this.buildInversePatchFromOps(patch, preExecState);
-                // Blocks pushed along by the cascade are not in the patch, but moved all the same
-                const named = new Set(patch.ops.map(op => op.event_id));
-                for (const { id } of updates.filter(u => !named.has(u.id))) {
-                    inversePatch.ops.push(this.moveBack(id, preExecState[id]));
-                }
             } catch (invErr: any) {
                 console.warn('[PatchService] Inverse patch calc failed:', invErr.message);
             }
@@ -846,8 +664,7 @@ export class PatchService {
                         .from('patch_runs')
                         .insert({
                             user_id: userId,
-                            // Also where blocks ended up that had to make way, so that undoing it can tell if they moved since
-                            patch: { ...patch, pushed: pushedBy(patch, updates) } as any,
+                            patch: patch as any,
                             inverse_patch: inversePatch as any,
                             applied: true,
                             source,
@@ -954,7 +771,7 @@ export class PatchService {
         const opResults: PatchOpResult[] = [];
         for (const op of patch.ops) {
             try {
-                const data = await this.executeOp(userId, op, supabase, source, patch);
+                const data = await this.executeOp(userId, op, supabase, source);
                 opResults.push({ op: op.op, ok: true, data });
                 changes++;
             } catch (e: any) {
@@ -1125,7 +942,8 @@ export class PatchService {
         }
 
         const idsOf = (list: PatchOp[]) => list.map(o => o.event_id || o.event?.id).filter(Boolean) as string[];
-        const pushed: ReturnType<typeof pushedBy> = (run.patch as any)?.pushed || [];
+        // Only in runs from before 31 December 2026: since then nothing makes way by being pushed along
+        const pushed: Array<{ event_id: string; date: string; start_time: string }> = (run.patch as any)?.pushed || [];
         const newerIds = new Set((newerRuns || []).flatMap((r: any) => idsOf(r.patch?.ops || [])));
         const ids = [...new Set([...idsOf(ops), ...newerIds, ...pushed.map(p => p.event_id)])];
         if (ids.length === 0) return null;
@@ -1316,7 +1134,7 @@ export class PatchService {
 
     // --- Internal Op Execution ---
 
-    private static async executeOp(userId: string, op: PatchOp, supabase: SupabaseClient, source: string = 'ai', patch: Patch = { ops: [op] }) {
+    private static async executeOp(userId: string, op: PatchOp, supabase: SupabaseClient, source: string = 'ai') {
         const operation = op.op;
 
         switch (operation) {
@@ -1394,9 +1212,6 @@ export class PatchService {
                 if (data?.id && !event.id) {
                     op.event_id = data.id;
                 }
-                if (source === 'coach') {
-                    await this.cascadeOverlaps(userId, insertData.date, data?.id || event.id, insertData.start_time, insertData.end_time, supabase, patch);
-                }
                 break;
             }
 
@@ -1462,11 +1277,6 @@ export class PatchService {
                     .eq('id', id)
                     .eq('user_id', userId);
                 if (error) throw new Error(`Update failed: ${error.message}`);
-                
-                if (source === 'coach' && !this.staysInPlace(existing, { date: newDate, start_time: sTime, end_time: eTime })) {
-                    const cascadeDate = fields.date || existing.date;
-                    await this.cascadeOverlaps(userId, cascadeDate, id, sTime, eTime, supabase, patch);
-                }
                 break;
             }
 
@@ -1546,11 +1356,6 @@ export class PatchService {
                     .select('id');
                 if (error) throw new Error(`Move failed: ${error.message}`);
                 if (!moved || moved.length === 0) throw new Error(`Move matched 0 rows for block ${id}`);
-                
-                if (source === 'coach') {
-                    const cascadeDate = op.date || moveTarget.date;
-                    await this.cascadeOverlaps(userId, cascadeDate, id, sTime, eTime, supabase, patch);
-                }
                 break;
             }
             case 'create_goal': {

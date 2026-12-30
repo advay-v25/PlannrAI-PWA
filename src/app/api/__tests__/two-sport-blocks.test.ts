@@ -147,11 +147,9 @@ describe('planning a day', () => {
 describe('moving what is there', () => {
     const later = () => [FRI, SAT, SUN].map(d => block(BALL, d, '18:00-19:00'));
 
-    it("\"I'm behind\": with sport on every other day it comes off the plan's hands, or shares a day", async () => {
+    it("\"I'm behind\": with sport on every other day it shares one, two hours apart", async () => {
         const calendar = [block(GYM, THU, '08:00-09:00'), block(BALL, THU, '18:00-19:00'), ...later()];
-        const ask = () => post(quick, { action: 'fix_today_schedule', clientDate: THU, clientTime: '12:00', clientTimezone: 'Asia/Kolkata' });
-        setup(false, calendar, { at: `${THU}T12:00:00+05:30` });
-        expect((await ask()).ops).toEqual([]);
+        const ask = () => post(quick, { action: 'fix_today_schedule', clientTimezone: 'Asia/Kolkata' });
         setup(true, calendar, { at: `${THU}T12:00:00+05:30` });
         const [op] = (await ask()).ops;
         expect(op.new_date).toBe(THU);
@@ -160,13 +158,13 @@ describe('moving what is there', () => {
 
     it('a day without sport comes first', async () => {
         setup(true, [block(GYM, THU, '18:00-19:00'), block(BALL, FRI, '18:00-19:00')]);
-        const { ops } = await post(quick, { action: 'reduce_today_load', clientDate: THU, clientTime: '12:00', clientTimezone: 'Asia/Kolkata' });
+        const { ops } = await post(quick, { action: 'reduce_today_load', clientTimezone: 'Asia/Kolkata' });
         expect(ops[0].new_date).toBe(SAT);
     });
 
     it('two sport blocks of today do not both go to the same day', async () => {
         setup(false, [block(GYM, THU, '16:00-17:00'), block(BALL, THU, '18:00-19:00')]);
-        const { ops } = await post(quick, { action: 'reduce_today_load', clientDate: THU, clientTime: '12:00', clientTimezone: 'Asia/Kolkata' });
+        const { ops } = await post(quick, { action: 'reduce_today_load', clientTimezone: 'Asia/Kolkata' });
         expect(ops.map((o: any) => o.new_date)).toEqual([FRI, SAT]);
     });
 

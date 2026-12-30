@@ -38,7 +38,7 @@ const replies = (db: any) => db.tables.coach_messages.filter((m: any) => m.role 
 
 beforeEach(() => {
     jest.useFakeTimers({ now: new Date(`${TODAY}T06:30:00Z`), doNotFake: ['nextTick', 'setImmediate', 'setTimeout'] }); // 12:00
-    callAI.mockReset();
+    callAI.mockReset().mockResolvedValue({ success: false, error: 'No AI answered' });
     for (const l of ['log', 'warn', 'error'] as const) jest.spyOn(console, l).mockImplementation(() => {});
 });
 afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); });
@@ -85,7 +85,7 @@ describe('one message, one answer', () => {
         ai(db, { kind: 'chat', say: 'Saturday is quiet.' });
         expect(text(await send(db, 'some time for my essay', ID))).toBe('Saturday is quiet.');
         expect(db.tables.coach_messages.map((m: any) => m.content)).toEqual(['some time for my essay', 'Saturday is quiet.']);
-        expect(JSON.stringify(callAI.mock.calls.at(-1)[0].messages)).not.toContain('think freely');
+        expect(JSON.stringify(callAI.mock.calls.at(-1)[0].messages)).not.toContain('reach the AI');
         // And once there is a real one, that is it
         expect(text(await send(db, 'some time for my essay', ID))).toBe('Saturday is quiet.');
         expect(callAI).toHaveBeenCalledTimes(2);
@@ -114,17 +114,16 @@ describe('what the model wants is held to the message', () => {
         const db = setup();
         ai(db, { kind: 'chat', say: 'Rough night. Want me to move Gym to tomorrow at 17:00?' }, { say: 'Done.', ops: [{ type: 'move_block', block_id: 'gym', new_date: TOMORROW, new_start: '17:00', new_end: '18:00' }] });
         await send(db, 'i slept so badly');
-        expect(text(await send(db, 'yes please'))).toBe('Done. I moved Gym from today 17:00 to tomorrow, 17:00.');
+        expect(text(await send(db, 'yes please'))).toBe('Moved Gym to 17:00 tomorrow.');
     });
 
-    it('several at once that hit something fixed: one more try, which nobody sees', async () => {
+    it('several at once, one of them fixed: does the others and says which one is left', async () => {
         const db = setup();
         db.tables.schedule_blocks.push(block('class', 'Physics', '15:00', '16:00', { block_type: 'anchor' }));
-        const tidy: Says = { say: 'Done.', ops: [{ type: 'delete_block', block_id: 'gym' }, { type: 'delete_block', block_id: 'reading' }] };
-        ai(db, { say: 'Done.', ops: [{ type: 'delete_block', block_id: 'class' }, { type: 'delete_block', block_id: 'gym' }] }, tidy);
+        ai(db, { ops: ['class', 'gym', 'reading'].map(block_id => ({ type: 'delete_block', block_id })) });
         await send(db, 'physics, gym and reading can all go today, cancel them');
-        expect(callAI).toHaveBeenCalledTimes(2);
-        expect(replies(db)).toHaveLength(1);
+        expect(callAI).toHaveBeenCalledTimes(1);
+        expect(replies(db)).toEqual([expect.stringMatching(/Gym and Reading off your calendar.*Physics.*is a fixed commitment/)]);
         expect(db.tables.schedule_blocks.map((b: any) => b.id)).toEqual(['lunch', 'class']);
     });
 });
@@ -161,7 +160,7 @@ describe('what the user wrote counts for more than what the model made of it', (
         await send(db, 'i need to study chemistry');
         expect(at(db, 'Chemistry')).toHaveLength(1);
         ai(db, { ops: [add('History', TODAY, '17:15', '18:15')] });
-        expect(text(await send(db, 'i need to study history, 17:15 maybe'))).toMatch(/^Gym's at 17:00\. Does /);
+        expect(text(await send(db, 'i need to study history, 17:15 maybe'))).toMatch(/^Gym's at 17:00\. 18:00 is free, want that\?/);
         expect(at(db, 'History')).toEqual([]);
     });
 
@@ -286,7 +285,7 @@ describe('what the user wrote counts for more than what the model made of it', (
     it('taking it off and adding it elsewhere is one move', async () => {
         const db = setup();
         ai(db, { ops: [{ type: 'delete_block', block_id: 'gym' }, add('Gym', TOMORROW, '17:00', '18:00')] });
-        expect(text(await send(db, 'i cant make it to gym today, do it tomorrow'))).toMatch(/^Done\. I moved Gym/);
+        expect(text(await send(db, 'i cant make it to gym today, do it tomorrow'))).toMatch(/^Moved Gym/);
         expect(db.tables.schedule_blocks.find((b: any) => b.title === 'Gym').id).toBe('gym');
     });
 

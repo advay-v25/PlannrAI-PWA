@@ -1,5 +1,5 @@
 import { blockContainsTime, resolveTargetBlock, resolveTargetDay } from '../block-resolver';
-import { handleMessage } from '../requests';
+import { handleMessage } from '@/test-utils/coach-alone';
 import { fakeSupabase } from '@/test-utils/fake-supabase';
 
 jest.mock('@/lib/ai/unified-client', () => ({
@@ -152,10 +152,10 @@ describe('what Donna says about the block', () => {
     beforeEach(() => { jest.spyOn(console, 'log').mockImplementation(() => {}); });
     afterEach(() => { jest.restoreAllMocks(); });
 
-    it('names the block at 2:30pm and offers times for it', async () => {
+    it('moves the block at 2:30pm out of that hour at once', async () => {
         const res = await reply(REPORTED);
-        expect(res.content).toBe("That's Studying, 14:00 to 15:00. When should I move it to?");
-        expect(res.options).toHaveLength(3);
+        expect(res.content).toBe('Moved Studying to 12:00.');
+        expect(res.options!.map((o: any) => o.title)).toEqual(['Another time']);
     });
 
     it.each([

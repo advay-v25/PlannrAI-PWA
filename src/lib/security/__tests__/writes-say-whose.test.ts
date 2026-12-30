@@ -126,11 +126,8 @@ describe('every change says whose it is', () => {
         saysWhose('coach_conversations');
     });
 
-    it('patch-service: pushing a block along, and undoing', async () => {
+    it('patch-service: undoing', async () => {
         put('schedule_blocks', block(ID, '09:00', '10:00'), block(OTHER, '10:30', '11:00'));
-        await (PatchService as any).cascadeOverlaps('u1', DAY, ID, '10:00', '10:45', supabase);
-        saysWhose('schedule_blocks');
-        changes = [];
         const run = { user_id: 'u1', patch: { ops: [] }, applied: true };
         put('patch_runs', { ...run, id: ID, inverse_patch: { ops: [{ op: 'update_event', event_id: OTHER, fields: { title: 'Read' } }] } });
         await PatchService.undoPatch('u1', ID, supabase);

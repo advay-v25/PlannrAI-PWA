@@ -132,7 +132,7 @@ export async function checkOffer(
     const title = whenLabel(t.date, newStart, now.today);
     return {
         ok: false, reason: 'taken',
-        say: `${taken}. Does ${newStart} work?`,
+        say: `${taken}. ${newStart} is free, want that?`,
         option: { ...option, id: 'opt_1', title, description: undefined, recommended: true, ledger: { ...option.ledger, ops: moved } },
     };
 }

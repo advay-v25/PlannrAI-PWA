@@ -258,7 +258,7 @@ export function ChatView({
                                             </p>
                                         )}
                                         {again && (
-                                            <button onClick={() => retryMessage(again)} disabled={isTyping} className={`${CHIP} mt-2`}>Send again</button>
+                                            <button onClick={() => retryMessage(again)} disabled={isTyping} className={`${CHIP} mt-2`}>Try again</button>
                                         )}
                                         {replies.length > 0 && (
                                             <div className="mt-2 flex flex-wrap gap-2">

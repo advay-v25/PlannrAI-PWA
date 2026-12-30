@@ -27,15 +27,21 @@ const context = (blocks: any[] = week(), extra: any = {}): CoachContext => ({
 
 describe('the size', () => {
     it('the instructions are one page', () => {
-        for (const left of [0, 1, 2]) expect(instructions(context(), left).length).toBeLessThanOrEqual(6000);
+        expect(instructions(context()).length).toBeLessThanOrEqual(6000);
     });
 
-    it('a full week of 80 blocks, a long chat and the answer fit under 6,000 tokens', () => {
+    it('a full week of 80 blocks, a long chat and the answer fit under 4,200 tokens', () => {
         expect(week().length).toBeGreaterThanOrEqual(80);
         const history = Array.from({ length: 8 }, (_, i) => ({ role: i % 2 ? 'assistant' as const : 'user' as const, content: 'a normal line of a chat, about this long. '.repeat(2) }));
         const { systemPrompt, messages, prompt } = requestFor('move gym to tomorrow at 6', history, context());
         const everything = [systemPrompt, ...messages.map(m => m.content), prompt].join('\n');
-        expect(tokensIn(everything) + ANSWER_TOKENS).toBeLessThan(6000);
+        expect(tokensIn(everything) + ANSWER_TOKENS).toBeLessThan(4200);
+    });
+
+    it('an ordinary week is about 2,000 tokens to send', () => {
+        const ordinary = week().filter(b => ['Breakfast', 'Lunch', 'Dinner', 'Maths exam practice', 'Gym', 'Reading'].includes(b.title));
+        const { systemPrompt, prompt } = requestFor('move gym to tomorrow at 6', [], context(ordinary));
+        expect(tokensIn([systemPrompt, prompt].join('\n'))).toBeLessThan(3000);
     });
 
     it('today and tomorrow are whole, each day is there once, and what is dropped is the furthest away', () => {
@@ -66,7 +72,7 @@ describe('the facts', () => {
 
     it('free time is worked out by the code, and only from now on', () => {
         const { text } = buildFacts(context([one('Gym', '14:00', '15:00'), one('Dinner', '19:00', '19:45', { block_type: 'meal' })]));
-        expect(text).toContain('free 12:00-14:00\nb1 14:00-15:00 Gym\nfree 15:00-19:00\nb2 19:00-19:45 Dinner (fixed)\nfree 19:45-23:00');
+        expect(text).toContain('b1 14:00-15:00 Gym\nb2 19:00-19:45 Dinner (fixed)\nFree: 12:00-14:00, 15:00-19:00, 19:45-23:00');
     });
 
     it('a day is told in order of time, and free time never lies over anything', () => {
@@ -76,7 +82,7 @@ describe('the facts', () => {
         } as any);
         const today = text.split('\n\n').find(part => part.startsWith('Today, '))!;
         expect(today.split('\n').slice(1)).toEqual([
-            'free 12:00-18:00', 'b1 18:00-19:00 Choir', 'free 19:00-19:45', '20:00-20:30 Dinner (every week)', 'free 20:30-23:00',
+            'b1 18:00-19:00 Choir', '20:00-20:30 Dinner (every week)', 'Free: 12:00-18:00, 19:00-19:45, 20:30-23:00',
             'Taken off: b2 15:00-16:00 Gym (cancelled); b3 22:15-22:45 Wind down (missed)',
         ]);
     });
@@ -101,25 +107,36 @@ describe('what is made of the answer', () => {
     const GYM = names.get(gym)!.id;
 
     it('turns short names back, and drops one that does not exist instead of guessing', () => {
-        const r = read({ kind: 'change', say: 'Ok.', ops: [{ do: 'move', id: gym, date: 'tomorrow', start: '18:00' }, { do: 'remove', id: 'b999' }, { do: 'remove', id: 'Gym' }] });
-        expect(r.ops).toEqual([{ op: 'move_event', event_id: GYM, title: 'Gym', date: days[1], to_start: '18:00', to_end: '18:50' }]);
-        expect(r.dropped).toBe(2);
+        const r = read({ kind: 'change', wants: [{ do: 'move', id: gym, to: { day: 'tomorrow', time: '18:00' } }, { do: 'remove', id: 'b999' }, { do: 'remove', id: 'Gym' }, { do: 'move', id: null, name: 'yoga' }] });
+        expect(r.wants[0]).toMatchObject({ do: 'move', block: { id: GYM }, to: { day: days[1], time: '18:00' } });
+        // Seven are called Gym, so that name says nothing by itself
+        expect(r.wants.slice(1)).toMatchObject([{ do: 'remove', missing: 'Gym' }, { do: 'move', missing: 'yoga' }]);
+        expect(r.dropped).toBe(1);
     });
 
-    it('the same start is a change of its length', () => {
-        expect(read({ kind: 'change', ops: [{ do: 'move', id: gym, date: TODAY, start: '17:00', end: '18:30' }] }).ops)
-            .toEqual([{ op: 'update_event', event_id: GYM, title: 'Gym', fields: { start_time: '17:00', end_time: '18:30' } }]);
+    it('what they said about the new place, and nothing when they said nothing', () => {
+        const to = (raw: any) => read({ kind: 'change', wants: [{ do: 'move', id: gym, to: raw }] }).wants[0].to;
+        expect(to(null)).toBeNull();
+        expect(to({ time: 'later' })).toBeNull();
+        expect(to({ part: 'Evening', length: 90 })).toEqual({ part: 'evening', length: 90 });
+        expect(to({ later: -30 })).toEqual({ later: -30 });
+        expect(to({ after: gym })).toMatchObject({ after: 'Gym', afterId: GYM });
+    });
+
+    it('off and on again elsewhere is one move', () => {
+        expect(read({ kind: 'change', wants: [{ do: 'remove', id: gym }, { do: 'add', title: 'Gym', to: { day: days[1] } }] }).wants)
+            .toEqual([{ do: 'move', block: expect.objectContaining({ id: GYM }), to: { day: days[1] } }]);
     });
 
     it.each([
-        [{ do: 'move', id: gym }], [{ do: 'move', id: gym, start: 'later' }], [{ do: 'move', id: 'g1', start: '10:00' }], [{ do: 'add' }],
+        [{ do: 'move', id: 'g1' }], [{ do: 'add' }], [{ do: 'swap', id: gym }], [{ do: 'replace', id: gym }],
         [{ do: 'explode', id: gym }], ['remove it'], [null], [{ do: 'add_commitment', title: 'College', start: '09:00' }], [{ do: 'settings', wake_time: 'early' }],
-    ])('throws away %j', op => expect(read({ kind: 'change', ops: [op] })).toMatchObject({ ops: [], dropped: 1 }));
+    ])('throws away %j', want => expect(read({ kind: 'change', wants: [want] })).toMatchObject({ wants: [], ops: [], dropped: 1 }));
 
     it('one meal keeps the others', () => {
         const at = (start: string, end: string) => ({ start, end });
         const own = context(week(), { user: { ...ctx.user, meal_windows: { lunch: at('12:30', '13:00'), dinner: at('19:00', '19:45') } } });
-        expect(readReading({ kind: 'change', ops: [{ do: 'settings', dinner: '20:00-21:00' }] }, names, own, '').ops[0].payload)
+        expect(readReading({ kind: 'change', wants: [{ do: 'settings', dinner: '20:00-21:00' }] }, names, own, '').ops[0].payload)
             .toEqual({ meal_windows: { lunch: at('12:30', '13:00'), dinner: at('20:00', '21:00') } });
     });
 
@@ -134,6 +151,6 @@ describe('what is made of the answer', () => {
 
     it("leaves the user's own words alone", () => expect(read({ kind: 'chat', say: 'A t1 connector?' }, 'what is a t1 connector').say).toBe('A t1 connector?'));
     it('nonsense is an empty answer, not a crash', () => {
-        for (const data of [null, 'hello', 5, [], {}, { ops: 'no' }]) expect(read(data)).toMatchObject({ say: '', ops: [] });
+        for (const data of [null, 'hello', 5, [], {}, { wants: 'no' }]) expect(read(data)).toMatchObject({ say: '', wants: [], ops: [] });
     });
 });

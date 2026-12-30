@@ -158,8 +158,8 @@ describe('Stop and Try again', () => {
 describe('9d: several requests in one chat', () => {
     it('chooses from the older of two sets, and marks that message', async () => {
         const supabase = setup();
-        const first = await say(supabase, 'reschedule my gym');
-        const second = await say(supabase, 'reschedule my reading');
+        const first = await say(supabase, 'move gym to 20:00');
+        const second = await say(supabase, 'move reading to 14:00');
         const [option] = first.response.proposed_options;
         const target = option.ledger.ops.find((o: any) => o.type === 'move_block');
 
@@ -174,7 +174,7 @@ describe('9d: several requests in one chat', () => {
 
     it('options expire an hour after their own message', async () => {
         const supabase = setup();
-        const { message_id, response } = await say(supabase, 'reschedule my gym');
+        const { message_id, response } = await say(supabase, 'move gym to 20:00');
         jest.setSystemTime(Date.now() + 61 * 60000);
         expect(await pick(supabase, message_id, response.proposed_options[0].id)).toMatchObject({ success: false, reason: 'expired' });
         expect(at(gym(supabase))).toBe(`${TODAY} 14:00`);
@@ -182,21 +182,21 @@ describe('9d: several requests in one chat', () => {
 
     it('options are void once their block has moved', async () => {
         const supabase = setup();
-        const { message_id, response } = await say(supabase, 'reschedule my gym');
+        const { message_id, response } = await say(supabase, 'move gym to 20:00');
         gym(supabase).start_time = '09:00:00';
         expect((await pick(supabase, message_id, response.proposed_options[0].id)).error).toMatch(/Gym has moved/);
     });
 
     it('offers the nearest time when the slot has gone', async () => {
         const supabase = setup();
-        const { message_id, response } = await say(supabase, 'reschedule my gym');
+        const { message_id, response } = await say(supabase, 'move gym to 20:00');
         const option = response.proposed_options[0];
         const { new_date, new_start } = option.ledger.ops[0];
         supabase.tables.schedule_blocks.push(block('Dentist', new_start, '23:00', { date: new_date, end_time: `${String(+new_start.slice(0, 2) + 1).padStart(2, '0')}${new_start.slice(2)}:00` }));
 
         const res = await pick(supabase, message_id, option.id);
         expect(res).toMatchObject({ success: false, reason: 'taken' });
-        expect(res.reply.content).toMatch(/^Dentist is at .* now\. Does \d\d:\d\d work\?$/);
+        expect(res.reply.content).toMatch(/^Dentist is at .* now\. \d\d:\d\d is free, want that\?$/);
         expect(at(gym(supabase))).toBe(`${TODAY} 14:00`);
 
         expect((await pick(supabase, res.reply.id, 'opt_1')).success).toBe(true);
@@ -207,8 +207,8 @@ describe('9d: several requests in one chat', () => {
         const supabase = setup([block('Gym', '14:00', '15:00'), block('Reading', '20:00', '21:00'), block('Writing', '16:00', '17:00')]);
         const tokens: string[] = [];
         for (const name of ['gym', 'reading', 'writing']) {
-            const { message_id, response } = await say(supabase, `reschedule my ${name}`);
-            tokens.push((await pick(supabase, message_id, response.proposed_options[0].id)).undo_token);
+            tokens.push((await say(supabase, `reschedule my ${name}`)).undo_token);
+            jest.setSystemTime(Date.now() + 1000);
         }
         return { supabase, tokens };
     };
@@ -227,8 +227,7 @@ describe('9d: several requests in one chat', () => {
         const supabase = setup();
         const tokens: string[] = [];
         for (let i = 0; i < 2; i++) {
-            const { message_id, response } = await say(supabase, 'reschedule my gym');
-            tokens.push((await pick(supabase, message_id, response.proposed_options[0].id)).undo_token);
+            tokens.push((await say(supabase, 'reschedule my gym')).undo_token);
             jest.setSystemTime(Date.now() + 1000);
         }
         const now = at(gym(supabase));
@@ -239,15 +238,14 @@ describe('9d: several requests in one chat', () => {
         expect(at(gym(supabase))).toBe(`${TODAY} 14:00`);
     });
 
-    it('sends the model the last 8 messages, once and as turns, today\'s changes, and the new message last and alone', async () => {
+    it('sends the model the last 6 messages, once and as turns, today\'s changes, and the new message last and alone', async () => {
         const supabase = setup();
-        const { message_id, response } = await say(supabase, 'reschedule my gym');
-        await pick(supabase, message_id, response.proposed_options[0].id);
+        await say(supabase, 'reschedule my gym');
         modelSays('Ok.');
         for (let i = 0; i < 6; i++) await say(supabase, `good evening ${i}`);
         const { prompt, messages, systemPrompt } = callAI.mock.calls.at(-1)[0];
         expect(prompt).toBe('good evening 5');
-        expect(messages.map((m: any) => m.content)).toEqual([1, 2, 3, 4].flatMap(i => [`good evening ${i}`, 'Ok.']));
+        expect(messages.map((m: any) => m.content)).toEqual([2, 3, 4].flatMap(i => [`good evening ${i}`, 'Ok.']));
         expect(systemPrompt).not.toContain('good evening');
         expect(systemPrompt).toContain(`\nGym: moved from ${TODAY} 14:00, now ${at(gym(supabase))}`);
     });
@@ -258,11 +256,47 @@ it('options in the model\'s own format are applied, not dropped', async () => {
     supabase.tables.coach_conversations.push({ id: 'c', user_id: 'u1' });
     supabase.tables.coach_messages.push({
         id: 'm', user_id: 'u1', conversation_id: 'c', role: 'assistant', created_at: new Date().toISOString(),
-        options: [{ id: 'opt_1', ledger: { ops: [
+        options: [{ id: 'opt_1', ledger: { asked: { blocks: ['Gym'], time: true }, ops: [
             { op: 'move_event', event_id: 'Gym', to_start: '17:00', to_end: '18:00', date: TODAY },
             { op: 'create_event', payload: { title: 'Groceries', date: TODAY, start_time: '18:00', end_time: '19:00' } },
         ] } }],
     });
-    expect((await pick(supabase, 'm', 'opt_1')).reply.content).toBe('Done. I moved Gym and added Groceries.');
+    expect((await pick(supabase, 'm', 'opt_1')).reply.content).toBe('Done. I moved Gym to 17:00 and added Groceries.');
     expect(at(gym(supabase))).toBe(`${TODAY} 17:00`);
+});
+
+describe('"Another time"', () => {
+    const last = (supabase: any) => supabase.tables.coach_messages.filter((m: any) => m.role === 'assistant').at(-1);
+    it('tapped three times: another place each time, never twice the same, and one Undo back to where it all began', async () => {
+        const supabase = setup();
+        const { message_id } = await say(supabase, 'move gym');
+        const places = [at(gym(supabase))];
+        let id = message_id;
+        for (let i = 0; i < 3; i++) {
+            jest.setSystemTime(Date.now() + 1000);
+            const before = last(supabase).patch_applied.undo_token;
+            const res = await pick(supabase, id, 'another');
+            expect(res).toMatchObject({ success: true, undone_token: before });
+            expect(res.reply.options.map((o: any) => o.title)).toEqual(['Another time']);
+            places.push(at(gym(supabase)));
+            id = res.reply.id;
+        }
+        expect(new Set([...places, `${TODAY} 14:00`]).size).toBe(5);
+        jest.setSystemTime(Date.now() + 1000);
+        await call(undo, supabase, { undo_token: last(supabase).patch_applied.undo_token });
+        expect(at(gym(supabase))).toBe(`${TODAY} 14:00`);
+        expect((await pick(supabase, message_id, 'another')).error).toMatch(/already picked/);
+    });
+    it.each(['another time', 'no, later', 'nah, something else please'])('written: "%s"', async line => {
+        const supabase = setup();
+        await say(supabase, 'move gym');
+        const first = at(gym(supabase));
+        jest.setSystemTime(Date.now() + 1000);
+        const res = await say(supabase, line);
+        expect(at(gym(supabase))).not.toBe(first);
+        expect(at(gym(supabase))).not.toBe(`${TODAY} 14:00`);
+        if (/later/.test(line)) expect(at(gym(supabase)) > first).toBe(true);
+        expect(res.undone_token).toBeTruthy();
+        expect(callAI).toHaveBeenCalledTimes(1);
+    });
 });

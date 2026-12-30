@@ -1,6 +1,8 @@
 
 // AI Coach V4 — Donna: Super Intelligence Performance Coach
 
+import type { Asked } from '@/lib/coach/core-rules';
+
 export type CoachMode = 'execute' | 'propose' | 'ask' | 'refuse' | 'choice' | 'refusal' | 'executed' | 'clarify' | 'acknowledge' | 'inform';
 
 interface CalendarPatchOp {
@@ -32,8 +34,8 @@ interface CalendarPatchOp {
 export interface MutationLedger {
     ops: CalendarPatchOp[];
     reason?: string;
-    /** The locked blocks this moves out of the way. Picking the option is the yes to that. */
-    may_move?: string[];
+    /** What the user said or agrees to by picking this. The gate allows that, and nothing besides. */
+    asked?: Asked;
 }
 
 export interface ProposedOption {
@@ -51,6 +53,8 @@ export interface ProposedOption {
     plan?: boolean;
     /** "Add a second one instead", under a move. Gone once that move is undone. */
     second?: boolean;
+    /** The button "Another time": the next place by the same rules. What it needs is only known to the server. */
+    another?: unknown;
     tradeoff?: any;
     scenario_analysis?: string;
     preview?: any;

@@ -55,10 +55,10 @@ it('C1, C3: a timeout frees the input and keeps the message for another try', as
 });
 
 it('knows that no AI could be reached, also after a reload', async () => {
-    post.mockResolvedValueOnce(answer("I can't think freely right now.", { unreachable: true }));
+    post.mockResolvedValueOnce(answer("I can't reach the AI just now.", { unreachable: true }));
     await coach().sendMessage('some time for my essay');
     expect(coach().messages.map(m => !!m.unreachable)).toEqual([false, true]);
-    get.mockResolvedValueOnce(chat([row('a', "I can't think freely right now.", { unreachable: true })]));
+    get.mockResolvedValueOnce(chat([row('a', "I can't reach the AI just now.", { unreachable: true })]));
     await coach().openToday(true);
     expect(coach().messages.at(-1)!.unreachable).toBe(true);
 });
@@ -298,7 +298,7 @@ describe('Prompt 96: found by a second pair of eyes', () => {
 
 describe('Prompt 99: one message, one answer', () => {
     it('"Send again" sends the same message, and the new answer takes the place of the old', async () => {
-        post.mockResolvedValueOnce(answer("I can't think freely right now.", { unreachable: true, message_id: 'r1' }));
+        post.mockResolvedValueOnce(answer("I can't reach the AI just now.", { unreachable: true, message_id: 'r1' }));
         await coach().sendMessage('some time for my essay');
         const { id } = coach().messages[0];
         // The server gives the answer to a message always the same id

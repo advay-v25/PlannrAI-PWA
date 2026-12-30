@@ -1,4 +1,4 @@
-import { weigh } from '../judge';
+import { unaskedFor } from '../judge';
 import { atTheTimesNamed, blocksIn } from '../facts';
 import { readRequest } from '../understand';
 import { chatDay, chatNames } from '../wording';
@@ -36,22 +36,13 @@ it.each([
     ["i'm behind on assignments, sort it out", true],
     ['move gym to 19:00', true],
 ])('"%s": asks before replanning = %s', (said, unasked) => {
-    const ctx: any = { schedule: [], today: TODAY, today_schedule: [], upcoming_schedule: [], goals: [] };
-    expect(weigh([{ type: 'replan_week' }], said, ctx).unasked).toBe(unasked);
+    expect(unaskedFor([{ type: 'replan_week' }], said, { goals: [], commitments: [] })).toBe(unasked);
 });
 
 const schedule = { today: [], tomorrow: [], this_week: [
     { id: 'g', title: 'Gym', date: TODAY, start_time: '20:00:00', end_time: '21:00:00', status: 'planned' },
     { id: 'a', title: 'Assignments', date: '2026-12-25', start_time: '16:00:00', end_time: '18:00:00', status: 'planned' },
 ] };
-
-it.each([
-    ["i'm exhausted, should i skip gym?", true],
-    ['is it ok to skip gym?', true],
-    ["i'm exhausted, skip gym", false],
-])('"%s": asks before cancelling = %s', (said, unasked) => {
-    expect(weigh([{ type: 'delete_block', block_id: 'g' }], said, { schedule, goals: [], commitments: [] } as any).unasked).toBe(unasked);
-});
 
 it('an opinion is never read as a request', () => {
     const clock: any = { today: TODAY, date: TODAY, time: '12:00' };

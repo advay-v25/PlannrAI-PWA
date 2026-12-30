@@ -10,7 +10,7 @@ export interface Destination {
     bound?: 'at' | 'after' | 'before';
     part?: DayPart;
     /** "after dinner", "before gym" */
-    near?: { side: 'after' | 'before'; name: string };
+    near?: { side: 'after' | 'before'; name: string; /** When it is known which block that is */ id?: string };
     /** Minutes from where it is now: "an hour later", "30 min earlier" */
     shift?: number;
 }

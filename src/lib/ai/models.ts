@@ -14,9 +14,10 @@ export type ModelId = keyof typeof list.models;
 
 /**
  * What the answer is for, which decides who is asked first.
- * - coach: a message that needs the whole calendar. Too large for Groq's free plan on a full week.
+ * - read: every message to the coach. Fast, and above all good at picking the right block.
+ * - move: the rare block that fits nowhere this week.
  * - quick: a short question the user waits for.
- * - work: other things the user waits for, such as a review. Starts with another model than the coach.
+ * - work: other things the user waits for, such as a review. Starts with another model than the reader.
  * - background: nobody waits for it, so it never takes a call the coach could need.
  */
 export type Purpose = keyof typeof list.lists;

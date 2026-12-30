@@ -1,6 +1,7 @@
 import { secureApiRoute, apiError, apiSuccess } from '@/lib/security/api-protection';
 import { isOver } from '@/lib/security/rate-limiter';
 import { checkAI } from '@/lib/ai/check.mjs';
+import { lastTries } from '@/lib/ai/unified-client';
 import list from '@/lib/ai/models.json';
 
 export const maxDuration = 60;
@@ -18,6 +19,7 @@ export const GET = secureApiRoute(
         }
         const rows = await last.result;
         return apiSuccess({
+            last_tries: lastTries().map(t => ({ at: t.at, for: t.purpose, provider: t.provider, model: t.model, why: t.why, status: t.status, latency_ms: t.ms })),
             checked_at: new Date(last.at).toISOString(),
             providers: rows.map(r => ({ provider: r.service, model: r.model, works: r.works, why: r.why, latency_ms: 'ms' in r ? r.ms : undefined })),
         });

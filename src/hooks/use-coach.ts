@@ -277,7 +277,7 @@ export const useCoach = create<CoachState>()(
             set(state => ({ messages: state.messages.filter(m => m.id !== messageId) }));
             return askQuick(message.content, { action: 'reschedule_missed', block_ids: message.blockIds });
           }
-          // "I can't think freely" goes: the new answer takes its place, here and on the server
+          // "I can't reach the AI" goes: the new answer takes its place, here and on the server
           set(state => {
             const next = state.messages[state.messages.findIndex(m => m.id === messageId) + 1];
             return { messages: next?.unreachable ? state.messages.filter(m => m !== next) : state.messages };
@@ -323,6 +323,8 @@ export const useCoach = create<CoachState>()(
               return false;
             }
             update(messageId, { isApplying: false, selected_option_id: optionId });
+            // "Another time" took back what was done before it, so that has no Undo of its own any more
+            if (res.undone_token) set(state => ({ messages: state.messages.map(m => (m.undoToken === res.undone_token ? { ...m, undoToken: null } : m)) }));
             appendHere(res.reply ? fromServer(res.reply) : {
               id: crypto.randomUUID(), role: 'assistant', content: 'Done.', undoToken: res.undo_token, timestamp: Date.now(),
             });
@@ -452,11 +454,8 @@ export const useCoach = create<CoachState>()(
         const drop = () => set(state => ({ messages: state.messages.filter(m => m.id !== asked.id) }));
         set({ isLoading: true, error: null });
         try {
-          const now = new Date();
           const res = await apiClient.post<any>('/api/coach/quick-action', {
             ...request,
-            clientDate: localDate(),
-            clientTime: now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }),
             clientTimezone: timezone(),
           });
           set({ isLoading: false });

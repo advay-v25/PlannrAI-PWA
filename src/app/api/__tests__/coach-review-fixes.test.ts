@@ -1,4 +1,5 @@
 /** What a second pair of eyes found in the coach after Prompts 56, 57 and 60. One group per finding. */
+import { askedFor } from '@/test-utils/asked';
 import { fakeSupabase } from '@/test-utils/fake-supabase';
 import { coachAnswer, type Says } from '@/test-utils/coach-ai';
 
@@ -15,7 +16,6 @@ import { POST as apply } from '../coach/apply/route';
 import { applyCoachPatch } from '@/lib/coach/apply-patch';
 import { claimOption } from '@/lib/coach/messages';
 import { checkOffer } from '@/lib/coach/offers';
-import { computeRescheduleOptions } from '@/lib/coach/response-generator';
 import { buildCoachContext } from '@/lib/coach/context-builder';
 import { readAnswer } from '@/lib/coach/understand';
 import { PatchService } from '@/lib/services/patch-service';
@@ -67,7 +67,7 @@ afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); });
 
 const YESTERDAY = '2026-12-23';
 const clock = { today: TODAY, calendarDate: TODAY };
-const run = (db: any, ...operations: any[]) => applyCoachPatch('u1', { operations }, db) as Promise<any>;
+const run = (db: any, ...operations: any[]) => applyCoachPatch('u1', { operations, asked: askedFor(...operations) }, db) as Promise<any>;
 const undoRun = (db: any, token: string) => PatchService.undoPatch('u1', token, db, { keepNewer: true });
 const row = (db: any, id: string) => db.tables.schedule_blocks.find((b: any) => b.id === id);
 /** Makes writes of one kind to one table fail, from the `after`-th on. */
@@ -117,7 +117,7 @@ describe('2: cancelling never reaches into the past', () => {
     it('asks when the model wants to delete one that is over', async () => {
         const db = setup(past());
         model(db, does({ type: 'delete_block', block_id: 'Early' }));
-        expect(text(await talk(db, 'please cancel gym'))).toMatch(/Should I\?$/);
+        expect(text(await talk(db, 'please cancel gym'))).toBe('Gym today at 08:00 is over already. Take it off anyway?');
         expect(db.tables.schedule_blocks).toHaveLength(2);
     });
 });
@@ -125,10 +125,10 @@ describe('2: cancelling never reaches into the past', () => {
 describe('3: naming something is not asking for it', () => {
     it.each<[string, any, string]>([
         ['gym was tough today', { type: 'delete_block', block_id: 'Gym' }, "I'd take Gym off your calendar. Should I?"],
-        ['gym was tough today', { type: 'move_block', block_id: 'Gym', new_date: TODAY, new_start: '17:00', new_end: '18:00' }, "I'd move Gym to 17:00 today. Should I?"],
+        ['gym was tough today', { type: 'move_block', block_id: 'Gym', new_date: TODAY, new_start: '17:00', new_end: '18:00' }, "I'd move Gym to 15:00 today. Should I?"],
         ['cancel reading', { type: 'delete_goal', goal_id: 'reading' }, "I'd delete your Reading goal. Should I?"],
         ['what a week', { type: 'update_settings', data: { wake_time: '05:00' } }, "I'd change your settings. Should I?"],
-        ['I am done for now', { type: 'update_block', block_id: 'Gym', changes: { status: 'done' } }, "I'd mark Gym as done. Should I?"],
+        ['I am done for now', { type: 'update_block', block_id: 'Gym', changes: { status: 'done' } }, 'Which one do you mean?'],
     ])('"%s"', async (line, op, said) => {
         const db = setup([block('Gym', '14:00', '15:00')]);
         const before = structuredClone(db.tables.schedule_blocks);
@@ -136,11 +136,11 @@ describe('3: naming something is not asking for it', () => {
         expect(text(await talk(db, line))).toBe(said);
         expect(db.tables.schedule_blocks).toEqual(before);
     });
-    it('a time the model made up is not an answer to "when?"', async () => {
+    it('a time the model made up is not used: the code finds the place', async () => {
         const db = setup();
         model(db, does({ type: 'move_block', block_id: 'Gym', new_date: TODAY, new_start: '17:00', new_end: '18:00' }));
-        expect(text(await talk(db, 'gym should really be moved I think'))).toMatch(/When should I move/);
-        expect(at(db, 'Gym')).toBe(`${TODAY} 14:00-15:00`);
+        expect(text(await talk(db, 'gym should really be moved I think'))).toBe('Moved Gym to 15:00.');
+        expect(at(db, 'Gym')).toBe(`${TODAY} 15:00-16:00`);
     });
 });
 
@@ -157,11 +157,6 @@ describe('4: an id the model made up', () => {
             expect(await run(db, lost)).toMatchObject({ ok: false, reason: 'failed' });
             expect(db.tables.schedule_blocks).toHaveLength(blocks.length);
         }
-    });
-    it('finds the only one it can be', async () => {
-        const db = setup();
-        expect((await run(db, lost)).ok).toBe(true);
-        expect(row(db, 'Gym')).toBeUndefined();
     });
 });
 
@@ -184,18 +179,6 @@ describe('5: undo does not overwrite what came after', () => {
 });
 
 describe('6: only times that are still ahead', () => {
-    const context = (current: any): any => ({
-        user: { sleep_end: '07:00', sleep_start: '23:00' }, goals: [], schedule: { today: [], this_week: [] },
-        current: { date: TODAY, calendar_date: TODAY, time: '12:00', day_of_week: 'Thursday', ...current },
-    });
-    it('for a block from yesterday, and just after midnight', () => {
-        const missed = block('Gym', '08:00', '09:00', { date: YESTERDAY, status: 'missed' });
-        const { opt1, opt2 } = computeRescheduleOptions(missed, 60, context({}));
-        expect(`${opt1!.date} ${opt1!.start}` >= `${TODAY} 12:00`).toBe(true);
-        expect(opt2!.date > TODAY).toBe(true);
-        const night = computeRescheduleOptions(missed, 60, context({ date: YESTERDAY, day_of_week: 'Wednesday', time: '01:00' }));
-        expect(night.opt1!.date).toBe(TODAY);
-    });
     it('and an old offer for a time that has gone is refused', async () => {
         const db = setup();
         const option = { offered: { blocks: [], free: true }, ledger: { ops: [{ type: 'move_block', block_id: 'Gym', new_date: TODAY, new_start: '11:30', new_end: '12:30' }] } };
@@ -230,8 +213,9 @@ describe('10: undo in words', () => {
     });
     it('"cancel it" only undoes the change it follows', async () => {
         const db = setup();
+        await talk(db, 'move gym to 17:00');
         model(db);
-        await talk(db, 'move gym to 17:00', 'how are you', 'cancel it');
+        await talk(db, 'how are you', 'cancel it');
         expect(at(db, 'Gym')).toBe(`${TODAY} 17:00-18:00`);
         const other = setup();
         await talk(other, 'move gym to 17:00', 'cancel that');
@@ -276,10 +260,10 @@ describe('13: "today" just after midnight', () => {
 });
 
 describe('14: making something longer', () => {
-    it('says what it would push', async () => {
+    it('pushes nothing: says what is there, and where it would fit', async () => {
         const db = setup([block('Gym', '14:00', '15:00'), block('Reading', '15:00', '16:00')]);
         model(db, does({ type: 'update_block', block_id: 'Gym', changes: { end_time: '15:30' } }));
-        expect(text(await talk(db, 'make gym 90 minutes'))).toBe("I'd have Gym run from 14:00 to 15:30. That pushes Reading later. Should I?");
+        expect(text(await talk(db, 'make gym 90 minutes'))).toBe("Reading's at 15:00. 90 minutes fit at 13:30 today, want that?");
         expect(at(db, 'Reading')).toBe(`${TODAY} 15:00-16:00`);
     });
 });
@@ -287,13 +271,13 @@ describe('14: making something longer', () => {
 describe('15: the same option twice', () => {
     it('can be claimed once, and again only if it did not go through', async () => {
         const db = setup();
-        const { message_id } = await talk(db, 'move gym');
+        const { message_id } = await talk(db, 'move gym to 20:00');
         const both = await Promise.all(['opt_1', 'opt_1'].map(o => claimOption(db, 'u1', message_id, o)));
         expect(both.sort()).toEqual([false, true]);
     });
     it('two taps at once make one change, and a failed one stays open', async () => {
         const db = setup();
-        const { message_id } = await talk(db, 'move gym');
+        const { message_id } = await talk(db, 'move gym to 20:00');
         const tap = (to: any) => (apply as any)({ supabase: to, user: { id: 'u1' } }, { message_id, option_id: 'opt_1' }).then((r: any) => r.json());
         expect((await tap(failing(db, 'schedule_blocks', 'update'))).success).toBe(false);
         expect(db.tables.coach_messages.find((m: any) => m.id === message_id).selected_option_id).toBeNull();
@@ -363,7 +347,8 @@ describe('Prompt 96: found by a second pair of eyes', () => {
 
     it('"yes" after a time that was taken is about the new time', async () => {
         const db = setup();
-        const res = await talk(db, 'move gym');
+        db.tables.schedule_blocks.push(block('Choir', '17:00', '18:00', { date: TOMORROW, goal_id: null }));
+        const res = await talk(db, 'move gym to tomorrow at 17:00');
         const saved = db.tables.coach_messages.find((m: any) => m.id === res.message_id);
         const option = saved.options.find((o: any) => /tomorrow/i.test(o.title));
         const [start] = JSON.stringify(option.ledger).match(/\d\d:\d\d/)!;
@@ -432,14 +417,5 @@ describe('Prompt 96: found by a second pair of eyes', () => {
         expect((await run(db, { type: 'update_block', block_id: 'Gym', changes: { status: 'done' } })).ok).toBe(true);
         expect(row(db, 'Gym').status).toBe('done');
         expect(at(db, 'Reading')).toBe(`${TODAY} 11:00-12:00`);
-    });
-
-    it('Undo leaves a block that was pushed along and has moved since', async () => {
-        const db = setup([block('Gym', '14:00', '15:00'), block('Reading', '16:00', '17:00')]);
-        const { undoToken } = await run(db, { type: 'move_block', block_id: 'Gym', new_date: TODAY, new_start: '16:00', new_end: '17:00' });
-        expect(at(db, 'Reading')).toBe(`${TODAY} 17:00-18:00`);
-        Object.assign(row(db, 'Reading'), { date: '2026-12-26', start_time: '10:00:00', end_time: '11:00:00' });
-        expect((await undoRun(db, undoToken)).conflict).toMatch('Reading has moved again');
-        expect(at(db, 'Reading')).toBe('2026-12-26 10:00-11:00');
     });
 });

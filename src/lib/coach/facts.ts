@@ -1,6 +1,8 @@
 import { isImmutableTarget, shiftDate } from './block-resolver';
 import type { CoachContext } from './context-builder';
 import { findTimes, parseDestination } from './destination';
+import { untilSunday } from './core-rules';
+import { daysSaid, inFull } from './which';
 import { hhmm, lengthOf, minutesOf } from './wording';
 import { getCommitmentTravel, toHHMM } from '@/lib/calendar/travel';
 
@@ -14,8 +16,8 @@ export type Names = Map<string, Named>;
 
 /** About three letters to a token in lists like these. */
 export const tokensIn = (text: string) => Math.ceil(text.length / 3);
-/** For the facts alone, so that with the instructions, the chat and the answer it stays under 6,000. */
-export const MOST_TOKENS = 2_700;
+/** For the facts alone, so that every free service takes it with the instructions, the chat and the answer. */
+export const MOST_TOKENS = 1_600;
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export const weekdayOf = (date: string) => DAYS[new Date(`${date}T12:00:00Z`).getUTCDay()];
@@ -66,8 +68,8 @@ export function buildFacts(ctx: CoachContext, message = ''): { text: string; nam
         let bed = minutesOf(user.sleep_start || '23:00');
         if (bed <= wake) bed = 1439;
         let from = Math.max(wake, date < clockDate ? 1440 : date === clockDate ? now : 0);
-        const gaps: Array<{ at: number; text: string }> = [];
-        const gap = (to: number) => { if (to - from >= LEAST_FREE) gaps.push({ at: from, text: `free ${toHHMM(from)}-${toHHMM(to)}` }); };
+        const gaps: string[] = [];
+        const gap = (to: number) => { if (to - from >= LEAST_FREE) gaps.push(`${toHHMM(from)}-${toHHMM(to)}`); };
         const taken = list.map(b => {
             const { before, after } = b.weekly ? getCommitmentTravel(b) : { before: 0, after: 0 };
             return { start: minutesOf(b.start_time) - before, end: endOf(b) + after };
@@ -86,9 +88,8 @@ export function buildFacts(ctx: CoachContext, message = ''): { text: string; nam
         const off = own.filter(b => OVER.includes(b.status) && !isOver(b));
         const list = [...own.filter(b => !off.includes(b)), ...commitmentsOn(ctx, date, blocks)].sort((a, b) => hhmm(a.start_time).localeCompare(hhmm(b.start_time)));
         const gaps = free(date, list);
-        // In order of time, with the free time where it is, so that nothing has to be put together
-        const told = [...list.map(b => ({ at: minutesOf(b.start_time), text: line(b) })), ...gaps].sort((a, b) => a.at - b.at).map(t => t.text);
-        return [`${called}${weekdayOf(date)} ${date}`, ...(list.length ? told : ['Nothing planned', ...told]), ...(gaps.length ? [] : ['No free time']),
+        return [`${called}${weekdayOf(date)} ${date}`, ...(list.length ? list.map(line) : ['Nothing planned']),
+            gaps.length ? `Free: ${gaps.join(', ')}` : 'No free time',
             ...(off.length ? [`Taken off: ${off.map(line).join('; ')}`] : [])].join('\n');
     };
 
@@ -99,36 +100,33 @@ export function buildFacts(ctx: CoachContext, message = ''): { text: string; nam
         ...atTheTimesNamed(message, ctx, blocks),
     ];
     const near = [day(today), day(shiftDate(today, 1))];
-    const missed = blocks.filter(b => b.date < today && b.status === 'missed').slice(-6);
-    if (missed.length) near.push(['Missed earlier', ...missed.map(b => `${weekdayOf(b.date)} ${b.date} ${line(b)}`)].join('\n'));
+    // Two days back, without what is there every day
+    const back = blocks.filter(b => b.date < today && b.date >= shiftDate(today, -2) && !isImmutableTarget(b));
+    if (back.length) near.unshift(['Earlier', ...back.map(b => `${weekdayOf(b.date)} ${b.date} ${line(b)}`)].join('\n'));
 
     const lists: string[] = [];
-    if (ctx.goals.length) {
-        lists.push(['Goals', ...ctx.goals.slice(0, 15).map((g: any) => {
-            const week = (ctx.schedule.this_week || []).filter((b: any) => b.goal_id === g.id);
-            const minutes = (list: any[]) => list.reduce((sum, b) => sum + lengthOf(b.start_time, b.end_time), 0);
-            const plan = g.minutes_per_day ? `, ${g.minutes_per_day} min${g.days_per_week ? `, ${g.days_per_week} days a week` : ' a day'}` : '';
-            const ahead = week.filter((b: any) => b.status === 'planned' && !isOver(b));
-            return `${name('g', 'goal', g, g.title)} ${g.title}${plan}. This week: ${minutes(week.filter((b: any) => b.status === 'done'))} min done, ${minutes(ahead)} min still planned`;
-        })].join('\n'));
-    }
+    if (ctx.goals.length) lists.push(`Goals: ${ctx.goals.slice(0, 15).map((g: any) => `${name('g', 'goal', g, g.title)} ${g.title}`).join(', ')}`);
     const todos = ctx.todos.filter(t => !t.is_completed).slice(0, 20);
     lists.push(todos.length ? ['To-do list', ...todos.map(t => `${name('t', 'todo', t, t.title)} ${t.title}${t.due_date ? `, due ${t.due_date}` : ''}`)].join('\n') : 'To-do list: empty');
     if (ctx.commitments.length) {
         lists.push(['Fixed every week', ...ctx.commitments.slice(0, 12).map(c => `${name('c', 'commitment', c, c.title)} ${c.title} ${hhmm(c.start_time)}-${hhmm(c.end_time)}, ${(c.days_of_week || []).map(d => DAYS[d]?.slice(0, 3)).join(' ')}`)].join('\n'));
     }
-    const known = (ctx.learned_preferences || []).map(p => {
+    const known = (ctx.learned_preferences || []).slice(0, 8).map(p => {
         const value = typeof p.preference_value === 'string' || typeof p.preference_value === 'number' ? String(p.preference_value) : p.natural_language;
         return value ? `${p.preference_key.replace(/_/g, ' ')}: ${value}`.slice(0, 120) : '';
     }).filter(Boolean);
     if (known.length) lists.push(['They told you', ...known].join('\n'));
-    if (ctx.changes_today?.length) lists.push(['You changed today', ...ctx.changes_today.slice(-6)].join('\n'));
+    if (ctx.changes_today?.length) lists.push(['You changed today', ...ctx.changes_today.slice(-3)].join('\n'));
 
-    // The days furthest away go first when it is too much
+    // Until Sunday, or a week when they name a day after it. The days furthest away go first when it is too much
+    const sunday = untilSunday(today).at(-1)!;
+    const said = inFull(message);
+    const further = /\bnext week\b/i.test(said) || daysSaid(said, { today, calendarDate: clockDate, time: current.time }).some(d => d.dates[0] > sunday);
+    const until = further ? shiftDate(today, 7) : sunday;
     const later: string[] = [];
     let used = tokensIn([...always, ...near, ...lists].join('\n\n'));
     const last = blocks.at(-1)?.date ?? today;
-    for (let date = shiftDate(today, 2); date <= last && date <= shiftDate(today, 7); date = shiftDate(date, 1)) {
+    for (let date = shiftDate(today, 2); date <= last && date <= until; date = shiftDate(date, 1)) {
         const before = count.b;
         const text = day(date);
         if (used + tokensIn(text) > MOST_TOKENS) {
