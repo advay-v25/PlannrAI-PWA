@@ -54,6 +54,15 @@ it('C1, C3: a timeout frees the input and keeps the message for another try', as
     expect(post.mock.calls.map(c => c[1].message_id)).toEqual([id, id]);
 });
 
+it('knows that no AI could be reached, also after a reload', async () => {
+    post.mockResolvedValueOnce(answer("I can't think freely right now.", { unreachable: true }));
+    await coach().sendMessage('some time for my essay');
+    expect(coach().messages.map(m => !!m.unreachable)).toEqual([false, true]);
+    get.mockResolvedValueOnce(chat([row('a', "I can't think freely right now.", { unreachable: true })]));
+    await coach().openToday(true);
+    expect(coach().messages.at(-1)!.unreachable).toBe(true);
+});
+
 it('C2, 9c: Stop returns the message and deletes only that message', async () => {
     useCoach.setState({ messages: [{ id: 'earlier', role: 'assistant', content: 'Morning.' }], conversationId: 'c1' });
     post.mockImplementationOnce((_url, _body, { signal }) => new Promise((_resolve, reject) => {

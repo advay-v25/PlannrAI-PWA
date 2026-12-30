@@ -5,6 +5,7 @@ import { CoachContext } from '@/lib/coach/context-builder';
 import { buildCalendarContext, CalendarContext } from '@/lib/calendar/context-builder';
 import { mealsOf } from '@/lib/calendar/day-settings';
 import { callAI } from '@/lib/ai/unified-client';
+import { noAIReached, noAIResponse } from './no-ai';
 import { format } from 'date-fns';
 import {
     computeDayPhases,
@@ -1293,7 +1294,7 @@ Return valid JSON only.`;
         }
 
         console.warn('[CoachAI] AI response failed, using fallback for intent:', classification.primary_intent);
-        return generateFallbackResponse(coachCtx, classification);
+        return generateFallbackResponse(coachCtx, classification, noAIReached(response, 'changing the calendar'));
     } catch (error: any) {
         console.error('[CoachAI] Error in AI schedule response:', error);
         return generateFallbackResponse(coachCtx, classification);
@@ -1571,7 +1572,8 @@ function convertToCalendarPatchOp(op: PatchOperation): any {
  */
 function generateFallbackResponse(
     coachCtx: CoachContext,
-    classification: IntentClassification
+    classification: IntentClassification,
+    unreachable = false
 ): CoachResponse {
     const intent = classification.primary_intent;
     const todayBlocks = coachCtx.schedule.today || [];
@@ -1579,7 +1581,8 @@ function generateFallbackResponse(
         b.status === 'planned' && timeToMinutes(b.start_time) > timeToMinutes(coachCtx.current.time)
     );
 
-    let summary = 'Something went wrong on my side. Try that again?';
+    const failed = 'Something went wrong on my side. Try that again?';
+    let summary = failed;
     const proposed_options: ProposedOption[] = [];
 
     if (intent === CoachIntent.OVERWHELMED || intent === CoachIntent.ENERGY_LOW) {
@@ -1635,6 +1638,8 @@ function generateFallbackResponse(
             summary = "You're done for today! No more scheduled blocks.";
         }
     }
+    // What is known without an AI is still said
+    if (unreachable && summary === failed) return noAIResponse();
 
     return {
         dialogue_response: summary,
@@ -1695,6 +1700,7 @@ Intent: ${classification.primary_intent}
 
 Respond with helpful, data-driven information. Return valid JSON only.`;
 
+    let unreachable = false;
     try {
         const response = await callAI<{ summary: string; suggestions?: string[] }>({
             prompt: userPrompt,
@@ -1718,12 +1724,13 @@ Respond with helpful, data-driven information. Return valid JSON only.`;
                 focus_node_id: null
             };
         }
+        unreachable = noAIReached(response, 'answering a question');
     } catch (error) {
         console.error('[CoachAI] Info response error:', error);
     }
 
     // Fallback for info requests
-    return generateFallbackResponse(coachCtx, classification);
+    return generateFallbackResponse(coachCtx, classification, unreachable);
 }
 
 async function generateAIGeneralResponse(
@@ -1778,6 +1785,8 @@ Respond in strict JSON matching this schema:
 
         if (aiRes.success && aiRes.data?.response) {
             responseText = aiRes.data.response;
+        } else if (noAIReached(aiRes, 'talking')) {
+            return noAIResponse();
         }
     } catch (e) {
         console.warn('[CoachAI] General chat fallback:', e);
@@ -1898,6 +1907,7 @@ export async function generateCoachResponse(
     }
 
     // 3. Route to appropriate handler
+    if (classification.ai_unreachable) return noAIResponse();
     if (classification.requires_clarification && intent === CoachIntent.CLARIFICATION_NEEDED) {
         return generateClarificationResponse(context, classification);
     }

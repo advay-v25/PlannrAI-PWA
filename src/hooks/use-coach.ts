@@ -17,6 +17,8 @@ export interface CoachMessage {
   content: string;
   options?: ProposedOption[];
   suggestedActions?: string[];
+  /** No AI could be reached. What the user wrote can be sent again. */
+  unreachable?: boolean;
   /** Kept, not shown. */
   thinking?: string[];
   contextUsed?: string[];
@@ -108,6 +110,7 @@ const fromServer = (m: any): CoachMessage => ({
   selected_option_id: m.selected_option_id || undefined,
   undoToken: m.undo_token ?? null,
   choice: m.choice ?? null,
+  unreachable: m.unreachable || undefined,
   timestamp: new Date(m.created_at).getTime(),
 });
 
@@ -464,6 +467,7 @@ export const useCoach = create<CoachState>()(
               content: readable(reply.dialogue_response || ''),
               options: reply.proposed_options || undefined,
               suggestedActions: reply.contextual_options,
+              unreachable: res.unreachable || undefined,
               thinking: reply.thinking,
               contextUsed: reply.context_used,
               undoToken: res.undo_token,

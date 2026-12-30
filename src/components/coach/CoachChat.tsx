@@ -460,6 +460,8 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
                                 // With a second one added, the Undo under that answer is the one to use
                                 const canUndo = from === 'assistant' && message?.undoToken && !isPast && message.selected_option_id !== 'second';
                                 const replies = i === entries.length - 1 && !isPast ? message?.suggestedActions || [] : [];
+                                const again = message?.unreachable && i === entries.length - 1 && !isPast
+                                    ? entries.slice(0, i).reverse().find(e => e.from === 'user')?.text : undefined;
 
                                 const bubble = entry.text && <CoachMessageBubble from={from} last={last}>{entry.text}</CoachMessageBubble>;
                                 const below = (
@@ -480,6 +482,9 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
                                                 <span className="text-[var(--chat-note-error)]">Not sent.</span>{' '}
                                                 <button onClick={() => retryMessage(entry.key)} disabled={isTyping} className={LINK}>Try again</button>
                                             </p>
+                                        )}
+                                        {again && (
+                                            <button onClick={() => sendMessage(again)} disabled={isTyping} className={`${CHIP} mt-2`}>Send again</button>
                                         )}
                                         {replies.length > 0 && (
                                             <div className="mt-2 flex flex-wrap gap-2">

@@ -74,4 +74,6 @@ export interface CoachResponse {
     proposed_options: ProposedOption[] | null;
     contextual_options: string[];
     focus_node_id: string | null;
+    /** No AI answered. Not the same as one that did not understand. */
+    ai_unreachable?: boolean;
 }

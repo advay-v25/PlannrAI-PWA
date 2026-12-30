@@ -1,4 +1,5 @@
 import { callAI } from '@/lib/ai/unified-client';
+import { noAIReached } from './no-ai';
 
 export enum CoachIntent {
     // ===== SCHEDULING INTENTS =====
@@ -67,6 +68,8 @@ export interface IntentClassification {
     };
     requires_clarification: boolean;
     clarification_question?: string | null;
+    /** No AI answered, so nothing is known about the message. */
+    ai_unreachable?: boolean;
 }
 
 export const INTENT_EXAMPLES = {
@@ -512,6 +515,7 @@ export async function classifyIntent(
             entities: {},
             requires_clarification: true,
             clarification_question: "I didn't quite understand that. Could you rephrase?",
+            ai_unreachable: noAIReached(response, 'reading the message'),
         };
     }
 

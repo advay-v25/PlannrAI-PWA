@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { NO_AI_INTENT } from './no-ai';
 import { describeApplied, type ChangeRecord } from './wording';
 
 /** The modes Donna writes. The column has a CHECK constraint; any other value loses the message. */
@@ -152,6 +153,7 @@ export async function findReply(
     if (!reply) return null;
     return {
         message_id: reply.id as string,
+        unreachable: reply.intent === NO_AI_INTENT,
         undo_token: (reply.patch_applied?.undone ? null : reply.patch_applied?.undo_token ?? null) as string | null,
         response: {
             dialogue_response: reply.content,
