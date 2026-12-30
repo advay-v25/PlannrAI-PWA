@@ -103,6 +103,11 @@ const SETTINGS_KEY = 'settings';
 const memoryKey = (op: PatchOp): string | undefined => op.key || op.payload?.key;
 const pick = (row: Record<string, any>, keys: string[]) => Object.fromEntries(keys.map(k => [k, row[k]]));
 
+/** Blocks that had to make way for a patch without being named in it, and where they are now. */
+const pushedBy = (patch: Patch, updates: Array<{ id: string; fields: Record<string, any> }>) => updates
+    .filter(u => !patch.ops.some(op => op.event_id === u.id))
+    .map(u => ({ event_id: u.id, date: u.fields.date as string, start_time: u.fields.start_time as string }));
+
 // --- Unified Patch Service ---
 
 export class PatchService {
@@ -503,12 +508,13 @@ export class PatchService {
                     }
                 }
 
-                // A mark that changes can give the time back, or take it again
-                if (!staysThere || (fields.status !== undefined && fields.status !== block.status)) modifiedBlockIds.add(block.id);
+                // Planned again after it was missed, it takes its time again. Any other mark takes nothing.
+                const takesTime = !staysThere || (RELEASED_STATUSES.includes(block.status) && ['planned', 'in_progress'].includes(fields.status));
+                if (takesTime) modifiedBlockIds.add(block.id);
                 place(block, date, sTime, eTime, fields.status !== undefined);
                 Object.assign(block, fields, { start_time: sTime, end_time: eTime, date });
 
-                if (source === 'coach') {
+                if (source === 'coach' && takesTime) {
                     try {
                         simulateCascade(id, sTime, eTime, date);
                     } catch (cascadeErr: any) {
@@ -783,7 +789,8 @@ export class PatchService {
                         .from('patch_runs')
                         .insert({
                             user_id: userId,
-                            patch: patch as any,
+                            // Also where blocks ended up that had to make way, so that undoing it can tell if they moved since
+                            patch: { ...patch, pushed: pushedBy(patch, updates) } as any,
                             inverse_patch: inversePatch as any,
                             applied: true,
                             source,
@@ -1060,8 +1067,9 @@ export class PatchService {
         }
 
         const idsOf = (list: PatchOp[]) => list.map(o => o.event_id || o.event?.id).filter(Boolean) as string[];
+        const pushed: ReturnType<typeof pushedBy> = (run.patch as any)?.pushed || [];
         const newerIds = new Set((newerRuns || []).flatMap((r: any) => idsOf(r.patch?.ops || [])));
-        const ids = [...new Set([...idsOf(ops), ...newerIds])];
+        const ids = [...new Set([...idsOf(ops), ...newerIds, ...pushed.map(p => p.event_id)])];
         if (ids.length === 0) return null;
         const { data: rows, error: readError } = await supabase
             .from('schedule_blocks').select('id, title, date, start_time, end_time, status').eq('user_id', userId).in('id', ids);
@@ -1094,6 +1102,12 @@ export class PatchService {
             }
             if (left.end && short(left.end) !== short(block.end_time)) {
                 return `${block.title} has a different length now, so I've left it as it is.`;
+            }
+        }
+        for (const was of pushed) {
+            const block = current.get(was.event_id);
+            if (block && (block.date !== was.date || short(block.start_time) !== short(was.start_time))) {
+                return `${block.title} has moved again since then, so I've left it where it is.`;
             }
         }
         for (const op of inverseOps) {
@@ -1391,7 +1405,7 @@ export class PatchService {
                     .eq('user_id', userId);
                 if (error) throw new Error(`Update failed: ${error.message}`);
                 
-                if (source === 'coach') {
+                if (source === 'coach' && !this.staysInPlace(existing, { date: newDate, start_time: sTime, end_time: eTime })) {
                     const cascadeDate = fields.date || existing.date;
                     await this.cascadeOverlaps(userId, cascadeDate, id, sTime, eTime, supabase);
                 }

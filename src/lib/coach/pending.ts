@@ -52,6 +52,16 @@ export async function saveMetadata(
     if (error) console.error('[Coach] Could not save what Donna is waiting for:', error.message);
 }
 
+/** The time was taken when it was tapped, so Donna asked something new: "yes" is about that, and not about the old options. */
+export async function askedAgain(supabase: SupabaseClient, userId: string, message: { id: string; conversation_id: string }, newId: string | null) {
+    const { data } = await supabase
+        .from('coach_conversations').select('id, metadata').eq('id', message.conversation_id).eq('user_id', userId).maybeSingle();
+    if (!data || (!newId && data.metadata?.pending?.message_id !== message.id)) return;
+    await saveMetadata(supabase, userId, { ...data, metadata: data.metadata ?? {} } as DayConversation, {
+        pending: newId && { request: null, asked: ['taken'], message_id: newId },
+    });
+}
+
 /** Forgets the question if it was the one this message asked: it was answered with a tap. */
 export async function answeredByTap(supabase: SupabaseClient, userId: string, message: { id: string; conversation_id: string }) {
     const { data } = await supabase

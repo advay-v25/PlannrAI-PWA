@@ -119,7 +119,7 @@ export function readRequest(message: string, clock: Clock): ReadRequest | null {
     };
 }
 
-const TIME = String.raw`(?:\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)\b|\d{1,2}:\d{2}\b|noon\b|midday\b)`;
+const TIME = String.raw`(?:\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)\b|\d{1,2}:\d{2}\b|noon\b|midday\b|midnight\b)`;
 const WHEN = [
     new RegExp(String.raw`\b(?:from\s+)?(?:${TIME}|\d{1,2})\s*(?:-|–|to|until|till)\s*(?:${TIME}|\d{1,2}\b)`, 'gi'),
     new RegExp(String.raw`\b(?:at|by|from|around|about|after|before|for|until|till)\s+(?:about\s+|around\s+)?(?:${TIME}|\d{1,2}\b(?!\s*(?:min|hour|hr|h\b|m\b)))`, 'gi'),

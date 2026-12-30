@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { applyCoachPatch } from '@/lib/coach/apply-patch';
 import { getCoachDay } from '@/lib/coach/day-conversation';
 import { claimOption, recordChoice, releaseOption, saveCoachMessage } from '@/lib/coach/messages';
-import { answeredByTap } from '@/lib/coach/pending';
+import { answeredByTap, askedAgain } from '@/lib/coach/pending';
 import { checkOffer, withOfferState } from '@/lib/coach/offers';
 import { secondOne } from '@/lib/coach/second-one';
 import { secureApiRoute } from '@/lib/security/api-protection';
@@ -49,6 +49,7 @@ export const POST = secureApiRoute(
                     conversation_id: message.conversation_id, user_id: user.id, role: 'assistant',
                     content: offer.say, mode: options ? 'propose' : 'acknowledge', options,
                 });
+                await askedAgain(supabase, user.id, message, options ? reply?.id ?? null : null);
                 return NextResponse.json({ success: false, reason: 'taken', error: offer.say, reply });
             }
 

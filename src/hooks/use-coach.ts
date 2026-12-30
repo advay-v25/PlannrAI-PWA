@@ -115,8 +115,8 @@ const fromServer = (m: any): CoachMessage => ({
 });
 
 /** Messages the server's answer does not have: added since it was asked, or never sent. */
-const unsaved = (local: CoachMessage[], saved: CoachMessage[], askedAt: number, sameDay: boolean) =>
-  local.filter(m => ((m.failed && sameDay) || (m.timestamp || 0) >= askedAt) && !saved.some(s => s.id === m.id));
+const unsaved = (local: CoachMessage[], saved: CoachMessage[], askedAt: number, sameDay: boolean, answering: string | null) =>
+  local.filter(m => ((m.failed && sameDay) || m.id === answering || (m.timestamp || 0) >= askedAt) && !saved.some(s => s.id === m.id));
 
 export const useCoach = create<CoachState>()(
   persist(
@@ -136,7 +136,8 @@ export const useCoach = create<CoachState>()(
       let answering: string | null = null;
 
       const append = (...added: CoachMessage[]) =>
-        set(state => ({ messages: [...state.messages, ...added] }));
+        // The chat can have been loaded meanwhile, with the answer already in it
+        set(state => ({ messages: [...state.messages, ...added.filter(m => !state.messages.some(old => old.id === m.id))] }));
       const update = (id: string, changes: Partial<CoachMessage>) =>
         set(state => ({ messages: state.messages.map(m => (m.id === id ? { ...m, ...changes } : m)) }));
 
@@ -230,6 +231,9 @@ export const useCoach = create<CoachState>()(
             // Once it is gone, the server drops the reply and changes nothing
             await apiClient.delete(`/api/coach/messages?id=${stopped.id}`)
               .catch(e => console.error('[Coach] Failed to take back the message:', e));
+            // It may have been a moment too late. Then what was changed is there, with its Undo
+            if (!get().isLoading && !get().isPast) void get().openToday(true);
+            dispatchAppEvent({ type: 'calendar-refresh' });
           }
           return stopped?.content || '';
         },
@@ -277,6 +281,9 @@ export const useCoach = create<CoachState>()(
           if (!option || message?.isApplying || message?.selected_option_id) return false;
 
           stayHere();
+          const chat = get().conversationId;
+          /** Another chat may be open by the time it is done. That one is not where it was asked. */
+          const appendHere = (reply: CoachMessage) => { if (get().conversationId === chat) append(reply); };
           update(messageId, { isApplying: true });
           set({ error: null });
           try {
@@ -286,12 +293,12 @@ export const useCoach = create<CoachState>()(
             if (!res?.success) {
               // The time was taken in the meantime. Donna says so, and offers the nearest one.
               update(messageId, { isApplying: false });
-              if (res?.reply) append(fromServer(res.reply));
+              if (res?.reply) appendHere(fromServer(res.reply));
               else set({ error: res?.error || "That didn't work. Try again?" });
               return false;
             }
             update(messageId, { isApplying: false, selected_option_id: optionId });
-            append(res.reply ? fromServer(res.reply) : {
+            appendHere(res.reply ? fromServer(res.reply) : {
               id: crypto.randomUUID(), role: 'assistant', content: 'Done.', undoToken: res.undo_token, timestamp: Date.now(),
             });
             if (res.partial) set({ error: 'Part of that change did not go through. Check your calendar.' });
@@ -309,6 +316,7 @@ export const useCoach = create<CoachState>()(
           const token = get().messages.find(m => m.id === messageId)?.undoToken;
           if (!token) return false;
           stayHere();
+          const chat = get().conversationId;
           try {
             const res = await apiClient.post<any>('/api/coach/undo', { undo_token: token, clientTimezone: timezone() });
             if (!res?.success) throw new Error(res?.error);
@@ -316,9 +324,9 @@ export const useCoach = create<CoachState>()(
               error: null,
               messages: [
                 ...state.messages.map(m => (m.undoToken === token ? { ...m, undoToken: null } : m)),
-                res.reply ? fromServer(res.reply) : {
+                ...(state.conversationId !== chat ? [] : [res.reply ? fromServer(res.reply) : {
                   id: crypto.randomUUID(), role: 'assistant' as const, content: res.message || 'Undone.', timestamp: Date.now(),
-                },
+                }]),
               ],
             }));
             dispatchAppEvent({ type: 'calendar-refresh' });
@@ -379,15 +387,16 @@ export const useCoach = create<CoachState>()(
         const { day, userId: owner, isReady } = get();
         // Before 06:00 yesterday's chat may still be the current one; the server decides
         const mayBeToday = day === localDate() || (new Date().getHours() < 6 && day === localDate(1));
-        const keep = !!userId && owner === userId && (isReady || mayBeToday);
-        set({ isReady: true, userId, ...(keep ? {} : { messages: [], conversationId: null, day: null }) });
+        // Without a connection the session cannot be renewed. That is not somebody else.
+        const keep = !!owner && (!userId || owner === userId) && (isReady || mayBeToday);
+        set({ isReady: true, userId: userId ?? owner, ...(keep ? {} : { messages: [], conversationId: null, day: null }) });
         try {
           const res = await apiClient.get<any>(`/api/coach/history?tz=${encodeURIComponent(timezone())}`);
           if (load !== loads) return true;
           const saved = (res.messages || []).map(fromServer);
           const sameDay = get().day === res.day;
           set(state => ({
-            messages: [...saved, ...unsaved(state.messages, saved, startedAt, sameDay)],
+            messages: [...saved, ...unsaved(state.messages, saved, startedAt, sameDay, state.isLoading ? answering : null)],
             conversationId: res.conversation_id,
             day: res.day,
             today: res.today,

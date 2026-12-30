@@ -20,7 +20,7 @@ import {
 import { suggestImprovement, takeSuggestion } from './suggestions';
 import { undoableChanges, undoCoachChange } from './undo';
 import { asksForLater, isThanks, mergeDestination, NEXT_BLOCK, nextDay, readAnswer, readRequest, readTakeBack, unread, withoutName, type ReadRequest } from './understand';
-import { describeApplied, hhmm, lengthOf, minutesOf, nameIs, timeAndDay, dayName, whenLabel } from './wording';
+import { describeApplied, hhmm, lengthOf, listNames, othersDone, minutesOf, nameIs, timeAndDay, dayName, whenLabel } from './wording';
 import { toHHMM } from '@/lib/calendar/travel';
 
 export interface CoachEnv {
@@ -35,6 +35,8 @@ export interface CoachEnv {
     time: string;
     /** What the user calls her */
     coachName: string;
+    /** The user pressed Stop, so nothing may be changed any more. */
+    stopped?: () => Promise<boolean>;
     /** Built on first use: only some requests need all of it. */
     context: () => Promise<CoachContext>;
 }
@@ -567,11 +569,14 @@ async function replaceBlock(env: CoachEnv, request: CoachRequest, out: any, aske
 
 /** Does it, through the same safety checks as a tapped option. */
 export async function act(env: CoachEnv, ops: any[], wording?: string): Promise<Outcome> {
+    if (await env.stopped?.()) return say('Stopped.');
     const result = await applyCoachPatch(env.userId, { operations: ops }, env.supabase);
     if (!result.ok) return say(result.reason === 'rejected' ? FIXED : result.reason === 'partial' ? HALF : BROKEN);
     const done = result.changes.length > 0 ? describeApplied(result.changes, env.today) : wording || 'Done.';
+    // What is not on the calendar or the list has to be mentioned as well
+    const others = result.changes.length > 0 && othersDone(ops, []).length > 0 ? othersDone(ops, (await env.context()).goals || []) : [];
     return {
-        content: [done, result.errors.length > 0 && "The rest didn't go through.", result.note].filter(Boolean).join(' '),
+        content: [done, others.length > 0 && `I also ${listNames(others)}.`, result.errors.length > 0 && "The rest didn't go through.", result.note].filter(Boolean).join(' '),
         mode: 'executed',
         applied: { undo_token: result.undoToken, changes: result.changes },
         pending: null,

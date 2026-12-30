@@ -108,6 +108,26 @@ function fromTo(from: BlockTime, to: BlockTime, today: string): string {
 }
 
 /** "Done. I moved Gym from 14:00 to 18:30 today." */
+export function othersDone(ops: any[], goals: Array<{ id: string; title: string }>): string[] {
+    const goal = (op: any) => goals.find(g => g.id === op.goal_id)?.title;
+    const said = (op: any, verb: string) => `${verb} your ${goal(op) ? `${goal(op)} ` : ''}goal`;
+    return [...new Set(ops.flatMap(op => {
+        const title = op.data?.title || op.payload?.title || op.title;
+        switch (op.type || op.op) {
+            case 'create_goal': return [`made ${title || 'that'} a goal`];
+            case 'update_goal': return [said(op, 'changed')];
+            case 'delete_goal': return [said(op, 'deleted')];
+            case 'create_anchor': return [`blocked out ${title || 'a commitment'}`];
+            case 'delete_anchor': return ['removed a commitment'];
+            case 'update_settings': return ['changed your settings'];
+            case 'create_habit_stack': return ['added a habit stack'];
+            case 'update_habit_stack': return ['changed a habit stack'];
+            case 'delete_habit_stack': return ['deleted a habit stack'];
+            default: return [];
+        }
+    }))];
+}
+
 export function describeApplied(changes: ChangeRecord[], today: string): string {
     const moved = changes.filter(c => c.kind === 'moved' && c.to);
     const added = changes.filter(c => c.kind === 'added' && c.to);

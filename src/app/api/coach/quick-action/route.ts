@@ -6,7 +6,7 @@ import { getCoachDay, getOrCreateDayConversation } from '@/lib/coach/day-convers
 import { saveCoachMessage, touchConversation } from '@/lib/coach/messages';
 import { pendingOf, saveMetadata } from '@/lib/coach/pending';
 import { withOfferState } from '@/lib/coach/offers';
-import { rescheduleMissed } from '@/lib/coach/reschedule-missed';
+import { canBeRescheduled, isOver, rescheduleMissed } from '@/lib/coach/reschedule-missed';
 import { listNames, moveLine as describeMove, QUICK_ACTION_LABELS, shortenedNote } from '@/lib/coach/wording';
 import { resolveDaySettings } from '@/lib/calendar/context-builder';
 import { getCommitmentTravel, mergeIntervals, occupiedRanges } from '@/lib/calendar/travel';
@@ -302,13 +302,14 @@ export const POST = secureApiRoute(
         }
         const allBlocks: Block[] = [...(weekBlocksRes.data || []), ...commitmentAnchors];
         const todayBlocks = allBlocks.filter(b => b.date === today);
+        const clock = { date: today, time: currentTime };
 
         const moveLine = (block: Block, date: string, start: string, end: string) => describeMove(block, date, start, end, today);
 
         // ── BRANCH: reduce_today_load ─────────────────────────────────────────
         if (action === 'reduce_today_load') {
             const actionableToday = todayBlocks.filter(b =>
-                b.block_type === 'goal' && b.status !== 'done' && b.goal_id
+                b.block_type === 'goal' && b.goal_id && canBeRescheduled(b) && !isOver(b, clock)
             );
 
             const highPriorityKept: Block[] = [];
@@ -412,9 +413,7 @@ export const POST = secureApiRoute(
             const currentMins = timeToMinutes(currentTime);
 
             const overdue = todayBlocks.filter(b =>
-                b.block_type === 'goal' &&
-                b.status !== 'done' &&
-                timeToMinutes(b.start_time) < currentMins
+                b.block_type === 'goal' && canBeRescheduled(b) && isOver(b, clock)
             );
 
             if (overdue.length === 0) {
@@ -514,7 +513,7 @@ export const POST = secureApiRoute(
             const currentT = currentTime;
 
             // 1. Filter candidates: from all blocks from tomorrow onwards, take the `type === 'goal'` blocks whose `status` is not done.
-            let candidates = allBlocks.filter(b => b.date > todayStr && b.block_type === 'goal' && b.status !== 'done');
+            let candidates = allBlocks.filter(b => b.date > todayStr && b.block_type === 'goal' && canBeRescheduled(b));
 
             // 2. Never move Body-pillar blocks; if a candidate would result in two body blocks today, skip it.
             // (The prompt says: "skip any block with pillar === 'body'")

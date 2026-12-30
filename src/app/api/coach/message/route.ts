@@ -31,8 +31,30 @@ interface MessageRequest {
     clientTimezone?: string; // Browser timezone (e.g. "Asia/Kolkata") — used as fallback if profile.timezone is null
 }
 
-export const POST = secureApiRoute(
-    async (context: SecureApiContext, body: any) => {
+/** What is being answered now, by message. */
+const answering = new Map<string, Promise<NextResponse>>();
+
+/** "Try again" can come while the first try is still at work here. Then both get its answer, and it happens once. */
+export const POST = secureApiRoute(async (context: SecureApiContext, body: any) => {
+    const id = body?.message_id && `${context.user?.id} ${body.message_id}`;
+    if (!id) return reply(context, body);
+    const running = answering.get(id);
+    if (running) {
+        const first = await running;
+        // It failed, so this is a new try
+        if (first.ok) return first.clone() as NextResponse;
+        if (answering.has(id)) return (await answering.get(id)!).clone() as NextResponse;
+    }
+    const mine = reply(context, body);
+    answering.set(id, mine);
+    try {
+        return (await mine).clone() as NextResponse;
+    } finally {
+        if (answering.get(id) === mine) answering.delete(id);
+    }
+}, { requireAuth: true, rateLimit: 'aiCoach', auditAction: 'coach_message' });
+
+async function reply(context: SecureApiContext, body: any): Promise<NextResponse> {
         const startTime = Date.now();
 
         try {
@@ -104,6 +126,7 @@ export const POST = secureApiRoute(
         };
         // Stop deletes the message. Whatever was asked for is then no longer wanted.
         const stopped = async () => !!userMessageId && !(await stillExists(supabase, userMessageId));
+        env.stopped = stopped;
         const stop = () => {
             console.log('[Coach] Stopped by the user; nothing was changed or saved');
             return NextResponse.json({ success: false, stopped: true, error: 'Stopped' }, { status: 409 });
@@ -111,6 +134,7 @@ export const POST = secureApiRoute(
 
         /** Saves Donna's reply and what she waits for next. */
         const respond = async (outcome: Outcome, intent: string, contextual: string[] = []) => {
+            if (!outcome.applied && !outcome.undoneToken && await stopped()) return stop();
             const options = outcome.options?.length ? await withOfferState(supabase, user.id, outcome.options) : null;
             const saved = await saveCoachMessage(supabase, {
                 conversation_id: conversationId, user_id: user.id, role: 'assistant',
@@ -239,4 +263,4 @@ export const POST = secureApiRoute(
         console.error('[Coach] Message error:', error);
         return NextResponse.json({ success: false, error: 'Something went wrong on my side. Try that again?' }, { status: 500 });
     }
-}, { requireAuth: true, rateLimit: 'aiCoach', auditAction: 'coach_message' });
+}

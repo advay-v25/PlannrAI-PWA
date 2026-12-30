@@ -369,7 +369,9 @@ async function validateCoachOps(patch: any, userId: string, supabase: any): Prom
         }
         if (op.op === 'update_event' || op.op === 'update') {
             const blockData = op.event_id ? blockDataMap[op.event_id] : null;
-            if (blockData) {
+            // Only a mark or a name: it stays where it is, so nothing new can be in its way
+            const isElsewhere = ['date', 'start_time', 'end_time'].some(key => op.fields?.[key] && !String(blockData?.[key]).startsWith(op.fields[key]));
+            if (blockData && isElsewhere) {
                 const date = op.fields?.date || blockData.date;
                 const start = op.fields?.start_time || blockData.start_time;
                 const end = op.fields?.end_time || blockData.end_time;

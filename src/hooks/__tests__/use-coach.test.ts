@@ -10,7 +10,7 @@ jest.mock('@/lib/api-client', () => ({
     apiClient: { post: (...a: any[]) => post(...a), get: (...a: any[]) => get(...a), delete: (...a: any[]) => del(...a) },
 }));
 jest.mock('@/lib/events', () => ({ dispatchAppEvent: jest.fn() }));
-let signedInAs = 'u1';
+let signedInAs: string | null = 'u1';
 jest.mock('@/lib/supabase/client', () => ({
     createClient: () => ({ auth: { getSession: async () => ({ data: { session: { user: { id: signedInAs } } } }) } }),
 }));
@@ -242,5 +242,56 @@ describe('Prompt 70: missed blocks picked on another page', () => {
         expect(post.mock.calls.map(c => [c[0], c[1].action, c[1].block_ids])).toEqual(
             Array(2).fill(['/api/coach/quick-action', 'reschedule_missed', ['a', 'b']]));
         expect(contents()).toEqual(['Reschedule what I missed yesterday: Gym', 'I can move this:']);
+    });
+});
+
+describe('Prompt 96: found by a second pair of eyes', () => {
+    it('without a connection the chat stays, with what was not sent', async () => {
+        useCoach.setState({ messages: [{ id: 'a', role: 'user', content: 'earlier', timestamp: 1 }, { id: 'b', role: 'user', content: 'unsent', failed: true, timestamp: 2 }] as any });
+        signedInAs = null;
+        get.mockRejectedValueOnce(new Error('Failed to fetch'));
+        await coach().openToday();
+        expect(contents()).toEqual(['earlier', 'unsent']);
+        signedInAs = 'u1';
+        get.mockResolvedValueOnce(chat([row('a', 'earlier')]));
+        await coach().openToday();
+        expect(contents()).toEqual(['earlier', 'unsent']);
+    });
+
+    it('a reply that was already loaded is not there twice', async () => {
+        let done!: any;
+        post.mockReturnValueOnce(new Promise(r => { done = r; }));
+        const sending = coach().sendMessage('hi');
+        const { id } = coach().messages[0];
+        jest.setSystemTime(Date.now() + 5000);
+        get.mockResolvedValueOnce(chat([row(id, 'hi', { role: 'user' }), row('reply-yo', 'yo')]));
+        await coach().openToday();
+        done(answer('yo'));
+        await sending;
+        expect(contents()).toEqual(['hi', 'yo']);
+    });
+
+    it('a question that is not saved yet stays while the chat loads', async () => {
+        let done!: any;
+        post.mockReturnValueOnce(new Promise(r => { done = r; }));
+        const sending = coach().sendMessage('hi');
+        jest.setSystemTime(Date.now() + 5000);
+        get.mockResolvedValueOnce(chat([]));
+        await coach().openToday();
+        expect(contents()).toEqual(['hi']);
+        done(answer('yo'));
+        await sending;
+    });
+
+    it('what comes back for one chat does not land in another', async () => {
+        useCoach.setState({ conversationId: 'c1', messages: [{ id: 'm', role: 'assistant', content: 'pick', options: [{ id: 'opt_1', title: 'x' }], timestamp: 1 }] as any });
+        let done!: any;
+        post.mockReturnValueOnce(new Promise(r => { done = r; }));
+        const tapping = coach().applyOption('m', 'opt_1');
+        get.mockResolvedValueOnce(chat([row('p', 'past')], { conversation_id: 'c0', day: '2026-12-20' }));
+        await coach().openChat('c0');
+        done({ success: true, reply: row('r', 'Done. I moved Gym') });
+        await tapping;
+        expect(contents()).toEqual(['past']);
     });
 });

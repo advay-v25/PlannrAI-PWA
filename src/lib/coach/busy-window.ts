@@ -20,10 +20,14 @@ const toMinutes = (t: string) => {
 const toTime = (mins: number) =>
     `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
 
+/** "From 21:00 to 1": in the evening, an end before 6 in the morning is the night after it. */
+export const endsInTheNight = (start: number, end: number) => start >= 12 * 60 && end < 6 * 60;
+
 /** End time given for something starting at `start`: "until 4", "from 2pm to 4pm", "2:30pm-4pm". */
 export function statedEnd(before: string, after: string, start: number): number | null {
     // "move my 2:30pm to 6pm" says where the block goes, not when the meeting ends.
     const isRange = !/\b(?:my|the)\s*$/i.test(before);
+    if (/^.*?\b(?:until|till|ends? at)\s+midnight\b/i.test(after) || (isRange && /^\s*(?:-|–|to)\s*midnight\b/i.test(after))) return DAY_MINS;
     const match = after.match(/^.*?\b(?:until|till|ends? at)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/i)
         || (isRange ? after.match(/^\s*(?:-|–|to)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/i) : null);
     if (!match) return null;
@@ -33,6 +37,7 @@ export function statedEnd(before: string, after: string, start: number): number 
     if (meridiem === 'pm' && hour < 12) hour += 12;
     if (meridiem === 'am' && hour === 12) hour = 0;
     let end = hour * 60 + parseInt(match[2] || '0');
+    if (meridiem !== 'pm' && end <= start && endsInTheNight(start, end) && (meridiem || hour === 0 || end + 12 * 60 <= start)) return DAY_MINS;
     if (!meridiem && end <= start && hour < 12) end += 12 * 60;
     return end > start && end <= DAY_MINS ? end : null;
 }

@@ -3,6 +3,7 @@ import { isAboutPart, withoutReasons } from './clauses';
 import { findDates, leavesItToDonna, parseDestination } from './destination';
 import { asksAdvice } from './understand';
 import { toWords } from './block-resolver';
+import { endsInTheNight } from './busy-window';
 import type { CoachContext } from './context-builder';
 import { loadCalendarDays, nearestFree, whatIsAt } from './free-time';
 import { CoachIntent } from './intent-classifier';
@@ -154,11 +155,15 @@ export function describePlan(ops: any[], ctx: Pick<CoachContext, 'schedule' | 'g
             case 'delete_goal': return [`delete your ${(ctx.goals || []).find(g => g.id === op.goal_id)?.title || ''} goal`.replace('  ', ' ')];
             case 'create_anchor': return [`block out ${title}`];
             case 'delete_anchor': return ['remove that commitment'];
+            case 'create_todo': return [`add ${title} to your list`];
+            case 'update_todo': return [(op.changes || op.fields)?.is_completed ? `tick off ${title}` : `change ${title} on your list`];
             case 'delete_todo': return [`take ${title} off your list`];
+            case 'update_memory': return ['remember something about you'];
+            case 'create_habit_stack': return ['add a habit stack'];
             case 'update_settings': return ['change your settings'];
             case 'update_habit_stack': return ['change a habit stack'];
             case 'delete_habit_stack': return ['delete a habit stack'];
-            default: return [];
+            default: return ['change something else'];
         }
     });
     const cost = pushed.length > 0 ? ` That pushes ${listNames(pushed)} later.` : '';
@@ -188,6 +193,11 @@ export async function judge(
 
     if (options.length > 1) {
         const usable = await onlyFree(env, options);
+        if (usable.length === 0) {
+            // Every time she had is taken: look for others, or say so
+            const request = asRequest(options[0].ledger.ops[0], said);
+            return request ? advance(env, { ...request, destination: null }, asked) : say("Those times are all taken, so I've left everything as it is.");
+        }
         const next = decideNextStep({
             target: 'clear', destination: 'given', slot: 'free', unasked: false, destructive: false, modelAsks: true,
         }, asked);
@@ -300,6 +310,12 @@ async function inTheWay(env: CoachEnv, ops: any[], ctx: CoachContext): Promise<s
     return [...new Set(titles)];
 }
 
+/** How long that is. An end in the night means until midnight: a block ends on the day it starts. */
+function minutesTo(start: string, end: string): number {
+    const from = minutesOf(start), to = minutesOf(end);
+    return to > from ? to - from : endsInTheNight(from, to) ? 1440 - from : 0;
+}
+
 /** A single move or addition with a time, in the engine's terms. */
 function asRequest(op: any, text: string): CoachRequest | null {
     const type = typeOf(op);
@@ -308,14 +324,14 @@ function asRequest(op: any, text: string): CoachRequest | null {
         if (!blockOf(op) || !start || !end) return null;
         return {
             kind: 'move', text: '', block_id: blockOf(op), destination: { date, times: [hhmm(start)], bound: 'at' },
-            minutes: minutesOf(end) > minutesOf(start) ? minutesOf(end) - minutesOf(start) : undefined,
+            minutes: minutesTo(start, end) || undefined,
         };
     }
     if (type === 'create_block') {
         const data = op.data || op.payload || op.event || {};
         if (!data.title || !data.date || !data.start_time) return null;
         const { title, date, start_time, end_time, ...details } = data;
-        const minutes = minutesOf(end_time) - minutesOf(start_time);
+        const minutes = end_time ? minutesTo(start_time, end_time) : 0;
         return {
             kind: 'add', text, title, details, minutes: minutes > 0 ? minutes : undefined,
             destination: { date, times: [hhmm(start_time)], bound: 'at' },
