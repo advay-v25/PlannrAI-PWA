@@ -6,7 +6,7 @@ import { asking, freshAhead, keepAhead } from '@/lib/ahead';
 import { apiClient } from '@/lib/api-client';
 import { useComeBack } from '@/hooks/use-come-back';
 import { lateAnswers } from '@/lib/late-answers';
-import type { ScheduleBlock, Goal, Commitment, HabitStack } from '@/types/database';
+import type { ScheduleBlock, Goal, Commitment } from '@/types/database';
 import { useToast } from '@/components/ui/toast';
 import { useAppEvent } from '@/lib/events';
 import { weekOf } from '@/lib/calendar/days';
@@ -19,7 +19,6 @@ export interface CalendarState {
     blocks: (ScheduleBlock & { goal?: Goal })[];
     goals: Goal[];
     commitments: Commitment[];
-    habitStacks: HabitStack[];
     inbox: ScheduleBlock[];
     isLoading: boolean;
     error: Error | null;
@@ -43,7 +42,7 @@ const refusal = (errors?: string[]) => /^Overlap/.test(errors?.[0] ?? '') ? 'Som
 
 /** What the calendar shows of an answer. */
 export const calendarAhead = (week: string, data: Awaited<ReturnType<typeof apiClient.schedule.summary>>) =>
-    ({ week, blocks: data.blocks || [], goals: data.goals || [], commitments: data.commitments || [], habitStacks: data.habitStacks || [], inbox: data.inbox || [] });
+    ({ week, blocks: data.blocks || [], goals: data.goals || [], commitments: data.commitments || [], inbox: data.inbox || [] });
 
 /** The block as the server will save it: moved ahead, it loses the mark it had at its old time. */
 function withChanges<B extends ScheduleBlock>(block: B, changes: Partial<ScheduleBlock>): B {
@@ -89,7 +88,6 @@ export function useCalendar(initialDate: Date = new Date()) {
         blocks: ahead?.blocks ?? [],
         goals: ahead?.goals ?? [],
         commitments: ahead?.commitments ?? [],
-        habitStacks: ahead?.habitStacks ?? [],
         inbox: ahead?.inbox ?? [],
         isLoading: true,
         error: null
@@ -136,7 +134,6 @@ export function useCalendar(initialDate: Date = new Date()) {
                 blocks: data.blocks || [],
                 goals: data.goals || [],
                 commitments: data.commitments || [],
-                habitStacks: data.habitStacks || [],
                 inbox: data.inbox || [],
                 isLoading: false,
                 error: null

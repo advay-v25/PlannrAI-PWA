@@ -6,7 +6,6 @@ import { getUserToday } from '@/lib/timezone';
 export interface FeatureContextOptions {
     includeChatHistory?: boolean;
 
-    includeHabitStacks?: boolean;
     includeWeekSchedule?: boolean;
     weekDays?: number; // default 3
 }
@@ -21,7 +20,6 @@ export interface FeatureContext {
     preferences: any;
     chatHistory?: { role: string; content: string }[];
 
-    habitStacks?: any[];
     capacity: {
         wake_time: string;
         sleep_time: string;
@@ -44,7 +42,6 @@ export async function buildFeatureContext(
     const {
         includeChatHistory = false,
 
-        includeHabitStacks = false,
         weekDays = 3,
     } = options;
 
@@ -106,21 +103,7 @@ export async function buildFeatureContext(
             .maybeSingle() as any;
     }
 
-
-    // 7. Habit Stacks (optional)
-    let habitStacksPromise = Promise.resolve({ data: [] });
-    if (includeHabitStacks) {
-        habitStacksPromise = supabase.from('habit_stacks')
-            .select('trigger_habit, action_habit, preferred_window, action_duration_mins')
-            .eq('user_id', userId)
-            .eq('enabled', true) as any;
-    }
-
-    // Execute optional queries
-    const [chatRes, habitRes] = await Promise.all([
-        chatHistoryPromise,
-        habitStacksPromise
-    ]);
+    const chatRes = await chatHistoryPromise;
 
     const results = await Promise.all(queries);
 
@@ -141,13 +124,6 @@ export async function buildFeatureContext(
             .map((m: any) => ({ role: m.role, content: m.content }));
     }
 
-
-
-    // Habit Stacks processing
-    let habitStacks: any[] = [];
-    if (includeHabitStacks) {
-        habitStacks = habitRes?.data || [];
-    }
 
     // --- Capacity Calculation ---
     const wakeTime = prefsData.wake_time || '07:00';
@@ -188,7 +164,6 @@ export async function buildFeatureContext(
         preferences: prefsData,
         chatHistory: includeChatHistory ? chatHistory : undefined,
 
-        habitStacks: includeHabitStacks ? habitStacks : undefined,
         capacity: {
             wake_time: wakeTime,
             sleep_time: sleepTime,

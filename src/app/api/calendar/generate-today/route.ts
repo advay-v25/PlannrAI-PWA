@@ -49,7 +49,7 @@ export const POST = secureApiRoute(
         const dayName = format(new Date(targetDate + 'T12:00:00'), 'EEEE');
 
         try {
-            // 1. Build full context (goals, commitments, habits, performance, behavior, coach learnings)
+            // 1. Build full context (goals, commitments, performance, behavior, coach learnings)
             const ctx = await buildCalendarContext(userId, supabase);
 
             const wakeTime = ctx.user.sleep_end || '07:00';
@@ -182,12 +182,6 @@ export const POST = secureApiRoute(
                 }).join('\n')
                 : '  (No fixed commitments today)';
 
-            const habitStacksText = ctx.habitStacks.length > 0
-                ? ctx.habitStacks.map(h =>
-                    `  - When doing "${h.trigger_habit}" → also do "${h.action_habit}" (${h.action_duration_mins}min)`
-                ).join('\n')
-                : '  (No habit stacks)';
-
             const shown = force ? stays : existingBlocks || [];
             const existingText = shown.length > 0
                 ? shown.map((b: any) => `  - ${b.start_time}–${b.end_time}: ${b.title} [${b.status}]${force ? ' (STAYS — DO NOT OVERLAP OR REPEAT)' : ''}`).join('\n')
@@ -280,9 +274,6 @@ ${progressFragment}
 ━━━ FIXED COMMITMENTS (DO NOT OVERLAP — leave 20min buffer around each) ━━━
 ${commitmentsText}
 
-━━━ HABIT STACKS${morningRoutineBufferMins > 0 ? ' (integrate into morning routine)' : ''} ━━━
-${habitStacksText}
-
 ━━━ EXISTING BLOCKS ━━━
 ${existingText}
 ${behaviorFragment}
@@ -317,7 +308,7 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
 1. Use 24-hour HH:MM format for all times
 2. Cover the ${startsAt > 0 ? 'rest of the' : 'FULL'} day from ${planFrom} to ${windDownTime}
 3. For goal blocks, use the EXACT goal ID and title from the list above
-4. ${morningRoutineBufferMins > 0 ? 'Morning Routine checklist should include habit stacks' : 'The user has no morning routine today: do not add one'}
+4. ${morningRoutineBufferMins > 0 ? 'The day starts with the Morning Routine' : 'The user has no morning routine today: do not add one'}
 5. Follow the ENERGY ARC phases — deep work in Peak, light work in Trough
 6. After every deep work block (60-90min), schedule a 15min "Active Recovery" buffer
 7. Schedule goals based on WEEKLY PROGRESS — goals that are behind get priority and more time
@@ -794,19 +785,13 @@ function generateFlowStateFallback(
 
     // ── RAMP-UP PHASE ──────────────────────────
 
-    // Morning Routine (with habit stacks)
+    // Morning Routine
     const morningChecklist = [
         { text: 'Hydrate — drink a full glass of water' },
         { text: 'Stretch or mobility work for 5 minutes' },
         { text: 'Mindful breathing — 3 deep breaths' },
         { text: "Review today's top 3 priorities" },
     ];
-    if (ctx.habitStacks?.length > 0) {
-        ctx.habitStacks.slice(0, 2).forEach((h: any) => {
-            morningChecklist.push({ text: `${h.action_habit} (${h.action_duration_mins}min)` });
-        });
-    }
-    
     // Add programmatic morning routine if buffer exists
     if (morningRoutineMins > 0) {
         blocks.push({

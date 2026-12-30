@@ -120,9 +120,6 @@ export function othersDone(ops: any[], goals: Array<{ id: string; title: string 
             case 'create_anchor': return [`blocked out ${title || 'a commitment'}`];
             case 'delete_anchor': return ['removed a commitment'];
             case 'update_settings': return ['changed your settings'];
-            case 'create_habit_stack': return ['added a habit stack'];
-            case 'update_habit_stack': return ['changed a habit stack'];
-            case 'delete_habit_stack': return ['deleted a habit stack'];
             default: return [];
         }
     }))];

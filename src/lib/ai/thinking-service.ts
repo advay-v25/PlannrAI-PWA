@@ -17,8 +17,6 @@ export class ThinkingService {
 
             const featureCtx = await buildFeatureContext(userId, supabase, {
                 includeChatHistory: false,
-
-                includeHabitStacks: true,
                 weekDays: 3
             });
 

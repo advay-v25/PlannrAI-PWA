@@ -53,7 +53,6 @@ A reflection tool that avoids gamification.
 ### 🎯 Goal Engine
 - **Smart Distribution**: Goals ("Read 3x/week") are auto-scheduled based on your "Best Windows" (learned from history).
 - **Displacement**: Goals can push "Flexible" blocks out of the way, but yield to "Anchors".
-- Note: Habit Stacks and Goals operate independently from the primary AI Coach inference pipeline for now.
 
 ---
 

@@ -62,7 +62,6 @@ export const GET = secureApiRoute(
                 .order('start_time'), []),
             safeQuery(() => supabase.from('commitments').select('*').eq('user_id', userId), []),
             safeQuery(() => supabase.from('goals').select('*').eq('user_id', userId), []),
-            safeQuery(() => supabase.from('habit_stacks').select('*').eq('user_id', userId).eq('enabled', true), []),
             safeQuery(() => supabase.from('schedule_blocks')
                 .select('*')
                 .eq('user_id', userId)
@@ -89,10 +88,9 @@ export const GET = secureApiRoute(
         const blocks = results[3];
         const anchors = results[4];
         const goals = results[5];
-        const habitStacks = results[6];
-        const weeklyBlocks = results[7];
-        const nextWeekBlocks = results[8];
-        const topTask = results[9];
+        const weeklyBlocks = results[6];
+        const nextWeekBlocks = results[7];
+        const topTask = results[8];
 
         if (!profile) return apiError('Profile not found', 404);
 
@@ -212,7 +210,6 @@ export const GET = secureApiRoute(
             schedule_blocks: blocks || [],
             anchors: anchors || [],
             meals: (blocks || []).filter((b: any) => b.block_type === 'meal'),
-            habit_stacks: habitStacks || [],
             goals: processedGoals,
             has_goals: (goals || []).some((g: any) => !g.is_paused && (g.status || 'active') === 'active'),
             top_task: topTask,

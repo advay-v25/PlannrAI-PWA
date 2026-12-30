@@ -21,7 +21,7 @@ import { buildCalendarContext } from '@/lib/calendar/context-builder';
 const context = (zone: string | null, url = 'http://x/') => {
     supabase = fakeSupabase({
         profiles: [{ id: 'u1', timezone: zone, bio_data: {}, body_preferences: {} }], profile_preferences: [{ user_id: 'u1' }],
-        goals: [], commitments: [], habit_stacks: [], schedule_blocks: [], todos: [], coach_learned_preferences: [], behavior_patterns: [],
+        goals: [], commitments: [], schedule_blocks: [], todos: [], coach_learned_preferences: [], behavior_patterns: [],
         user_states: [], energy_checkins: [], daily_logs: [], coach_learnings: [],
     });
     return { userId: 'u1', user: { id: 'u1' }, supabase, request: { url, headers: new Headers() } } as any;

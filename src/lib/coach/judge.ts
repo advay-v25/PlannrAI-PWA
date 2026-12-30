@@ -124,7 +124,6 @@ export function weigh(ops: any[], said: string, ctx: Pick<CoachContext, 'schedul
             case 'create_todo':
             case 'update_todo':
             case 'update_memory':
-            case 'create_habit_stack':
                 break;
             case 'create_anchor':
             case 'delete_anchor':
@@ -136,7 +135,7 @@ export function weigh(ops: any[], said: string, ctx: Pick<CoachContext, 'schedul
             case 'replan_week':
                 if (!ASKS_FOR_REPLAN.test(said)) unasked = true;
                 break;
-            default: // settings, habit stacks, and anything added later
+            default: // settings, and anything added later
                 destructive = true;
                 unasked = true;
         }
@@ -176,10 +175,7 @@ export function describePlan(ops: any[], ctx: Pick<CoachContext, 'schedule' | 'g
             case 'update_todo': return [(op.changes || op.fields)?.is_completed ? `tick off ${title}` : `change ${title} on your list`];
             case 'delete_todo': return [`take ${title} off your list`];
             case 'update_memory': return ['remember something about you'];
-            case 'create_habit_stack': return ['add a habit stack'];
             case 'update_settings': return ['change your settings'];
-            case 'update_habit_stack': return ['change a habit stack'];
-            case 'delete_habit_stack': return ['delete a habit stack'];
             default: return ['change something else'];
         }
     });

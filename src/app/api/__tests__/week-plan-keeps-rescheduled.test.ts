@@ -36,7 +36,7 @@ function setup(now: string, blocks: any[]) {
     supabase = fakeSupabase({
         profiles: [{ id: user, timezone: 'Asia/Kolkata', sleep_start: '23:00', sleep_end: '07:00', morning_routine_mins: 30, wind_down_mins: 30, bio_data: {} }],
         profile_preferences: [], commitments: [], patch_runs: [], schedule_versions: [], daily_logs: [], user_states: [], memory_facts: [],
-        habit_stacks: [], weekly_reviews: [], coach_conversations: [], coach_messages: [], todos: [],
+        weekly_reviews: [], coach_conversations: [], coach_messages: [], todos: [],
         goals: GOALS.map(g => ({ ...g, user_id: user, status: 'active', is_paused: false, category: g.pillar })), schedule_blocks: blocks,
     });
     return supabase;

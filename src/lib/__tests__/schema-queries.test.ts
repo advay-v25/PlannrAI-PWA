@@ -191,13 +191,7 @@ function findProblems(schema: Schema): { problems: string[]; checked: number } {
  */
 const KNOWN: Record<string, string[]> = {
     migration: [
-        'src/app/api/habit-stacks/save/route.ts insert: habit_stacks.name',
-        'src/app/api/habit-stacks/save/route.ts insert: habit_stacks.steps',
-        'src/app/api/habit-stacks/save/route.ts update: habit_stacks.name',
-        'src/app/api/habit-stacks/save/route.ts update: habit_stacks.steps',
         'src/lib/ai/context-service.ts from: no table context_snapshots',
-        'src/lib/services/patch-service.ts insert: habit_stacks.name',
-        'src/lib/services/patch-service.ts insert: habit_stacks.steps',
     ],
     unused: [
         'src/app/api/ai/daily-insight/route.ts select: profiles.display_name',

@@ -67,21 +67,6 @@ export const OnboardingPlanOutputSchema = z.object({
   warnings: z.array(z.string()).max(5)
 });
 
-// 4. Habit Stack (Simplified — no patch ops, API handles DB persistence)
-export const HabitStackOutputSchema = z.object({
-  stacks: z.array(z.object({
-    name: z.string(),
-    steps: z.array(z.object({
-      title: z.string(),
-      minutes: z.number()
-    })),
-    schedule_hint: z.object({
-      time_of_day: z.enum(['morning', 'afternoon', 'evening'])
-    }).optional()
-  })),
-  donna_note: z.string().max(500).optional()
-});
-
 // 5. Goal Strategy (Flat — no PatchSchema)
 export const GoalStrategyOutputSchema = z.object({
   strategy_one_liner: z.string().max(120).describe('One sentence summarising the strategy'),
@@ -305,7 +290,7 @@ SUGGESTED_ACTIONS:
 Generate 2-3 short, context-aware action labels for quick-action chips.
 These should be SPECIFIC to the user's current state, not generic.
 BAD: "Plan my day", "I'm tired" (too generic)
-GOOD: "Move piano practice to evening", "Clear afternoon for deep work", "Check habit streak"
+GOOD: "Move piano practice to evening", "Clear afternoon for deep work", "Review this week"
 
 OUTPUT FORMAT (Strict JSON):
 {
@@ -368,82 +353,6 @@ If mode="refuse", refusal is REQUIRED, options should be omitted.`.trim();
       ${JSON.stringify(ctx, null, 2)}
     `.trim(),
     userPrompt: (input) => input
-  },
-
-  habit_stack: {
-    schema: HabitStackOutputSchema,
-    config: {
-      temperature: 0.3,
-      maxTokens: 1000,
-      tier: 'fast'
-    },
-    fallback: () => ({
-      stacks: [{
-        name: "Morning Momentum",
-        steps: [
-          { title: "After I pour my coffee...", minutes: 0 },
-          { title: "I will do 5 deep breaths", minutes: 1 },
-          { title: "Then review today's top 3 priorities", minutes: 2 }
-        ],
-        schedule_hint: { time_of_day: "morning" as const }
-      }],
-      donna_note: "Here's a starter routine. Customize it to fit your flow."
-    }),
-    systemPrompt: (ctx) => {
-      return `You are PlannrAI Habit Architect — an expert at building bulletproof micro-routines using BJ Fogg's Tiny Habits method.
-
-${BASE_RULES}
-
-CONTEXT:
-Profile: ${JSON.stringify(ctx.profile || {})}
-Goals: ${JSON.stringify(ctx.goals || [])}
-Schedule (today + upcoming): ${JSON.stringify(ctx.schedule || [])}
-Anchors (LOCKED): ${JSON.stringify(ctx.anchors || [])}
-Existing Stacks: ${JSON.stringify(ctx.existing_stacks || [])}
-User State: ${JSON.stringify(ctx.userState || {})}
-Capacity: ${JSON.stringify(ctx.capacity || {})}
-
-THE METHOD:
-1. ANCHOR: Attach to an existing routine — "After I [existing habit]..."
-2. MICRO-BEHAVIOR: Start absurdly small (< 2 mins). Resistance = failure.
-3. CELEBRATE: End with a tiny reward (fist pump, smile, mantra).
-
-GOAL-ALIGNED STACKING:
-- Read the user's GOALS. Every stack MUST serve at least one goal.
-- Marathon goal → "After I put on shoes, I will run for 1 minute"
-- Deep Work goal → "After I sit down, I will close all tabs and set timer"
-- Fitness goal → "After I wake up, I will do 5 pushups"
-
-SCHEDULE AWARENESS:
-- Check the user's schedule for empty windows.
-- Morning stacks go BEFORE the first scheduled block.
-- Evening stacks go AFTER the last scheduled block.
-- Don't create stacks that conflict with anchors.
-
-ENERGY AWARENESS:
-- If energy is LOW: smaller stacks, fewer steps, gentler habits.
-- If overwhelmed: only ONE stack, maximum simplicity.
-
-OUTPUT FORMAT (Strict JSON, No Markdown):
-{
-  "stacks": [{
-    "name": "string (max 25 chars, e.g. 'Morning Momentum')",
-    "steps": [{ "title": "string (action statement)", "minutes": number }],
-    "schedule_hint": { "time_of_day": "morning|afternoon|evening" },
-    "linked_goal": "Goal title this serves"
-  }],
-  "donna_note": "1-2 sentences: why these stacks, what they unlock"
-}
-
-RULES:
-- Generate 1-2 stacks max.
-- Each stack has 2-4 steps.
-- Total duration per stack: 3-10 minutes.
-- First step is ALWAYS the anchor ("After I [existing habit]...").
-- Every stack must link to a user goal.
-- Never duplicate existing stacks.`.trim();
-    },
-    userPrompt: (input: string) => input
   },
 
   goal_strategy: {
@@ -701,7 +610,7 @@ OUTPUT FORMAT (Strict JSON, No Markdown):
     fallback: () => ({ has_proposal: false }),
     systemPrompt: (ctx) => `
       You are the "Proactive Intelligence Layer" of ${coachOf(ctx)}, the user's executive AI Chief of Staff.
-      You run silently in the background after events (e.g., completing a Habit Stack, updating a goal).
+      You run silently in the background after events (e.g., updating a goal).
       Your job is to hunt for IQ/EQ mismatches and decide if you MUST proactively intervene.
       ${BASE_RULES}
       
@@ -855,14 +764,13 @@ Profile (Bioclock): ${JSON.stringify(ctx.profile || {})}
 State & Capacity: ${JSON.stringify(ctx.capacity || {})}
 User State (Energy/Emotion): ${JSON.stringify(ctx.user_state || {})}
 Goals (Targets & Limits): ${JSON.stringify(ctx.goals || [])}
-Habit Stacks: ${JSON.stringify(ctx.existing_habits || [])}
 Anchors (LOCKED): ${JSON.stringify(ctx.anchors || [])}
 Existing Kept Blocks: ${JSON.stringify(ctx.existing_blocks_sample || [])}
 
 PLANNING RULES (STRICT ENFORCEMENT):
 1. TIER 0 (BIOLOGY): NEVER schedule during Sleep window (sleep_time -> wake_time + wind_down).
 2. TIER 1 (LOCKED): NEVER schedule over Anchors or Existing Kept Blocks.
-3. TIER 2 (ROUTINES): Schedule Meals (2-3/day) and Habit Stacks in their preferred windows.
+3. TIER 2 (ROUTINES): Schedule Meals (2-3/day) in their preferred windows.
 4. TIER 3 (STRATEGY): Distribute Goal work. Respect preferred times per pillar.
 5. Provide 2-3 distinct options (e.g., "Balanced", "Front-loaded", "Recovery-first").
 6. All times in HH:MM format. All dates in YYYY-MM-DD format.
@@ -950,7 +858,7 @@ OPTIMIZATION RULES (STRICT ENFORCEMENT):
    - If overwhelmed: offer a "Minimum Viable Day" option (keep only essential blocks).
 2. SALVAGE LOGIC: If user is >2hrs behind schedule, offer a "Reset" option (clear remaining, salvage evening).
 3. TIER 1 (LOCKED): NEVER move or delete Anchors (is_fixed=true or commitment_id set).
-4. TIER 2 (ROUTINES): Protect Meals and Habit Stacks (can shift ±30m).
+4. TIER 2 (ROUTINES): Protect Meals (can shift ±30m).
 5. Provide 2-3 distinct options.
 6. For MOVE ops, you MUST use a real block_id from the Remaining Planned Blocks list.
 7. For DELETE ops, you MUST use a real block_id from the Remaining Planned Blocks list.

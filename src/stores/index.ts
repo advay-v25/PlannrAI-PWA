@@ -1,7 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Profile, Goal, Commitment } from '@/types/database';
-import { format } from 'date-fns';
 
 export interface OnboardingGoal {
     title: string;
@@ -289,66 +288,6 @@ export const useCoachStore = create<CoachState>((set) => ({
         })),
     setLoading: (isLoading) => set({ isLoading }),
     clearMessages: () => set({ messages: [] }),
-}));
-
-// Habit Stacks Store
-interface HabitStack {
-    id: string;
-    user_id: string;
-    goal_id: string | null;
-    trigger_habit: string;
-    action_habit: string;
-    trigger_time: string | null;
-    action_duration_mins: number;
-    current_streak: number;
-    longest_streak: number;
-    last_completed: string | null;
-    total_completions: number;
-    grace_days_used: number;
-    max_grace_days: number;
-    is_active: boolean;
-    created_at: string;
-    updated_at: string;
-}
-
-interface HabitStacksState {
-    stacks: HabitStack[];
-    isLoading: boolean;
-    setStacks: (stacks: HabitStack[]) => void;
-    addStack: (stack: HabitStack) => void;
-    updateStack: (id: string, updates: Partial<HabitStack>) => void;
-    removeStack: (id: string) => void;
-    completeStack: (id: string) => void;
-    setLoading: (loading: boolean) => void;
-}
-
-export const useHabitStacksStore = create<HabitStacksState>((set) => ({
-    stacks: [],
-    isLoading: true,
-    setStacks: (stacks) => set({ stacks }),
-    addStack: (stack) => set((state) => ({ stacks: [...state.stacks, stack] })),
-    updateStack: (id, updates) =>
-        set((state) => ({
-            stacks: state.stacks.map((s) => (s.id === id ? { ...s, ...updates } : s)),
-        })),
-    removeStack: (id) =>
-        set((state) => ({
-            stacks: state.stacks.filter((s) => s.id !== id),
-        })),
-    completeStack: (id) =>
-        set((state) => ({
-            stacks: state.stacks.map((s) =>
-                s.id === id
-                    ? {
-                        ...s,
-                        current_streak: s.current_streak + 1,
-                        total_completions: s.total_completions + 1,
-                        last_completed: format(new Date(), 'yyyy-MM-dd'),
-                    }
-                    : s
-            ),
-        })),
-    setLoading: (isLoading) => set({ isLoading }),
 }));
 
 // Daily Log Store - Reality Intake

@@ -37,7 +37,6 @@ const LIMITS = {
 
     // Preview Feature Limits (to control costs)
     aiWeeklyReview: { windowMs: 7 * 24 * 60 * 60 * 1000, maxRequests: 5000 }, // 5000 req/week
-    aiHabits: { windowMs: 24 * 60 * 60 * 1000, maxRequests: 5000 }, // 5000 req/day
     aiStrategy: { windowMs: 24 * 60 * 60 * 1000, maxRequests: 5000 }, // 5000 req/day
     
     // Default user strict for generic supbase DB writes/reads
@@ -267,7 +266,7 @@ export async function checkMultipleRateLimits(
         let endpointKey = createRateLimitKey('endpoint', userId || ip, endpoint);
         
         const isWeeklyReset = endpointType === 'aiPlanWeek' || endpointType === 'aiWeeklyReview' || endpointType === 'dataExport';
-        const isDailyReset = endpointType === 'aiPlanDay' || endpointType === 'aiCoach' || endpointType === 'aiHabits' || endpointType === 'aiStrategy';
+        const isDailyReset = endpointType === 'aiPlanDay' || endpointType === 'aiCoach' || endpointType === 'aiStrategy';
 
         if (isWeeklyReset) {
             const now = new Date();

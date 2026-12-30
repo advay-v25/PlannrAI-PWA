@@ -54,7 +54,6 @@ export const SYSTEM_PROMPTS = {
     COACH: `Channel: coach. Purpose: act, not talk. Respond in <= 2 lines. Max 3 options.`,
     WEEKLY_REVIEW: `Channel: weekly_review. Purpose: reflection with action. Propose exactly ONE lever via patch.`,
     SETTINGS: `Channel: settings. Purpose: permissioned assistance. manage sleep, diet, routines.`,
-    HABIT_OPTIMIZATION: `Channel: habit_optimization. Purpose: analyze completion rates and suggest improvements.`,
     GOAL_SUGGESTION: `Channel: goal_suggestion. Purpose: suggest balanced goals based on user profile.`,
     AGENT_PLANNER: `Channel: planner. Purpose: decompose goals and schedule tasks.`,
     AGENT_REGULATOR: `Channel: regulator. Purpose: monitor energy and workload, suggest adjustments.`,

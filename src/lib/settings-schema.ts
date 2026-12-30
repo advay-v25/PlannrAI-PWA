@@ -51,8 +51,6 @@ export const PreferencesUpdateSchema = z.object({
     workout_min_per_day: z.number().min(0).max(180).optional(),
     is_workout_protected: z.boolean().optional(),
     two_body_blocks: z.boolean().optional(),
-    default_morning_stack_id: z.string().uuid().nullable().optional(),
-    default_night_stack_id: z.string().uuid().nullable().optional(),
 });
 
 /** Kept elsewhere than in profile_preferences: on the profile, by /api/settings/update. */

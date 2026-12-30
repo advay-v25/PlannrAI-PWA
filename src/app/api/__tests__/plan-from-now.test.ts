@@ -33,7 +33,7 @@ function setup(at: string, blocks: any[], zone = 'Asia/Kolkata') {
     supabase = fakeSupabase({
         profiles: [{ id: 'u1', timezone: zone, sleep_start: '23:00', sleep_end: '07:00', morning_routine_mins: 30, wind_down_mins: 30, bio_data: {} }],
         profile_preferences: [], commitments: [], patch_runs: [], schedule_versions: [], daily_logs: [], user_states: [], memory_facts: [],
-        habit_stacks: [], weekly_reviews: [], coach_conversations: [], coach_messages: [], todos: [], coach_learnings: [], behavior_patterns: [],
+        weekly_reviews: [], coach_conversations: [], coach_messages: [], todos: [], coach_learnings: [], behavior_patterns: [],
         goals: GOALS.map(g => ({ ...g, user_id: 'u1', status: 'active', is_paused: false, category: g.pillar })), schedule_blocks: structuredClone(blocks),
     });
 }
@@ -270,4 +270,13 @@ describe('refused', () => {
         jest.setSystemTime(new Date(`${THU}T22:20:00+05:30`));
         expect((await post(planToday, { force: true })).status).toBe(400);
     });
+});
+
+it('a habit stack from before is no longer put on the routine of a new plan', async () => {
+    setup(`${THU}T06:00:00+05:30`, []);
+    supabase.tables.habit_stacks = [{ id: 'h', user_id: 'u1', trigger_habit: 'Coffee', action_habit: 'Stretch my back', action_duration_mins: 5, enabled: true, is_active: true }];
+    const day = await post(planToday, { date: THU, force: true });
+    const week = await post(planWeek, { start_date: MON, mode: 'balanced', allow_weekend: true });
+    expect(day.options[0].patch.ops.some((o: any) => o.payload.title === 'Morning Routine')).toBe(true);
+    expect(JSON.stringify([day, week])).not.toContain('Stretch my back');
 });

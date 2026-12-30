@@ -28,7 +28,6 @@ import { POST as calendarUndo } from '../calendar/undo/route';
 import { POST as applyOption } from '../coach/apply/route';
 import { POST as coachUndo } from '../coach/undo/route';
 import { DELETE as deleteGoal, PUT as updateGoal } from '../goals/route';
-import { PUT as updateHabit } from '../habit-stacks/route';
 import { POST as updateSettings } from '../settings/update/route';
 import { POST as todos } from '../todos/route';
 
@@ -69,7 +68,7 @@ beforeEach(() => {
         profiles: [{ id: 'u1', timezone: 'Asia/Kolkata', bio_data: { coach_name: 'Max' } }],
         profile_preferences: [{ user_id: 'u1', wake_time: '07:00', sleep_start: '23:00' }],
         goals: [{ id: ID, user_id: 'u1', title: 'Gym', status: 'active', minutes_per_day: 600 }],
-        commitments: [], todos: [], habit_stacks: [], habit_instances: [], daily_logs: [{ user_id: 'u1', created_at: '2026-09-15T19:00:00Z' }],
+        commitments: [], todos: [], daily_logs: [{ user_id: 'u1', created_at: '2026-09-15T19:00:00Z' }],
         patch_runs: [], schedule_versions: [], coach_messages: [], coach_conversations: [],
         schedule_blocks: calendar(),
     }, columns);
@@ -238,27 +237,6 @@ describe('todos', () => {
     it('reports a failed delete', async () => {
         breaks('todos', 'delete');
         expect((await call(todos, { action: 'delete_todo', todoId: ID })).ok).toBe(false);
-    });
-});
-
-describe('habit-stacks (it has no delete)', () => {
-    const stack = { id: ID, user_id: 'u1', trigger_habit: 'Coffee', action_habit: 'Read', current_streak: 1, longest_streak: 1, last_completed: YESTERDAY };
-    it("completing one touches only the user's own rows", async () => {
-        supabase.tables.habit_stacks.push({ ...stack });
-        supabase.tables.habit_instances.push(
-            { id: 'h1', user_id: 'u1', habit_stack_id: ID, date: TODAY, schedule_block_id: 'today', status: 'planned' },
-            { id: 'h2', user_id: 'u2', habit_stack_id: ID, date: TODAY, schedule_block_id: 'theirs', status: 'planned' });
-        expect((await call(updateHabit, { id: ID, mark_complete: true })).ok).toBe(true);
-        expect(supabase.tables.habit_instances.map((h: any) => h.status)).toEqual(['done', 'planned']);
-        expect([get('today').status, get('theirs').status]).toEqual(['done', 'planned']);
-        expect(ids()).toEqual(ALL);
-    });
-    it("cannot change someone else's, and reports a failed write", async () => {
-        supabase.tables.habit_stacks.push({ ...stack, user_id: 'u2' });
-        expect((await call(updateHabit, { id: ID, mark_complete: true })).ok).toBe(false);
-        supabase.tables.habit_stacks[0].user_id = 'u1';
-        breaks('habit_stacks', 'update');
-        expect((await call(updateHabit, { id: ID, mark_complete: true })).ok).toBe(false);
     });
 });
 

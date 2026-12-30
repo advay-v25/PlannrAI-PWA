@@ -38,7 +38,7 @@ function setup({ prefs = {}, profile = {}, blocks = [], commitments = [], now = 
     supabase = fakeSupabase({
         profiles: [{ ...PROFILE, ...profile }], profile_preferences: prefs ? [{ ...PREFS, ...prefs }] : [], commitments, schedule_blocks: blocks,
         goals: [goal('read', 'Reading'), goal('write', 'Writing')], patch_runs: [], schedule_versions: [], daily_logs: [], user_states: [], memory_facts: [],
-        habit_stacks: [], coach_learnings: [], behavior_patterns: [], coach_conversations: [], coach_messages: [], todos: [], anchors: [], ai_prompts: [],
+        coach_learnings: [], behavior_patterns: [], coach_conversations: [], coach_messages: [], todos: [], anchors: [], ai_prompts: [],
     });
 }
 const post = async (handler: any, body: any) => {

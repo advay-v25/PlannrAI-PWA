@@ -71,13 +71,6 @@ export const GET = secureApiRoute(
             return apiError('Failed to fetch settings', 500);
         }
 
-        // 4. Fetch Habit Stacks Summary (for dropdowns)
-        const { data: stacks } = await supabase
-            .from('habit_stacks')
-            .select('id, trigger_habit, action_habit, duration_min')
-            .eq('user_id', userId)
-            .eq('is_active', true);
-
         const { data: userData } = await supabase.auth.getUser();
 
         // chronotype lives on profiles.body_preferences, not profile_preferences —
@@ -101,7 +94,6 @@ export const GET = secureApiRoute(
                 providers: userData?.user?.app_metadata?.providers || []
             },
             preferences: mergedPreferences,
-            habit_stacks_summary: stacks || [],
             integrations_status: {
                 google_calendar: preferences?.calendar_integration_enabled || false
                 // In real app, we'd check auth tokens/provider status

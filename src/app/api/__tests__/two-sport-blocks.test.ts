@@ -38,7 +38,7 @@ function setup(two: boolean, blocks: any[], { at = `${THU}T06:00:00+05:30`, days
     supabase = fakeSupabase({
         profiles: [{ id: 'u1', timezone: 'Asia/Kolkata', sleep_start: '23:00', sleep_end: '07:00', morning_routine_mins: 0, wind_down_mins: 30, bio_data: { coach_name: 'Max', ...(two && { two_body_blocks: true }) } }],
         profile_preferences: [{ user_id: 'u1', meals_per_day: 3 }], commitments: [], patch_runs: [], schedule_versions: [], daily_logs: [], user_states: [], memory_facts: [],
-        habit_stacks: [], weekly_reviews: [], coach_conversations: [], coach_messages: [], todos: [], coach_learnings: [], behavior_patterns: [],
+        weekly_reviews: [], coach_conversations: [], coach_messages: [], todos: [], coach_learnings: [], behavior_patterns: [],
         goals: [goal(GYM, 'Gym', 'body'), goal(BALL, 'Football', 'body'), goal(READ, 'Reading', 'mind')], schedule_blocks: structuredClone(blocks),
     });
     supabase.auth = { ...supabase.auth, getUser: async () => ({ data: { user: { id: 'u1' } } }) };

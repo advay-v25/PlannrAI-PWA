@@ -2,9 +2,9 @@ import { changedAtAddress } from '@/lib/ahead';
 import { inTurn } from '@/lib/in-turn';
 import { createClient } from '@/lib/supabase/client';
 import type { ChannelType, AIResponse, Patch } from '@/lib/ai/schemas';
-import type { HabitStack, ScheduleBlock, Goal, BlockStatus, Commitment } from '@/types/database';
+import type { ScheduleBlock, Goal, BlockStatus, Commitment } from '@/types/database';
 
-export type { HabitStack, Commitment };
+export type { Commitment };
 
 type ApiOptions = RequestInit & {
     skipAuth?: boolean;
@@ -370,7 +370,6 @@ export const apiClient = {
                     blocks: (ScheduleBlock & { goal?: Goal })[];
                     goals: Goal[];
                     commitments: Commitment[];
-                    habitStacks: HabitStack[];
                     inbox: ScheduleBlock[];
                 }>(`/api/calendar/summary?start=${start}&end=${end}`),
 
@@ -441,17 +440,6 @@ export const apiClient = {
         };
     },
 
-    get habitStacks() {
-        return {
-            list: () => this.get<{ stacks: HabitStack[] }>('/api/habit-stacks'),
-            create: (data: { trigger_habit: string; action_habit: string; goal_id?: string; action_duration_mins: number }) =>
-                this.post<{ stack: HabitStack }>('/api/habit-stacks', data),
-            complete: (id: string) =>
-                this.put<{ stack: HabitStack; streakInfo: { isNewRecord: boolean } }>('/api/habit-stacks', { id, mark_complete: true }),
-            delete: (id: string) => this.delete(`/api/habit-stacks/${id}`)
-        };
-    },
-
     get anchors() {
         return {
             create: (data: { title: string; start_time: string; end_time: string; days_of_week: number[] }) =>
@@ -481,5 +469,4 @@ export const apiClient = {
 
 // Legacy exports
 export const scheduleApi = apiClient.schedule;
-export const habitStacksApi = apiClient.habitStacks;
 export const anchorsApi = apiClient.anchors;

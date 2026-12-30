@@ -9,11 +9,9 @@ import {
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
-import { useHabitStacksStore } from '@/stores';
 import { LiquidGlassButton } from '@/components/ui/liquid-glass-button';
 import { apiClient } from '@/lib/api-client';
 import { blockDisplayRange } from '@/lib/calendar/travel';
-import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { endAfter } from '@/lib/calendar/end-after';
 import { durationMinutes } from '@/lib/calendar/utils';
@@ -69,7 +67,6 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
     const [editEnd, setEditEnd] = useState('');
     const [isGenerating, setIsGenerating] = useState(false);
     const [confirmingDelete, setConfirmingDelete] = useState(false);
-    const { stacks, completeStack } = useHabitStacksStore();
 
     if (!block) return null;
 
@@ -86,18 +83,9 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
     // Time calculations
     const durationMins = durationMinutes({ start_time: block.start_time || '00:00', end_time: block.end_time || '01:00' });
 
-    // Related habit stacks
-    const blockTitle = (block.title || block.context || '').toLowerCase();
-    const relatedStacks = stacks.filter(s =>
-        s.is_active && (
-            (blockTitle && s.trigger_habit.toLowerCase().includes(blockTitle)) ||
-            (blockTitle && blockTitle.includes(s.trigger_habit.toLowerCase())) ||
-            (block.goal_id && s.goal_id === block.goal_id)
-        )
-    );
     const checklist = block.checklist || [];
     const checklistDone = checklist.filter((c: any) => c.completed).length;
-    const hasSubTasks = relatedStacks.length > 0 || checklist.length > 0;
+    const hasSubTasks = checklist.length > 0;
 
     // Handlers
     const startEditingTitle = () => {
@@ -301,7 +289,7 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
                         </div>
                     )}
 
-                    {/* Checklist / Habit Stacks */}
+                    {/* Checklist */}
                     {hasSubTasks && !isReadOnly && (
                         <div className="rounded-xl glass-panel overflow-hidden">
                             <div className="px-4 py-3 flex items-center justify-between border-b border-[var(--glass-border)]">
@@ -347,31 +335,6 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
                                         </button>
                                     </motion.div>
                                 ))}
-
-                                {relatedStacks.map(stack => {
-                                    const isCompleted = stack.last_completed === format(new Date(), 'yyyy-MM-dd');
-                                    return (
-                                        <button
-                                            key={stack.id}
-                                            onClick={() => !isCompleted && completeStack(stack.id)}
-                                            disabled={isCompleted}
-                                            className={cn(
-                                                "w-full flex items-start gap-2.5 px-3 py-2.5 rounded-lg transition-colors text-left",
-                                                "bg-violet-500/5 hover:bg-violet-500/10 border border-violet-500/10"
-                                            )}
-                                        >
-                                            {isCompleted ? (
-                                                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                                            ) : (
-                                                <Circle className="w-4 h-4 text-violet-400/50 shrink-0 mt-0.5" />
-                                            )}
-                                            <div className={cn("flex flex-col", isCompleted && "opacity-40 line-through")}>
-                                                <span className="text-sm text-[var(--text-primary)]">{stack.action_habit}</span>
-                                                <span className="text-[10px] text-violet-400/60 themed:text-[var(--text-tertiary)]">{stack.action_duration_mins}m • Habit Stack</span>
-                                            </div>
-                                        </button>
-                                    );
-                                })}
                             </div>
                         </div>
                     )}

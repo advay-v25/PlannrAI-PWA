@@ -87,7 +87,7 @@ function clipContext(ctx: any) {
 }
 
 function channelRequiresOptions(channel: string) {
-    return ['coach', 'weekly_review', 'calendar_optimize', 'plan_week', 'optimize_week', 'habit_stack.optimize'].includes(channel);
+    return ['coach', 'weekly_review', 'calendar_optimize', 'plan_week', 'optimize_week'].includes(channel);
 }
 
 function safeFallback(channel: string, requestId: string) {
@@ -120,13 +120,6 @@ function safeFallback(channel: string, requestId: string) {
         options: baseOptions,
         _meta: { request_id: requestId }
     };
-
-    if (channel === 'habit_stack' || channel === 'habit_stacks') {
-        fallback.stacks = [{
-            name: "Manual Habit",
-            steps: [{ trigger: "Existing Routine", title: "New Habit", minutes: 5 }]
-        }];
-    }
 
     if (channel === 'calendar' || channel === 'calendar.optimize' || channel === 'calendar_optimize') {
         fallback.analysis = {
@@ -216,7 +209,7 @@ export async function executeAI(userId: string, body: ExecuteRequest, purpose?: 
 
             // FEATURE-SPECIFIC CONTEXT — all AI channels get schedule/goal/capacity enrichment
             const ENRICHED_CHANNELS = [
-                'coach', 'goal_strategy', 'habit_stack',
+                'coach', 'goal_strategy',
                 'weekly_review', 'calendar_plan_week', 'calendar_optimize_day'
             ];
 

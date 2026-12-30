@@ -202,7 +202,6 @@ export default function HomePage() {
     const effectiveData = data || {
         schedule_blocks: [],
         anchors: [],
-        habit_stacks: [],
         metrics: { planned_min: 0, completed_min: 0, free_min: 1440 },
         weekly_metrics: { planned_min: 0, completed_min: 0 },
         user_state: { energy_level: 5, emotional_state: 'neutral' },

@@ -21,12 +21,11 @@ export const GET = secureApiRoute(
 
         const { supabase } = context;
 
-        // Parallel Fetch: Profile (not profile_preferences), Commitments, Goals, Habits, Blocks
-        const [profileRes, commitmentsRes, goalsRes, habitsRes, blocksRes, inboxBlocks] = await Promise.all([
+        // Parallel Fetch: Profile (not profile_preferences), Commitments, Goals, Blocks
+        const [profileRes, commitmentsRes, goalsRes, blocksRes, inboxBlocks] = await Promise.all([
             supabase.from('profiles').select('*').eq('id', context.userId).single(),
             supabase.from('commitments').select('*').eq('user_id', context.userId).eq('is_active', true),
             supabase.from('goals').select('*').eq('user_id', context.userId).eq('is_paused', false),
-            supabase.from('habit_stacks').select('*').eq('user_id', context.userId).eq('enabled', true),
             supabase.from('schedule_blocks')
                 .select('*, goal:goals(*)')
                 .eq('user_id', context.userId)
@@ -46,7 +45,6 @@ export const GET = secureApiRoute(
         const profile = profileRes.data || {};
         const rawCommitments = commitmentsRes.data || [];
         const goals = goalsRes.data || [];
-        const habits = habitsRes.data || [];
         // Filter out stale anchor blocks from DB — anchors are rendered as virtual blocks from commitments
         const blocks = (blocksRes.data || []).filter((b: any) => b.block_type !== 'anchor');
         const inbox = inboxBlocks.data || [];
@@ -160,7 +158,6 @@ export const GET = secureApiRoute(
             profile,
             commitments,
             goals,
-            habitStacks: habits,
             inbox,
             blocks: allBlocks,
             metrics,

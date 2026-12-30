@@ -69,9 +69,6 @@ export interface ProfilePreferences {
     /** Lives on profiles.bio_data. Missing means one sport block a day. */
     two_body_blocks?: boolean;
 
-    // Routines
-    default_morning_stack_id?: string;
-    default_night_stack_id?: string;
 
     updated_at: string;
 }

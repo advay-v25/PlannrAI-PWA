@@ -1,6 +1,6 @@
 # Dead code, 24 Dec 2026
 
-A list only. Nothing was deleted.
+A list only. Nothing was deleted when it was made. On 31 Dec 2026 the habit stacks were removed, and taken out of this list.
 
 **How it was checked.** A script followed every import, including `import()` and `require()`, from each page, layout and the middleware. A route counts as used when its address appears in code that is itself used, or in `public/`, `e2e/`, `supabase/functions/`, `vercel.json`, `next.config.js` or `.github/`. It cannot see an address that is put together from variables, or callers outside this repo (a phone widget, a cron job set up elsewhere, a bookmark). Check for those before deleting a route.
 
@@ -14,7 +14,6 @@ A list only. Nothing was deleted.
 - `/api/deviation`: itself
 - `/api/goals`: `auto-schedule`, `check-conflicts`, `decompose`, `execute`, `generate-strategy`
 - `/api/habit-stack`: `[id]/toggle`, itself
-- `/api/habit-stacks`: `[id]/complete`, `assist`, `generate`, `save`
 - `/api/health`: `ai`
 - `/api/home`: `reality-intake`
 - `/api/intent`: itself
@@ -39,10 +38,9 @@ A list only. Nothing was deleted.
 
 ## Files nothing uses (74)
 
-- `src/components/`: `ai-insight-card.tsx`, `ai-suggestion-chip.tsx`, `deviation-classifier.tsx`, `goal-interpret.tsx`, `habit-grid.tsx`, `habit-stacks.tsx`, `next-move.tsx`, `reality-intake.tsx`
+- `src/components/`: `ai-insight-card.tsx`, `ai-suggestion-chip.tsx`, `deviation-classifier.tsx`, `goal-interpret.tsx`, `next-move.tsx`, `reality-intake.tsx`
 - `src/components/calendar/`: `agenda-view.tsx`, `calendar-layout.tsx`, `conflict-resolution-modal.tsx`, `control-stack.tsx`, `daily-grid.tsx`, `patch-preview-modal.tsx`, `proactive-inbox.tsx`
 - `src/components/goals/`: `clear-goals-dialog.tsx`, `commitment-modal.tsx`, `goal-strategy-modal.tsx`, `strategy-option-card.tsx`
-- `src/components/habit-stacks/`: `habit-stack-modal.tsx`, `habit-stack-tile.tsx`, `habit-stack-wizard.tsx`
 - `src/components/home/`: `habit-stacks.tsx`
 - `src/components/navigation/`: `tab-bar.tsx`
 - `src/components/pwa/`: `service-worker-register.tsx`

@@ -42,7 +42,7 @@ interface PlanWeekModalProps {
 
 const LOADING_TEXTS = [
     "Analyzing weekly constraints...",
-    "Evaluating habit stacks...",
+    "Finding room for your goals...",
     "Drafting optimal schedules...",
     "Refining options..."
 ];

@@ -100,14 +100,6 @@ export interface CalendarContext {
         travel_time_after: number;
     }>;
 
-    habitStacks: Array<{
-        id: string;
-        trigger_habit: string;
-        action_habit: string;
-        action_duration_mins: number;
-        goal_id?: string;
-    }>;
-
     schedule: {
         today: ScheduleBlock[];
         target_week: ScheduleBlock[];
@@ -249,7 +241,7 @@ export async function buildCalendarContext(userId: string, supabase?: any, targe
 
     // ── Parallel Fetch ───────────────────────────────────────────
 
-    const [profileRes, profilePrefsRes, goalsRes, commitmentsRes, habitStacksRes, todayBlocksRes, weekBlocksRes, perfBlocksRes, coachLearningsRes, behaviorPatternsRes, energyStateRes] = await Promise.all([
+    const [profileRes, profilePrefsRes, goalsRes, commitmentsRes, todayBlocksRes, weekBlocksRes, perfBlocksRes, coachLearningsRes, behaviorPatternsRes, energyStateRes] = await Promise.all([
         // 1. Profile
         db.from('profiles')
             // `full_name`, not `first_name` — the latter does not exist on this
@@ -291,13 +283,6 @@ export async function buildCalendarContext(userId: string, supabase?: any, targe
             .select('id, title, start_time, end_time, days_of_week, is_active, travel_time_before, travel_time_after')
             .eq('user_id', userId)
             .eq('is_active', true)
-            .limit(30),
-
-        // 4. Active Habit Stacks
-        db.from('habit_stacks')
-            .select('id, trigger_habit, action_habit, action_duration_mins, goal_id')
-            .eq('user_id', userId)
-            .eq('enabled', true)
             .limit(30),
 
         // 5. Today's Blocks
@@ -415,14 +400,6 @@ export async function buildCalendarContext(userId: string, supabase?: any, targe
         is_active: c.is_active,
         travel_time_before: normalizeTravelMins(c.travel_time_before),
         travel_time_after: normalizeTravelMins(c.travel_time_after),
-    }));
-
-    const habitStacks = (habitStacksRes.data || []).map((h: any) => ({
-        id: h.id,
-        trigger_habit: h.trigger_habit,
-        action_habit: h.action_habit,
-        action_duration_mins: h.action_duration_mins || 15,
-        goal_id: h.goal_id || undefined,
     }));
 
     const todayBlocks: ScheduleBlock[] = (todayBlocksRes.data || []).map(mapBlock);
@@ -561,7 +538,6 @@ export async function buildCalendarContext(userId: string, supabase?: any, targe
 
         goals,
         commitments,
-        habitStacks,
         schedule: {
             today: todayBlocks,
             target_week: weekBlocks,
