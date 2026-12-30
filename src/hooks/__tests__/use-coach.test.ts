@@ -295,3 +295,66 @@ describe('Prompt 96: found by a second pair of eyes', () => {
         expect(contents()).toEqual(['past']);
     });
 });
+
+describe('Prompt 99: one message, one answer', () => {
+    it('"Send again" sends the same message, and the new answer takes the place of the old', async () => {
+        post.mockResolvedValueOnce(answer("I can't think freely right now.", { unreachable: true, message_id: 'r1' }));
+        await coach().sendMessage('some time for my essay');
+        const { id } = coach().messages[0];
+        // The server gives the answer to a message always the same id
+        post.mockResolvedValueOnce(answer('Saturday is quiet.', { message_id: 'r1' }));
+        await coach().retryMessage(id);
+        expect(contents()).toEqual(['some time for my essay', 'Saturday is quiet.']);
+        expect(post.mock.calls.map(c => c[1].message_id)).toEqual([id, id]);
+    });
+
+    it('what is written while she answers waits its turn', async () => {
+        let first: (value: any) => void = () => {};
+        post.mockImplementationOnce(() => new Promise(done => { first = done; }));
+        post.mockResolvedValueOnce(answer('Two.'));
+        const one = coach().sendMessage('one'), two = coach().sendMessage('two');
+        await Promise.resolve();
+        expect(post).toHaveBeenCalledTimes(1);
+        expect(contents()).toEqual(['one', 'two']);
+        first(answer('One.'));
+        expect(await one).toEqual({ success: true });
+        expect(await two).toEqual({ success: true });
+        expect(contents()).toEqual(['one', 'One.', 'two', 'Two.']);
+        expect(coach().messages.some(m => m.waiting)).toBe(false);
+        expect(coach().isLoading).toBe(false);
+    });
+
+    it('is sent also when the first one failed or was stopped', async () => {
+        post.mockRejectedValueOnce(abortError());
+        post.mockResolvedValueOnce(answer('Two.'));
+        const one = coach().sendMessage('one'), two = coach().sendMessage('two');
+        await Promise.all([one, two]);
+        expect(coach().messages.map(m => [m.content, !!m.failed])).toEqual([['one', true], ['two', false], ['Two.', false]]);
+    });
+
+    it('waits 40 seconds, longer than the server works on it', async () => {
+        post.mockResolvedValueOnce(answer('Hi.'));
+        await coach().sendMessage('hello');
+        expect(post.mock.calls[0][2].timeout).toBe(40_000);
+    });
+
+    it('one that was still waiting when the page closed can be tried again', async () => {
+        storage.set('plannrai-coach-conversation', JSON.stringify({
+            state: { messages: [{ id: 'm', role: 'user', content: 'two', waiting: true }] }, version: 1,
+        }));
+        await useCoach.persist.rehydrate();
+        expect(coach().messages[0]).toMatchObject({ waiting: false, failed: true });
+    });
+
+    it('"Try again" is still there after the chat is loaded, until there is an answer', async () => {
+        const mine = { id: 'm', role: 'user' as const, content: 'move gym', failed: true, timestamp: 1 };
+        useCoach.setState({ messages: [mine] });
+        const saved = { ...row('m', 'move gym'), role: 'user' };
+        get.mockResolvedValueOnce(chat([saved]));
+        await coach().openToday(true);
+        expect(coach().messages[0].failed).toBe(true);
+        get.mockResolvedValueOnce(chat([saved, row('r', 'Moved.')]));
+        await coach().openToday(true);
+        expect(coach().messages.map(m => !!m.failed)).toEqual([false, false]);
+    });
+});

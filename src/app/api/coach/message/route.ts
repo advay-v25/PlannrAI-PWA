@@ -149,12 +149,12 @@ async function reply(context: SecureApiContext, body: any): Promise<NextResponse
             context: () => (coachContext ??= buildCoachContext(user.id, supabase, undefined, timezone)),
         };
         // Stop deletes the message. Whatever was asked for is then no longer wanted. Nor is it when nobody waits for it.
-        const stopped = async () => Date.now() - startTime > NOBODY_WAITS_AFTER_MS
-            || (!!userMessageId && !(await stillExists(supabase, userMessageId)));
+        const tooLate = () => Date.now() - startTime > NOBODY_WAITS_AFTER_MS;
+        const stopped = async () => tooLate() || (!!userMessageId && !(await stillExists(supabase, userMessageId)));
         env.stopped = stopped;
         const stop = () => {
             console.log('[Coach] Stopped, or nobody waits any more; nothing was changed or saved');
-            return NextResponse.json({ success: false, stopped: true, error: 'Stopped' }, { status: 409 });
+            return NextResponse.json({ success: false, stopped: true, error: tooLate() ? 'That took too long. Try again.' : 'Stopped' }, { status: 409 });
         };
 
         /** Saves Donna's reply and what she waits for next. */

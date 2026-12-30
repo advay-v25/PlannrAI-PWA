@@ -268,7 +268,8 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
     const submit = (e?: FormEvent) => {
         e?.preventDefault();
         const text = input.trim();
-        if (!text || isTyping) return;
+        // While she answers a message, the next one waits for its turn
+        if (!text || isApplying || (isLoading && !abortController)) return;
         setInput('');
         atBottom.current = true;
         void sendMessage(text);

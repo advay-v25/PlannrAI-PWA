@@ -29,6 +29,8 @@ export interface CoachMessage {
   choice?: string | null;
   /** A user message that never got a reply. Shown with "Try again". */
   failed?: boolean;
+  /** Written while Donna was still answering. It is sent when that answer is there. */
+  waiting?: boolean;
   /** The missed blocks it asks to reschedule, for "Try again". */
   blockIds?: string[];
   timestamp?: number;
@@ -79,6 +81,8 @@ interface CoachState extends SavedChat {
   actOnProactive: () => void;
 }
 
+/** The server is done after 25 seconds, and changes nothing after 32. */
+const GIVE_UP_AFTER_MS = 40_000;
 const STORAGE_KEY = 'plannrai-coach-conversation';
 const timezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 const localDate = (daysAgo = 0) => {
@@ -116,7 +120,11 @@ const fromServer = (m: any): CoachMessage => ({
 
 /** Messages the server's answer does not have: added since it was asked, or never sent. */
 const unsaved = (local: CoachMessage[], saved: CoachMessage[], askedAt: number, sameDay: boolean, answering: string | null) =>
-  local.filter(m => ((m.failed && sameDay) || m.id === answering || (m.timestamp || 0) >= askedAt) && !saved.some(s => s.id === m.id));
+  local.filter(m => (((m.failed || m.waiting) && sameDay) || m.id === answering || (m.timestamp || 0) >= askedAt) && !saved.some(s => s.id === m.id));
+
+/** What was not answered can still be tried again after the server's copy is loaded. */
+const stillFailed = (saved: CoachMessage[], local: CoachMessage[]) => saved.map((m, i) =>
+  (m.role === 'user' && saved[i + 1]?.role !== 'assistant' && local.some(l => l.id === m.id && l.failed) ? { ...m, failed: true } : m));
 
 export const useCoach = create<CoachState>()(
   persist(
@@ -134,10 +142,16 @@ export const useCoach = create<CoachState>()(
       };
       /** The message Donna is replying to. */
       let answering: string | null = null;
+      /** What was written meanwhile, in order. */
+      const line: Array<{ message: CoachMessage; sent: (result: { success: boolean; error?: string }) => void }> = [];
 
-      const append = (...added: CoachMessage[]) =>
+      const append = (...added: CoachMessage[]) => set(state => {
         // The chat can have been loaded meanwhile, with the answer already in it
-        set(state => ({ messages: [...state.messages, ...added.filter(m => !state.messages.some(old => old.id === m.id))] }));
+        const fresh = added.filter(m => !state.messages.some(old => old.id === m.id));
+        // An answer goes before what is still waiting: that is the order they are saved in
+        const at = fresh.some(m => m.waiting) ? -1 : state.messages.findIndex(m => m.waiting);
+        return { messages: at < 0 ? [...state.messages, ...fresh] : [...state.messages.slice(0, at), ...fresh, ...state.messages.slice(at)] };
+      });
       const update = (id: string, changes: Partial<CoachMessage>) =>
         set(state => ({ messages: state.messages.map(m => (m.id === id ? { ...m, ...changes } : m)) }));
 
@@ -239,7 +253,13 @@ export const useCoach = create<CoachState>()(
         },
 
         sendMessage: async (text: string) => {
-          if (get().isLoading) return { success: false, error: 'Still replying' };
+          if (get().isLoading) {
+            // Only behind another message. A quick action brings its own text along.
+            if (!get().abortController) return { success: false, error: 'Still replying' };
+            const message: CoachMessage = { id: crypto.randomUUID(), role: 'user', content: text, waiting: true, timestamp: Date.now() };
+            append(message);
+            return new Promise(sent => { line.push({ message, sent }); });
+          }
           stayHere();
           if (get().isPast) await get().openToday();
           const message: CoachMessage = { id: crypto.randomUUID(), role: 'user', content: text, timestamp: Date.now() };
@@ -257,6 +277,11 @@ export const useCoach = create<CoachState>()(
             set(state => ({ messages: state.messages.filter(m => m.id !== messageId) }));
             return askQuick(message.content, { action: 'reschedule_missed', block_ids: message.blockIds });
           }
+          // "I can't think freely" goes: the new answer takes its place, here and on the server
+          set(state => {
+            const next = state.messages[state.messages.findIndex(m => m.id === messageId) + 1];
+            return { messages: next?.unreachable ? state.messages.filter(m => m !== next) : state.messages };
+          });
           update(messageId, { failed: false });
           return deliver(message);
         },
@@ -393,7 +418,7 @@ export const useCoach = create<CoachState>()(
         try {
           const res = await apiClient.get<any>(`/api/coach/history?tz=${encodeURIComponent(timezone())}`);
           if (load !== loads) return true;
-          const saved = (res.messages || []).map(fromServer);
+          const saved = stillFailed((res.messages || []).map(fromServer), get().messages);
           const sameDay = get().day === res.day;
           set(state => ({
             messages: [...saved, ...unsaved(state.messages, saved, startedAt, sameDay, state.isLoading ? answering : null)],
@@ -452,7 +477,19 @@ export const useCoach = create<CoachState>()(
         }
       }
 
+      /** Sends it, and then what was written meanwhile. */
       async function deliver(message: CoachMessage): Promise<{ success: boolean; error?: string }> {
+        const result = await sendNow(message);
+        const next = get().isLoading ? undefined : line.shift();
+        if (next) {
+          const message = { ...next.message, waiting: undefined, timestamp: Date.now() };
+          update(message.id, message);
+          void deliver(message).then(next.sent);
+        }
+        return result;
+      }
+
+      async function sendNow(message: CoachMessage): Promise<{ success: boolean; error?: string }> {
         const abortController = new AbortController();
         answering = message.id;
         set({ isLoading: true, error: null, abortController });
@@ -460,9 +497,8 @@ export const useCoach = create<CoachState>()(
           const res = await apiClient.post<any>('/api/coach/message', {
             message: message.content,
             message_id: message.id,
-            date: new Date().toISOString(),
             clientTimezone: timezone(),
-          }, { signal: abortController.signal });
+          }, { signal: abortController.signal, timeout: GIVE_UP_AFTER_MS });
 
           const reply = res?.response;
           if (!reply?.dialogue_response && !reply?.proposed_options?.length) {
@@ -509,7 +545,9 @@ export const useCoach = create<CoachState>()(
       // A chat closed mid-apply was saved as still applying, and nothing would ever clear it
       merge: (persisted, current) => {
         const saved = (persisted || {}) as Partial<SavedChat>;
-        return { ...current, ...saved, messages: (saved.messages || []).map(m => ({ ...m, isApplying: false })) };
+        return { ...current, ...saved, messages: (saved.messages || []).map(m =>
+          // Closed before it was sent, so it never was
+          ({ ...m, isApplying: false, ...(m.waiting ? { waiting: false, failed: true } : {}) })) };
       },
       partialize: (state): SavedChat => (state.isPast
         ? { messages: [], conversationId: null, day: null, userId: state.userId }

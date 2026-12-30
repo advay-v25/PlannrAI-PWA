@@ -231,7 +231,7 @@ export function ChatView({
                                 const canUndo = from === 'assistant' && message?.undoToken && !isPast && message.selected_option_id !== 'second';
                                 const replies = i === entries.length - 1 && !isPast ? message?.suggestedActions || [] : [];
                                 const again = message?.unreachable && i === entries.length - 1 && !isPast
-                                    ? entries.slice(0, i).reverse().find(e => e.from === 'user')?.text : undefined;
+                                    ? entries.slice(0, i).reverse().find(e => e.from === 'user' && e.message)?.key : undefined;
 
                                 const bubble = entry.text && <CoachMessageBubble from={from} last={last}>{entry.text}</CoachMessageBubble>;
                                 const below = (
@@ -254,7 +254,7 @@ export function ChatView({
                                             </p>
                                         )}
                                         {again && (
-                                            <button onClick={() => sendMessage(again)} disabled={isTyping} className={`${CHIP} mt-2`}>Send again</button>
+                                            <button onClick={() => retryMessage(again)} disabled={isTyping} className={`${CHIP} mt-2`}>Send again</button>
                                         )}
                                         {replies.length > 0 && (
                                             <div className="mt-2 flex flex-wrap gap-2">
@@ -339,12 +339,12 @@ export function ChatView({
                                         aria-label={`Message ${coachName}`}
                                         className="flex-1 min-w-0 min-h-11 resize-none chat-surface chat-focus-inside rounded-[22px] px-4 py-[10px] text-base md:text-[15px] leading-[22px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] placeholder:truncate"
                                     />
-                                    {canStop ? (
+                                    {canStop && !input.trim() ? (
                                         <button type="button" onClick={stop} aria-label="Stop" className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center bg-[var(--text-primary)] text-[var(--color-bg-primary)]">
                                             <Square className="w-3.5 h-3.5" fill="currentColor" aria-hidden="true" />
                                         </button>
                                     ) : (
-                                        <button type="submit" disabled={isTyping || !input.trim()} aria-label="Send" className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center border border-[var(--bubble-line)] bg-[var(--color-primary-soft)] text-white disabled:bg-[var(--chat-surface)] disabled:text-[var(--text-tertiary)]">
+                                        <button type="submit" disabled={(isTyping && !canStop) || !input.trim()} aria-label="Send" className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center border border-[var(--bubble-line)] bg-[var(--color-primary-soft)] text-white disabled:bg-[var(--chat-surface)] disabled:text-[var(--text-tertiary)]">
                                             <ArrowUp className="w-5 h-5" aria-hidden="true" />
                                         </button>
                                     )}
