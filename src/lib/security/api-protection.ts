@@ -15,6 +15,7 @@ import {
 } from '@/lib/security/rate-limiter';
 import { logAuditEvent, logRateLimited, logSuspiciousActivity } from '@/lib/security/audit-logger';
 import { apiSuccess, apiError } from '@/lib/api/envelope';
+import { onBehalfOf } from '@/lib/security/ai-allowance';
 import { isAllowedOrigin } from '@/lib/security/origins';
 import { getSecurityHeaders, sanitizeError } from '@/lib/security/security-headers';
 
@@ -234,7 +235,10 @@ export function secureApiRoute(
             };
 
             // 5. Execute handler
-            const response = await handler(context, body);
+            const { result, refused } = await onBehalfOf(context.userId, () => handler(context, body));
+            // A route that has an answer without the AI has given it. The others failed, and this is why.
+            const response = refused && result.status >= 500
+                ? apiError('AI limit reached. Try again in a while.', 429, 'RATE_LIMITED') : result;
 
             // 6. Apply security headers
             const secHeaders = getSecurityHeaders();

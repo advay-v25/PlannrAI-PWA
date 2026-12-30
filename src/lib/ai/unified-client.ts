@@ -1,3 +1,4 @@
+import { mayAskAI } from '@/lib/security/ai-allowance';
 import { keysOf, modelsFor, urlOf, type Model, type Purpose, type ServiceName } from './models';
 
 /**
@@ -252,6 +253,10 @@ function ready(model: Model, chars: number): { key: string } | { why: Why } {
 // ── The way through the list ─────────────────────────────────────
 
 export async function callAI<T = any>(options: AICallOptions): Promise<AIResponse<T>> {
+    if (!(await mayAskAI())) {
+        console.warn('[AI] not asked: this person has reached the limit for all AI together');
+        return { success: false, error: 'AI limit reached', provider: 'none', model: 'none', latency_ms: 0, attempts: [] };
+    }
     const started = Date.now();
     const purpose = options.purpose ?? ((options.model ?? 'fast') === 'fast' ? 'quick' : 'work');
     const end = Math.min(started + (options.timeout ?? TOTAL_MS), options.deadline ?? Infinity);

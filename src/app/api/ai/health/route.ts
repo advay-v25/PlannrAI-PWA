@@ -1,6 +1,5 @@
-import type { NextResponse } from 'next/server';
-import { secureApiRoute, apiSuccess } from '@/lib/security/api-protection';
-import { requireRateLimit } from '@/lib/rate-limit';
+import { secureApiRoute, apiError, apiSuccess } from '@/lib/security/api-protection';
+import { isOver } from '@/lib/security/rate-limiter';
 import { checkAI } from '@/lib/ai/check.mjs';
 import list from '@/lib/ai/models.json';
 
@@ -14,8 +13,7 @@ let last: { at: number; result: Promise<Awaited<ReturnType<typeof checkAI>>> } |
 export const GET = secureApiRoute(
     async ({ userId }) => {
         if (!last || Date.now() - last.at > KEEP_MS) {
-            const allowed = await requireRateLimit(`ai-health:${userId}`, 10, 86400);
-            if (allowed !== true) return allowed as NextResponse;
+            if (await isOver(userId, 'aiCheck')) return apiError('Too many requests. Please wait before trying again.', 429, 'RATE_LIMITED');
             last = { at: Date.now(), result: checkAI(list, process.env) };
         }
         const rows = await last.result;

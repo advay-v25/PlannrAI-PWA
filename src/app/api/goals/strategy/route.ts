@@ -1,3 +1,4 @@
+import { isOver } from '@/lib/security/rate-limiter';
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { callAI } from '@/lib/ai/unified-client';
 
@@ -30,9 +31,7 @@ export const POST = secureApiRoute(
         // 2. Call AI via callAI (with fallback)
         try {
             // Rate Limit Check
-            const { requireRateLimit } = await import('@/lib/rate-limit');
-            const rateLimitCheck = await requireRateLimit(`strategy:${userId}`, 5, 900);
-            if (typeof rateLimitCheck !== 'boolean') return rateLimitCheck;
+            if (await isOver(userId, 'goalStrategy')) return apiError('Too many requests. Please wait before trying again.', 429, 'RATE_LIMITED');
 
             const systemPrompt = `You are PlannrAI's Expert Goal Strategist. Your mission is to decompose a high-level goal into a sustainable, science-backed routine.
             Respond ONLY with valid JSON.`;

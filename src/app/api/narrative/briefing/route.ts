@@ -1,3 +1,4 @@
+import { isOver } from '@/lib/security/rate-limiter';
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { callAI } from '@/lib/ai/unified-client';
 import { getUserToday } from '@/lib/timezone';
@@ -37,9 +38,7 @@ export const POST = secureApiRoute(
         // 2. Generate briefing via callAI (resilient)
         try {
             // Rate Limit Check
-            const { requireRateLimit } = await import('@/lib/rate-limit');
-            const rateLimitCheck = await requireRateLimit(`briefing:${userId}`, 3, 3600);
-            if (typeof rateLimitCheck !== 'boolean') return rateLimitCheck;
+            if (await isOver(userId, 'briefing')) throw new Error('limit reached'); // the briefing without the AI
 
             const scheduleText = blocks?.map((b: any) => `${b.start_time}-${b.end_time}: ${b.title} (${b.block_type})`).join('\n') || 'No blocks scheduled';
             const goalsText = goals?.map((g: any) => g.title).join(', ') || 'None';
