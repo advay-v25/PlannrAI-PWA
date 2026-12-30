@@ -63,6 +63,8 @@ const LONG_ANSWER = 2500;
 const TOTAL_MS = 25_000;
 /** When the first has not answered by then, a second one starts next to it. */
 const SECOND_AFTER_MS = 6_000;
+/** In the chat somebody is looking at the dots. */
+const SECOND_AFTER_IN_CHAT_MS = 3_000;
 /** Less than this is not worth a call. */
 const LEAST_MS = 1_500;
 const THINKING_ROOM = 1_000;
@@ -265,6 +267,8 @@ export async function callAI<T = any>(options: AICallOptions): Promise<AIRespons
     const chars = messages.reduce((n, m) => n + m.content.length, 0);
 
     const waiting = modelsFor(purpose);
+    const secondAfter = purpose === 'coach' ? SECOND_AFTER_IN_CHAT_MS : SECOND_AFTER_MS;
+    const asking = new Map<Attempt, { model: Model; id: string; from: number }>();
     const attempts: Attempt[] = [];
     const stop = new AbortController();
     const cancel = () => stop.abort();
@@ -290,7 +294,10 @@ export async function callAI<T = any>(options: AICallOptions): Promise<AIRespons
         const next = () => {
             if (done) return;
             while (waiting.length && end - Date.now() >= LEAST_MS) {
-                const model = waiting.shift()!;
+                // Next to a slow one goes another service: its own second model is probably as slow
+                const busy = [...asking.values()].map(a => a.model.service);
+                const other = busy.length ? waiting.findIndex(m => !busy.includes(m.service)) : 0;
+                const model = waiting.splice(Math.max(0, other), 1)[0];
                 const can = ready(model, chars);
                 if ('why' in can) {
                     attempts.push({ provider: model.service, model: model.name, why: can.why, ms: 0 });
@@ -300,10 +307,14 @@ export async function callAI<T = any>(options: AICallOptions): Promise<AIRespons
                 const attempt: Attempt = { provider: model.service, model: model.name, why: 'too slow', ms: 0 };
                 attempts.push(attempt);
                 running++;
+                asking.set(attempt, { model, id: idOf(model, can.key), from });
                 clearTimeout(second);
-                second = setTimeout(() => { if (running < 2) next(); }, SECOND_AFTER_MS);
+                second = setTimeout(() => { if (running < 2) next(); }, secondAfter);
                 askOne<T>(model, can.key, messages, options, Math.min(tryMs, end - from), stop.signal).then(({ data, raw, tokens }) => {
                     if (done) return;
+                    asking.delete(attempt);
+                    // One that was overtaken is slow too: after three times it is left out for a minute
+                    for (const a of asking.values()) if (Date.now() - a.from > secondAfter) remember(a.id, new Failed('too slow'));
                     attempt.why = 'ok';
                     attempt.ms = Date.now() - from;
                     finish({
@@ -313,6 +324,7 @@ export async function callAI<T = any>(options: AICallOptions): Promise<AIRespons
                 }, (error: unknown) => {
                     if (done) return;
                     running--;
+                    asking.delete(attempt);
                     attempt.ms = Date.now() - from;
                     if (error instanceof Failed) { attempt.why = error.why; attempt.status = error.status; }
                     next();

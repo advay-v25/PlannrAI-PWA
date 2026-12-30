@@ -181,16 +181,26 @@ describe('what cannot work is skipped', () => {
 });
 
 describe('time', () => {
-    it('starts a second one after 6 seconds, takes the first good answer and stops the other', async () => {
+    const OTHER = modelsFor('coach').find(m => m.service !== modelsFor('coach')[0].service)!.name;
+
+    it('one that was overtaken three times is left out for a minute', async () => {
+        say({ [FIRST]: { ...good, ms: 60_000 } });
+        for (let i = 0; i < 3; i++) await run(ask());
+        asked = [];
+        expect((await run(ask())).took).toBeLessThan(1000);
+        expect(names()).not.toContain(FIRST);
+    });
+
+    it('starts another service after 3 seconds, takes the first good answer and stops the other', async () => {
         say({ [FIRST]: { ...good, ms: 60_000 } });
         const r = await run(ask());
-        expect(r.model).toBe(SECOND);
-        expect(r.took).toBeLessThan(6500);
+        expect(r.model).toBe(OTHER);
+        expect(r.took).toBeLessThan(3500);
         expect(asked.map(a => a.stopped)).toEqual([true, false]);
     });
 
     it('the first may still win', async () => {
-        say({ [FIRST]: { ...good, ms: 8000 }, [SECOND]: { ...good, ms: 9000 } });
+        say({ [FIRST]: { ...good, ms: 5000 }, [OTHER]: { ...good, ms: 9000 } });
         expect((await run(ask())).model).toBe(FIRST);
         expect(asked[1].stopped).toBe(true);
     });
