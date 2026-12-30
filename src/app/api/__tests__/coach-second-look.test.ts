@@ -387,6 +387,15 @@ describe('Prompt 105', () => {
         await say(db, 'yes');
         expect([db.tables.goals.length, db.tables.todos.length, db.tables.schedule_blocks.length]).toEqual([5, 0, 2]);
     });
+    it('a time they gave is never lost on the to-do list', async () => {
+        const db = setup(READING);
+        reads({ kind: 'change', wants: [{ do: 'add_task', title: 'Call the dentist', due: FRI }] });
+        expect((await say(db, 'add dentist friday at 5')).text).toBe('Added Dentist, 17:00 to 18:00 on Friday.');
+        expect(db.tables.todos).toHaveLength(0);
+        reads({ kind: 'change', wants: [{ do: 'add_task', title: 'Buy milk', due: FRI }] });
+        await say(db, 'remember to buy milk on friday');
+        expect(db.tables.todos).toHaveLength(1);
+    });
     it('a goal is a goal when they say so', async () => {
         const db = setup(READING);
         reads({ kind: 'change', wants: [{ do: 'add_goal', title: 'Chemistry' }] });

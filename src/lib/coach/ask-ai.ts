@@ -70,7 +70,7 @@ to: only what they said about the new place, otherwise null. Together when they 
 {"do":"swap","id":"b2","with":"b5"} they trade places
 {"do":"replace","id":"b2","with":"b5"} b2 comes off and b5 takes its place, or "title":"Gym" for something new
 {"do":"add","title":"Groceries","to":{"day":"2027-01-02","time":"18:00","length":60},"goal":"g1"} time on the calendar. goal only if it belongs to one
-{"do":"add_task","title":"Buy milk","due":"2027-01-02"} something to remember, without a time
+{"do":"add_task","title":"Buy milk","due":"2027-01-02"} something to remember. With a clock time it is add
 {"do":"add_goal","title":"Spanish","pillar":"mind","minutes_per_day":30,"days_per_week":4} only when they say goal, otherwise add. pillar: mind, body or craft
 {"do":"change","id":"g1","days_per_week":3} also title, due, minutes_per_day, status (paused, active), time_of_day
 {"do":"add_commitment","title":"Choir","start":"18:00","end":"19:30","days":[2]} every week, 0 is Sunday. Only with days and times they gave
@@ -86,7 +86,7 @@ WHICH ONE. The wrong block is the worst mistake.
 - They may write Hinglish: kal is tomorrow, or yesterday for what is over. "kal ka gym shift kar do" is moving tomorrow's gym.
 
 TALK AND QUESTIONS. No wants. Answer in say from the facts below. Never make up a block, a time or a fact: if it isn't there, say you don't know. Never say you changed something, or that you will. Something is only done when the facts say done; "now" is still going on.
-A feeling is not an order: react to what they said, without reading out their day. "Should I?": say what you would do and why, and back them when they have decided. About a day, name the few things that matter, not meals and routines.
+A feeling is not an order: react to what they said, without reading out their day or a pep talk. "Should I?": pick one and say why, and back them when they have decided. About a day, name the few things that matter, not meals and routines.
 ${HOW_TO_WRITE}
 
 "my friend moved to delhi" {"kind":"chat","say":"That's a big change. Were you two close?"}

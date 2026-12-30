@@ -8,7 +8,7 @@ import { blocksIn } from './facts';
 import { decideNextStep, type Question } from './next-step';
 import type { CoachRequest } from './pending';
 import { kindOf, lastReply, putBackWrongOne } from './requests';
-import { asksAdvice, lengthSaid } from './understand';
+import { asksAdvice, lengthSaid, readRequest } from './understand';
 import { undoCoachChange } from './undo';
 import { asksForNew, mayMeanNew, names } from './second-one';
 import { statedLength } from './busy-window';
@@ -419,10 +419,19 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
         // "Today, after dinner" for chemistry: a goal of that name as well is the AI's own idea
         return !weekly && !(typeOf(op) === 'create_goal' && reading.wants.length > 0 && !/\bgoals?\b/i.test(text));
     });
+    // "Add dentist friday at 5", read as a task: on the list the 5 would be lost
+    for (const op of ops.filter(op => typeOf(op) === 'create_todo' && !/\blist\b/i.test(text))) {
+        const own = partFor(text, op.title, ops.filter(o => o !== op && o.title).map(o => o.title));
+        const { destination, minutes } = held(dayIn(own, env), null, own, env);
+        if (!destination?.times) continue;
+        ops.splice(ops.indexOf(op), 1);
+        const read = readRequest(own, env);
+        requests.push({ kind: 'add', text: own, title: read?.kind === 'add' && read.title ? read.title : op.title, destination, minutes, leftToDonna: true });
+    }
     // "I need to study chemistry" is not a goal yet, and no task to forget about: she offers the first free place
     if (requests.length === 0 && notes.length === 0 && ops.length === 1 && isWork(ops[0], text)) {
         const [op] = ops.splice(0);
-        const { destination, minutes } = held(null, null, text, env);
+        const { destination, minutes } = held(dayIn(text, env), null, text, env);
         requests.push({ kind: 'add', text, title: op.title, destination, minutes, leftToDonna: true });
         unsure = true;
     }
@@ -468,6 +477,11 @@ function dayTalkedAbout(to: Where | null, text: string, about: string, env: Coac
     const day = to?.day && days.includes(to.day) ? to.day : only;
     return day === env.today ? env.calendarDate : day;
 }
+/** The day they wrote, in the way the AI gives it. */
+const dayIn = (text: string, env: CoachEnv): Where | null => {
+    const day = daysSaid(text, env).flatMap(d => d.dates).find(date => date >= env.today);
+    return day ? { day } : null;
+};
 const NEEDS_TO = /\b(?:need|have|want|got) to\b|\b(?:gotta|must|should)\b/i;
 const PUTS = /\b(?:add|schedule|put|book|plan|block|fit|squeeze|find)\b/i;
 /** A goal nobody called a goal, or studying put on the list. How often a week makes it a goal after all. */
