@@ -960,14 +960,14 @@ Tests went from 1592 to 1646. New kinds: an answer that comes too late, changes 
 
 ### Left, with advice
 
-- **Blocks before 06:00 are not visible in the calendar.** The grid starts at 6. Advice: let it start at the hour of the first block. Too large for this round, because dragging counts from the same hour.
-- **Plan Week does not know about locked blocks**: a goal placed on one is dropped without a word. Donna can push a locked block aside. Both are planner decisions, so not touched.
+- *(Done in section 27.)* **Blocks before 06:00 are not visible in the calendar.** The grid starts at 6. Advice: let it start at the hour of the first block. Too large for this round, because dragging counts from the same hour.
+- *(Plan Week done in section 27, Donna not.)* **Plan Week does not know about locked blocks**: a goal placed on one is dropped without a word. Donna can push a locked block aside. Both are planner decisions, so not touched.
 - **Deleting the account** says "No data was removed" when a part of it already was. Only the sentence is wrong; the route was off limits.
 - **`rate_limits`** has no row protection in the database. Needs a migration.
 - Some AI routes have no AI limit of their own, only the general one. The longest text is limited now in two of them.
 - Not used by any page, and could go: `goals/execute`, `settings/apply`, `home/reality-intake`.
 - Subscribing to notifications on a device that another account used, and actual times by the server's clock: not changed.
-- **Still below 4.5 to 1 in light mode:** white words on orange buttons (3.3), and the calendar's own block colours (2.0 to 4.5, past blocks are faded on purpose). Those are the approved colours.
+- *(Done in section 27.)* **Still below 4.5 to 1 in light mode:** white words on orange buttons (3.3), and the calendar's own block colours (2.0 to 4.5, past blocks are faded on purpose). Those are the approved colours.
 
 ### Not possible here
 
@@ -976,3 +976,27 @@ Tests went from 1592 to 1646. New kinds: an answer that comes too late, changes 
 The checks of section 1 of Prompt 95 passed once more at the end: every way in, both buttons, both widths, and all 53 files Home needs.
 
 `npm test`: 1646 passed. `tsc --noEmit`: clean. Production build: ok, in a copy.
+
+## 27. The night, locked blocks, light mode, and the preview of the calendar
+
+Prompt 97. Four commits, section 4 first, as asked.
+
+- **The preview** (`549c28f`): resting on Calendar always shows today at now. A copy that is only half drawn is never kept, and a list in a preview keeps its place.
+- **The whole day** (`8fd1542`): the grid starts at midnight, with a light shade over the night. It opens at now, or where the day starts. Going to another day or week keeps the time you were looking at.
+- **Locked blocks** (`667f883`): planning a week goes around them in every mode. A locked block of a goal counts for its minutes. The window says which goal is short and why, and after applying a note says what had no room. A goal or meal that lands on something taken gets another place first: a goal on the same day or the nearest one, a meal within 90 minutes.
+- **Light mode** (`aa1aac0`): white words lie on a deeper orange (4.64 to 1). The names in the calendar are darker. What is done, missed or cancelled steps back as a block, and its words keep their colour.
+
+### What was measured
+
+- Every text on every page in light mode, at 1280 and 390 wide. All words in the calendar and all white words on orange buttons on these pages are at least 4.5 to 1. The buttons inside windows use the same colour but were not measured one by one.
+- Dark mode on 12 pages and Ocean on 12 pages in dark and on the calendar in light, against the version just before the light mode change. The only differences left are a few pixels that also differ between two pictures of the same version. This comparison found one mistake, paler marks on missed blocks in dark mode, which was repaired. The other six themes were not compared.
+- Planning with something locked every evening in all three modes, a week with no room, and a block locked between planning and applying: 30 browser checks, no "PLANNER BUG" in the log.
+- The preview three times in a row, in dark, light and Ocean, also on a slowed-down computer. The script reports 9 of 181 checks as failed, because it wants every pixel equal. The differences are a few pixels at the rounded edge and shades nobody can see.
+
+### Left
+
+- **Donna can still push a locked block aside** when she adds or moves a block onto it. Blocks made by hand are locked from the start, so stopping her changes what she can do. Advice: let her ask first.
+- **Still pale in light mode, not orange and not in the calendar:** the weekly minutes of a goal in green and yellow (1.9 to 2.4), the percentage in the purple bar on Home (2.7), "Up Next" on Home (4.4), and the "Coming Soon" card, which is faded on purpose.
+- What planning does with today's ticked blocks and with days that are over, and one body block a day: not touched, as asked.
+
+`npm test`: 1708 passed. `tsc --noEmit`: clean. Production build: ok, in a copy.
