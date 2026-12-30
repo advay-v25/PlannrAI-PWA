@@ -17,6 +17,8 @@ describe('what she knows without an AI', () => {
     it.each([
         ['what do i have left today', 'Gym at 15:00 and Reading at 20:00.'],
         ['whats left', 'Gym at 15:00 and Reading at 20:00.'],
+        ['whats on friday now', 'English essay at 16:00.'],
+        ['what do i have tomorrow', 'English essay at 16:00.'],
         ['whats tomorrow like', 'English essay at 16:00.'],
         ['what does tomorrow look like?', 'English essay at 16:00.'],
         ["what's on my list", 'Buy milk and Call the dentist.'],

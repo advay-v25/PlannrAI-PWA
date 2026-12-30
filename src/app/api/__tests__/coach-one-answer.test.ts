@@ -208,6 +208,24 @@ describe('what the user wrote counts for more than what the model made of it', (
         expect(at(db, 'Study group')).toEqual([`${TODAY} 14:00-15:00`]);
     });
 
+    it('"yes cancel it" is a yes to taking it off', async () => {
+        const db = setup();
+        await send(db, 'add study group today at 2pm');
+        const { id } = db.tables.schedule_blocks.at(-1);
+        ai(db, { say: 'Fine.', ops: [{ type: 'delete_block', block_id: id }] });
+        expect(JSON.stringify(await send(db, 'im too tired for it'))).toContain('Should I?');
+        await send(db, 'yes cancel it');
+        expect(at(db, 'Study group')).toEqual([]);
+    });
+
+    it.each([['tomorrow, in the evening', 1], ['and tomorrow too', 2]])('"%s" after an addition leaves %i of them', async (said, n) => {
+        const db = setup();
+        await send(db, 'add study group today at 2pm');
+        ai(db, { ops: [add('Study group', TOMORROW, '20:00', '21:00')] });
+        await send(db, said);
+        expect(at(db, 'Study group')).toHaveLength(n);
+    });
+
     it('a time alone does not offer to remove what is not there at that time', async () => {
         const db = setup();
         await send(db, 'add study group today at 2pm');

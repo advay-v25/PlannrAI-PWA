@@ -275,6 +275,7 @@ const ABOUT_LENGTH = /\b(?:short\w*|long\w*|less|more|only|just|till?|until|ends
 const OTHER_TIME = /\b(?:before|after|by|till?|until|so|because|cause|since|then|when|while|have|got|but)\b|\d\s*(?:-|–|to)\s*\d/i;
 /** "actually no, tomorrow", "i meant saturday": only counts as one when they also say the new day or time. */
 const TAKES_BACK = /^\W*(?:(?:actually|oh|oops|ah|hm+)\W+)*(?:no|nope|wait|sorry)\b|\bi meant?\b/i;
+const ONE_MORE = /\b(?:and|too|also|as well|again|both|plus|twice|more)\b/i;
 const CORRECTS = /\b(?:i meant?|no|not|wait|sorry|instead|rather)\b/i;
 
 /**
@@ -290,7 +291,9 @@ function asSaid(raw: any, said: string, alone: boolean, env: CoachEnv, ctx: Coac
     }
     const justDone = (title?: string | null) => !!title && !!ctx.changes_today?.at(-1)?.startsWith(`${title}: `);
     // "no i meant saturday" about what was just added moves it, and does not add another
-    if (typeOf(op) === 'create_block' && alone && CORRECTS.test(newest) && !asksForNew(newest)) {
+    // So does only a time: "i need to study chemistry", "today, after dinner"
+    if (typeOf(op) === 'create_block' && alone && !asksForNew(newest)
+        && (CORRECTS.test(newest) || (!names(op.payload.title, newest) && !ONE_MORE.test(newest)))) {
         const same = blocksIn(ctx).filter(b => (b.title || '').toLowerCase() === op.payload.title.toLowerCase());
         if (same.length === 1 && justDone(same[0].title)) {
             const { date, start_time, end_time } = op.payload;

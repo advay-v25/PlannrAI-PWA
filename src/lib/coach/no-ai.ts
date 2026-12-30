@@ -13,7 +13,7 @@ const ASKS_NEXT = /^(?:(?:so|and|ok|okay|hey)[\s,]+)*(?:what(?:['’]?s| is)(?: 
 
 const ASKS_LIST = /^what(?:['’]?s| is)? (?:still )?(?:on|in) my (?:to-?do )?list\W*$/i;
 const ASKS_LEFT = /^what(?:['’]?s| is| do i have| have i got)? (?:still )?left(?: for)?(?: today| tonight)?\W*$/i;
-const ASKS_DAY = new RegExp(`^(?:what(?:['’]?s| is| do i have)(?: on| planned)?(?: for| on)? (${DAY_WORDS})(?: like)?|what does (${DAY_WORDS}) look like)\\W*$`, 'i');
+const ASKS_DAY = new RegExp(`^(?:what(?:['’]?s| is| do i have)(?: on| planned)?(?: for| on)? (${DAY_WORDS})(?: like| looking like| now)?|what does (${DAY_WORDS}) look like)\\W*$`, 'i');
 const EVERY_DAY = ['routine', 'meal', 'wind_down', 'sleep', 'break'];
 
 /** What she can answer from the calendar and the list alone. */

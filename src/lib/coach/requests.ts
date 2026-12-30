@@ -83,13 +83,19 @@ export async function handleMessage(env: CoachEnv, typed: string): Promise<Outco
     }
 
     const takeBack = readTakeBack(message);
-    if (takeBack === 'cancel' && pending) return say('OK, leaving it.');
+    const agrees = /^\W*(?:yes|yeah|yep|yup|ya|sure|ok|okay)\b/i.test(message);
+    if (takeBack === 'cancel' && pending) {
+        // "I'd take Gym off your calendar. Should I?" "Yes, cancel it": that is Gym, not her question
+        const offered = agrees ? (await lastReply(env))?.options : null;
+        const removes = offered?.length === 1 && offered[0].ledger?.ops?.length > 0
+            && offered[0].ledger.ops.every((op: any) => /^delete_/.test(op.type || op.op));
+        return (removes && await handleAnswer(env, pending, 'yes')) || say('OK, leaving it.');
+    }
     // "yes, cancel it" with nothing to take back is about what they were talking about, and that takes the model
     if (takeBack === 'cancel') {
         const last = await justChanged(env);
         if (!last) return null;
         // It is off already, and they agree: that is not "put it back"
-        const agrees = /^\W*(?:yes|yeah|yep|yup|ya|sure|ok|okay)\b/i.test(message);
         if (agrees && last.changes?.length && last.changes.every(c => c.kind === 'removed')) return say(`${nameIs(last.changes[0].title)} off already.`);
     }
     if (takeBack) return undoLatest(env, message);
