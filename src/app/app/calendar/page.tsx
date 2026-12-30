@@ -24,6 +24,7 @@ import { PlanWeekModal } from '@/components/calendar/plan-week-modal';
 import { DayOptimizerModal } from '@/components/calendar/day-optimizer-modal';
 import { CalendarSkeleton } from '@/components/calendar/calendar-skeleton';
 import { useLoad } from '@/components/ui/handoff';
+import { endAfter } from '@/lib/calendar/end-after';
 
 
 // ── Types ────────────────────────────────────────────────────────
@@ -262,14 +263,11 @@ function CalendarPageInner() {
                     showToast("Marked incomplete", 'info');
                     break;
                 case 'delete':
-                    await deleteBlock(selectedBlock.id);
                     setSelectedBlock(null);
-                    showToast("Block deleted", 'success');
+                    await deleteBlock(selectedBlock.id);
                     return;
                 case 'update':
-                    if (payload) {
-                        if (await updateBlock(selectedBlock.id, payload)) showToast("Updated", 'success');
-                    }
+                    if (payload) await updateBlock(selectedBlock.id, payload);
                     break;
             }
             await refresh();
@@ -284,12 +282,11 @@ function CalendarPageInner() {
     };
 
     const handleAddBlock = async (data: { title: string; date: string; start_time: string; end_time: string; isAnchor?: boolean; isLocked?: boolean }) => {
-        if (data.isAnchor) {
-            await createCommitment(data);
-        } else {
-            await addBlock({ title: data.title, context: data.title, date: data.date, start_time: data.start_time, end_time: data.end_time, is_locked: data.isLocked });
-        }
-        setShowAddModal(false);
+        // Refused, it stays open with what was typed
+        const isAdded = data.isAnchor
+            ? await createCommitment(data)
+            : await addBlock({ title: data.title, context: data.title, date: data.date, start_time: data.start_time, end_time: data.end_time, is_locked: data.isLocked });
+        if (isAdded) setShowAddModal(false);
     };
 
     // Navigation
@@ -447,6 +444,7 @@ function CalendarPageInner() {
                             >
                                 <div className="w-[320px] h-full">
                                     <BlockInspector
+                                        key={selectedBlock.id}
                                         block={selectedBlock}
                                         onClose={() => setSelectedBlock(null)}
                                         onAction={handleBlockAction}
@@ -471,6 +469,7 @@ function CalendarPageInner() {
                                 style={aboveKeyboard && { bottom: aboveKeyboard.bottom, paddingBottom: 0, maxHeight: `calc(100% - ${aboveKeyboard.top + aboveKeyboard.bottom}px)` }}
                             >
                                 <BlockInspector
+                                    key={selectedBlock.id}
                                     block={selectedBlock}
                                     onClose={() => setSelectedBlock(null)}
                                     onAction={handleBlockAction}
@@ -501,7 +500,7 @@ function CalendarPageInner() {
 function AddBlockModal({ defaults, goals, onSubmit, onClose }: {
     defaults: { date?: string; hour?: number };
     goals: any[];
-    onSubmit: (data: { title: string; date: string; start_time: string; end_time: string; isAnchor: boolean; isLocked: boolean }) => void;
+    onSubmit: (data: { title: string; date: string; start_time: string; end_time: string; isAnchor: boolean; isLocked: boolean }) => Promise<void>;
     onClose: () => void;
 }) {
     useEscape(onClose);
@@ -516,10 +515,15 @@ function AddBlockModal({ defaults, goals, onSubmit, onClose }: {
     const [isAnchor, setIsAnchor] = useState(false);
     const [isLocked, setIsLocked] = useState(true);
 
-    const handleSubmit = (e: React.FormEvent) => {
+    const [isSaving, setIsSaving] = useState(false);
+    const isBackwards = endTime <= startTime;
+
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!title.trim()) return;
-        onSubmit({ title: title.trim(), date, start_time: startTime, end_time: endTime, isAnchor, isLocked });
+        if (!title.trim() || isBackwards || isSaving) return;
+        setIsSaving(true);
+        await onSubmit({ title: title.trim(), date, start_time: startTime, end_time: endTime, isAnchor, isLocked });
+        setIsSaving(false);
     };
 
     return (
@@ -580,7 +584,7 @@ function AddBlockModal({ defaults, goals, onSubmit, onClose }: {
                     </div>
                     <div>
                         <label className="text-[10px] uppercase text-[var(--text-tertiary)] font-bold">Start</label>
-                        <input type="time" value={startTime} onChange={e => setStartTime(e.target.value)}
+                        <input type="time" value={startTime} onChange={e => { setEndTime(endAfter(startTime, endTime, e.target.value)); setStartTime(e.target.value); }}
                             className="w-full bg-[var(--glass-bg)] border border-[var(--glass-border)] rounded-lg px-3 py-2 text-[var(--text-primary)] text-sm" />
                     </div>
                     <div>
@@ -589,6 +593,8 @@ function AddBlockModal({ defaults, goals, onSubmit, onClose }: {
                             className="w-full bg-[var(--glass-bg)] border border-[var(--glass-border)] rounded-lg px-3 py-2 text-[var(--text-primary)] text-sm" />
                     </div>
                 </div>
+
+                {isBackwards && <p role="alert" className="text-xs text-[var(--text-secondary)]">The end has to be after the start.</p>}
 
                 {goals.length > 0 && !title && (
                     <div className="space-y-1.5">
@@ -610,7 +616,7 @@ function AddBlockModal({ defaults, goals, onSubmit, onClose }: {
                         className="flex-1 py-2.5 rounded-xl text-sm font-bold text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--glass-bg)] transition-all">
                         Cancel
                     </button>
-                    <button type="submit" disabled={!title.trim()}
+                    <button type="submit" disabled={!title.trim() || isBackwards || isSaving}
                         className={cn("flex-1 py-2.5 rounded-xl text-sm font-bold text-black transition-all disabled:opacity-30 disabled:cursor-not-allowed",
                             isAnchor ? "bg-zinc-400 hover:bg-zinc-300" : "bg-orange-500 hover:bg-orange-400")}>
                         {isAnchor ? 'Create Anchor' : 'Add Block'}

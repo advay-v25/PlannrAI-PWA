@@ -609,6 +609,7 @@ function mapBlock(b: any): ScheduleBlock {
         block_type: b.block_type || 'flex',
         goal_id: b.goal_id || undefined,
         is_fixed: b.is_fixed || false,
+        is_locked: b.is_locked || false,
         commitment_id: b.commitment_id || undefined,
         pillar: b.pillar || undefined,
         meta: b.meta || undefined,

@@ -12,7 +12,9 @@ jest.mock('react', () => ({
         if (!(i in slots)) slots[i] = typeof first === 'function' ? first() : first;
         return [slots[i], (next: any) => { slots[i] = typeof next === 'function' ? next(slots[i]) : next; }];
     },
-    useCallback: (f: any) => f, useEffect: () => {},
+    useCallback: (f: any) => f, useRef: (first: any) => { const i = at++; return slots[i] ??= { current: first }; },
+    // Only the one that follows the notes
+    useEffect: (f: any, deps: any[]) => { if (Array.isArray(deps[0])) f(); },
 }));
 
 import { UNDO_MS, useTodos } from '../use-todos';

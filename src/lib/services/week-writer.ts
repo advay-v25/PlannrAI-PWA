@@ -18,6 +18,7 @@ import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
 import { markAfterMove } from '@/lib/calendar/moved-block';
 import { resolveDaySettings } from '@/lib/calendar/context-builder';
 import { resolvedAnchorRanges } from '@/lib/calendar/travel';
+import { RELEASED_STATUSES } from '@/lib/calendar/released';
 import { isStillWanted } from '@/lib/calendar/rescheduled';
 import { placeRescheduled } from './place-rescheduled';
 import { logText, tagOf } from '@/lib/log-tag';
@@ -153,16 +154,28 @@ export function addDaysIso(date: string, days: number): string {
     return d.toISOString().split('T')[0];
 }
 
+/** What the plan left behind, next to what was there before, so that undoing it can tell what was changed since. */
+async function remember({ userId, supabase }: WriteWeekOptions, result: WeekWriteResult) {
+    if (!result.version_id) return result;
+    const { data: version } = await supabase.from('schedule_versions').select('patch_json').eq('id', result.version_id).eq('user_id', userId).maybeSingle();
+    const range = version?.patch_json?.range;
+    if (!range) return result;
+    const { data, error } = await supabase.from('schedule_blocks').select('*').eq('user_id', userId).gte('date', range.start).lte('date', range.end);
+    const failed = error ?? (await supabase.from('schedule_versions').update({ snapshot_after: data }).eq('id', result.version_id).eq('user_id', userId)).error;
+    if (failed) console.warn('[WeekWriter] Could not remember the new calendar for Undo:', failed.message);
+    return result;
+}
+
 export async function writeWeek(opts: WriteWeekOptions): Promise<WeekWriteResult> {
     const range = opts.setAside?.range ?? opts.clearRange;
-    if (!range) return writePlan(opts, [], null);
+    if (!range) return remember(opts, await writePlan(opts, [], null));
 
     const { data: owner } = await opts.supabase.from('profiles').select('timezone').eq('id', opts.userId).maybeSingle();
     const now = nowInTimezone(owner?.timezone || DEFAULT_TIMEZONE);
     const aside = [...(opts.setAside?.blocks ?? [])];
     const result = await writePlan(opts, aside, now);
     if (aside.length > 0) await placeRescheduled(opts.supabase, opts.userId, aside, range, now, result);
-    return result;
+    return remember(opts, result);
 }
 
 /**
@@ -550,7 +563,13 @@ async function writePlan(
     // survived the clear step (anchors, past completions), since those are
     // still on the day.
     {
-        const survivors = inRangeRows
+        // Also on days that are not cleared, or a block for one day would land on what is there
+        const others = targetDates.filter(date => !clearRange || date < clearRange.start || date > clearRange.end);
+        const { data: standing, error: standingErr } = others.length > 0
+            ? await supabase.from('schedule_blocks').select('*').eq('user_id', userId).in('date', others)
+            : { data: [], error: null };
+        if (standingErr) console.error(`[WeekWriter] Could not read what is on these days: ${standingErr.message}`);
+        const survivors = [...inRangeRows, ...(standing || []).filter((b: any) => !RELEASED_STATUSES.includes(b.status))]
             .filter((b: any) => !clearedIds.has(b.id) && !aside.some(a => a.id === b.id) && b.start_time && b.end_time)
             .map((b: any) => ({
                 date: b.date, start_time: b.start_time, end_time: b.end_time, title: b.title,

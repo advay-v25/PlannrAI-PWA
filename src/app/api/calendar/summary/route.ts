@@ -3,6 +3,7 @@ import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protect
 import { addDays, format, parseISO } from 'date-fns';
 import { getCommitmentTravel } from '@/lib/calendar/travel';
 import { getUserToday } from '@/lib/timezone';
+import { isDate } from '@/lib/valid';
 
 export const GET = secureApiRoute(
     async (context) => {
@@ -10,8 +11,9 @@ export const GET = secureApiRoute(
         const startParam = searchParams.get('start');
         const daysParam = searchParams.get('days');
 
+        if (startParam && !isDate(startParam)) return apiError('Invalid date', 400);
         const startDate = parseISO(startParam || await getUserToday(context.supabase, context.userId));
-        const days = daysParam ? parseInt(daysParam, 10) : 7;
+        const days = daysParam ? Math.min(62, Math.max(1, parseInt(daysParam, 10) || 7)) : 7;
         const endDate = addDays(startDate, days);
 
         const startStr = format(startDate, 'yyyy-MM-dd');
@@ -33,6 +35,13 @@ export const GET = secureApiRoute(
                 .neq('status', 'inbox'),
             supabase.from('schedule_blocks').select('*').eq('user_id', context.userId).eq('status', 'inbox')
         ]);
+
+        // An empty calendar would say that there is nothing on it
+        const failed = [commitmentsRes, goalsRes, blocksRes].find(res => res.error);
+        if (failed) {
+            console.error('[Calendar] Could not be read:', failed.error!.message);
+            return apiError('Failed to load schedule', 500);
+        }
 
         const profile = profileRes.data || {};
         const rawCommitments = commitmentsRes.data || [];

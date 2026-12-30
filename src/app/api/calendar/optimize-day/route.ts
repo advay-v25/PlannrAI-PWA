@@ -2,6 +2,8 @@ import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protect
 import { buildCalendarContext } from '@/lib/calendar/context-builder';
 import { optimizeDayAI } from '@/lib/calendar/ai/optimize-day';
 import { getUserToday } from '@/lib/timezone';
+import { isDate } from '@/lib/valid';
+import { addDays, format, parseISO, startOfWeek } from 'date-fns';
 
 export const maxDuration = 60;
 export const dynamic = 'force-dynamic';
@@ -13,8 +15,20 @@ export const POST = secureApiRoute(
             const { focus, date } = (body || {}) as { focus?: string; date?: string };
             const targetDate = date || await getUserToday(supabase, userId);
 
-            // 1. Build context
-            const calendarCtx = await buildCalendarContext(userId, supabase);
+            if (!isDate(targetDate)) return apiError('Invalid date', 400);
+
+            // 1. Build context, of the week that day is in
+            const weekOf = (day: string) => format(startOfWeek(parseISO(day), { weekStartsOn: 1 }), 'yyyy-MM-dd');
+            const isLater = weekOf(targetDate) > weekOf(await getUserToday(supabase, userId));
+            const calendarCtx = await buildCalendarContext(userId, supabase, isLater ? weekOf(targetDate) : undefined);
+            // Something can go to the day after it, and that can be in the next week
+            const nextDate = format(addDays(parseISO(targetDate), 1), 'yyyy-MM-dd');
+            if (weekOf(nextDate) !== weekOf(targetDate)) {
+                const { data: next, error } = await supabase.from('schedule_blocks').select('*')
+                    .eq('user_id', userId).eq('date', nextDate).neq('status', 'cancelled');
+                if (error) throw error;
+                calendarCtx.schedule.target_week = [...calendarCtx.schedule.target_week, ...(next || [])];
+            }
 
             // 2. Run optimization
             const result = await optimizeDayAI(calendarCtx, focus, targetDate);
@@ -49,7 +63,7 @@ export const POST = secureApiRoute(
 
         } catch (e: any) {
             console.error('[OptimizeDay] Error:', e);
-            return apiError(`Optimization failed: ${e.message}`, 500);
+            return apiError('Could not look at this day. Try again.', 500);
         }
     },
     { requireAuth: true, rateLimit: 'aiPlanDay' }

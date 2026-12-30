@@ -1,6 +1,7 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { asking, freshAhead, keepAhead } from '@/lib/ahead';
 import { apiClient } from '@/lib/api-client';
+import { lateAnswers } from '@/lib/late-answers';
 import { toast } from 'sonner';
 import { dispatchAppEvent } from '@/lib/events';
 import { orderSaver, withOrder } from '@/lib/note-order';
@@ -30,8 +31,15 @@ export function useTodos() {
     /** They could not be loaded: not the same as having none. */
     const [hasFailed, setHasFailed] = useState(false);
 
+    const reload = useRef(() => {});
+    const [late] = useState(() => lateAnswers(() => reload.current()));
+    /** As they are on the screen now, for what happens later. */
+    const shown = useRef(todos);
+    useEffect(() => { shown.current = todos; }, [todos]);
+    const post = <T,>(body: object, options?: Parameters<typeof apiClient.post>[2]) => late.change(options ? apiClient.post<T>('/api/todos', body, options) : apiClient.post<T>('/api/todos', body));
+
     const [saveOrder] = useState(() => orderSaver(
-        notes => apiClient.post('/api/todos', { action: 'reorder_todos', updates: notes.map(({ id, order_index }) => ({ id, order_index })) }),
+        notes => post({ action: 'reorder_todos', updates: notes.map(({ id, order_index }) => ({ id, order_index })) }),
         saved => {
             setTodos(prev => withOrder(prev, saved));
             toast.error('The new order could not be saved. Your notes are back where they were.');
@@ -40,27 +48,32 @@ export function useTodos() {
 
     const loadTodos = useCallback(async () => {
         setHasFailed(false);
+        let counts = () => true;
         try {
             const asked = asking('notes');
+            counts = late.ask();
             const data = await apiClient.get<TodoItem[]>('/api/todos');
+            if (!counts()) return;
             if (data) {
                 if (Array.isArray(data)) keepAhead('notes', data, asked);
                 setTodos(Array.isArray(data) ? data.filter(note => !leaving.has(note.id)) : []);
             }
             setIsLoading(false);
         } catch (e) {
+            if (!counts()) return;
             console.error("Failed to load todos:", e);
             setHasFailed(true);
         }
-    }, []);
+    }, [late]);
 
     useEffect(() => {
+        reload.current = () => void loadTodos();
         loadTodos();
     }, [loadTodos]);
 
     const addTodo = async (title: string, description?: string, dueDate?: string, priority?: 'low' | 'medium' | 'high') => {
         const orderIndex = todos.length > 0 ? Math.max(...todos.map(t => t.order_index || 0)) + 1 : 0;
-        const data = await apiClient.post<any>('/api/todos', { 
+        const data = await post<any>({
             action: 'create_todo', 
             title,
             description,
@@ -101,9 +114,9 @@ export function useTodos() {
         setTodos(prev => prev.map(t => t.id === todoId ? { ...t, is_completed: isCompleted } : t));
         let result: any;
         try {
-            result = await apiClient.post<any>('/api/todos', { action: 'toggle_todo', todoId, isCompleted });
+            result = await post<any>({ action: 'toggle_todo', todoId, isCompleted });
         } catch (e) {
-            notSaved(e, () => void toggleTodo(todoId, isCompleted));
+            notSaved(e, () => { if (shown.current.find(t => t.id === todoId)?.is_completed === isCompleted) void toggleTodo(todoId, isCompleted); });
             return;
         }
         dispatchAppEvent({ type: 'calendar-refresh' });
@@ -132,9 +145,16 @@ export function useTodos() {
             return t;
         }));
         try {
-            await apiClient.post('/api/todos', { action: 'update_todo', todoId, ...updates });
+            await post({ action: 'update_todo', todoId, ...updates });
         } catch (e) {
-            notSaved(e, () => void updateTodo(todoId, updates));
+            notSaved(e, () => {
+                // As it is by now: it may have been changed again, and that was saved
+                const now = shown.current.find(t => t.id === todoId);
+                if (!now) return;
+                const { title, description, due_date: dueDate, priority, is_completed: isCompleted } = now;
+                const all = { title, description: description ?? '', dueDate, priority, isCompleted };
+                void updateTodo(todoId, Object.fromEntries(Object.entries(all).filter(([field]) => field in updates)));
+            });
             return;
         }
         dispatchAppEvent({ type: 'calendar-refresh' });
@@ -142,7 +162,7 @@ export function useTodos() {
 
     const deleteTodo = async (todoId: string) => {
         setTodos(prev => prev.filter(t => t.id !== todoId));
-        await apiClient.post('/api/todos', { action: 'delete_todo', todoId });
+        await post({ action: 'delete_todo', todoId });
         dispatchAppEvent({ type: 'calendar-refresh' });
     };
 
@@ -160,7 +180,7 @@ export function useTodos() {
             toast.dismiss(shown);
             try {
                 // The page may be closing: then there is no time to look up the session, and the cookie does as well
-                await apiClient.post('/api/todos', { action: 'delete_todo', todoId }, { keepalive: true, skipAuth: true });
+                await post({ action: 'delete_todo', todoId }, { keepalive: true, skipAuth: true });
                 dispatchAppEvent({ type: 'calendar-refresh' });
             } catch (e) {
                 console.error('Failed to delete note:', e);

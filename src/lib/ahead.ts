@@ -74,7 +74,7 @@ const TOUCHES: [RegExp, AheadKey[]][] = [
     [/^\/api\/todos/, ['notes', 'calendar']],
     [/^\/api\/coach\/(message|apply|undo|quick-action|conversations)/, all],
     [/^\/api\/(settings|profile|anchors|commitments)/, ['settings', 'calendar', 'goals']],
-    [/^\/api\/(calendar|schedule|goals|weekly-review|habit|onboarding|ai\/)/, ['calendar', 'goals', 'review', 'notes']],
+    [/^\/api\/(calendar|schedule|patch|deviation|next-move|goals|weekly-review|habit|onboarding|ai\/)/, ['calendar', 'goals', 'review', 'notes']],
 ];
 /** Something was changed at this address. What was fetched before that no longer counts as new. */
 export function changedAtAddress(address: string) {

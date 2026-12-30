@@ -42,8 +42,8 @@ export default function SettingsPage() {
     const [profile, setProfile] = useState<any>(ahead?.profile ?? null);
     const [preferences, setPreferences] = useState<ProfilePreferences | null>(ahead?.preferences ?? null);
     const [unsavedChanges, setUnsavedChanges] = useState<Partial<ProfilePreferences>>({});
-    const chosen = useRef(unsavedChanges);
-    useEffect(() => { chosen.current = unsavedChanges; }, [unsavedChanges]);
+    /** Everything changed here, saved or not: an answer that was on its way does not have it. */
+    const changed = useRef<Partial<ProfilePreferences>>({});
     const [isLoaded, setIsLoaded] = useState(!!ahead);
     const [hasFailed, setHasFailed] = useState(false);
     const commitments = useCommitments();
@@ -61,11 +61,11 @@ export default function SettingsPage() {
             const res = await apiClient.get<{ profile: any; preferences: ProfilePreferences }>('/api/profile/me');
             keepAhead('settings', { profile: res.profile, preferences: res.preferences }, asked);
             setProfile(res.profile);
-            // Something may have been chosen while this was on its way
-            setPreferences({ ...res.preferences, ...chosen.current });
+            const now = { ...res.preferences, ...changed.current };
+            setPreferences(now);
             // Keep the scheduler's local copy of the flag in sync with the server
-            if (typeof res.preferences?.notifications_enabled === 'boolean') {
-                writeNotificationsEnabled(res.preferences.notifications_enabled);
+            if (typeof now.notifications_enabled === 'boolean') {
+                writeNotificationsEnabled(now.notifications_enabled);
             }
             setIsLoaded(true);
         } catch (err) {
@@ -75,6 +75,8 @@ export default function SettingsPage() {
     };
 
     const handleUpdate = (patch: Partial<ProfilePreferences>) => {
+        const { low_energy_mode: _low, overwhelm_mode: _much, ...lasting } = patch;
+        changed.current = { ...changed.current, ...lasting };
         setUnsavedChanges(prev => ({ ...prev, ...patch }));
         setPreferences(prev => prev ? { ...prev, ...patch } : null);
         
@@ -110,11 +112,13 @@ export default function SettingsPage() {
     // off has to take effect the moment the user asks for it.
     const setNotificationsEnabled = async (enabled: boolean) => {
         const previous = preferences?.notifications_enabled ?? false;
+        changed.current.notifications_enabled = enabled;
         setPreferences(prev => (prev ? { ...prev, notifications_enabled: enabled } : prev));
         writeNotificationsEnabled(enabled);
         try {
             await apiClient.post('/api/settings/update', { notifications_enabled: enabled });
         } catch {
+            changed.current.notifications_enabled = previous;
             setPreferences(prev => (prev ? { ...prev, notifications_enabled: previous } : prev));
             writeNotificationsEnabled(previous);
             toast.error('Failed to save notification preference');
@@ -211,7 +215,7 @@ export default function SettingsPage() {
                                 <p className="text-[10px] text-[var(--text-tertiary)]">{Object.keys(unsavedChanges).length} field(s) modified</p>
                             </div>
                             <button
-                                onClick={() => { chosen.current = {}; setUnsavedChanges({}); loadSettings(); }}
+                                onClick={() => { changed.current = {}; setUnsavedChanges({}); loadSettings(); }}
                                 className="px-3 py-1.5 max-md:h-10 max-md:text-sm rounded-lg text-xs font-medium text-[var(--text-secondary)]
                                     hover:text-[var(--text-primary)] hover:bg-[var(--glass-bg-hover)] transition-all"
                             >

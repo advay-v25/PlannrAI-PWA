@@ -1,3 +1,4 @@
+import { RELEASED_STATUSES } from '@/lib/calendar/released';
 import { SupabaseClient } from '@supabase/supabase-js';
 import sanitizeHtml from 'sanitize-html';
 import { CalendarEngine } from '@/lib/calendar/calendar-engine';
@@ -101,8 +102,6 @@ export interface PatchResult {
 const SETTINGS_KEY = 'settings';
 const memoryKey = (op: PatchOp): string | undefined => op.key || op.payload?.key;
 const pick = (row: Record<string, any>, keys: string[]) => Object.fromEntries(keys.map(k => [k, row[k]]));
-/** These gave up their time, so something else may take it. */
-const RELEASED_STATUSES = ['missed', 'skipped', 'cancelled'];
 
 // --- Unified Patch Service ---
 
@@ -178,6 +177,12 @@ export class PatchService {
     private static timeToMin(t: string): number {
         const [h, m] = (t || '0:0').split(':').map(Number);
         return (h || 0) * 60 + (m || 0);
+    }
+
+    /** Another time on the same day, as long as before: that puts no more of a goal on it. */
+    private static isOnlyLater(was: any, to: { date: string; start_time: string; end_time: string }): boolean {
+        const length = (b: any) => this.timeToMin(b.end_time) - this.timeToMin(b.start_time);
+        return was.date === to.date && length(was) === length(to);
     }
 
     private static minToTime(m: number): string {
@@ -538,7 +543,7 @@ export class PatchService {
 
                 const cascadeDate = date || block.date;
 
-                if (block.goal_id) {
+                if (block.goal_id && !this.isOnlyLater(block, { date: cascadeDate, start_time: sTime, end_time: eTime })) {
                     const newBlockMins = Math.max(0, this.timeToMin(eTime) - this.timeToMin(sTime));
                     try {
                         await this.validateGoalConstraints(userId, block.goal_id, cascadeDate, newBlockMins, id, supabase, source);
@@ -1455,7 +1460,7 @@ export class PatchService {
                     Object.assign(updateData, markAfterMove(moveTarget, to, await this.userNow(userId, supabase)));
                 }
 
-                if (moveTarget.goal_id) {
+                if (moveTarget.goal_id && !this.isOnlyLater(moveTarget, { date: op.date || moveTarget.date, start_time: sTime, end_time: eTime })) {
                     const newDate = op.date || moveTarget.date;
                     const newBlockMins = Math.max(0, timeToMin(eTime) - timeToMin(sTime));
                     await this.validateGoalConstraints(userId, moveTarget.goal_id, newDate, newBlockMins, id, supabase, source);

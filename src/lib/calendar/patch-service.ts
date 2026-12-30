@@ -14,6 +14,9 @@ export type PatchResult = {
     warnings?: string[];
 };
 
+/** What someone can change of a block. */
+const EDITED = ['title', 'date', 'start_time', 'end_time'] as const;
+
 export class PatchService {
 
     /**
@@ -279,17 +282,28 @@ export class PatchService {
         // What was ticked off or missed since then really happened, so it keeps its mark
         const marks = new Map((currentBlocks || []).filter(b => b.status && b.status !== 'planned').map(b => [b.id, b.status]));
 
+        // What is as the change left it goes back. What was added, moved, edited or deleted since stays that way.
+        // Older versions did not remember how it was left.
+        const left: Map<string, any> | null = Array.isArray(version.snapshot_after)
+            ? new Map((version.snapshot_after as any[]).map(b => [b.id, b])) : null;
+        const now = new Map((currentBlocks || []).map(b => [b.id, b]));
+        const isTouched = (id: string) => {
+            const was = left?.get(id), is = now.get(id);
+            return !!was && (!is || EDITED.some(key => (was[key] ?? null) !== (is[key] ?? null)));
+        };
+        const restored = snapshot.filter(b => !isTouched(b.id));
+
         // 3.2 Put the old blocks back first, so a failure here leaves the calendar as it was
-        if (snapshot.length > 0) {
+        if (restored.length > 0) {
             const { error: upsertError } = await supabase.from('schedule_blocks')
-                .upsert(snapshot.map(b => ({ ...b, user_id: userId, status: marks.get(b.id) ?? b.status })));
+                .upsert(restored.map(b => ({ ...b, user_id: userId, status: marks.get(b.id) ?? b.status })));
 
             if (upsertError) throw new Error(`Undo restore failed: ${upsertError.message}`);
         }
 
-        // 3.3 Delete what was added since, but never something the user has done
+        // 3.3 Delete what it added, but never something the user has done
         const idsToDelete = (currentBlocks || [])
-            .filter(b => !snapshotIds.has(b.id) && b.status !== 'done')
+            .filter(b => !snapshotIds.has(b.id) && b.status !== 'done' && (!left || left.has(b.id)))
             .map(b => b.id);
         if (idsToDelete.length > 0) {
             const { error: deleteError } = await supabase.from('schedule_blocks')

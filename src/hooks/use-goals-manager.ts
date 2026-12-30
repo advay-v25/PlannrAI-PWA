@@ -1,7 +1,8 @@
-import { useState, useCallback, useLayoutEffect } from 'react';
+import { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { useGoalsStore, useUserStore } from '@/stores'; // Assuming these exist
 import { asking, freshAhead, keepAhead } from '@/lib/ahead';
 import { apiClient } from '@/lib/api-client';
+import { lateAnswers } from '@/lib/late-answers';
 import { confirmFirst } from '@/components/ui/confirm-dialog';
 import { useToast } from '@/components/ui/toast';
 import type { Goal } from '@/types/database';
@@ -28,6 +29,8 @@ export function useGoalsManager() {
     /** They have arrived once, even if there are none. */
     const [hasLoaded, setHasLoaded] = useState(!!ahead);
     useLayoutEffect(() => { if (ahead) setGoals(ahead.goals); }, [ahead, setGoals]);
+    const reload = useRef(() => {});
+    const [late] = useState(() => lateAnswers(() => reload.current()));
     /** §4: a load failure, kept apart from "you have no goals". */
     const [loadError, setLoadError] = useState<
         { message: string; rateLimited: boolean; retryAfter: number } | null
@@ -45,7 +48,7 @@ export function useGoalsManager() {
         // 2. API Call
         setIsSyncing(true);
         try {
-            const res = await apiClient.put<{ goal: Goal, scheduleChanged: boolean }>('/api/goals', { id, ...updates });
+            const res = await late.change(apiClient.put<{ goal: Goal, scheduleChanged: boolean }>('/api/goals', { id, ...updates }));
             // Refresh to get updated capacity if schedule changed or goal updated
             fetchGoals();
             dispatchAppEvent({ type: 'calendar-refresh' });
@@ -80,7 +83,7 @@ export function useGoalsManager() {
         removeGoal(id);
 
         try {
-            await apiClient.delete('/api/goals', { id });
+            await late.change(apiClient.delete('/api/goals', { id }));
             showToast('🗑️ Goal deleted. Calendar updated.', 'info');
             fetchGoals(); // Refresh capacity
             dispatchAppEvent({ type: 'calendar-refresh' });
@@ -132,14 +135,17 @@ export function useGoalsManager() {
     const fetchGoals = useCallback(async () => {
         setLoading(true);
         setLoadError(null);
+        const counts = late.ask();
         try {
             const asked = asking('goals');
             const data = await apiClient.get<{ goals: Goal[], capacity: GoalCapacity }>('/api/goals');
+            if (!counts()) return;
             if (data?.goals) keepAhead('goals', { goals: data.goals, capacity: data.capacity ?? null }, asked);
             if (data?.goals) setGoals(data.goals);
             if (data?.capacity) setCapacity(data.capacity);
             setHasLoaded(true);
         } catch (error: any) {
+            if (!counts()) return;
             console.error('Failed to fetch goals:', error);
             const rateLimited = error?.status === 429;
             const retryAfter = Number(error?.details?.retryAfter) || 0;
@@ -159,6 +165,7 @@ export function useGoalsManager() {
         }
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+    useEffect(() => { reload.current = () => void fetchGoals(); }, [fetchGoals]);
 
     return {
         goals,

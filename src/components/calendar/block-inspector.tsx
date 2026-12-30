@@ -14,6 +14,8 @@ import { LiquidGlassButton } from '@/components/ui/liquid-glass-button';
 import { apiClient } from '@/lib/api-client';
 import { blockDisplayRange } from '@/lib/calendar/travel';
 import { format } from 'date-fns';
+import { toast } from 'sonner';
+import { endAfter } from '@/lib/calendar/end-after';
 
 interface BlockInspectorProps {
     block: any;
@@ -115,6 +117,10 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
         setIsEditingTime(true);
     };
     const saveTimeEdit = () => {
+        if (editEnd <= editStart) {
+            toast.error('The end has to be after the start.');
+            return;
+        }
         onAction('update', { start_time: editStart, end_time: editEnd });
         setIsEditingTime(false);
     };
@@ -235,7 +241,7 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
 
                         {isEditingTime && !isReadOnly ? (
                             <div className="flex items-center gap-2">
-                                <input type="time" value={editStart} onChange={e => setEditStart(e.target.value)}
+                                <input type="time" value={editStart} onChange={e => { setEditEnd(endAfter(editStart, editEnd, e.target.value)); setEditStart(e.target.value); }}
                                     className="flex-1 px-3 py-2 rounded-lg bg-[var(--glass-bg)] border border-[var(--glass-border)] text-sm text-[var(--text-primary)] [color-scheme:dark] focus:outline-none focus:ring-1 focus:ring-purple-500/30" />
                                 <span className="text-[var(--text-tertiary)] text-sm">→</span>
                                 <input type="time" value={editEnd} onChange={e => setEditEnd(e.target.value)}
