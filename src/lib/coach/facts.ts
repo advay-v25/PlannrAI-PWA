@@ -2,7 +2,7 @@ import { isImmutableTarget, shiftDate } from './block-resolver';
 import type { CoachContext } from './context-builder';
 import { findTimes, parseDestination } from './destination';
 import { hhmm, lengthOf, minutesOf } from './wording';
-import { toHHMM } from '@/lib/calendar/travel';
+import { getCommitmentTravel, toHHMM } from '@/lib/calendar/travel';
 
 /**
  * What the model gets to know, in as few words as possible. Blocks, goals, tasks and
@@ -27,6 +27,12 @@ export const blocksIn = (ctx: Pick<CoachContext, 'schedule'>): any[] => [...new 
         .map((b: any) => [b.id, b])).values()]
     .sort((a, b) => `${a.date} ${a.start_time}`.localeCompare(`${b.date} ${b.start_time}`));
 
+/** What is fixed every week and has no block of its own that day. It takes its time all the same. */
+export const commitmentsOn = (ctx: Partial<Pick<CoachContext, 'commitments'>>, date: string, blocks: any[]): any[] => (ctx.commitments || [])
+    .filter(c => (c.days_of_week || []).map(Number).includes(new Date(`${date}T12:00:00Z`).getUTCDay())
+        && !blocks.some(b => b.date === date && (b.commitment_id === c.id || (b.title === c.title && hhmm(b.start_time) === hhmm(c.start_time)))))
+    .map(c => ({ ...c, date, status: 'planned', block_type: 'anchor', commitment_id: c.id, weekly: true }));
+
 const titleOf = (b: any): string => b.title || String(b.context || '').replace(/^\[LOCKED\/IMMUTABLE\]\s*/, '') || 'Untitled';
 const endOf = (b: any) => minutesOf(b.start_time) + (lengthOf(b.start_time, b.end_time) || 1440);
 
@@ -48,30 +54,42 @@ export function buildFacts(ctx: CoachContext, message = ''): { text: string; nam
 
     const line = (b: any) => {
         const notes = [
-            isImmutableTarget(b) && 'fixed',
-            b.status === 'done' ? 'done' : OVER.includes(b.status) ? b.status : isOver(b) ? 'over, not ticked off'
+            b.weekly ? 'every week' : isImmutableTarget(b) && 'fixed',
+            b.status === 'done' ? 'done' : OVER.includes(b.status) ? b.status : isOver(b) ? (b.weekly ? 'over' : 'over, not ticked off')
                 : b.date === clockDate && minutesOf(b.start_time) <= now && 'now',
         ].filter(Boolean);
-        return `${name('b', 'block', b, titleOf(b))} ${hhmm(b.start_time)}-${hhmm(b.end_time)} ${titleOf(b)}${notes.length ? ` (${notes.join(', ')})` : ''}`;
+        return `${b.weekly ? '' : `${name('b', 'block', b, titleOf(b))} `}${hhmm(b.start_time)}-${hhmm(b.end_time)} ${titleOf(b)}${notes.length ? ` (${notes.join(', ')})` : ''}`;
     };
-    const free = (date: string) => {
+    /** Where nothing is, on a day with these on it. */
+    const free = (date: string, list: any[]) => {
         const wake = minutesOf(user.sleep_end || '07:00');
         let bed = minutesOf(user.sleep_start || '23:00');
         if (bed <= wake) bed = 1439;
         let from = Math.max(wake, date < clockDate ? 1440 : date === clockDate ? now : 0);
-        const gaps: string[] = [];
-        const gap = (to: number) => { if (to - from >= LEAST_FREE) gaps.push(`${toHHMM(from)}-${toHHMM(to)}`); };
-        for (const b of blocks.filter(b => b.date === date && !OVER.includes(b.status))) {
-            gap(Math.min(minutesOf(b.start_time), bed));
-            from = Math.max(from, endOf(b));
+        const gaps: Array<{ at: number; text: string }> = [];
+        const gap = (to: number) => { if (to - from >= LEAST_FREE) gaps.push({ at: from, text: `free ${toHHMM(from)}-${toHHMM(to)}` }); };
+        const taken = list.map(b => {
+            const { before, after } = b.weekly ? getCommitmentTravel(b) : { before: 0, after: 0 };
+            return { start: minutesOf(b.start_time) - before, end: endOf(b) + after };
+        }).sort((a, b) => a.start - b.start);
+        for (const { start, end } of taken) {
+            gap(Math.min(start, bed));
+            from = Math.max(from, end);
         }
         gap(bed);
-        return `Free: ${gaps.join(', ') || 'nothing'}`;
+        return gaps;
     };
     const day = (date: string) => {
         const called = date === today ? 'Today, ' : date === shiftDate(today, 1) ? 'Tomorrow, ' : '';
-        const list = blocks.filter(b => b.date === date);
-        return [`${called}${weekdayOf(date)} ${date}`, ...(list.length ? list.map(line) : ['Nothing planned']), free(date)].join('\n');
+        const own = blocks.filter(b => b.date === date);
+        // What was taken off and would still be to come: its time is free, so it is not told as part of the day
+        const off = own.filter(b => OVER.includes(b.status) && !isOver(b));
+        const list = [...own.filter(b => !off.includes(b)), ...commitmentsOn(ctx, date, blocks)].sort((a, b) => hhmm(a.start_time).localeCompare(hhmm(b.start_time)));
+        const gaps = free(date, list);
+        // In order of time, with the free time where it is, so that nothing has to be put together
+        const told = [...list.map(b => ({ at: minutesOf(b.start_time), text: line(b) })), ...gaps].sort((a, b) => a.at - b.at).map(t => t.text);
+        return [`${called}${weekdayOf(date)} ${date}`, ...(list.length ? told : ['Nothing planned', ...told]), ...(gaps.length ? [] : ['No free time']),
+            ...(off.length ? [`Taken off: ${off.map(line).join('; ')}`] : [])].join('\n');
     };
 
     const always = [
@@ -125,12 +143,13 @@ export function buildFacts(ctx: CoachContext, message = ''): { text: string; nam
 }
 
 /** "Am I free at 5?" is worked out here: the model misreads the calendar often enough to matter. */
-export function atTheTimesNamed(message: string, ctx: Pick<CoachContext, 'current' | 'user'>, blocks: any[]): string[] {
+export function atTheTimesNamed(message: string, ctx: Pick<CoachContext, 'current' | 'user'> & Partial<Pick<CoachContext, 'commitments'>>, known: any[]): string[] {
     const times = findTimes(message);
     if (times.length === 0) return [];
     const today = ctx.current.date;
     const date = parseDestination(message, { today, calendarDate: ctx.current.calendar_date ?? today }, true)?.date ?? today;
     const wake = minutesOf(ctx.user.sleep_end || '07:00');
+    const blocks = [...known, ...commitmentsOn(ctx, date, known)].sort((a, b) => `${a.date} ${a.start_time}`.localeCompare(`${b.date} ${b.start_time}`));
     return times.slice(0, 3).map(({ readings }) => {
         const at = readings.find(t => minutesOf(t) >= wake) ?? readings[0];
         const there = blocks.find(b => b.date === date && !OVER.includes(b.status) && minutesOf(b.start_time) <= minutesOf(at) && minutesOf(at) < endOf(b));

@@ -25,6 +25,11 @@ describe('what she knows without an AI', () => {
         ["what's next", 'Gym at 15:00.'],
     ])('"%s"', (say, answer) => expect(withoutAI(say, ctx)).toBe(answer));
 
+    it('what is fixed every week is part of the day', () => {
+        const commitments = [{ id: 'c', title: 'College', start_time: '09:00', end_time: '11:30', days_of_week: [5] }];
+        expect(withoutAI('whats tomorrow like', { ...ctx, commitments })).toBe('College at 09:00 and English essay at 16:00.');
+    });
+
     it.each(['what should i do tomorrow', 'whats my best subject', 'what left you so quiet', 'im thinking about chess'])('"%s" takes an AI', say =>
         expect(withoutAI(say, ctx)).toBeNull());
 });

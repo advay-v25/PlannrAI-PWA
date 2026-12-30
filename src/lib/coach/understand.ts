@@ -62,6 +62,17 @@ const PRONOUN = /^(?:it|that|this|them|that one|this one)\b/i;
 export const asksAdvice = (text: string) =>
     /\b(?:should|shall) (?:i|we)\b|\b(?:is it (?:ok|okay|alright|fine|worth|better|bad|a (?:good|bad) idea)|would it be|do you think|what if)\b|^\W*(?:maybe|perhaps)\b[^?]*\?\s*$/i.test(text);
 
+const ASKING = /\b(?:should|shall) (?:i|we)\b|\b(?:is it (?:ok|okay|alright|fine|worth|better|bad|a (?:good|bad) idea)|would it be (?:ok|okay|better|bad|fine)?|do you think|what if)\b|^\W*(?:maybe|perhaps)\b|\?/gi;
+const AGREES = /\b(?:yes|yeah|yep|sure|definitely|absolutely|good (?:idea|call)|makes sense|sounds (?:good|fine|right)|skip|(?:better|best|okay|ok|fine) to (?:rest|skip|stop|wait|move|leave)|take (?:it|them) off|let (?:it|them) go|catch up|cancel|drop (?:it|them)|that works)\b/i;
+/** Anything that takes it back, or half of it. Then she asks. */
+const HOLDS_BACK = /\b(?:don['’]?t|do not|shouldn['’]?t|wouldn['’]?t|no|not (?:a good|today|yet|worth|skip\w*|really|necessarily)|instead of|keep (?:it|them|the|your|going)|stick|push through|still (?:go|do)|anyway|try to|at least|only if|unless|but|half|short\w*|depends)\b/i;
+
+/** "Should I skip gym then?" "It's better to rest." "Yes": what was asked for, as an order. Null when she did not simply agree. */
+export function agreedAdvice(question: string, reply: string): string | null {
+    if (!asksAdvice(question) || !AGREES.test(reply) || HOLDS_BACK.test(reply) || reply.trim().endsWith('?')) return null;
+    return question.replace(ASKING, ' ').replace(/\s+/g, ' ').trim();
+}
+
 export interface ReadRequest extends CoachRequest {
     /** "it", "that": whatever was talked about last */
     refersBack?: boolean;

@@ -1,4 +1,4 @@
-import { DAY_WORDS, hasEnded, resolveComingDay, STOPWORDS } from './block-resolver';
+import { DAY_WORDS, hasEnded, isImmutableTarget, resolveComingDay, STOPWORDS } from './block-resolver';
 import { isAboutPart, withoutReasons } from './clauses';
 import { findDates, findTimes, leavesItToDonna, parseDestination } from './destination';
 import { asksAdvice } from './understand';
@@ -193,9 +193,11 @@ const NOT_FOUND = "I couldn't find the rest of what you meant on your calendar, 
 const fitsTalk = (op: any) => typeOf(op) === 'update_memory';
 
 /** Null when the model asked something it may no longer ask: call it again with no questions left. */
-export async function judge(env: CoachEnv, reading: Reading, asked: Question[], said: string, about = ''): Promise<Outcome | null> {
+export async function judge(env: CoachEnv, reading: Reading, asked: Question[], said: string, about = '', agreed: string | null = null): Promise<Outcome | null> {
     const ctx = await env.context();
     const { kind } = reading;
+    // Asked about one thing, she agreed, and they said yes: that is the order for it
+    if (agreed && reading.ops.length === 1 && await isOneFreeBlock(env, reading.ops[0], agreed, ctx)) [said, about] = [agreed, ''];
     const plain = reading.say;
     const talk = kind === 'chat' || kind === 'question';
     const meant = kind === 'unclear' ? [] : talk ? reading.ops.filter(fitsTalk) : reading.ops;
@@ -268,6 +270,22 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
         return say("I haven't changed anything yet. Tell me what to move and when, and I'll do it.");
     }
     return say(plain, plain.endsWith('?') ? 'ask' : 'acknowledge');
+}
+
+/** One block that can be undone, not locked, and no doubt about which. */
+async function isOneFreeBlock(env: CoachEnv, op: any, asked: string, ctx: CoachContext): Promise<boolean> {
+    if (!['delete_block', 'move_block'].includes(typeOf(op))) return false;
+    const clock = { calendarDate: env.calendarDate, time: env.time };
+    const ahead = blocksIn(ctx).filter(b => b.status === 'planned' && !hasEnded(b, clock));
+    const block = ahead.find(b => b.id === blockOf(op));
+    if (!block || isImmutableTarget(block)) return false;
+    // "gym" without a day is today's, or the only one there is
+    const same = ahead.filter(b => names(b.title || b.context || '', asked));
+    const onDay = same.filter(b => b.date === block.date);
+    if (onDay.length !== 1 || onDay[0].id !== block.id) return false;
+    if (daysNamed(asked, env.today).length === 0 && block.date !== env.today && same.length > 1) return false;
+    const { data, error } = await env.supabase.from('schedule_blocks').select('id, is_locked').eq('user_id', env.userId).eq('id', block.id).maybeSingle();
+    return !error && !!data && !data.is_locked;
 }
 
 const ABOUT_LENGTH = /\b(?:short\w*|long\w*|less|more|only|just|till?|until|ends?|finish\w*|extend\w*|cut|trim|reduce|half|from|\d+(?:\.\d+)?\s*(?:m|mins?|minutes?|h|hrs?|hours?))\b|\d\s*(?:-|–|to)\s*\d/i;

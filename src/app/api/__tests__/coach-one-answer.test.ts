@@ -218,6 +218,37 @@ describe('what the user wrote counts for more than what the model made of it', (
         expect(at(db, 'Study group')).toEqual([]);
     });
 
+    describe('a yes to her advice', () => {
+        const talk = async (reply: string, { question = 'should i skip study group then?', yes = 'yes', change = (_: any) => {} } = {}) => {
+            const db = setup();
+            await send(db, 'add study group today at 2pm');
+            const block = db.tables.schedule_blocks.at(-1);
+            change(block);
+            ai(db, { kind: 'chat', say: reply, ops: [] });
+            await send(db, question);
+            ai(db, { say: 'Done.', ops: [{ type: 'delete_block', block_id: block.id }] });
+            return { db, answer: JSON.stringify(await send(db, yes)) };
+        };
+
+        it.each(["If you're drained, it's better to rest. You can always catch up on it tomorrow.", 'Yes, skip it today.'])('"%s": it is done, with Undo', async reply => {
+            const { db, answer } = await talk(reply);
+            expect(at(db, 'Study group')).toEqual([]);
+            expect(answer).toContain('off your calendar');
+            expect(answer).not.toContain('Should I?');
+        });
+
+        it.each<[string, string, any]>([
+            ['she did not agree', "No, go. You'll feel better.", {}],
+            ['she agreed to half of it', 'Skip it, or at least do half an hour.', {}],
+            ['the block is locked', 'Yes, skip it today.', { change: (b: any) => { b.is_locked = true; } }],
+            ['it was only heard', 'Yes, skip it today.', { yes: 'ok' }],
+            ['nothing was asked', 'Yes, rest. Skip what you can.', { question: 'im so tired today' }],
+            ['another day was meant', 'Yes, skip it.', { question: 'should i skip study group tomorrow?' }],
+        ])('nothing changes when %s', async (_, reply, options) => {
+            expect(at((await talk(reply, options)).db, 'Study group')).toEqual([`${TODAY} 14:00-15:00`]);
+        });
+    });
+
     it.each([['tomorrow, in the evening', 1], ['and tomorrow too', 2]])('"%s" after an addition leaves %i of them', async (said, n) => {
         const db = setup();
         await send(db, 'add study group today at 2pm');

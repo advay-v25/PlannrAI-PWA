@@ -3,7 +3,7 @@ import { buildCoachContext, type CoachContext } from '@/lib/coach/context-builde
 import { askAI, HISTORY_MESSAGES } from '@/lib/coach/ask-ai';
 import { secureApiRoute, SecureApiContext } from '@/lib/security/api-protection';
 import { ConflictService } from '@/lib/scheduling/conflict-service';
-import { asksAboutOption } from '@/lib/coach/understand';
+import { agreedAdvice, asksAboutOption } from '@/lib/coach/understand';
 import { blocksIn } from '@/lib/coach/facts';
 import { logText } from '@/lib/log-tag';
 import { getChangesToday } from '@/lib/coach/changes-today';
@@ -253,14 +253,20 @@ async function reply(context: SecureApiContext, body: any): Promise<NextResponse
         /** What "it" can be. */
         const about = POINTS_BACK.test(message) || answers ? [...conversationHistory.slice(-2).map(m => m.content)].join('\n') : '';
 
-        let outcome = await judge(env, reading, asked, said, about);
+        /** "Should I skip gym then?" "Better to rest." "Yes" */
+        const last = (role: string) => conversationHistory.filter(m => m.role === role).at(-1)?.content ?? '';
+        // "ok" and "great" can also mean that they have heard it
+        const agreed = JUST_YES.test(message.trim()) && !/^(?:ok|great|perfect)/i.test(message.trim()) && !before && conversationHistory.at(-1)?.role === 'assistant'
+            ? agreedAdvice(last('user'), last('assistant')) : null;
+
+        let outcome = await judge(env, reading, asked, said, about, agreed);
         if (!outcome) {
             // It asked again with no questions left. Once more, told so plainly.
             ctx.questions_left = 0;
             reading = await askAI(message, conversationHistory, ctx);
             if (await stopped()) return stop();
             if (!reading) return respond(say(NO_AI), NO_AI_INTENT);
-            outcome = await judge(env, reading, asked, said, about)
+            outcome = await judge(env, reading, asked, said, about, agreed)
                 ?? say("I can't tell what you want changed, so I've left everything as it is.");
         }
         return respond(outcome, reading.kind);

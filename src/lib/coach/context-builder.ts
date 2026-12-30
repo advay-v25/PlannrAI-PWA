@@ -3,7 +3,6 @@ import { shiftDate } from '@/lib/coach/block-resolver';
 import { getCoachName } from '@/lib/coach/coach-name';
 import { getFirstName } from '@/lib/profile-name';
 import { resolveDaySettings } from '@/lib/calendar/day-settings';
-import { getCommitmentTravel, occupiedRanges } from '@/lib/calendar/travel';
 import { durationMinutes } from '@/lib/calendar/utils';
 
 export interface CoachContext {
@@ -78,7 +77,6 @@ export interface CoachContext {
         last_energy_checkin?: number;
         emotional_state?: string;
         recent_missed_blocks: number;
-        free_slots_today?: string[] | number;
     };
 
     bio_rhythm_trend: Array<{
@@ -240,14 +238,14 @@ export async function buildCoachContext(
             .order('start_time'),
 
         supabase.from('schedule_blocks')
-            .select('id, date, start_time, end_time, title, context, block_type, status, goal_id')
+            .select('id, date, start_time, end_time, title, context, block_type, status, goal_id, commitment_id')
             .eq('user_id', userId)
             .eq('date', tomorrow)
             .order('start_time'),
 
         // This week, and what is close to today but in another one: on a Sunday that is nearly everything
         supabase.from('schedule_blocks')
-            .select('id, date, start_time, end_time, title, context, block_type, status, goal_id')
+            .select('id, date, start_time, end_time, title, context, block_type, status, goal_id, commitment_id')
             .eq('user_id', userId)
             .gte('date', yesterday < weekStart ? yesterday : weekStart)
             .lte('date', inAWeek)
@@ -409,11 +407,6 @@ export async function buildCoachContext(
             last_energy_checkin: lastEnergy?.energy_level,
             emotional_state: lastEnergy?.emotional_state,
             recent_missed_blocks: missedCount,
-            free_slots_today: computeFreeSlots(
-                [...todayWithLocks, ...commitmentAnchorsFor(commitments, today)],
-                currentTime,
-                profile.sleep_start || '23:00'
-            ),
         },
         bio_rhythm_trend: bioTrend,
         learned_preferences: preferences,
@@ -501,65 +494,4 @@ function getWeekEnd(date: string): string {
 function getDayOfWeek(date: string): string {
     const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
     return days[new Date(date + 'T12:00:00').getDay()];
-}
-
-/**
- * Today's commitments as anchor-shaped blocks carrying their travel time, so
- * the free slots handed to the coach never include someone's commute.
- */
-function commitmentAnchorsFor(commitments: any[], date: string): any[] {
-    const dayNum = new Date(date + 'T12:00:00').getDay();
-    return commitments
-        .filter(c => (c.days_of_week || []).includes(dayNum))
-        .map(c => {
-            const { before, after } = getCommitmentTravel(c);
-            return {
-                start_time: c.start_time,
-                end_time: c.end_time,
-                block_type: 'anchor',
-                commitment_id: c.id,
-                meta: { travel_before: before, travel_after: after },
-            };
-        });
-}
-
-function computeFreeSlots(blocks: any[], currentTime: string, sleepStart: string): string[] {
-    const timeToMin = (t: string) => {
-        const [h, m] = (t || '0:0').split(':').map(Number);
-        return (h * 60) + (m || 0);
-    };
-    const minToTime = (m: number) => {
-        const h = Math.floor(m / 60);
-        const mm = m % 60;
-        return `${h.toString().padStart(2, '0')}:${mm.toString().padStart(2, '0')}`;
-    };
-
-    // Anchors occupy their travel time as well as their own hours, with the
-    // travel resolved across the whole day (clamped, merged where it meets).
-    const ranges = occupiedRanges(blocks, { sleepStart });
-    const sortedRanges = [...ranges].sort((a, b) => a.start - b.start);
-    const currentMin = timeToMin(currentTime);
-    const endOfDayMin = timeToMin(sleepStart) < 12 * 60 ? timeToMin(sleepStart) + 24 * 60 : timeToMin(sleepStart);
-
-    const freeSlots: string[] = [];
-    let currentMarker = currentMin;
-
-    for (const range of sortedRanges) {
-        const startMin = range.start;
-        let endMin = range.end;
-        if (endMin <= startMin) endMin += 24 * 60;
-
-        if (startMin > currentMarker) {
-            freeSlots.push(`${minToTime(currentMarker % 1440)}-${minToTime(startMin % 1440)} (${startMin - currentMarker}m)`);
-        }
-        if (endMin > currentMarker) {
-            currentMarker = endMin;
-        }
-    }
-
-    if (currentMarker < endOfDayMin) {
-        freeSlots.push(`${minToTime(currentMarker % 1440)}-${minToTime(endOfDayMin % 1440)} (${endOfDayMin - currentMarker}m)`);
-    }
-
-    return freeSlots;
 }

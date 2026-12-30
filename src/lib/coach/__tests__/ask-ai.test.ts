@@ -66,7 +66,19 @@ describe('the facts', () => {
 
     it('free time is worked out by the code, and only from now on', () => {
         const { text } = buildFacts(context([one('Gym', '14:00', '15:00'), one('Dinner', '19:00', '19:45', { block_type: 'meal' })]));
-        expect(text).toContain('Free: 12:00-14:00, 15:00-19:00, 19:45-23:00');
+        expect(text).toContain('free 12:00-14:00\nb1 14:00-15:00 Gym\nfree 15:00-19:00\nb2 19:00-19:45 Dinner (fixed)\nfree 19:45-23:00');
+    });
+
+    it('a day is told in order of time, and free time never lies over anything', () => {
+        const { text } = buildFacts({
+            ...context([one('Wind down', '22:15', '22:45', { status: 'missed' }), one('Choir', '18:00', '19:00'), one('Gym', '15:00', '16:00', { status: 'cancelled' })]),
+            commitments: [{ id: 'c', title: 'Dinner', start_time: '20:00', end_time: '20:30', days_of_week: [1], travel_time_before: 15, travel_time_after: 0 }],
+        } as any);
+        const today = text.split('\n\n').find(part => part.startsWith('Today, '))!;
+        expect(today.split('\n').slice(1)).toEqual([
+            'free 12:00-18:00', 'b1 18:00-19:00 Choir', 'free 19:00-19:45', '20:00-20:30 Dinner (every week)', 'free 20:30-23:00',
+            'Taken off: b2 15:00-16:00 Gym (cancelled); b3 22:15-22:45 Wind down (missed)',
+        ]);
     });
 
     it('says what is done, over, going on and missed', () => {
