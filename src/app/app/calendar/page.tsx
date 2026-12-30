@@ -7,7 +7,9 @@ import { useCalendar } from '@/hooks/use-calendar';
 import { useCalendarTheme } from '@/hooks/use-calendar-theme';
 import { useChatTheme } from '@/hooks/use-chat-theme';
 import { calendarOpensWith } from '@/lib/calendar/days';
+import { asking, freshAhead, keepAhead } from '@/lib/ahead';
 import { apiClient } from '@/lib/api-client';
+import { wakingHours } from '@/lib/calendar/day-settings';
 import { useSearchParams } from 'next/navigation';
 import { cn } from '@/lib/utils';
 
@@ -124,7 +126,7 @@ function CalendarPageInner() {
     // In small pieces: a week is a lot to draw in one go on a phone
     const showView = useCallback((view: ViewMode) => startTransition(() => setViewMode(view)), []);
     const aboveKeyboard = useAboveKeyboard();
-    /** On a phone the grid stays at this hour, also when it goes away for a moment to load. */
+    /** The grid stays at this hour, also when it goes away for a moment to load. */
     const topHour = useRef<number | null>(null);
     const [toNow, setToNow] = useState(0);
     const [selectedBlock, setSelectedBlock] = useState<any>(null);
@@ -164,19 +166,22 @@ function CalendarPageInner() {
     // Saved "Weekend Work" preference (Settings → Structure) — Plan Week
     // must default to this instead of always scheduling weekends.
     const [allowWeekendPref, setAllowWeekendPref] = useState(true);
-    // §2 Tier 3 needs the user's real waking bounds so a fresh week's ghosts
-    // land where their day actually is.
-    const [wakeTime, setWakeTime] = useState<string>('07:00');
-    const [windDownTime, setWindDownTime] = useState<string>('22:00');
+    // The user's real waking bounds, as the planner has them: where the grid opens, the shade of the night,
+    // and where a fresh week's ghosts are. Not known until they are here.
+    const [hours, setHours] = useState(() => {
+        const settings = freshAhead('settings');
+        return settings && wakingHours(settings);
+    });
     useEffect(() => {
+        const asked = asking('settings');
         apiClient.get<any>('/api/profile/me')
             .then(res => {
                 const pref = res?.preferences?.allow_weekend_work;
                 if (typeof pref === 'boolean') setAllowWeekendPref(pref);
-                if (res?.sleep_end) setWakeTime(String(res.sleep_end).slice(0, 5));
-                if (res?.sleep_start) setWindDownTime(String(res.sleep_start).slice(0, 5));
+                if (res?.preferences) keepAhead('settings', { profile: res.profile, preferences: res.preferences }, asked);
+                setHours(wakingHours(res ?? {}));
             })
-            .catch(() => { /* keep defaults */ });
+            .catch(() => setHours(now => now ?? wakingHours({})));
     }, []);
 
     // §4b: the chosen option already carries every new block's date, time,
@@ -333,8 +338,7 @@ function CalendarPageInner() {
             date={selectedDate}
             blocks={blocks}
             view={viewMode}
-            wakeTime={wakeTime}
-            windDownTime={windDownTime}
+            {...hours}
             planningPhase={planningPhase}
             incomingBlocks={incomingBlocks}
             topHour={topHour}

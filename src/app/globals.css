@@ -46,6 +46,7 @@
   --cal-break: #8f8c84;
   --cal-time: #8f8c84;
   --cal-travel: #8f8c84;
+  --cal-night: rgba(64, 56, 96, 0.045);     /* the hours of sleep, behind the blocks */
   --color-primary-muted: hsla(16, 95%, 54%, 0.1);
   --color-primary-glow: hsla(16, 95%, 54%, 0.35);
 
@@ -234,6 +235,7 @@
   --cal-break: #8b8b96;
   --cal-time: #8b8b96;
   --cal-travel: #6f6f7a;
+  --cal-night: rgba(150, 160, 255, 0.045);
   --color-bg-primary: #050508;
   --color-bg-secondary: #0A0A0E;
   --color-bg-tertiary: #121218;

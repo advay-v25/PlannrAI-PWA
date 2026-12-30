@@ -53,6 +53,12 @@ export function mealsOf(settings: { meals_per_day?: number | null; two_meals_sel
     return MEALS.filter(meal => pair.includes(meal));
 }
 
+/** When the user is awake, from what `/api/profile/me` answers. `windDownTime` is when they go to sleep. */
+export function wakingHours({ profile, preferences }: { profile?: any; preferences?: any }) {
+    const { sleep_end, sleep_start } = resolveDaySettings(profile, preferences);
+    return { wakeTime: sleep_end.slice(0, 5), windDownTime: sleep_start.slice(0, 5) };
+}
+
 export function resolveDaySettings(profileRaw: any, prefsRaw: any) {
     const profile = profileRaw || {};
     const prefs = prefsRaw || {};

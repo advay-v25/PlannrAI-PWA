@@ -1,4 +1,5 @@
 import { format } from 'date-fns';
+import { wakingHours } from '../day-settings';
 import { calendarOpensWith, dayInAddress, weekOf } from '../days';
 
 describe('a day in the address (Prompt 91 §6)', () => {
@@ -36,4 +37,13 @@ describe('what the calendar opens with', () => {
         ['date=nonsense', '2026-12-25 day'],
         ['setup=complete', '2026-12-25 week'],
     ])('%s', (address, expected) => expect(opens(address)).toBe(expected));
+});
+
+describe('when the user is awake, for the calendar', () => {
+    it('is what is saved in Settings, then the profile, then 7 to 11', () => {
+        // As /api/profile/me answers. The calendar once read these from the top, and always had 7:00
+        expect(wakingHours({ profile: { sleep_end: '08:00:00', sleep_start: '22:00:00' }, preferences: { wake_time: '06:30:00', sleep_start: '21:45' } })).toEqual({ wakeTime: '06:30', windDownTime: '21:45' });
+        expect(wakingHours({ profile: { sleep_end: '08:00:00' }, preferences: {} })).toEqual({ wakeTime: '08:00', windDownTime: '23:00' });
+        expect(wakingHours({})).toEqual({ wakeTime: '07:00', windDownTime: '23:00' });
+    });
 });

@@ -16,9 +16,10 @@ import { ALWAYS_DRAWN, copyOf, isLoading, keepCopy, type PageCopy } from '@/lib/
 import type { ProfilePreferences } from '@/lib/types/settings';
 import type { Goal } from '@/types/database';
 
-/** What each page shows, in the order in which they are fetched. */
-const PAGES: [href: string, needs: AheadKey[]][] = [
-    ['/app/calendar', ['calendar']],
+/** What each page shows, in the order in which they are fetched. `also` is asked for with it, but it can be drawn without. */
+const PAGES: [href: string, needs: AheadKey[], also?: AheadKey[]][] = [
+    // The time of waking up, for the shade of the night
+    ['/app/calendar', ['calendar'], ['settings']],
     ['/app/tasks', ['notes']],
     ['/app/goals', ['goals']],
     ['/app/daily-review', ['review']],
@@ -97,7 +98,7 @@ const NAMED = ['/app/daily-review', '/app/coach'];
 let dressed = { theme: '', at: 0 };
 
 /** Is there something newer to show of this page than the last look of it? */
-function isDrawingDue(href: string, needs: AheadKey[], look: string) {
+function isDrawingDue(href: string, needs: AheadKey[], look: string, also: AheadKey[] = []) {
     if (needs.some(key => lastAhead(key) === undefined)) return false;
     const copy = copyOf(href, today(), look), page = document.querySelector('.page-scroll');
     if (!copy || !page) return !!page;
@@ -105,7 +106,7 @@ function isDrawingDue(href: string, needs: AheadKey[], look: string) {
     if (href === ALWAYS_DRAWN && Math.max(performance.now() - STALE_MS, dressed.at) > copy.at) return true;
     // One page can have a scroll bar where another has none
     if (Math.abs(copy.width - page.clientWidth) > 20 || copy.height !== page.clientHeight) return true;
-    return Math.max(...needs.map(changedAt), NAMED.includes(href) ? named.at : 0) > copy.at;
+    return Math.max(...[...needs, ...also].map(changedAt), NAMED.includes(href) ? named.at : 0) > copy.at;
 }
 
 /**
@@ -164,8 +165,8 @@ export function usePagesAhead(look: string, pathname: string | null, onCopy: (hr
         const misses = new Map<string, number>();
         /** The next page something can be done for. The open one looks after itself. */
         const next = () => {
-            const due = PAGES.filter(([href, needs]) => {
-                const canDraw = isDrawingDue(href, needs, look) && !tried.has(`drawing ${href}`);
+            const due = PAGES.filter(([href, needs, also]) => {
+                const canDraw = isDrawingDue(href, needs, look, also) && !tried.has(`drawing ${href}`);
                 // It leaves no copy of itself, so that there is one for whoever leaves it, it is drawn once while it is open
                 if (href === location.pathname) return href === ALWAYS_DRAWN && canDraw && !copyOf(href, today(), look);
                 return canDraw || (needs.some(isNeeded) && !tried.has(href));
@@ -183,10 +184,12 @@ export function usePagesAhead(look: string, pathname: string | null, onCopy: (hr
                 if (isGone || document.visibilityState === 'hidden') return;
                 const page = next();
                 if (!page) return;
-                const [href, needs] = page;
+                const [href, needs, also = []] = page;
                 if (href !== location.pathname && needs.some(isNeeded) && !tried.has(href)) {
                     tried.add(href);
+                    const more = Promise.all(also.filter(isNeeded).map(get));
                     for (const key of needs) if (!isGone && isNeeded(key) && !await get(key) && failed.get(key)?.times === 1) later(AGAIN_MS);
+                    await more;
                     continue;
                 }
                 tried.add(`drawing ${href}`);

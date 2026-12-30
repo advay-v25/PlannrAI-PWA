@@ -16,6 +16,7 @@ import { MindspaceFrame } from '@/components/todos/MindspaceFrame';
 import { GlassButton } from '@/components/ui/glass-button';
 import { Still } from '@/components/ui/handoff';
 import { calendarOpensWith } from '@/lib/calendar/days';
+import { wakingHours } from '@/lib/calendar/day-settings';
 import { useCalendarTheme } from '@/hooks/use-calendar-theme';
 import { useChatPicture } from '@/hooks/use-chat-picture';
 import { useChatTheme } from '@/hooks/use-chat-theme';
@@ -32,12 +33,13 @@ const later = async () => {};
 
 function Calendar() {
     const data = lastAhead('calendar');
+    const settings = lastAhead('settings');
     const { theme, mode, ready } = useCalendarTheme();
     const themeButton = useRef<HTMLButtonElement>(null);
     if (!data || !ready) return null;
     return (
         <CalendarView
-            theme={theme} mode={mode} loadPhase="done" {...calendarOpensWith()} blocks={data.blocks} planningPhase={null} themeButton={themeButton} onUndo={null}
+            theme={theme} mode={mode} loadPhase="done" {...calendarOpensWith()} blocks={data.blocks} planningPhase={null} themeButton={themeButton} onUndo={null} {...(settings && wakingHours(settings))}
             onView={nothing} onStep={nothing} onToday={nothing} onPick={nothing} onOptimize={nothing} onPlanWeek={nothing} onExport={nothing}
             onThemes={nothing} onAdd={nothing} onRetry={nothing} onBlockMove={nothing} onBlockSelect={nothing} onCellClick={nothing}
         />

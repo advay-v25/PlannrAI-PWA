@@ -14,7 +14,7 @@ import { calculateLayout, LayoutBlock } from '@/lib/calendar-layout';
 import { motion } from 'framer-motion';
 import { usePremiumCalendar } from './premium-calendar-styles';
 import { useIsPhone } from '@/hooks/use-is-phone';
-import { dayUnder, dropTime, endAtNext, FIRST_HOUR, heightOf, LAPTOP, PHONE, startEdge, type GridSize, type HeldBlock } from '@/lib/calendar/grid-size';
+import { dayUnder, dropTime, endAtNext, FIRST_HOUR, heightOf, LAPTOP, nightHours, openingHour, PHONE, startEdge, type GridSize, type HeldBlock } from '@/lib/calendar/grid-size';
 import { SLOW_SCROLL } from '@/lib/drag-scroll';
 import { getEventCoordinates } from '@dnd-kit/utilities';
 import { HeldBlockCard, placeOf, type Place, type Point } from './held-block';
@@ -29,7 +29,7 @@ interface WeekGridProps {
     onBlockMove: (id: string, newDate: string, newStart: string, newEnd: string) => void;
     onBlockSelect: (block: any) => void;
     onCellClick?: (date: string, hour: number) => void;
-    /** On a phone: the hour at the top of the screen. The page keeps it for when the grid comes back after loading. */
+    /** The hour at the top of the screen. The page keeps it for when the grid comes back after loading. */
     topHour?: RefObject<number | null>;
     /** On a phone: goes up when "Today" is tapped. */
     toNow?: number;
@@ -48,7 +48,7 @@ interface WeekGridProps {
      * settle is a transition rather than a swap.
      */
     incomingBlocks?: Array<{ date: string; start_time: string; end_time: string; title?: string; block_type?: string; pillar?: string }>;
-    /** Profile waking bounds, for Tier 3's plausible ghosts on an empty week. */
+    /** When the user wakes up and goes to sleep, once it is known: where the calendar opens, the shade of the night, and Tier 3's plausible ghosts on an empty week. */
     wakeTime?: string;
     windDownTime?: string;
     /** While the week is on its way: something in the shape of blocks, which fades once it is there. */
@@ -56,7 +56,7 @@ interface WeekGridProps {
 }
 
 /** Hour and length of what stands in for the blocks of a day. */
-const STAND_INS = [[0.5, 1], [2, 1.5], [4, 0.5], [5, 2], [7.5, 1], [9, 1.5], [11.5, 1], [13, 0.5], [14, 1.5], [16, 1]];
+const STAND_INS = [[0.5, 1], [2, 1.5], [4.5, 1], [6.5, 1], [8, 1.5], [10, 0.5], [11, 2], [13.5, 1], [15, 1.5], [17.5, 1], [19, 0.5], [20, 1.5], [22, 1]];
 
 /**
  * §2 Tier 1 — the fixed scaffolding a replan does not touch. `writeWeek`'s
@@ -69,7 +69,7 @@ function isFixedScaffolding(b: any): boolean {
     return ['anchor', 'meal', 'sleep', 'wind_down', 'routine'].includes(b.block_type);
 }
 
-const HOURS = Array.from({ length: 18 }, (_, i) => i + FIRST_HOUR); // 6am - 11pm
+const HOURS = Array.from({ length: 24 - FIRST_HOUR }, (_, i) => i + FIRST_HOUR);
 
 /**
  * Where a block is across its day. At the outside of the day it leaves enough room to grow
@@ -308,7 +308,6 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
             : [date]; // Day view = single column
     }, [date, viewMode]);
     const gridRef = useRef<HTMLDivElement>(null);
-    const isStill = useContext(Still);
 
     // Current time marker
     const [nowTop, setNowTop] = useState(0);
@@ -326,54 +325,6 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
         const interval = setInterval(updateTime, 60000);
         return () => clearInterval(interval);
     }, [days, cellHeight]);
-
-    // Auto-scroll to current time and today's column on mount
-    const scrolledRef = useRef(false);
-    useEffect(() => {
-        if (isPhone) return;
-        if (gridRef.current && nowTop > 0 && nowDayIndex >= 0 && !scrolledRef.current) {
-            let left = 0;
-            if (viewMode === 'week' && nowDayIndex > 0) {
-                 left = Math.max(0, 56 + (nowDayIndex * 110) - 60);
-            }
-            gridRef.current.scrollTo({ top: Math.max(0, nowTop - 200), left, behavior: isStill ? 'instant' : 'smooth' });
-            scrolledRef.current = true;
-        }
-    }, [nowTop, nowDayIndex, viewMode, isPhone, isStill]);
-
-    // On a phone the time of day stays where it is, whatever is shown: only opening the calendar and
-    // "Today" go to now. A week starts at today, or at Monday if today is not in it. Nothing else in
-    // here moves it, so not new data and not the next minute.
-    const wentToNow = useRef(toNow);
-    const week = viewMode === 'week' ? format(days[0], 'yyyy-MM-dd') : null;
-    useLayoutEffect(() => {
-        const grid = gridRef.current;
-        if (!grid) return;
-        if (!isPhone) {
-            // Turned on its side: the same time of day in the large grid
-            if (topHour?.current != null) {
-                grid.scrollTop = topHour.current * LAPTOP.hour;
-                topHour.current = null;
-                scrolledRef.current = true;
-            }
-            return;
-        }
-        const now = new Date();
-        if (topHour?.current == null || wentToNow.current !== toNow) {
-            // A third of the way down, so that what is next has the most room
-            const hoursSeen = grid.clientHeight / PHONE.hour;
-            const hour = now.getHours() + now.getMinutes() / 60 - FIRST_HOUR - hoursSeen / 3;
-            grid.scrollTop = hour * PHONE.hour;
-        } else {
-            grid.scrollTop = topHour.current * PHONE.hour;
-        }
-        wentToNow.current = toNow;
-        if (topHour) topHour.current = grid.scrollTop / PHONE.hour;
-
-        const today = week ? differenceInCalendarDays(now, new Date(`${week}T00:00`)) : 0;
-        const dayWidth = (grid.scrollWidth - PHONE.hours) / 7;
-        grid.scrollLeft = today > 0 && today < 7 ? today * dayWidth : 0;
-    }, [isPhone, week, toNow, topHour]);
 
     // Resolved anchor travel per day (index → block id → travel).
     const dayTravel = useMemo(() => {
@@ -398,6 +349,61 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
         return layouts;
     }, [blocks, days, dayTravel, cellHeight, isPhone]);
 
+    // The calendar opens at now, or at the start of the day when it shows another one. After that the time of day
+    // stays where it is, whatever is shown, also when a phone is turned. Only "Today" on a phone goes to now again,
+    // and with a mouse the first time that today comes into view. Nothing else in here moves it, so not the next minute.
+    const ownTopHour = useRef<number | null>(null);
+    const hourAtTop = topHour ?? ownTopHour;
+    const wentToNow = useRef(toNow);
+    const sawToday = useRef(false);
+    /** Where it opened, for as long as something can still come in that says it should be elsewhere. */
+    const opened = useRef<number | null>(null);
+    const first = format(days[0], 'yyyy-MM-dd');
+    const isWeek = viewMode === 'week';
+    const open = () => {
+        const grid = gridRef.current;
+        if (!grid) return;
+        const now = new Date();
+        const hasToday = days.some(day => isSameDay(day, now));
+        const hour = openingHour({
+            now: hasToday ? now.getHours() + now.getMinutes() / 60 : null,
+            wakeTime, size, seen: grid.clientHeight,
+            blocks: isWaiting ? [] : days.flatMap((day, i) => blocks.filter(b => b.date === format(day, 'yyyy-MM-dd')).map(b => ({ block_type: b.block_type, from: (dayLayouts.get(i)?.get(b.id)?.top ?? 24 * cellHeight) / cellHeight }))),
+        });
+        grid.scrollTop = (hour - FIRST_HOUR) * cellHeight;
+        hourAtTop.current = grid.scrollTop / cellHeight;
+        sawToday.current ||= hasToday;
+        opened.current = hasToday ? null : hourAtTop.current;
+    };
+    const place = useRef(open);
+    useLayoutEffect(() => { place.current = open; });
+    // Before the first picture, and not smoothly: that would come by from midnight
+    useLayoutEffect(() => {
+        const grid = gridRef.current;
+        if (!grid) return;
+        const today = differenceInCalendarDays(new Date(), new Date(`${first}T00:00`));
+        const hasToday = today >= 0 && today < (isWeek ? 7 : 1);
+        const isAsked = isPhone ? wentToNow.current !== toNow : hasToday && !sawToday.current;
+        if (hourAtTop.current == null || isAsked) {
+            place.current();
+            if (!isPhone && isWeek && hasToday && today > 0) grid.scrollLeft = Math.max(0, size.hours + today * size.day - 60);
+        } else {
+            grid.scrollTop = hourAtTop.current * cellHeight;
+            opened.current = null;
+            sawToday.current ||= hasToday;
+        }
+        wentToNow.current = toNow;
+        // On a phone a week starts at today, or at Monday if today is not in it
+        if (isPhone) grid.scrollLeft = isWeek && hasToday ? today * (grid.scrollWidth - size.hours) / 7 : 0;
+    }, [isPhone, isWeek, first, toNow, hourAtTop, cellHeight, size]);
+    // Its blocks and the time of waking up can come later. Someone who has scrolled by then stays there
+    useLayoutEffect(() => {
+        if (opened.current === null) return;
+        if (Math.abs((hourAtTop.current ?? 0) - opened.current) > 0.02) opened.current = null;
+        else place.current();
+        if (!isWaiting && wakeTime) opened.current = null;
+    }, [isWaiting, wakeTime, hourAtTop]);
+
     /** How far the lowest block goes on below the last hour. */
     const overrun = useMemo(() => {
         const bottoms = [...dayLayouts.values()].flatMap(day => [...day.values()].map(l => l.top + heightOf(l, size)));
@@ -405,9 +411,19 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
     }, [dayLayouts, size, cellHeight]);
     // Below that the line at the bottom of an iPhone
     const room = { paddingTop: size.room, paddingBottom: `calc(${size.room + overrun}px + var(--screen-edge, 0px))` };
+    // Behind everything, also behind the lines of the hours
+    const night = useMemo(() => {
+        if (!wakeTime || !windDownTime) return undefined;
+        const at = (hour: number) => `${size.room + (hour - FIRST_HOUR) * cellHeight}px`;
+        // From the edge of the day it goes on into the room beside it
+        return nightHours(wakeTime, windDownTime).map(([from, to]) => {
+            const [start, end] = [from === 0 ? '0px' : at(from), to === 24 ? '100%' : at(to)];
+            return `linear-gradient(transparent ${start}, var(--cal-night) ${start} ${end}, transparent ${end})`;
+        }).join(', ');
+    }, [wakeTime, windDownTime, size, cellHeight]);
 
     // §3: ghost geometry comes from the SAME calculateLayout, the same
-    // height of an hour and the same 06:00 offset as the real blocks. There are two
+    // height of an hour and the same first hour as the real blocks. There are two
     // ways to draw a rectangle at 14:30 on Wednesday, and a second layout
     // function would drift the first time anyone touched either constant — the
     // symptom being a jump at the exact moment the plan lands.
@@ -567,7 +583,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
         <DndContext onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragCancel={letGo} sensors={sensors} collisionDetection={collisionDetection} autoScroll={isPhone ? SLOW_SCROLL : true}>
             <div className={cn("h-full relative no-scrollbar overscroll-contain [-webkit-overflow-scrolling:touch] [touch-action:pan-x_pan-y] max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden", viewMode === 'day' ? "overflow-y-auto overflow-x-hidden" : "overflow-auto")} ref={gridRef}
                 onPointerDownCapture={keepPointer} onPointerMoveCapture={keepPointer}
-                onScroll={e => { if (isPhone && topHour) topHour.current = e.currentTarget.scrollTop / PHONE.hour; }}>
+                onScroll={e => { hourAtTop.current = e.currentTarget.scrollTop / cellHeight; }}>
                 <div className="calendar-galaxy-bg themed:hidden" />
 
                 {isPhone ? <PhoneDays days={days} blocks={blocks} isWeek={viewMode === 'week'} loadPhase={loadPhase} /> : (
@@ -633,7 +649,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                 {h === 0 ? '12a' : h < 12 ? `${h}a` : h === 12 ? '12p' : `${h - 12}p`}
                             </div>
                         ))}
-                        {isPhone && nowDayIndex >= 0 && nowTop > 0 && (
+                        {isPhone && nowDayIndex >= 0 && (
                             <div
                                 className="absolute left-0 right-1.5 py-0.5 text-right text-[10px] leading-[13px] font-bold tracking-tight tabular-nums whitespace-nowrap rounded bg-[var(--color-bg-primary)] text-orange-600 dark:text-orange-400 themed:text-[var(--text-primary)]"
                                 style={{ top: size.room + nowTop, transform: 'translateY(-50%)' }}
@@ -659,7 +675,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                 isToday && "bg-[var(--glass-bg)] themed:bg-transparent",
                                 isToday && viewMode === 'week' && "themed:bg-[var(--cal-today)]",
                                 isPast && "bg-[var(--glass-bg)] opacity-80 themed:bg-transparent themed:opacity-100"
-                            )} style={viewMode === 'day' ? room : { ...room, minWidth: size.day }}>
+                            )} style={{ ...room, backgroundImage: night, minWidth: viewMode === 'day' ? undefined : size.day }}>
                               <div className="relative">
                                 {/* Hour Droppables */}
                                 {HOURS.map(h => (
@@ -685,7 +701,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                 )}
 
                                 {/* On a phone the line for now is under the blocks, and each of them draws its own piece of it, under its text */}
-                                {isPhone && dayIndex === nowDayIndex && nowTop > 0 && (
+                                {isPhone && dayIndex === nowDayIndex && (
                                     <>
                                         <div aria-hidden="true" className={cn('absolute inset-x-0', NOW_LINE)} style={{ top: nowTop - 1 }} />
                                         {/* A single day is right beside the hours, which lie over it. They have the dot then */}
@@ -720,7 +736,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                             size={size}
                                             index={index}
                                             held={held?.id !== block.id ? null : held?.target ? 'landing' : 'held'}
-                                            nowTop={isPhone && dayIndex === nowDayIndex && nowTop > 0 ? nowTop : undefined}
+                                            nowTop={isPhone && dayIndex === nowDayIndex ? nowTop : undefined}
                                         />
                                     );
                                     // Only wrapped while planning. `display:
@@ -779,7 +795,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                 })}
 
                                 {/* Current Time Line — gradient */}
-                                {!isPhone && dayIndex === nowDayIndex && nowTop > 0 && (
+                                {!isPhone && dayIndex === nowDayIndex && (
                                     <div
                                         className="absolute right-0 z-30 themed:z-auto pointer-events-none flex items-center"
                                         // The middle of the line, which is as high as its dot or the time beside it
