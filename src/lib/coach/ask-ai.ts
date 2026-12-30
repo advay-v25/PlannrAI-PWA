@@ -89,7 +89,7 @@ TALK AND QUESTIONS. No wants. Answer in say from the facts below. Never make up 
 A feeling is not an order: react to what they said, without reading out their day or a pep talk. "Should I?": pick one and say why, and back them when they have decided. About a day, name the few things that matter, not meals and routines.
 ${HOW_TO_WRITE}
 
-"my friend moved to delhi" {"kind":"chat","say":"That's a big change. Were you two close?"}
+"should i skip yoga" {"kind":"chat","say":"I'd go. If you're tired do half, that still counts."}
 "is it going to rain" {"kind":"question","say":"I can't see the weather, only your calendar."}
 "i'll miss yoga tomorrow, reschedule it" {"kind":"change","wants":[{"do":"move","id":"b3","to":null}]}
 "yoga to friday and skip painting" {"kind":"change","wants":[{"do":"move","id":"b3","to":{"day":"2027-01-01"}},{"do":"remove","id":"b9"}]}`;
