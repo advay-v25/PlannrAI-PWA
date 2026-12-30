@@ -240,8 +240,11 @@ async function askOne<T>(
     }
 }
 
-/** The key to use now, or why this model cannot be asked. */
-function ready(model: Model, chars: number): { key: string } | { why: Why } {
+/** Left out because it was slow or busy, or probably has no room this minute: it may well answer all the same. */
+const MAY_PASS: Array<Why | undefined> = ['service error', 'too slow', 'not reached'];
+
+/** The key to use now, or why this model cannot be asked. `anyway`: nobody else is left, so only what is certain counts. */
+function ready(model: Model, chars: number, anyway = false): { key: string } | { why: Why } {
     const size = Math.ceil(chars / model.charsPerToken);
     if (size > model.maxInput) return { why: 'too large' };
     const now = Date.now();
@@ -249,9 +252,9 @@ function ready(model: Model, chars: number): { key: string } | { why: Why } {
     for (const key of keysOf(model.service)) {
         if (!process.env[key]) continue;
         const s = switches.get(idOf(model, key));
-        if (s && s.until > now) { why = 'switched off'; continue; }
+        if (s && s.until > now && !(anyway && MAY_PASS.includes(s.why))) { why = 'switched off'; continue; }
         // What was left comes back evenly over a minute
-        if (s?.left && s.left.tokens + (now - s.left.at) / MINUTE * model.perMinute < size) { why = 'minute is full'; continue; }
+        if (!anyway && s?.left && s.left.tokens + (now - s.left.at) / MINUTE * model.perMinute < size) { why = 'minute is full'; continue; }
         return { key };
     }
     return { why };
@@ -272,6 +275,9 @@ export async function callAI<T = any>(options: AICallOptions): Promise<AIRespons
     const chars = messages.reduce((n, m) => n + m.content.length, 0);
 
     const waiting = modelsFor(purpose);
+    /** Skipped the first time round, in the same order */
+    const skipped: Model[] = [];
+    let anyway = false;
     const secondAfter = purpose === 'read' ? SECOND_AFTER_IN_CHAT_MS : SECOND_AFTER_MS;
     const asking = new Map<Attempt, { model: Model; id: string; from: number }>();
     const attempts: Attempt[] = [];
@@ -303,8 +309,9 @@ export async function callAI<T = any>(options: AICallOptions): Promise<AIRespons
                 const busy = [...asking.values()].map(a => a.model.service);
                 const other = busy.length ? waiting.findIndex(m => !busy.includes(m.service)) : 0;
                 const model = waiting.splice(Math.max(0, other), 1)[0];
-                const can = ready(model, chars);
+                const can = ready(model, chars, anyway);
                 if ('why' in can) {
+                    if (!anyway && (can.why === 'switched off' || can.why === 'minute is full')) skipped.push(model);
                     attempts.push({ provider: model.service, model: model.name, why: can.why, ms: 0 });
                     continue;
                 }
@@ -336,7 +343,14 @@ export async function callAI<T = any>(options: AICallOptions): Promise<AIRespons
                 });
                 return;
             }
-            if (!running) finish(null);
+            if (running) return;
+            // Better a late try than "I can't reach the AI"
+            if (!anyway && skipped.length > 0) {
+                anyway = true;
+                waiting.push(...skipped);
+                return next();
+            }
+            finish(null);
         };
         if (stop.signal.aborted) finish(null); else next();
     });

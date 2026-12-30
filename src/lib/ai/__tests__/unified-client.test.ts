@@ -156,6 +156,17 @@ describe('what cannot work is skipped', () => {
         expect(names()).toEqual([SECOND]);
     });
 
+    it('but it is asked anyway when nobody else can answer', async () => {
+        say(Object.fromEntries(modelsFor('read').map(m => [m.name, { status: m.name === FIRST ? 503 : 402 }])));
+        for (let i = 0; i < 3; i++) await run(ask());
+        expect(Object.values(getCircuitStates()).every(s => s.state === 'OPEN')).toBe(true);
+        asked = [];
+        say({ [FIRST]: good });
+        expect((await run(ask())).model).toBe(FIRST);
+        // The ones without credit are not
+        expect(names()).toEqual([FIRST]);
+    });
+
     it('only that model: the other one of the same service is still asked', async () => {
         const all = modelsFor('read');
         const [one, other] = all.filter(m => m.service === 'gemini');

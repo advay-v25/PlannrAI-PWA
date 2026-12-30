@@ -2,7 +2,7 @@ import { act, HALF, say, type CoachEnv, type Outcome } from './act';
 import { findNamedBlocks, hasEnded, isImmutableTarget, resolveComingDay, resolveTargetBlock, resolveTargetDay, shiftDate, toWords } from './block-resolver';
 import { advance, ANOTHER_TIME, anotherTime } from './carry-out';
 import { splitClauses } from './clauses';
-import { partOf } from './destination';
+import { parseDestination, partOf } from './destination';
 import { claimOption, releaseOption, type AppliedRecord } from './messages';
 import { checkOffer, targetsOf } from './offers';
 import { pendingOf, type CoachRequest, type Pending } from './pending';
@@ -146,6 +146,10 @@ async function pointedOut(env: CoachEnv, message: string, history: Array<{ role:
         if (!before || namedIn(corrected, blocks).length === 0) return null;
         const look: Look = { blocks, clock: env, kind: before };
         const { fits, elsewhere } = pointsAt(corrected, {}, look);
+        // "Moved Studying to 12:00." "No, studying at 8": it is the right one, and 8 is where it goes
+        const moved = elsewhere && before === 'move' ? (await justChanged(env))?.changes : null;
+        const destination = moved?.length === 1 && fits.some(b => b.id === moved[0].block_id) ? parseDestination(corrected, clockOf(env), true) : null;
+        if (destination?.times) return advance(env, { kind: 'move', text: corrected, block_id: moved![0].block_id, destination }, []);
         if (elsewhere || fits.length === 0) return null;
         const undone = await putBackWrongOne(env, fits.map(b => b.id));
         const request: CoachRequest = { kind: before, text: corrected, ...(fits.length === 1 ? { block_id: fits[0].id } : { candidates: fits.slice(0, 5).map(b => b.id) }) };

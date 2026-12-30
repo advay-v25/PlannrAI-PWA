@@ -313,6 +313,10 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
         // "Everything after 5 tomorrow": not one of them has a name here, so she says which ones she takes
         const oneOfAll = !verdict.ok && many && several && verdict.candidates.length === 0;
         if (oneOfAll) unsure = true;
+        // "Moved Studying to 12:00." "No, studying at 8": it is the right one, and 8 is where it goes
+        const instead = !verdict.ok && want.do === 'move' && corrects && !destination && changed.some(c => c.kind === 'moved' && c.block_id === block.id)
+            ? parseDestination(own, env, true) : null;
+        if (instead?.times) { requests.push({ ...request, destination: instead, block_id: block.id }); continue; }
         if (verdict.ok || covered || oneOfAll) {
             if (want.do === 'remove' && (!ASKS.remove.test(text) || isPart(own))) unsure = true;
             if (want.do === 'done' && isPart(own)) unsure = true;

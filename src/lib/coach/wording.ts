@@ -180,7 +180,8 @@ export function describeApplied(all: ChangeRecord[], today: string): string {
 }
 
 /** "Undone. Gym's back at 14:00." */
-export function describeUndone(changes: ChangeRecord[], today: string): string {
+export function describeUndone(all: ChangeRecord[], today: string): string {
+    const changes = all.map(c => ({ ...c, title: c.title.trim() }));
     if (changes.length === 1) {
         const [{ kind, title }] = changes;
         if (kind === 'finished') return `Undone. ${nameIs(title)} not marked done any more.`;

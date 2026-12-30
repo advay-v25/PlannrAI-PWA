@@ -80,6 +80,14 @@ describe.each([['with an AI', true], ['without an AI', false]])('00:49, %s', (_,
         expect(studying.undo).toBeTruthy();
     });
 
+    it('"no, studying at 8" after the right one was moved is where it goes', async () => {
+        const db = setup();
+        if (withAI) reader(db);
+        await say(db, "I'll miss studying tomorrow morning, reschedule it");
+        expect((await say(db, 'no, studying at 8')).text).toBe('Moved Studying to 08:00 tomorrow.');
+        expect(at(db, 'Studying')).toBe(`${THU} 08:00-09:00`);
+    });
+
     it('"no, studying at 8" is a correction of which one', async () => {
         const db = setup();
         reader(db, true); // the AI takes the wrong one first
