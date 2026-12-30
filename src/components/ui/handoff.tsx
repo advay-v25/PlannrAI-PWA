@@ -63,7 +63,7 @@ export function useLoad(isLoading: boolean, hasFailed: boolean, place = '') {
         redraw();
         step();
     };
-    return { phase: isStill ? ('shown' as const) : load.current.phase, restart };
+    return { phase: isStill ? (isLoading ? ('shown' as const) : ('done' as const)) : load.current.phase, restart };
 }
 
 /** The classes of a skeleton that is drawn by its page. */

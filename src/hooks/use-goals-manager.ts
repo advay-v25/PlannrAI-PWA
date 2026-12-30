@@ -1,5 +1,6 @@
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useCallback, useLayoutEffect } from 'react';
 import { useGoalsStore, useUserStore } from '@/stores'; // Assuming these exist
+import { asking, freshAhead, keepAhead } from '@/lib/ahead';
 import { apiClient } from '@/lib/api-client';
 import { confirmFirst } from '@/components/ui/confirm-dialog';
 import { useToast } from '@/components/ui/toast';
@@ -22,9 +23,11 @@ export function useGoalsManager() {
     const { profile } = useUserStore();
     const { showToast } = useToast();
     const [isSyncing, setIsSyncing] = useState(false);
-    const [capacity, setCapacity] = useState<GoalCapacity | null>(null);
+    const [ahead] = useState(() => freshAhead('goals'));
+    const [capacity, setCapacity] = useState<GoalCapacity | null>(ahead?.capacity ?? null);
     /** They have arrived once, even if there are none. */
-    const [hasLoaded, setHasLoaded] = useState(false);
+    const [hasLoaded, setHasLoaded] = useState(!!ahead);
+    useLayoutEffect(() => { if (ahead) setGoals(ahead.goals); }, [ahead, setGoals]);
     /** §4: a load failure, kept apart from "you have no goals". */
     const [loadError, setLoadError] = useState<
         { message: string; rateLimited: boolean; retryAfter: number } | null
@@ -130,7 +133,9 @@ export function useGoalsManager() {
         setLoading(true);
         setLoadError(null);
         try {
+            const asked = asking('goals');
             const data = await apiClient.get<{ goals: Goal[], capacity: GoalCapacity }>('/api/goals');
+            if (data?.goals) keepAhead('goals', { goals: data.goals, capacity: data.capacity ?? null }, asked);
             if (data?.goals) setGoals(data.goals);
             if (data?.capacity) setCapacity(data.capacity);
             setHasLoaded(true);

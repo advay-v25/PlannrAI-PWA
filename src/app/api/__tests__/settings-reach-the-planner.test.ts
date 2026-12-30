@@ -239,4 +239,12 @@ describe('saving', () => {
         await post(profileMe, undefined);
         expect(resolveDaySettings(supabase.tables.profiles[0], supabase.tables.profile_preferences[0])).toEqual({ ...before, two_meals_selection: 'breakfast_dinner' });
     });
+
+    it('a preview of Settings looks without saving anything', async () => {
+        setup({ prefs: null });
+        supabase.auth = { getUser: async () => ({ data: { user: { email: 'someone@example.com' } } }) };
+        const res = await (profileMe as any)({ userId: 'u1', user: { id: 'u1' }, supabase, request: { nextUrl: new URL('http://localhost/api/profile/me?peek=1') } });
+        expect((await res.json()).data.preferences).toMatchObject({ buffer_min: 10 });
+        expect(supabase.tables.profile_preferences).toEqual([]);
+    });
 });

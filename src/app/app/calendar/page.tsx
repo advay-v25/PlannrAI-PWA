@@ -6,38 +6,24 @@ import { useEscape } from '@/hooks/use-escape';
 import { useCalendar } from '@/hooks/use-calendar';
 import { useCalendarTheme } from '@/hooks/use-calendar-theme';
 import { useChatTheme } from '@/hooks/use-chat-theme';
-import { calendarThemeVars } from '@/lib/calendar-themes';
 import { dayInAddress } from '@/lib/calendar/days';
 import { apiClient } from '@/lib/api-client';
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { cn } from '@/lib/utils';
 
-import { MiniCalendar } from '@/components/calendar/mini-calendar';
-import { CalendarEnd, calendarGround, CalendarOnPhoneBar, PhoneCalendarLine } from '@/components/calendar/phone-calendar-bars';
+import { CalendarView } from '@/components/calendar/calendar-view';
 import { useAboveKeyboard } from '@/hooks/use-above-keyboard';
-import { useIsPhone } from '@/hooks/use-is-phone';
-import { useCoachName } from '@/hooks/use-coach-name';
-import { WeekGrid } from '@/components/calendar/week-grid';
 import { BlockInspector } from '@/components/calendar/block-inspector';
 import { CalendarThemePanel } from '@/components/calendar/calendar-theme-panel';
 import { useToast } from '@/components/ui/toast';
-import { format, startOfWeek, addDays, addWeeks, subWeeks, subDays } from 'date-fns';
+import { format, addDays, addWeeks, subWeeks, subDays } from 'date-fns';
 import { AnimatePresence, motion } from 'framer-motion';
-import {
-    ChevronLeft, ChevronRight, Plus, Zap, Layout,
-    RotateCcw, Calendar, Sparkles, MessageSquare,
-    Target, Clock, CheckCircle2, X, Download, Palette
-} from 'lucide-react';
 
 import { ConflictModal } from '@/components/calendar/conflict-modal';
 import { PlanWeekModal } from '@/components/calendar/plan-week-modal';
 import { DayOptimizerModal } from '@/components/calendar/day-optimizer-modal';
-import { PageBackground } from '@/components/ui/PageBackground';
-import { CalendarSkeleton, CalendarStatsSkeleton } from '@/components/calendar/calendar-skeleton';
-import { LoadProblem, skeletonLook, useLoad } from '@/components/ui/handoff';
-import type { LoadPhase } from '@/lib/loading';
-import { LiquidGlassButton } from '@/components/ui/liquid-glass-button';
+import { CalendarSkeleton } from '@/components/calendar/calendar-skeleton';
+import { useLoad } from '@/components/ui/handoff';
 
 
 // ── Types ────────────────────────────────────────────────────────
@@ -67,50 +53,6 @@ function DailyGoalRing({ pct }: { pct: number }) {
                 <span className="text-2xl font-black text-[var(--text-primary)]">{pct}%</span>
             </div>
         </div>
-    );
-}
-
-// ── Weekly Progress Sidebar ──────────────────────────────────────
-function WeeklyProgressBar({ blocks, weekStart, loadPhase }: { blocks: any[]; weekStart: Date; loadPhase: LoadPhase }) {
-    const weekStats = useMemo(() => {
-        const weekEnd = addDays(weekStart, 6);
-        const ws = format(weekStart, 'yyyy-MM-dd');
-        const we = format(weekEnd, 'yyyy-MM-dd');
-        const wb = blocks.filter(b =>
-            b.date >= ws && b.date <= we &&
-            b.block_type !== 'sleep' && b.block_type !== 'meal'
-        );
-        if (wb.length === 0) return { pct: 0, done: 0, total: 0 };
-        const done = wb.filter(b => b.status === 'done').length;
-        return { pct: Math.round((done / wb.length) * 100), done, total: wb.length };
-    }, [blocks, weekStart]);
-
-    return (
-        <motion.div
-            initial={{ opacity: 0, x: -8 }}
-            animate={{ opacity: 1, x: 0 }}
-            className="hidden lg:flex flex-col items-center gap-3 w-11 shrink-0 border-r border-[var(--glass-border)] themed:bg-[var(--color-bg-primary)] py-8"
-        >
-            <span
-                className="text-[9px] font-bold text-[var(--text-tertiary)] uppercase tracking-widest"
-                style={{ writingMode: 'vertical-rl', textOrientation: 'mixed', transform: 'rotate(180deg)' }}
-            >
-                Week
-            </span>
-            <div className="flex-1 w-1.5 bg-[var(--glass-bg)] rounded-full overflow-hidden relative min-h-[100px]">
-                <motion.div
-                    initial={{ height: 0 }}
-                    animate={{ height: `${weekStats.pct}%` }}
-                    transition={{ duration: 1.2, ease: 'easeOut', delay: 0.3 }}
-                    className="absolute bottom-0 left-0 right-0 rounded-full"
-                    style={{ background: 'linear-gradient(to top, hsla(158, 76%, 50%, 1), hsla(158, 76%, 50%, 0.35))' }}
-                />
-            </div>
-            <div className={cn("flex flex-col items-center gap-0.5", (loadPhase === 'quiet' || loadPhase === 'shown') && skeletonLook(loadPhase, true))}>
-                <span className="text-xs font-bold text-[var(--text-secondary)]">{weekStats.pct}%</span>
-                <span className="text-[8px] text-[var(--text-tertiary)] font-medium">{weekStats.done}/{weekStats.total}</span>
-            </div>
-        </motion.div>
     );
 }
 
@@ -174,14 +116,11 @@ function CalendarPageInner() {
     } = useCalendar(dayInAddress(searchParams.get('date')));
 
     const { phase: loadPhase, restart } = useLoad(isWaiting, !!error && !isLoading, week);
-    const isShimmering = loadPhase === 'quiet' || loadPhase === 'shown';
 
     const { showToast } = useToast();
     const [viewMode, setViewMode] = useState<ViewMode>('day');
     // In small pieces: a week is a lot to draw in one go on a phone
     const showView = useCallback((view: ViewMode) => startTransition(() => setViewMode(view)), []);
-    const isPhone = useIsPhone();
-    const coachName = useCoachName();
     const aboveKeyboard = useAboveKeyboard();
     /** On a phone the grid stays at this hour, also when it goes away for a moment to load. */
     const topHour = useRef<number | null>(null);
@@ -190,9 +129,6 @@ function CalendarPageInner() {
     useEscape(() => setSelectedBlock(null), !!selectedBlock);
     const [showAddModal, setShowAddModal] = useState(false);
     const [addModalDefaults, setAddModalDefaults] = useState<{ date?: string; hour?: number }>({});
-    const [showMiniCalendar, setShowMiniCalendar] = useState(false);
-    /** Until it has gone: the bar it opens from lies over the grid, or it would be behind the blocks. */
-    const [isMonthOnTop, setIsMonthOnTop] = useState(false);
     const [showPlanWeekModal, setShowPlanWeekModal] = useState(false);
     const [showOptimizerModal, setShowOptimizerModal] = useState(false);
 
@@ -259,8 +195,6 @@ function CalendarPageInner() {
     const todayStr = format(new Date(), 'yyyy-MM-dd');
     // Opened again on another day, it goes along when it was showing the day that is over
     useNewDay(before => { if (format(selectedDate, 'yyyy-MM-dd') === before) setSelectedDate(new Date()); });
-    const viewDateStr = format(selectedDate, 'yyyy-MM-dd');
-    const weekStart = startOfWeek(selectedDate, { weekStartsOn: 1 });
 
     // ── Auto-plan after onboarding ───────────────────────────────
     useEffect(() => {
@@ -293,23 +227,6 @@ function CalendarPageInner() {
         const updated = blocks.find(b => b.id === selectedBlock.id);
         if (updated) setSelectedBlock(updated);
     }, [blocks]); // eslint-disable-line react-hooks/exhaustive-deps
-
-    // ── Day Stats ────────────────────────────────────────────────
-    const viewDayBlocks = useMemo(() =>
-        blocks.filter(b => b.date === viewDateStr), [blocks, viewDateStr]
-    );
-    const dayStats = useMemo(() => {
-        const total = viewDayBlocks.length;
-        const done = viewDayBlocks.filter(b => b.status === 'done').length;
-        const hoursMins = viewDayBlocks.reduce((sum, b) => {
-            const [sh, sm] = (b.start_time || '00:00').split(':').map(Number);
-            const [eh, em] = (b.end_time || '00:00').split(':').map(Number);
-            return sum + ((eh * 60 + em) - (sh * 60 + sm));
-        }, 0);
-        const hours = Math.round(hoursMins / 60 * 10) / 10;
-        const pct = total > 0 ? Math.round((done / total) * 100) : 0;
-        return { total, done, hours, pct };
-    }, [viewDayBlocks]);
 
     const todayBlocks = useMemo(() => blocks.filter(b => b.date === todayStr), [blocks, todayStr]);
     const hasScheduleToday = todayBlocks.length > 0;
@@ -410,350 +327,37 @@ function CalendarPageInner() {
     const planningPhase: 'generating' | 'applying' | null =
         skeletonExpired ? null : isApplying ? 'applying' : isPlanning ? 'generating' : null;
 
-    // ── Date title ───────────────────────────────────────────────
-    const dateTitle = viewMode === 'week'
-        ? `${format(weekStart, 'MMM d')} – ${format(addDays(weekStart, 6), 'MMM d, yyyy')}`
-        : format(selectedDate, 'MMMM d, yyyy');
     return (
-        <div className="h-full w-full bg-transparent text-[var(--text-primary)] overflow-hidden flex flex-col relative max-md:[--screen-edge:env(safe-area-inset-bottom)]">
-            <CalendarEnd theme={theme} mode={mode} />
-            {!theme && (
-                <>
-                    {/* Dark-only overlay (removed for light mode to show ambient glows) */}
-                    <div className="absolute inset-0 hidden dark:block bg-gradient-to-b from-black/60 via-black/80 to-[#050508] pointer-events-none -z-10" />
-                    <PageBackground color="teal" variant="horizon" intensity="medium" />
-                </>
-            )}
-
-            {/* The theme is for the calendar and what opens in it. The dialogs further down keep their normal look. */}
-            <div className={cn("calendar-page contents", theme && "calendar-look")} style={calendarThemeVars(theme, mode) as CSSProperties}>
-
-            {/* ── Top Header ────────────────────────────────────── */}
-            {isPhone ? (
-                <>
-                    <CalendarOnPhoneBar
-                        theme={theme}
-                        mode={mode}
-                        view={viewMode}
-                        onView={showView}
-                        onOptimize={() => setShowOptimizerModal(true)}
-                        onPlanWeek={() => setShowPlanWeekModal(true)}
-                    />
-                    <PhoneCalendarLine
-                        date={selectedDate}
-                        view={viewMode}
-                        onStep={navigateDate}
-                        onToday={goToToday}
-                        onPick={setSelectedDate}
-                        onExport={exportCalendar}
-                        onUndo={lastUndoToken ? undoLastCalendarAction : null}
-                        themeButton={themeButton}
-                        isThemesOpen={showThemes}
-                        onThemes={toggleThemes}
-                    />
-                </>
-            ) : (
-            <div className={cn("shrink-0 px-6 py-3 border-b border-[var(--glass-border)] bg-[var(--glass-bg)] themed:bg-[var(--color-bg-primary)] backdrop-blur-xl", isMonthOnTop && "relative z-[41]")}>
-                <div className="flex flex-wrap items-center justify-between gap-y-2">
-                    {/* Left: Nav + Date */}
-                    <div className="flex items-center gap-3">
-                        <div className="flex items-center gap-0.5">
-                            <button aria-label="Previous" onClick={() => navigateDate(-1)}
-                                className="p-1.5 rounded-lg hover:bg-[var(--glass-bg)] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] transition-colors">
-                                <ChevronLeft className="w-4 h-4" />
-                            </button>
-                            <button onClick={goToToday}
-                                className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--glass-bg)] dark:hover:bg-white/8 transition-colors uppercase tracking-wider">
-                                Today
-                            </button>
-                            <button aria-label="Next" onClick={() => navigateDate(1)}
-                                className="p-1.5 rounded-lg hover:bg-[var(--glass-bg)] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] transition-colors">
-                                <ChevronRight className="w-4 h-4" />
-                            </button>
-                        </div>
-                        <div className="relative">
-                            <button 
-                                onClick={() => { setShowMiniCalendar(!showMiniCalendar); setIsMonthOnTop(true); }} 
-                                className="text-sm font-semibold text-[var(--text-secondary)] tracking-tight hover:text-[var(--text-primary)] transition-colors cursor-pointer select-none"
-                            >
-                                {dateTitle}
-                            </button>
-                            <AnimatePresence onExitComplete={() => setIsMonthOnTop(false)}>
-                                {showMiniCalendar && (
-                                    <>
-                                        {/* The bar is frosted, so "fixed" goes by the bar and not by the screen */}
-                                        <div className="fixed top-0 left-0 w-screen h-dvh z-40" onClick={() => setShowMiniCalendar(false)} />
-                                        <motion.div 
-                                            initial={{ opacity: 0, y: -10, scale: 0.95 }}
-                                            animate={{ opacity: 1, y: 0, scale: 1 }}
-                                            exit={{ opacity: 0, y: -10, scale: 0.95 }}
-                                            transition={{ duration: 0.15, ease: "easeOut" }}
-                                            className="absolute top-full left-0 mt-2 z-50 origin-top-left w-64 p-3 rounded-2xl border border-[var(--glass-border)] themed:border-[var(--bubble-line)] bg-[var(--color-bg-primary)] shadow-2xl"
-                                        >
-                                            <MiniCalendar 
-                                                selectedDate={selectedDate} 
-                                                onSelectDate={(d) => { setSelectedDate(d); setShowMiniCalendar(false); }} 
-                                            />
-                                        </motion.div>
-                                    </>
-                                )}
-                            </AnimatePresence>
-                        </div>
-                    </div>
-
-                    {/* Right: Compact Actions */}
-                    <div className="flex items-center gap-1.5">
-                        {/* View Toggle */}
-                        <div className="flex bg-[var(--glass-bg)] rounded-lg p-0.5 mr-1">
-                            <button onClick={() => showView('day')}
-                                className={cn("px-2.5 py-1 rounded-md text-[11px] font-bold transition-all",
-                                    viewMode === 'day' ? "bg-orange-500 text-black themed:bg-[var(--cal-chosen)] themed:text-[var(--cal-chosen-text)] themed:ring-1 themed:ring-[var(--bubble-line)]" : "text-[var(--text-tertiary)] hover:text-[var(--text-primary)]")}>
-                                Day
-                            </button>
-                            <button onClick={() => showView('week')}
-                                className={cn("px-2.5 py-1 rounded-md text-[11px] font-bold transition-all",
-                                    viewMode === 'week' ? "bg-orange-500 text-black themed:bg-[var(--cal-chosen)] themed:text-[var(--cal-chosen-text)] themed:ring-1 themed:ring-[var(--bubble-line)]" : "text-[var(--text-tertiary)] hover:text-[var(--text-primary)]")}>
-                                Week
-                            </button>
-                        </div>
-
-                        {/* Undo */}
-                        <AnimatePresence>
-                            {lastUndoToken && (
-                                <motion.button
-                                    initial={{ scale: 0, opacity: 0 }}
-                                    animate={{ scale: 1, opacity: 1 }}
-                                    exit={{ scale: 0, opacity: 0 }}
-                                    onClick={undoLastCalendarAction}
-                                    title="Undo last action"
-                                    className="p-2 rounded-lg text-orange-400/80 bg-orange-500/10 border border-orange-500/15 themed:text-[var(--text-primary)] themed:bg-[var(--glass-bg)] themed:border-[var(--bubble-line)]
-                                    hover:bg-orange-500/20 transition-all">
-                                    <RotateCcw className="w-3.5 h-3.5" />
-                                </motion.button>
-                            )}
-                        </AnimatePresence>
-
-                        {/* AI: Optimize Day */}
-                        <LiquidGlassButton
-                            onClick={() => setShowOptimizerModal(true)}
-                            title="Optimize today's schedule with AI"
-                            variant="primary"
-                            size="sm"
-                            className="h-8 px-2.5 rounded-lg flex items-center gap-1.5 overflow-hidden group"
-                        >
-                            <Zap className="w-3.5 h-3.5 group-hover:text-amber-300 transition-colors" />
-                            <span className="text-xs font-bold">Optimize</span>
-                        </LiquidGlassButton>
-
-                        {/* AI: Plan Week */}
-                        <LiquidGlassButton
-                            onClick={() => setShowPlanWeekModal(true)}
-                            title="Plan your entire week with AI"
-                            variant="primary"
-                            size="sm"
-                            className="h-8 px-2.5 rounded-lg flex items-center gap-1.5 overflow-hidden group"
-                        >
-                            <Layout className="w-3.5 h-3.5 group-hover:text-blue-300 transition-colors" />
-                            <span className="text-xs font-bold">Plan Week</span>
-                        </LiquidGlassButton>
-
-                        {/* Export ICS */}
-                        <button
-                            onClick={exportCalendar}
-                            title="Export to Apple/Google Calendar"
-                            className="p-2 rounded-lg text-[var(--text-tertiary)]
-                            hover:bg-[var(--glass-bg)] hover:text-orange-400 themed:hover:text-[var(--text-primary)] transition-all">
-                            <Download className="w-4 h-4" />
-                        </button>
-
-                        <button
-                            ref={themeButton}
-                            onClick={toggleThemes}
-                            aria-expanded={showThemes}
-                            aria-label="Calendar theme"
-                            title="Calendar theme"
-                            className="p-2 rounded-lg text-[var(--text-tertiary)]
-                            hover:bg-[var(--glass-bg)] hover:text-[var(--text-primary)] transition-all">
-                            <Palette className="w-4 h-4" aria-hidden="true" />
-                        </button>
-
-                        <div className="w-px h-5 bg-[var(--glass-bg)] mx-1" />
-
-
-
-                        {/* Add Task — minimal CTA */}
-                        <button onClick={openAdd}
-                            title="Add a new block"
-                            className="p-2 rounded-lg bg-orange-500 text-black hover:bg-orange-400 transition-all shadow-lg shadow-orange-500/15 themed:shadow-none themed:ring-1 themed:ring-[var(--bubble-line)]">
-                            <Plus className="w-4 h-4" />
-                        </button>
-                    </div>
-                </div>
-
-                {/* Minimal Stats Strip */}
-                {isShimmering && <CalendarStatsSkeleton phase={loadPhase} />}
-                {!isShimmering && viewDayBlocks.length > 0 && (
-                    <div className="flex items-center gap-3 mt-2 pt-2 border-t border-[var(--glass-border)] dark:border-white/[0.03]">
-                        <span className="text-[10px] text-[var(--text-tertiary)] font-medium">
-                            {dayStats.total} blocks · {dayStats.hours}h
-                        </span>
-                        <div className="flex-1 h-0.5 bg-[var(--glass-bg)] rounded-full overflow-hidden max-w-[160px]">
-                            <motion.div
-                                initial={{ x: '-100%' }}
-                                animate={{ x: `${dayStats.pct - 100}%` }}
-                                transition={{ duration: 0.8, ease: 'easeOut' }}
-                                className={cn("h-full rounded-full transition-colors duration-700",
-                                    dayStats.pct >= 70 ? 'bg-emerald-500/70' : dayStats.pct >= 30 ? 'bg-orange-500/70' : 'bg-[var(--glass-bg)]'
-                                )}
-                            />
-                        </div>
-                        <span className={cn("text-[10px] font-bold themed:text-[var(--text-secondary)]",
-                            dayStats.pct >= 70 ? 'text-emerald-800 dark:text-emerald-400/70' : dayStats.pct >= 30 ? 'text-orange-800 dark:text-orange-400/70' : 'text-[var(--text-tertiary)]'
-                        )}>{dayStats.pct}%</span>
-                    </div>
-                )}
-            </div>
-            )}
-
-            {/* ── Main Content ──────────────────────────────────── */}
-            <div className="flex flex-col lg:flex-row flex-1 overflow-hidden">
-
-                {/* Weekly progress bar — left of grid */}
-                <WeeklyProgressBar blocks={blocks} weekStart={weekStart} loadPhase={loadPhase} />
-
-                {/* Grid Area */}
-                <main className="flex-1 overflow-hidden relative"
-                    // It is this that is as tall as what can be seen. The grid scrolls over it.
-                    style={calendarGround(theme)}>
-                    {/* Empty State for Day view (any empty day) */}
-                    {viewMode === 'day' && viewDayBlocks.length === 0 && loadPhase === 'done' && (
-                        <motion.div
-                            initial={{ opacity: 0, y: 20 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            className="absolute inset-0 max-md:left-9 max-md:p-3 z-10 flex items-center justify-center pointer-events-none"
-                        >
-                            {isPhone ? (
-                                <div className="pointer-events-auto max-w-full py-1.5 pl-4 pr-1.5 flex items-center gap-3 rounded-full text-[14px] text-[var(--text-primary)] bg-[var(--color-bg-primary)] border border-[var(--glass-border)] themed:border-[var(--bubble-line)] shadow-lg">
-                                    <span className="truncate">Nothing planned {viewDateStr === todayStr ? 'today' : 'this day'}</span>
-                                    <Link href="/app/coach" className="shrink-0 max-w-[45vw] h-11 px-4 flex items-center rounded-full font-semibold bg-orange-500 text-black themed:bg-[var(--cal-chosen)] themed:text-[var(--cal-chosen-text)] themed:ring-1 themed:ring-[var(--bubble-line)]">
-                                        <span className="truncate">Ask {coachName}</span>
-                                    </Link>
-                                </div>
-                            ) : (
-                            <div className="pointer-events-auto text-center p-8 max-md:p-5 rounded-2xl bg-[var(--glass-bg)] themed:bg-[var(--color-bg-primary)] border border-[var(--glass-border)]
-                                backdrop-blur-xl max-w-sm shadow-2xl">
-                                <div className="w-14 h-14 rounded-2xl bg-orange-500/10 flex items-center justify-center mx-auto mb-4">
-                                    <Calendar className="w-7 h-7 text-orange-400" />
-                                </div>
-                                <h3 className="text-[var(--text-primary)] font-bold text-lg mb-2">No schedule for {viewDateStr === todayStr ? 'today' : 'this day'}</h3>
-                                <p className="text-[var(--text-tertiary)] text-sm mb-5">
-                                    Let AI plan your entire day based on your goals, energy, and commitments.
-                                </p>
-                                <LiquidGlassButton
-                                    onClick={() => setShowOptimizerModal(true)}
-                                    variant="primary"
-                                    size="md"
-                                    className="mx-auto"
-                                >
-                                    <Sparkles className="w-4 h-4" /> Plan {viewDateStr === todayStr ? 'Today' : 'This Day'} with AI
-                                </LiquidGlassButton>
-                            </div>
-                            )}
-                        </motion.div>
-                    )}
-
-                    <span role="status" className="sr-only">{loadPhase === 'shown' ? 'Loading your calendar' : ''}</span>
-                    {(loadPhase === 'late' || loadPhase === 'failed') && (
-                        <div className="absolute inset-0 z-10 flex items-center justify-center p-3 pointer-events-none">
-                            <LoadProblem
-                                text={loadPhase === 'late' ? 'Loading your calendar takes longer than usual.' : "Couldn't load your calendar."}
-                                onRetry={() => { restart(); void refresh(); }}
-                                className="pointer-events-auto"
-                            />
-                        </div>
-                    )}
-
-                    <WeekGrid
-                        loadPhase={loadPhase}
-                        date={selectedDate}
-                        blocks={blocks}
-                        onBlockMove={handleBlockMove}
-                        onBlockSelect={openBlock}
-                        onCellClick={handleCellClick}
-                        viewMode={viewMode}
-                        planningPhase={planningPhase}
-                        incomingBlocks={incomingBlocks}
-                        wakeTime={wakeTime}
-                        windDownTime={windDownTime}
-                        topHour={topHour}
-                        toNow={toNow}
-                    />
-                </main>
-
-
-
-                {/* ── Right Sidebar (Inspector Only) ─────────────── */}
-                <AnimatePresence>
-                    {selectedBlock && (
-                        <>
-                            {/* Desktop Inspector */}
-                            <motion.aside
-                                initial={{ width: 0, opacity: 0 }}
-                                animate={{ width: 320, opacity: 1 }}
-                                exit={{ width: 0, opacity: 0 }}
-                                className="hidden lg:flex flex-col shrink-0 border-l border-[var(--glass-border)] bg-[var(--glass-bg)] themed:bg-[var(--color-bg-primary)] overflow-y-auto no-scrollbar"
-                            >
-                                <div className="w-[320px] h-full">
-                                    <BlockInspector
-                                        block={selectedBlock}
-                                        onClose={() => setSelectedBlock(null)}
-                                        onAction={handleBlockAction}
-                                    />
-                                </div>
-                            </motion.aside>
-
-                            {/* Mobile Inspector Bottom Sheet */}
-                            <motion.div
-                                initial={{ opacity: 0 }}
-                                animate={{ opacity: 1 }}
-                                exit={{ opacity: 0 }}
-                                className="fixed inset-0 z-40 bg-[var(--glass-bg)] themed:bg-black/50 backdrop-blur-sm lg:hidden"
-                                onClick={() => setSelectedBlock(null)}
-                            />
-                            <motion.div
-                                initial={{ y: "100%" }}
-                                animate={{ y: 0 }}
-                                exit={{ y: "100%" }}
-                                transition={{ type: "spring", damping: 25, stiffness: 200 }}
-                                className="fixed inset-x-0 bottom-0 z-50 max-h-[80dvh] overflow-y-auto rounded-t-2xl lg:hidden bg-[var(--color-bg-primary)] border-t border-[var(--glass-border)] max-md:pb-[env(safe-area-inset-bottom)]"
-                                style={aboveKeyboard && { bottom: aboveKeyboard.bottom, paddingBottom: 0, maxHeight: `calc(100% - ${aboveKeyboard.top + aboveKeyboard.bottom}px)` }}
-                            >
-                                <BlockInspector
-                                    block={selectedBlock}
-                                    onClose={() => setSelectedBlock(null)}
-                                    onAction={handleBlockAction}
-                                />
-                            </motion.div>
-                        </>
-                    )}
-                </AnimatePresence>
-
-                {showThemes && (
-                    // Without a theme it lies on the normal page
-                    <div className="contents" style={theme ? undefined : { '--chat-surface': 'var(--color-bg-primary)' } as CSSProperties}>
-                        <CalendarThemePanel
-                            theme={theme}
-                            coach={coachTheme}
-                            mode={mode}
-                            covered={showAddModal || showPlanWeekModal || showOptimizerModal || !!conflictError}
-                            onChoose={choose}
-                            onClose={closeThemes}
-                        />
-                    </div>
-                )}
-            </div>
-            </div>
-
+        <CalendarView
+            theme={theme}
+            mode={mode}
+            loadPhase={loadPhase}
+            date={selectedDate}
+            blocks={blocks}
+            view={viewMode}
+            wakeTime={wakeTime}
+            windDownTime={windDownTime}
+            planningPhase={planningPhase}
+            incomingBlocks={incomingBlocks}
+            topHour={topHour}
+            toNow={toNow}
+            themeButton={themeButton}
+            isThemesOpen={showThemes}
+            onView={showView}
+            onStep={navigateDate}
+            onToday={goToToday}
+            onPick={setSelectedDate}
+            onOptimize={() => setShowOptimizerModal(true)}
+            onPlanWeek={() => setShowPlanWeekModal(true)}
+            onExport={exportCalendar}
+            onUndo={lastUndoToken ? undoLastCalendarAction : null}
+            onThemes={toggleThemes}
+            onAdd={openAdd}
+            onRetry={() => { restart(); void refresh(); }}
+            onBlockMove={handleBlockMove}
+            onBlockSelect={openBlock}
+            onCellClick={handleCellClick}
+            dialogs={<>
             {/* ── Modals ────────────────────────────────────────── */}
             <AnimatePresence>
                 {showAddModal && (
@@ -828,7 +432,68 @@ function CalendarPageInner() {
                     }
                 }}
             />
-        </div>
+            </>}
+        >
+                {/* ── Right Sidebar (Inspector Only) ─────────────── */}
+                <AnimatePresence>
+                    {selectedBlock && (
+                        <>
+                            {/* Desktop Inspector */}
+                            <motion.aside
+                                initial={{ width: 0, opacity: 0 }}
+                                animate={{ width: 320, opacity: 1 }}
+                                exit={{ width: 0, opacity: 0 }}
+                                className="hidden lg:flex flex-col shrink-0 border-l border-[var(--glass-border)] bg-[var(--glass-bg)] themed:bg-[var(--color-bg-primary)] overflow-y-auto no-scrollbar"
+                            >
+                                <div className="w-[320px] h-full">
+                                    <BlockInspector
+                                        block={selectedBlock}
+                                        onClose={() => setSelectedBlock(null)}
+                                        onAction={handleBlockAction}
+                                    />
+                                </div>
+                            </motion.aside>
+
+                            {/* Mobile Inspector Bottom Sheet */}
+                            <motion.div
+                                initial={{ opacity: 0 }}
+                                animate={{ opacity: 1 }}
+                                exit={{ opacity: 0 }}
+                                className="fixed inset-0 z-40 bg-[var(--glass-bg)] themed:bg-black/50 backdrop-blur-sm lg:hidden"
+                                onClick={() => setSelectedBlock(null)}
+                            />
+                            <motion.div
+                                initial={{ y: "100%" }}
+                                animate={{ y: 0 }}
+                                exit={{ y: "100%" }}
+                                transition={{ type: "spring", damping: 25, stiffness: 200 }}
+                                className="fixed inset-x-0 bottom-0 z-50 max-h-[80dvh] overflow-y-auto rounded-t-2xl lg:hidden bg-[var(--color-bg-primary)] border-t border-[var(--glass-border)] max-md:pb-[env(safe-area-inset-bottom)]"
+                                style={aboveKeyboard && { bottom: aboveKeyboard.bottom, paddingBottom: 0, maxHeight: `calc(100% - ${aboveKeyboard.top + aboveKeyboard.bottom}px)` }}
+                            >
+                                <BlockInspector
+                                    block={selectedBlock}
+                                    onClose={() => setSelectedBlock(null)}
+                                    onAction={handleBlockAction}
+                                />
+                            </motion.div>
+                        </>
+                    )}
+                </AnimatePresence>
+
+                {showThemes && (
+                    // Without a theme it lies on the normal page
+                    <div className="contents" style={theme ? undefined : { '--chat-surface': 'var(--color-bg-primary)' } as CSSProperties}>
+                        <CalendarThemePanel
+                            theme={theme}
+                            coach={coachTheme}
+                            mode={mode}
+                            covered={showAddModal || showPlanWeekModal || showOptimizerModal || !!conflictError}
+                            onChoose={choose}
+                            onClose={closeThemes}
+                        />
+                    </div>
+                )}
+        </CalendarView>
     );
 }
 

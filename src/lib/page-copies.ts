@@ -12,6 +12,8 @@ export interface PageCopy {
     /** The day and the look it was made in: it may say "Today", and a theme can be written into its elements. */
     day: string;
     look: string;
+    /** When, in `performance.now()`: what a page shows can have changed since. */
+    at: number;
 }
 
 const copies = new Map<string, PageCopy>();
@@ -26,7 +28,7 @@ export function copyOf(href: string, day: string, look: string): PageCopy | unde
     return copies.get(href);
 }
 
-/** A copy may take this long. What has not been copied by then is left out, from the bottom. */
+/** A copy of the open page may take this long. What has not been copied by then is left out, from the bottom. */
 const MOST_MS = 8;
 /** Nothing to look at, or it would be a hole. Windows that lie over the page are not the page. */
 const LEFT_OUT = 'script, noscript, style, canvas, video, audio, iframe, object, embed, [role="dialog"], [aria-modal="true"], .fixed.inset-0:not(.pointer-events-none)';
@@ -42,9 +44,9 @@ export const isLoading = (root: Element) => root.childElementCount === 0 || !!ro
  * A still copy of the first screen of a page. `root` is the element that scrolls it; however far down it is, the copy is
  * from the top. Everything is read and nothing on the page changes. Null while the page is loading.
  */
-export function copyPage(root: HTMLElement, day: string, look: string, now = () => performance.now()): PageCopy | null {
+export function copyPage(root: HTMLElement, day: string, look: string, now = () => performance.now(), most = MOST_MS): PageCopy | null {
     if (isLoading(root)) return null;
-    const end = now() + MOST_MS;
+    const at = now(), end = at + most;
     const frame = root.getBoundingClientRect();
     const scrolled: PageCopy['scrolled'] = [];
 
@@ -99,7 +101,7 @@ export function copyPage(root: HTMLElement, day: string, look: string, now = () 
         const copied = copy(child, first, false);
         if (copied) page.append(copied);
     }
-    return { page, scrolled, width: root.clientWidth, height: root.clientHeight, day, look };
+    return { page, scrolled, width: root.clientWidth, height: root.clientHeight, day, look, at };
 }
 
 /** What someone typed is not in the element either. A password is never copied. */

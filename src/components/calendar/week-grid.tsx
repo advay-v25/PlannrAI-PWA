@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, useRef, useEffect, useLayoutEffect, useMemo, type RefObject } from 'react';
+import { useContext, useState, useRef, useEffect, useLayoutEffect, useMemo, type RefObject } from 'react';
 import { format, addDays, startOfWeek, isSameDay, differenceInCalendarDays, differenceInMinutes } from 'date-fns';
 import { DndContext, rectIntersection, useDraggable, useDroppable, DragEndEvent, type DragStartEvent, useSensor, useSensors, MouseSensor, TouchSensor, type ClientRect, type CollisionDetection } from '@dnd-kit/core';
 import { PriorityMark } from '@/components/goals/priority-blocks';
 import { importanceOf } from '@/lib/goals/importance';
+import { Still } from '@/components/ui/handoff';
 import { cn } from '@/lib/utils';
 import type { LoadPhase } from '@/lib/loading';
 import { skeletonLook } from '@/components/ui/handoff';
@@ -308,6 +309,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
             : [date]; // Day view = single column
     }, [date, viewMode]);
     const gridRef = useRef<HTMLDivElement>(null);
+    const isStill = useContext(Still);
 
     // Current time marker
     const [nowTop, setNowTop] = useState(0);
@@ -335,10 +337,10 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
             if (viewMode === 'week' && nowDayIndex > 0) {
                  left = Math.max(0, 56 + (nowDayIndex * 110) - 60);
             }
-            gridRef.current.scrollTo({ top: Math.max(0, nowTop - 200), left, behavior: 'smooth' });
+            gridRef.current.scrollTo({ top: Math.max(0, nowTop - 200), left, behavior: isStill ? 'instant' : 'smooth' });
             scrolledRef.current = true;
         }
-    }, [nowTop, nowDayIndex, viewMode, isPhone]);
+    }, [nowTop, nowDayIndex, viewMode, isPhone, isStill]);
 
     // On a phone the time of day stays where it is, whatever is shown: only opening the calendar and
     // "Today" go to now. A week starts at today, or at Monday if today is not in it. Nothing else in

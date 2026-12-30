@@ -13,6 +13,7 @@ import { PageBackground } from '@/components/ui/PageBackground';
 import { Handoff, Still } from '@/components/ui/handoff';
 import { Blank } from '@/components/ui/skeleton';
 import { useCoachName } from '@/hooks/use-coach-name';
+import { asking, freshAhead, keepAhead } from '@/lib/ahead';
 import { apiClient } from '@/lib/api-client';
 import { dispatchAppEvent } from '@/lib/events';
 import type { DayReview, MissedRow } from '@/lib/daily-review/day';
@@ -40,15 +41,16 @@ export function DailyReviewFrame({ children }: { children: ReactNode }) {
 export const DailyReview = ({ asked }: { asked: string | null }) => <DailyReviewFrame><Day key={asked} asked={asked} /></DailyReviewFrame>;
 
 function Day({ asked }: { asked: string | null }) {
-    const [data, setData] = useState<DailyReviewResponse | null>(null);
+    const [data, setData] = useState<DailyReviewResponse | null>(() => (asked ? null : freshAhead('review') ?? null));
     const [hasFailed, setHasFailed] = useState(false);
     // Only the answer to the last request counts
     const request = useRef(0);
 
     const load = useCallback(() => {
-        const mine = ++request.current;
+        const mine = ++request.current, before = asking('review');
         return apiClient.get<DailyReviewResponse>(`/api/daily-review${asked ? `?date=${encodeURIComponent(asked)}` : ''}`).then(res => {
             if (mine !== request.current) return;
+            if (res.review.date === res.yesterday) keepAhead('review', res, before);
             setData(res);
             setHasFailed(false);
         }, error => {
@@ -101,7 +103,7 @@ const STAND_IN: DailyReviewResponse = {
 };
 export const DaySkeleton = () => <Still value={true}><Blank><DayPage data={STAND_IN} reload={nothing} /></Blank></Still>;
 
-function DayPage({ data, reload }: { data: DailyReviewResponse; reload: () => Promise<void> }) {
+export function DayPage({ data, reload }: { data: DailyReviewResponse; reload: () => Promise<void> }) {
     const { review, yesterday, oldest } = data;
     return (
         <>
@@ -130,13 +132,15 @@ function DayPage({ data, reload }: { data: DailyReviewResponse; reload: () => Pr
 
 /** At the end of Sunday's review, while the weekly one is open and still to be done. */
 function ContinueToWeekly() {
+    const isStill = useContext(Still);
     const [isDue, setIsDue] = useState(false);
     useEffect(() => {
+        if (isStill) return;
         apiClient.get<{ should_prompt: boolean }>('/api/weekly-review/status').then(
             res => setIsDue(res.should_prompt),
             error => console.warn('[DailyReview] Weekly status unavailable:', error),
         );
-    }, []);
+    }, [isStill]);
     if (!isDue) return null;
     return (
         <Link href="/app/weekly-review" className="mt-6 max-md:mt-2.5 min-h-12 px-4 flex items-center justify-center gap-2 rounded-xl border border-[var(--glass-border-hover)] bg-[var(--color-bg-primary)] text-sm font-bold hover:bg-[var(--glass-bg-hover)]">

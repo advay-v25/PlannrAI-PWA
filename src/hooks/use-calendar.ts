@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { format, startOfWeek } from 'date-fns';
+import { asking, freshAhead, keepAhead } from '@/lib/ahead';
 import { apiClient } from '@/lib/api-client';
 import type { ScheduleBlock, Goal, Commitment, HabitStack } from '@/types/database';
 import { useToast } from '@/components/ui/toast';
@@ -28,6 +29,10 @@ export interface ConflictError {
     pendingAction: { type: 'create' | 'move'; payload: any };
 }
 
+/** What the calendar shows of an answer. */
+export const calendarAhead = (week: string, data: Awaited<ReturnType<typeof apiClient.schedule.summary>>) =>
+    ({ week, blocks: data.blocks || [], goals: data.goals || [], commitments: data.commitments || [], habitStacks: data.habitStacks || [], inbox: data.inbox || [] });
+
 /** The block as the server will save it: moved ahead, it loses the mark it had at its old time. */
 function withChanges<B extends ScheduleBlock>(block: B, changes: Partial<ScheduleBlock>): B {
     const now = new Date();
@@ -44,12 +49,14 @@ export function useCalendar(initialDate: Date = new Date()) {
     const [viewMode, setViewMode] = useState<ViewMode>('grid');
 
     // Data State
+    // Fetched ahead, it is there at once, and asked for again behind it
+    const [ahead] = useState(() => { const kept = freshAhead('calendar'); return kept?.week === weekOf(initialDate).start ? kept : undefined; });
     const [state, setState] = useState<CalendarState>({
-        blocks: [],
-        goals: [],
-        commitments: [],
-        habitStacks: [],
-        inbox: [],
+        blocks: ahead?.blocks ?? [],
+        goals: ahead?.goals ?? [],
+        commitments: ahead?.commitments ?? [],
+        habitStacks: ahead?.habitStacks ?? [],
+        inbox: ahead?.inbox ?? [],
         isLoading: true,
         error: null
     });
@@ -71,7 +78,7 @@ export function useCalendar(initialDate: Date = new Date()) {
 
 
     /** The first day of the week in `blocks`. */
-    const [loadedWeek, setLoadedWeek] = useState<string | null>(null);
+    const [loadedWeek, setLoadedWeek] = useState<string | null>(ahead?.week ?? null);
     const week = weekOf(selectedDate).start;
 
     // Whoever asks for a reload may be from a week that was left: a toast with Undo, or an answer that took long
@@ -86,8 +93,10 @@ export function useCalendar(initialDate: Date = new Date()) {
         try {
             const { start: startStr, end: endStr } = weekOf(shownDate.current);
 
+            const asked = asking('calendar');
             const data = await apiClient.schedule.summary(startStr, endStr);
             if (mine !== loads.current) return;
+            if (startStr === weekOf(new Date()).start) keepAhead('calendar', calendarAhead(startStr, data), asked);
 
             setState({
                 blocks: data.blocks || [],

@@ -1,10 +1,11 @@
 'use client';
 
 import { leaveFor } from '@/hooks/use-account-watch';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { User, AlertTriangle, Clock, Brain, Save, Calendar } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { asking, freshAhead, keepAhead } from '@/lib/ahead';
 import { apiClient } from '@/lib/api-client';
 import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
@@ -37,10 +38,13 @@ export default function SettingsPage() {
     const router = useRouter();
     const supabase = createClient();
 
-    const [profile, setProfile] = useState<any>(null);
-    const [preferences, setPreferences] = useState<ProfilePreferences | null>(null);
+    const [ahead] = useState(() => freshAhead('settings'));
+    const [profile, setProfile] = useState<any>(ahead?.profile ?? null);
+    const [preferences, setPreferences] = useState<ProfilePreferences | null>(ahead?.preferences ?? null);
     const [unsavedChanges, setUnsavedChanges] = useState<Partial<ProfilePreferences>>({});
-    const [isLoaded, setIsLoaded] = useState(false);
+    const chosen = useRef(unsavedChanges);
+    useEffect(() => { chosen.current = unsavedChanges; }, [unsavedChanges]);
+    const [isLoaded, setIsLoaded] = useState(!!ahead);
     const [hasFailed, setHasFailed] = useState(false);
     const commitments = useCommitments();
     const [isSaving, setIsSaving] = useState(false);
@@ -53,9 +57,12 @@ export default function SettingsPage() {
     const loadSettings = async () => {
         setHasFailed(false);
         try {
+            const asked = asking('settings');
             const res = await apiClient.get<{ profile: any; preferences: ProfilePreferences }>('/api/profile/me');
+            keepAhead('settings', { profile: res.profile, preferences: res.preferences }, asked);
             setProfile(res.profile);
-            setPreferences(res.preferences);
+            // Something may have been chosen while this was on its way
+            setPreferences({ ...res.preferences, ...chosen.current });
             // Keep the scheduler's local copy of the flag in sync with the server
             if (typeof res.preferences?.notifications_enabled === 'boolean') {
                 writeNotificationsEnabled(res.preferences.notifications_enabled);
@@ -204,7 +211,7 @@ export default function SettingsPage() {
                                 <p className="text-[10px] text-[var(--text-tertiary)]">{Object.keys(unsavedChanges).length} field(s) modified</p>
                             </div>
                             <button
-                                onClick={() => { setUnsavedChanges({}); loadSettings(); }}
+                                onClick={() => { chosen.current = {}; setUnsavedChanges({}); loadSettings(); }}
                                 className="px-3 py-1.5 max-md:h-10 max-md:text-sm rounded-lg text-xs font-medium text-[var(--text-secondary)]
                                     hover:text-[var(--text-primary)] hover:bg-[var(--glass-bg-hover)] transition-all"
                             >

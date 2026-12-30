@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Lock, Plus, Trash2, Edit3, Clock, X, Check } from 'lucide-react';
+import { freshAhead } from '@/lib/ahead';
 import { apiClient } from '@/lib/api-client';
 import { toast } from 'sonner';
 import { LoadProblem } from '@/components/ui/handoff';
@@ -26,7 +27,7 @@ const DAY_NUM_MAP: Record<string, number> = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fr
 
 /** Loaded with the rest of the page, which then arrives in one piece. Null until they are there. */
 export function useCommitments() {
-    const [commitments, setCommitments] = useState<Commitment[] | null>(null);
+    const [commitments, setCommitments] = useState<Commitment[] | null>(() => (freshAhead('settings') && freshAhead('calendar')?.commitments.filter(c => c.is_active)) || null);
     const [hasFailed, setHasFailed] = useState(false);
 
     const loadCommitments = async () => {

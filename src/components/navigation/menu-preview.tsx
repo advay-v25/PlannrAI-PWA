@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Compone
 import { createPortal } from 'react-dom';
 import { useTheme } from '@/components/theme-provider';
 import { today, usePageCopies } from '@/hooks/use-page-copies';
+import { usePagesAhead } from '@/hooks/use-pages-ahead';
 import type { PageCopy } from '@/lib/page-copies';
 import { cn } from '@/lib/utils';
 import { PREVIEWED, previewOf } from './menu-items';
@@ -37,7 +38,8 @@ function Copy({ copy }: { copy: PageCopy }) {
 
 /**
  * On a computer, a small picture of the page whose word the mouse rests on. It is only that: a copy of how the page was
- * left, or its outline. It is never the page, since opening one can change something, and it asks the server for nothing.
+ * left or of a drawing of what is in it now, or its outline while that is on its way. It is never the page, since opening
+ * one can change something, and what is fetched for it is only read.
  */
 export function MenuPreview({ menu, pathname, isFolded }: { menu: RefObject<HTMLElement | null>; pathname: string | null; isFolded: boolean }) {
     const { resolvedTheme } = useTheme();
@@ -51,6 +53,18 @@ export function MenuPreview({ menu, pathname, isFolded }: { menu: RefObject<HTML
     const [lastPlace, setLastPlace] = useState<Place | null>(null);
     const isOpen = useRef(false);
     const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+    // What comes while it is looked at fades in over the outline
+    const onCopy = useCallback((href: string, copy: PageCopy) => {
+        if (!isOpen.current) return;
+        setLooks(old => (old.at(-1)?.href === href ? [...old, { href, copy }] : old));
+    }, []);
+    const { drawing, onDrawn, first, refresh } = usePagesAhead(look, pathname, onCopy);
+    const [Drawing, setDrawing] = useState<ComponentType<{ href: string; look: string; onDrawn: (copy: PageCopy | null) => void }> | null>(null);
+    useEffect(() => {
+        if (!drawing || Drawing) return;
+        void import('./page-drawings').then(m => setDrawing(() => m.PageDrawing)).catch(() => onDrawn(null));
+    }, [drawing, Drawing, onDrawn]);
 
     // Fetched when nothing else is going on, long before it is needed
     const [Outline, setOutline] = useState<ComponentType<{ href: string }> | null>(null);
@@ -97,6 +111,7 @@ export function MenuPreview({ menu, pathname, isFolded }: { menu: RefObject<HTML
             // Next to the words it stays as it is
             if (!link) return;
             const href = link.getAttribute('href') ?? '';
+            first(href);
             if (e.buttons) close();
             // Once it is open, also for the page that is open, which closes it
             else timer.current = setTimeout(() => open(href, link), isOpen.current ? 0 : REST_MS);
@@ -105,9 +120,11 @@ export function MenuPreview({ menu, pathname, isFolded }: { menu: RefObject<HTML
             if (e.pointerType !== 'mouse') return;
             stopTaking();
             stopTaking = take();
+            refresh();
         };
         const onLeave = () => {
             over = null;
+            first(null);
             clearTimeout(timer.current);
             timer.current = setTimeout(close, LEAVE_MS);
         };
@@ -119,8 +136,8 @@ export function MenuPreview({ menu, pathname, isFolded }: { menu: RefObject<HTML
         window.addEventListener('keydown', onKey);
         window.addEventListener('blur', close);
         window.addEventListener('resize', close);
-        // The panel's own lists are scrolled into place, and that is nobody's scrolling
-        const onScroll = (e: Event) => { if (!(e.target instanceof Element && e.target.closest('.menu-preview'))) close(); };
+        // The lists in the panel, and in what is drawn for it, are scrolled into place. That is nobody's scrolling
+        const onScroll = (e: Event) => { if (!(e.target instanceof Element && e.target.closest('.menu-preview, .page-drawing'))) close(); };
         window.addEventListener('wheel', close, { passive: true });
         window.addEventListener('scroll', onScroll, { capture: true, passive: true });
         return () => {
@@ -136,14 +153,14 @@ export function MenuPreview({ menu, pathname, isFolded }: { menu: RefObject<HTML
             window.removeEventListener('wheel', close);
             window.removeEventListener('scroll', onScroll, { capture: true });
         };
-    }, [menu, take, open, close]);
+    }, [menu, take, open, close, first, refresh]);
 
     useEffect(() => close, [pathname, isFolded, close]);
 
-    if (!lastPlace || looks.length === 0) return null;
-    return createPortal(
-        <MenuPanel looks={looks} shown={shown?.href ?? null} place={shown?.place ?? lastPlace} hasNames={isFolded} Outline={Outline} onGone={() => { if (!isOpen.current) setLooks([]); }} />,
-        document.body,
+    return createPortal(<>
+        {drawing && Drawing && <Drawing key={`${drawing} ${look}`} href={drawing} look={look} onDrawn={onDrawn} />}
+        {lastPlace && looks.length > 0 && <MenuPanel looks={looks} shown={shown?.href ?? null} place={shown?.place ?? lastPlace} hasNames={isFolded} Outline={Outline} onGone={() => { if (!isOpen.current) setLooks([]); }} />}
+    </>, document.body,
     );
 }
 
@@ -178,7 +195,7 @@ function MenuPanel({ looks, shown, place, hasNames, Outline, onGone }: { looks: 
                     const scale = WIDTH / width;
                     const height = HEIGHT - (hasName ? NAME_HEIGHT : 0);
                     return (
-                        <div key={href} className={cn('absolute inset-0 bg-[var(--color-bg-primary)]', i === looks.length - 1 && i > 0 && 'menu-preview-in')}>
+                        <div key={`${href} ${copy?.at ?? ''}`} className={cn('absolute inset-0 bg-[var(--color-bg-primary)]', i === looks.length - 1 && i > 0 && 'menu-preview-in')}>
                             {hasName && <div className="flex items-center px-3.5 text-[13px] font-semibold border-b border-[var(--glass-border)]" style={{ height: NAME_HEIGHT }}>{PREVIEWED.find(item => item.href === href)?.label}</div>}
                             <div className="relative overflow-hidden" style={{ height }}>
                                 {/* As large as the page is, and all of it made small at once */}

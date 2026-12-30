@@ -99,6 +99,9 @@ const STAND_IN: Todos = {
     addTodo: nothing, updateTodo: nothing, deleteTodo: nothing, deleteTodoWithUndo: nothing, reorderTodos: nothing,
 };
 
+/** The board as it is, on which nothing can be done. */
+export const StillBoard = ({ todos }: Pick<Todos, 'todos'>) => <Board {...STAND_IN} todos={todos} />;
+
 export const BoardSkeleton = () => <Blank className="h-full"><Board {...STAND_IN} /></Blank>;
 
 export function MindspaceBoard() {

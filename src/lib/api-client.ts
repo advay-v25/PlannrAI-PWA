@@ -1,3 +1,4 @@
+import { changedAtAddress } from '@/lib/ahead';
 import { createClient } from '@/lib/supabase/client';
 import type { ChannelType, AIResponse, Patch } from '@/lib/ai/schemas';
 import type { HabitStack, ScheduleBlock, Goal, BlockStatus, Commitment } from '@/types/database';
@@ -37,7 +38,10 @@ const MAX_RETRIES = 1; // Only 1 retry to avoid cascading abort waits
  */
 const inFlightGets = new Map<string, { answer: Promise<any>; since: number }>();
 /** Something was changed. What was asked before that may hold the old data, so nobody joins it any more. */
-const change = <T,>(request: Promise<T>) => request.finally(() => inFlightGets.clear());
+const change = <T,>(endpoint: string, request: Promise<T>) => request.finally(() => {
+    inFlightGets.clear();
+    changedAtAddress(endpoint);
+});
 /** One that takes longer may never answer. Whoever asks again then ("Try again") gets a new request. */
 const SHARED_FOR = 10_000;
 
@@ -289,7 +293,7 @@ export const apiClient = {
     },
 
     async post<T>(endpoint: string, body: any, options?: ApiOptions) {
-        return change(this.fetch<T>(endpoint, {
+        return change(endpoint, this.fetch<T>(endpoint, {
             ...options,
             method: 'POST',
             body: JSON.stringify(body)
@@ -297,7 +301,7 @@ export const apiClient = {
     },
 
     async put<T>(endpoint: string, body: any, options?: ApiOptions) {
-        return change(this.fetch<T>(endpoint, {
+        return change(endpoint, this.fetch<T>(endpoint, {
             ...options,
             method: 'PUT',
             body: JSON.stringify(body)
@@ -305,7 +309,7 @@ export const apiClient = {
     },
 
     async delete<T>(endpoint: string, body?: any, options?: ApiOptions) {
-        return change(this.fetch<T>(endpoint, {
+        return change(endpoint, this.fetch<T>(endpoint, {
             ...options,
             method: 'DELETE',
             body: body ? JSON.stringify(body) : undefined

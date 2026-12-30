@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect } from 'react';
+import { asking, freshAhead, keepAhead } from '@/lib/ahead';
 import { apiClient } from '@/lib/api-client';
 import { toast } from 'sonner';
 import { dispatchAppEvent } from '@/lib/events';
@@ -23,8 +24,9 @@ const leaving = new Map<string, () => Promise<void>>();
 const deleteTheRest = () => { for (const finish of [...leaving.values()]) void finish(); };
 
 export function useTodos() {
-    const [todos, setTodos] = useState<TodoItem[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
+    const [ahead] = useState(() => freshAhead('notes'));
+    const [todos, setTodos] = useState<TodoItem[]>(() => ahead?.filter(note => !leaving.has(note.id)) ?? []);
+    const [isLoading, setIsLoading] = useState(!ahead);
     /** They could not be loaded: not the same as having none. */
     const [hasFailed, setHasFailed] = useState(false);
 
@@ -39,8 +41,10 @@ export function useTodos() {
     const loadTodos = useCallback(async () => {
         setHasFailed(false);
         try {
+            const asked = asking('notes');
             const data = await apiClient.get<TodoItem[]>('/api/todos');
             if (data) {
+                if (Array.isArray(data)) keepAhead('notes', data, asked);
                 setTodos(Array.isArray(data) ? data.filter(note => !leaving.has(note.id)) : []);
             }
             setIsLoading(false);
