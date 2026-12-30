@@ -35,7 +35,7 @@ export function LoadCard({ capacity }: { capacity: GoalCapacity | null }) {
                             <span className="text-xs text-[var(--text-secondary)]">min</span>
                         </div>
                         <span className="text-[var(--text-tertiary)]">•</span>
-                        <span className={`text-xl font-bold ${isCritical ? 'text-red-400' : isOverload ? 'text-amber-400' : 'text-green-400'}`}>
+                        <span className={`text-xl font-bold ${isCritical ? 'text-red-700 dark:text-red-400' : isOverload ? 'text-amber-800 dark:text-amber-400' : 'text-green-800 dark:text-green-400'}`}>
                             {capacity?.load_percentage || 0}%
                         </span>
                     </div>
@@ -59,7 +59,7 @@ export function LoadCard({ capacity }: { capacity: GoalCapacity | null }) {
                     <div className="flex items-center justify-between gap-2 text-xs">
                         <span className="text-[var(--text-secondary)]">
                             Busiest day:{' '}
-                            <span className={`font-semibold ${busiestIsOver ? 'text-red-400' : 'text-[var(--text-primary)]'}`}>
+                            <span className={`font-semibold ${busiestIsOver ? 'text-red-700 dark:text-red-400' : 'text-[var(--text-primary)]'}`}>
                                 {formatHm(busiest.planned_minutes)} planned
                             </span>
                             {' '}of {formatHm(busiest.free_minutes)} free ({busiest.label})

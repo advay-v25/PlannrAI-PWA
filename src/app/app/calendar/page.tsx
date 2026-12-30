@@ -600,7 +600,7 @@ function CalendarPageInner() {
                             />
                         </div>
                         <span className={cn("text-[10px] font-bold themed:text-[var(--text-secondary)]",
-                            dayStats.pct >= 70 ? 'text-emerald-400/70' : dayStats.pct >= 30 ? 'text-orange-400/70' : 'text-[var(--text-tertiary)]'
+                            dayStats.pct >= 70 ? 'text-emerald-800 dark:text-emerald-400/70' : dayStats.pct >= 30 ? 'text-orange-800 dark:text-orange-400/70' : 'text-[var(--text-tertiary)]'
                         )}>{dayStats.pct}%</span>
                     </div>
                 )}

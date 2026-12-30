@@ -586,7 +586,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                 <div className="flex flex-col items-center gap-1">
                                     <div className={cn(
                                         "text-[10px] uppercase font-bold tracking-widest",
-                                        isToday ? "text-orange-400 themed:text-[var(--text-primary)]" : "text-[var(--text-tertiary)]"
+                                        isToday ? "text-orange-800 dark:text-orange-400 themed:text-[var(--text-primary)]" : "text-[var(--text-tertiary)]"
                                     )}>
                                         {format(day, 'EEE')}
                                     </div>
@@ -1023,7 +1023,7 @@ function BlockFace({ block, travel: resolvedTravel, layout, isDayView, size }: C
                             </div>
                         </div>
                         {isDone && (
-                            <div className="text-[9px] text-emerald-400/60 themed:text-[var(--text-tertiary)] font-bold">DONE</div>
+                            <div className="text-[9px] text-emerald-800 dark:text-emerald-400/60 themed:text-[var(--text-tertiary)] font-bold">DONE</div>
                         )}
                     </div>
                 )}

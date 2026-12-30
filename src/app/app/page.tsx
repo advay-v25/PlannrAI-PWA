@@ -289,10 +289,10 @@ export default function HomePage() {
                         )}
                         <div>
                             <h4 className={`font-bold text-sm ${
-                                currentMode.type === 'recovery' ? 'text-orange-700 dark:text-orange-400' : 'text-emerald-700 dark:text-emerald-400'
+                                currentMode.type === 'recovery' ? 'text-orange-800 dark:text-orange-400' : 'text-emerald-800 dark:text-emerald-400'
                             }`}>{currentMode.label}</h4>
                             <p className={`text-xs mt-0.5 ${
-                                currentMode.type === 'recovery' ? 'text-orange-600 dark:text-orange-400/70' : 'text-emerald-600 dark:text-emerald-400/70'
+                                currentMode.type === 'recovery' ? 'text-orange-800 dark:text-orange-400/70' : 'text-emerald-800 dark:text-emerald-400/70'
                             }`}>{currentMode.message}</p>
                         </div>
                     </div>
@@ -326,8 +326,8 @@ export default function HomePage() {
                             disabled={isReoptimizing}
                             className={`px-4 py-2 text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 ${
                                 currentMode.type === 'recovery'
-                                    ? 'bg-orange-500/20 text-orange-400 hover:bg-orange-500/30'
-                                    : 'bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30'
+                                    ? 'bg-orange-500/20 text-orange-800 dark:text-orange-400 hover:bg-orange-500/30'
+                                    : 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-400 hover:bg-emerald-500/30'
                             }`}
                         >
                             <BusyLabel isBusy={isReoptimizing} busy="Optimizing…"><RefreshCw className="h-3 w-3" /> {currentMode.actionLabel}</BusyLabel>
@@ -341,13 +341,13 @@ export default function HomePage() {
                     <div className="flex items-center gap-3">
                         <span className="text-orange-400 text-xl">⚠️</span>
                         <div>
-                            <h4 className="text-orange-400 max-md:text-orange-800 max-md:dark:text-orange-400 font-bold text-sm">Next Week Not Planned</h4>
-                            <p className="text-orange-400/70 max-md:text-orange-800 max-md:dark:text-orange-300 text-xs max-md:text-[11px] max-md:leading-4">Your calendar is empty for next week.</p>
+                            <h4 className="text-orange-800 dark:text-orange-400 font-bold text-sm">Next Week Not Planned</h4>
+                            <p className="text-orange-800 dark:text-orange-400/70 max-md:dark:text-orange-300 text-xs max-md:text-[11px] max-md:leading-4">Your calendar is empty for next week.</p>
                         </div>
                     </div>
                     <button
                         onClick={() => router.push('/app/calendar')}
-                        className="shrink-0 px-4 py-2 bg-orange-500/20 text-orange-400 max-md:text-orange-800 max-md:dark:text-orange-400 text-xs font-bold rounded-lg hover:bg-orange-500/30 transition-colors"
+                        className="shrink-0 px-4 py-2 bg-orange-500/20 text-orange-800 dark:text-orange-400 text-xs font-bold rounded-lg hover:bg-orange-500/30 transition-colors"
                     >
                         Plan Now
                     </button>
@@ -361,8 +361,8 @@ export default function HomePage() {
                     <div className="flex items-center gap-3">
                         <span className="text-[var(--color-primary)] text-xl">✨</span>
                         <div>
-                            <h4 className="text-[var(--color-primary)] font-bold text-sm">{proactiveSuggestion.title}</h4>
-                            <p className="text-[var(--color-primary)]/70 text-xs">{proactiveSuggestion.message}</p>
+                            <h4 className="text-orange-800 dark:text-[var(--color-primary)] font-bold text-sm">{proactiveSuggestion.title}</h4>
+                            <p className="text-orange-800 dark:text-[var(--color-primary)]/70 text-xs">{proactiveSuggestion.message}</p>
                         </div>
                     </div>
                     <div className="shrink-0 flex items-center gap-2">
@@ -406,8 +406,8 @@ export default function HomePage() {
                             <span className="text-emerald-500 text-xl">📝</span>
                         </div>
                         <div>
-                            <h4 className="text-emerald-500 font-bold text-sm">Weekly Review Notes</h4>
-                            <p className="text-emerald-500/70 text-xs mt-1 max-md:mt-0 italic max-w-lg max-md:max-h-20 max-md:overflow-y-auto">
+                            <h4 className="text-emerald-800 dark:text-emerald-500 font-bold text-sm">Weekly Review Notes</h4>
+                            <p className="text-emerald-800 dark:text-emerald-500/70 text-xs mt-1 max-md:mt-0 italic max-w-lg max-md:max-h-20 max-md:overflow-y-auto">
                             &ldquo;{manualFeedback}&rdquo;
                             </p>
                         </div>

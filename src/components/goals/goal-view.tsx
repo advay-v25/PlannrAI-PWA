@@ -122,7 +122,7 @@ export function GoalView({ goal, onBack, onSave, onStrategy }: GoalViewProps) {
                         <Target className="w-6 h-6 max-md:w-4 max-md:h-4 text-indigo-400" />
                     </div>
                     <span className="text-[10px] uppercase font-bold text-[var(--text-tertiary)] tracking-wider">Focus Phase</span>
-                    <span className="text-sm font-bold mt-2 max-md:mt-0 max-md:leading-6 text-white/90 max-md:text-[var(--text-primary)]">{currentPhase}</span>
+                    <span className="text-sm font-bold mt-2 max-md:mt-0 max-md:leading-6 text-[var(--text-primary)] md:dark:text-white/90">{currentPhase}</span>
                 </GlassCard>
 
                 {/* Energy Alignment */}
@@ -131,7 +131,7 @@ export function GoalView({ goal, onBack, onSave, onStrategy }: GoalViewProps) {
                         <Zap className="w-6 h-6 max-md:w-4 max-md:h-4 text-orange-400" />
                     </div>
                     <span className="text-[10px] uppercase font-bold text-[var(--text-tertiary)] tracking-wider">Energy Demand</span>
-                    <span className="text-sm font-bold mt-2 max-md:mt-0 max-md:leading-6 text-white/90 max-md:text-[var(--text-primary)] capitalize">{energyDemand}</span>
+                    <span className="text-sm font-bold mt-2 max-md:mt-0 max-md:leading-6 text-[var(--text-primary)] md:dark:text-white/90 capitalize">{energyDemand}</span>
                 </GlassCard>
             </div>
 
@@ -176,7 +176,7 @@ export function GoalView({ goal, onBack, onSave, onStrategy }: GoalViewProps) {
                     <div className="space-y-2">
                         <div className="flex items-center gap-2">
                             <Sparkles className="w-5 h-5 text-purple-400" />
-                            <h2 className="text-lg font-bold text-purple-100 max-md:text-purple-900 max-md:dark:text-purple-100">AI Expert Strategy</h2>
+                            <h2 className="text-lg font-bold text-purple-900 dark:text-purple-100">AI Expert Strategy</h2>
                         </div>
                         <p className="text-sm text-[var(--text-tertiary)] max-w-xl">
                             {goal.ai_strategy ? "We've mapped a path based on your energy patterns." : "Unlock the intelligence engine to generate a specialized path for this cycle."}

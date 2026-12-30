@@ -475,7 +475,7 @@ function DataPrivacySection({
                     <button
                         onClick={handleExport}
                         disabled={isExporting}
-                        className="px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-500/15 text-blue-400
+                        className="px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-500/15 text-blue-800 dark:text-blue-400
                             hover:bg-blue-500/25 disabled:opacity-50 transition-all flex items-center gap-1.5"
                     >
                         <BusyLabel isBusy={isExporting} busy="Starting…"><Download className="w-3 h-3" /> Download</BusyLabel>
