@@ -141,7 +141,7 @@ export const TALKS: Talk[] = [
     ], ends: [re(`^Football with Arjun ${SAT} 17:00-18:30`)] },
     { id: 'earlier', turns: [
         { say: 'hey' },
-        { say: 'what can you do', words: [/calendar|plan|move|add/i] },
+        { say: 'what can you do', words: [/calendar|plan|move|add|schedul/i] },
         { say: 'can reading be a bit earlier today', does: [re(`^moved Reading .* > ${THU} 1[6-9]`)], orAsks: true },
         { say: 'nah leave it where it was', does: [re(`^moved Reading .* > ${THU} 20:00-21:00`)] },
         { say: 'so when is reading', words: [/20:00/] },

@@ -185,6 +185,7 @@ export function readTakeBack(message: string): TakeBack | null {
     if (/^undo\b/i.test(text) && text.split(/\s+/).length <= 7) return 'undo';
     if (/^(?:revert|reverse)(?: (?:it|that|this|(?:the|that|my) (?:last )?change))?$/i.test(text)) return 'undo';
     if (/^(?:go back|(?:put|move|change) (?:it|that|them) back|take (?:it|that) back)$/i.test(text)) return 'undo';
+    if (/^(?:(?:no|nah|nope|actually)[,\s]+)*(?:leave|keep|put) (?:it|that|them) (?:back )?(?:where|how|as|like|the way) (?:it|they) (?:was|were)(?: before)?$/i.test(text)) return 'cancel';
     if (/^(?:cancel (?:that|it|that change)|(?:have |'ve )?changed my mind)$/i.test(text)) return 'cancel';
     return null;
 }

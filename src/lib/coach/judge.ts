@@ -294,6 +294,9 @@ function asSaid(raw: any, said: string, alone: boolean, env: CoachEnv, ctx: Coac
     let { date, start } = now;
     let minutes = lengthOf(now.start, now.end);
     if (block && !ABOUT_LENGTH.test(said)) minutes = lengthOf(block.start_time, block.end_time);
+    // "a bit earlier" is half an hour, or the nearest that is free
+    const bit = block && date === block.date && !/\d/.test(said) && newest.match(/\b(?:a (?:little )?bit|a little|slightly)\b.*\b(earlier|sooner|later)\b/i)?.[1].toLowerCase();
+    if (bit) start = toHHMM(Math.max(0, minutesOf(block!.start_time) + (bit === 'later' ? 30 : -30)));
     if (alone) {
         const days = [...new Set(daysNamed(newest, env.today))];
         if (days.length === 1 && days[0] !== block?.date && days[0] >= env.today) [date] = days;

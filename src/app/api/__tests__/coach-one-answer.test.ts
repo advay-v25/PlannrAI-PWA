@@ -140,7 +140,7 @@ describe('what the user wrote counts for more than what the model made of it', (
         ['a block keeps its length', move('gym', TODAY, '18:15', '18:45'), 'gym feels nicer around 18:15', `${TODAY} 18:15-19:15`],
         ['the day that was named', move('gym', '2026-12-27', '17:00', '18:00'), 'gym is on friday now', `${TOMORROW} 17:00-18:00`],
         ['the time that was named', move('gym', TODAY, '15:30', '16:30'), 'gym should go to 6 instead', `${TODAY} 18:00-19:00`],
-        ['a bit earlier is left to her', move('gym', TODAY, '16:00', '17:00'), 'can gym be a bit earlier', `${TODAY} 16:00-17:00`],
+        ['a bit earlier is half an hour', move('gym', TODAY, '14:00', '15:00'), 'can gym be a bit earlier', `${TODAY} 16:30-17:30`],
     ])('%s', async (_, op, line, place) => {
         const db = setup();
         ai(db, { ops: [op] });
@@ -237,6 +237,14 @@ describe('what the user wrote counts for more than what the model made of it', (
         await send(db, 'i need to study chemistry');
         await send(db, 'today, after gym');
         expect(at(db, 'Chemistry')).toEqual([`${TODAY} 18:00-19:00`]);
+    });
+
+    it('"nah leave it where it was" puts it back', async () => {
+        const db = setup();
+        await send(db, 'move gym to 18:00');
+        expect(at(db, 'Gym')).toEqual([`${TODAY} 18:00-19:00`]);
+        expect(text(await send(db, 'nah leave it where it was'))).toMatch(/^Undone/);
+        expect(at(db, 'Gym')).toEqual([`${TODAY} 17:00-18:00`]);
     });
 
     it('what they did is ticked off, and what they no longer need is taken off', async () => {

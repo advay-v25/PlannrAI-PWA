@@ -143,7 +143,7 @@ async function justChanged(env: CoachEnv): Promise<{ changes?: ChangeRecord[] } 
 /** What "undo the gym one" names, without the words that are only about undoing. */
 const UNDO_WORDS = new Set(`undo please pls can could you the that this it my last latest previous recent change changes one thing just now again
     move moving moved add adding added cancel cancelling removal removing removed delete deleting swap for me ok okay no and
-    yes yeah yep yup sure please revert reverse go back put take actually wait sorry oh so then hey donna want to i`.split(/\s+/));
+    yes yeah yep yup sure please revert reverse go back put take actually wait sorry oh so then nah nope actually leave keep where how as like way was were before hey donna want to i`.split(/\s+/));
 
 async function undoLatest(env: CoachEnv, message: string): Promise<Outcome> {
     const changes = await undoableChanges(env.supabase, env.userId, env.conversation.id);
