@@ -6,10 +6,12 @@ import { ApiDiagnostics } from "@/components/debug/api-diagnostics";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { ThemeProvider } from "@/components/theme-provider";
 import { LogoLayer } from "@/components/brand/logo-layer";
+import { SITE_URL, TAGLINE } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: "PlannrAI - Build when you want, adapt when you need",
-  description: "Build when you want, adapt when you need",
+  metadataBase: new URL(SITE_URL),
+  title: `PlannrAI - ${TAGLINE}`,
+  description: TAGLINE,
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
@@ -18,9 +20,11 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: "PlannrAI",
-    description: "Build when you want, adapt when you need",
+    description: TAGLINE,
     type: "website",
   },
+  // The picture is opengraph-image.png in this folder
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = {

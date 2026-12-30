@@ -3,6 +3,7 @@ import { Sparkles, Compass, ArrowRight, Shield, Heart, Brain, Target, Calendar, 
 import { SciFiEarthBackground } from '@/components/ui/SciFiEarthBackground';
 import { OrbitalScheduleEngine } from '@/components/ui/orbital-schedule-engine';
 import { GetStarted } from '@/components/brand/get-started';
+import { TAGLINE } from '@/lib/site';
 
 /**
  * From the home screen this page is not for someone who is signed in. An installed app keeps the start it
@@ -64,7 +65,7 @@ export default function LandingPage() {
             </h1>
 
             <p data-part className="text-lg sm:text-xl md:text-2xl text-white/80 font-medium mb-3 max-md:text-balance max-w-3xl mx-auto tracking-tight">
-              Build how you want to, adapt when you need to.
+              {TAGLINE}
             </p>
 
             <p data-part className="text-sm md:text-base text-[var(--text-secondary)] max-w-2xl mx-auto leading-relaxed tracking-wide font-light hidden sm:block">
