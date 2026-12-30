@@ -35,8 +35,8 @@ export const PreferencesUpdateSchema = z.object({
     pillar_spacing_preference: z.enum(['alternate', 'cluster_ok']).optional(),
     max_daily_load_min: z.number().min(0).max(1440).optional(),
     coach_name: z.string().optional(),
-    chat_theme: z.unknown(), // checked by cleanChatTheme
-    calendar_theme: z.unknown(), // checked by cleanCalendarTheme
+    chat_theme: z.unknown().optional(), // checked by cleanChatTheme
+    calendar_theme: z.unknown().optional(), // checked by cleanCalendarTheme
     proactive_level: z.enum(['off', 'low', 'standard']).optional(),
     ask_before_changes: z.boolean().optional(),
     max_ai_options: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
