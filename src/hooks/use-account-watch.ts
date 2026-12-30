@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { forgetAhead } from '@/lib/ahead';
 import { clearPageCopies } from '@/lib/page-copies';
+import { mayHavePush, unsubscribeHere, within } from '@/lib/push-device';
 import { clearStoredPages } from '@/lib/stored-pages';
 import { createClient } from '@/lib/supabase/client';
 
@@ -29,7 +30,10 @@ export function leaveFor(path: '/app' | '/login') {
     forgetAhead();
     clearStoredPages();
     // Not reload(): the address may hold a ?prompt= that would then run for the other person
-    window.location.replace(path);
+    const go = () => window.location.replace(path);
+    // Nobody is signed in here any more, so nobody's blocks are announced here either
+    if (path === '/login' && mayHavePush()) void within(1500, unsubscribeHere()).finally(go);
+    else go();
 }
 
 function look(event: string | null, now: string | null) {

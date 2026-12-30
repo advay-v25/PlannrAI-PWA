@@ -1,4 +1,5 @@
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
+import { isPushService } from '@/lib/push-hosts';
 import { z } from 'zod';
 
 /**
@@ -13,7 +14,8 @@ import { z } from 'zod';
  */
 
 const SubscribeSchema = z.object({
-    endpoint: z.string().url().max(2000),
+    // The server sends requests to this address later
+    endpoint: z.string().url().max(2000).refine(isPushService),
     keys: z.object({
         p256dh: z.string().min(1).max(512),
         auth: z.string().min(1).max(512),
@@ -35,8 +37,8 @@ export const POST = secureApiRoute(
         const { endpoint, keys } = parsed.data;
 
         // Upsert on endpoint: re-subscribing the same device must not create a
-        // duplicate, and an endpoint that moved to another account (shared
-        // device) has to follow the account that owns it now.
+        // duplicate. One that belongs to another account (shared device) is
+        // refused by the database: the device then makes a new address.
         const { error } = await supabase
             .from('push_subscriptions')
             .upsert(
@@ -51,7 +53,10 @@ export const POST = secureApiRoute(
             );
 
         if (error) {
-            return apiError(error.message, 500);
+            // Row security: the address belongs to somebody else, who used this device before
+            if (error.code === '42501') return apiError('This device still belongs to another account', 409, 'OTHER_ACCOUNT');
+            console.error('[Push] could not save the subscription:', error.message);
+            return apiError("Couldn't turn on notifications. Try again.", 500);
         }
 
         return apiSuccess({ subscribed: true });
@@ -75,7 +80,8 @@ export const DELETE = secureApiRoute(
             .eq('endpoint', parsed.data.endpoint);
 
         if (error) {
-            return apiError(error.message, 500);
+            console.error('[Push] could not remove the subscription:', error.message);
+            return apiError("Couldn't turn off notifications. Try again.", 500);
         }
 
         return apiSuccess({ unsubscribed: true });

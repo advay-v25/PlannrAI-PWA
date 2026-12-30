@@ -7,6 +7,8 @@ import { User, AlertTriangle, Clock, Brain, Save, Calendar } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client';
 import { asking, freshAhead, keepAhead } from '@/lib/ahead';
 import { apiClient } from '@/lib/api-client';
+import { removePushSubscription } from '@/hooks/use-notifications';
+import { within } from '@/lib/push-device';
 import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
 import { useCommitments } from './_components/commitments-manager';
@@ -162,6 +164,8 @@ export default function SettingsPage() {
     const handleSignOut = async () => {
         setIsSigningOut(true);
         try {
+            // Needs the session, so before it ends. Signing out never waits long for it, and also works without it.
+            await within(2000, removePushSubscription(1200).catch(() => {}));
             await apiClient.post('/api/auth/logout', {});
             await supabase.auth.signOut();
             useUserStore.getState().setProfile(null);
