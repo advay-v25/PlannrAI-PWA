@@ -188,6 +188,8 @@ function CalendarPageInner() {
     const [showAddModal, setShowAddModal] = useState(false);
     const [addModalDefaults, setAddModalDefaults] = useState<{ date?: string; hour?: number }>({});
     const [showMiniCalendar, setShowMiniCalendar] = useState(false);
+    /** Until it has gone: the bar it opens from lies over the grid, or it would be behind the blocks. */
+    const [isMonthOnTop, setIsMonthOnTop] = useState(false);
     const [showPlanWeekModal, setShowPlanWeekModal] = useState(false);
     const [showOptimizerModal, setShowOptimizerModal] = useState(false);
 
@@ -446,7 +448,7 @@ function CalendarPageInner() {
                     />
                 </>
             ) : (
-            <div className="shrink-0 px-6 py-3 border-b border-[var(--glass-border)] bg-[var(--glass-bg)] themed:bg-[var(--color-bg-primary)] backdrop-blur-xl">
+            <div className={cn("shrink-0 px-6 py-3 border-b border-[var(--glass-border)] bg-[var(--glass-bg)] themed:bg-[var(--color-bg-primary)] backdrop-blur-xl", isMonthOnTop && "relative z-[41]")}>
                 <div className="flex flex-wrap items-center justify-between gap-y-2">
                     {/* Left: Nav + Date */}
                     <div className="flex items-center gap-3">
@@ -466,12 +468,12 @@ function CalendarPageInner() {
                         </div>
                         <div className="relative">
                             <button 
-                                onClick={() => setShowMiniCalendar(!showMiniCalendar)} 
+                                onClick={() => { setShowMiniCalendar(!showMiniCalendar); setIsMonthOnTop(true); }} 
                                 className="text-sm font-semibold text-[var(--text-secondary)] tracking-tight hover:text-[var(--text-primary)] transition-colors cursor-pointer select-none"
                             >
                                 {dateTitle}
                             </button>
-                            <AnimatePresence>
+                            <AnimatePresence onExitComplete={() => setIsMonthOnTop(false)}>
                                 {showMiniCalendar && (
                                     <>
                                         <div className="fixed inset-0 z-40" onClick={() => setShowMiniCalendar(false)} />
