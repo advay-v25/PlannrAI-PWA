@@ -3,6 +3,7 @@
  * living side by side.
  */
 import { fakeSupabase } from '@/test-utils/fake-supabase';
+import { coachAnswer, type Says } from '@/test-utils/coach-ai';
 
 jest.mock('@/lib/security/api-protection', () => ({
     secureApiRoute: (handler: any) => handler,
@@ -43,10 +44,7 @@ const gym = (supabase: any) => supabase.tables.schedule_blocks.find((b: any) => 
 const at = (b: any) => `${b.date} ${b.start_time.slice(0, 5)}`;
 
 /** The model's reply to anything that is not a plain move. */
-const modelSays = (dialogue: any) => callAI.mockImplementation(async ({ systemPrompt }: any) => (
-    /intent classifier/.test(systemPrompt)
-        ? { success: true, data: { primary_intent: 'general_chat', confidence: 1, entities: {}, requires_clarification: false } }
-        : { success: true, data: { response: dialogue } }));
+const modelSays = (dialogue: any) => callAI.mockImplementation(async (request: any) => coachAnswer(request, { kind: 'chat', say: dialogue }));
 
 beforeEach(() => {
     jest.useFakeTimers({ now: new Date(NOON), doNotFake: ['nextTick', 'setImmediate', 'setTimeout'] });
@@ -139,10 +137,9 @@ describe('9b: the server decides which chat is today\'s', () => {
 describe('Stop and Try again', () => {
     it('Stop takes back the message; nothing is saved or changed after it', async () => {
         const supabase = setup();
-        callAI.mockImplementation(async ({ systemPrompt }: any) => {
-            if (/intent classifier/.test(systemPrompt)) return { success: true, data: { primary_intent: 'general_chat', entities: {} } };
+        callAI.mockImplementation(async (request: any) => {
             await (takeBack as any)({ supabase, user, request: { nextUrl: new URL(`http://x/?id=${uuid(1)}`) } });
-            return { success: true, data: { response: 'Too late.' } };
+            return coachAnswer(request, { kind: 'chat', say: 'Too late.' });
         });
         expect(await say(supabase, 'hello there', { message_id: uuid(1) })).toMatchObject({ success: false, stopped: true });
         expect(supabase.tables.coach_messages).toEqual([]);
@@ -242,15 +239,17 @@ describe('9d: several requests in one chat', () => {
         expect(at(gym(supabase))).toBe(`${TODAY} 14:00`);
     });
 
-    it('sends the model the last 10 messages and today\'s changes', async () => {
+    it('sends the model the last 8 messages, once and as turns, today\'s changes, and the new message last and alone', async () => {
         const supabase = setup();
         const { message_id, response } = await say(supabase, 'reschedule my gym');
         await pick(supabase, message_id, response.proposed_options[0].id);
         modelSays('Ok.');
         for (let i = 0; i < 6; i++) await say(supabase, `good evening ${i}`);
-        const { prompt } = callAI.mock.calls.at(-1)[0];
-        expect(prompt.match(/^(Recent Conversation:\n)?(User|Donna): /gm)).toHaveLength(11); // 10 and the message itself
-        expect(prompt).toContain(`- Gym: moved from ${TODAY} 14:00, now ${at(gym(supabase))}`);
+        const { prompt, messages, systemPrompt } = callAI.mock.calls.at(-1)[0];
+        expect(prompt).toBe('good evening 5');
+        expect(messages.map((m: any) => m.content)).toEqual([1, 2, 3, 4].flatMap(i => [`good evening ${i}`, 'Ok.']));
+        expect(systemPrompt).not.toContain('good evening');
+        expect(systemPrompt).toContain(`\nGym: moved from ${TODAY} 14:00, now ${at(gym(supabase))}`);
     });
 });
 

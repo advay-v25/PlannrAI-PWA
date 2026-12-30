@@ -6,7 +6,6 @@ import { toWords } from './block-resolver';
 import { endsInTheNight } from './busy-window';
 import type { CoachContext } from './context-builder';
 import { loadCalendarDays, nearestFree, whatIsAt } from './free-time';
-import { CoachIntent } from './intent-classifier';
 import { decideNextStep, type Question } from './next-step';
 import { targetsOf } from './offers';
 import type { CoachRequest } from './pending';
@@ -14,7 +13,9 @@ import { act, advance, say, type CoachEnv, type Outcome } from './requests';
 import { alike, asksForNew, mayMeanNew, names } from './second-one';
 import { hhmm, listNames, minutesOf, timeAndDay } from './wording';
 import { toHHMM } from '@/lib/calendar/travel';
-import type { CoachResponse, ProposedOption } from '@/types/coach-v4';
+import type { ProposedOption } from '@/types/coach-v4';
+import type { Reading } from './ask-ai';
+import { blocksIn } from './facts';
 
 /**
  * The model is told when to ask and when to act. This holds it to that: what it
@@ -54,8 +55,8 @@ const ASKS = {
 export interface Weighed { unasked: boolean; destructive: boolean }
 
 /** What the user asked for, against what these operations would do. Pure, so it can be tested directly. */
-export function weigh(ops: any[], said: string, ctx: Pick<CoachContext, 'schedule' | 'goals' | 'commitments'> & { current?: { date: string; calendar_date?: string; time?: string } }): Weighed {
-    const words = toWords(said);
+export function weigh(ops: any[], said: string, ctx: Pick<CoachContext, 'schedule' | 'goals' | 'commitments'> & { current?: { date: string; calendar_date?: string; time?: string } }, /** The messages before, when this one points back at them */ about = ''): Weighed {
+    const words = toWords(`${said}\n${about}`);
     const mentions = (title?: string | null) => {
         const all = toWords(title || '').filter(w => w.length > 2);
         const telling = all.filter(w => !COMMON.has(w));
@@ -63,8 +64,7 @@ export function weigh(ops: any[], said: string, ctx: Pick<CoachContext, 'schedul
         return telling.length > 0 ? telling.some(w => words.includes(w)) : all.length > 0 && all.every(w => words.includes(w));
     };
     const clock = ctx.current?.time ? { calendarDate: ctx.current.calendar_date ?? ctx.current.date, time: ctx.current.time } : null;
-    const blocks = new Map([...(ctx.schedule.this_week || []), ...(ctx.schedule.tomorrow || []), ...(ctx.schedule.today || [])]
-        .map((b: any) => [b.id, b]));
+    const blocks = new Map(blocksIn(ctx).map(b => [b.id, b]));
     const goalTitle = (id: string) => (ctx.goals || []).find(g => g.id === id)?.title;
 
     const part = isAboutPart(said);
@@ -136,7 +136,7 @@ export function weigh(ops: any[], said: string, ctx: Pick<CoachContext, 'schedul
 
 /** "I'd move Gym to 17:00 today and take Reading off your calendar. Should I?" */
 export function describePlan(ops: any[], ctx: Pick<CoachContext, 'schedule' | 'goals'>, today: string, pushed: string[] = []): string {
-    const blocks = new Map([...(ctx.schedule.this_week || []), ...(ctx.schedule.today || [])].map((b: any) => [b.id, b]));
+    const blocks = new Map(blocksIn(ctx).map(b => [b.id, b]));
     const parts = ops.flatMap(op => {
         const block = blocks.get(blockOf(op)!);
         const title = block?.title || block?.context || op.title || op.data?.title || op.payload?.title || 'a block';
@@ -146,7 +146,7 @@ export function describePlan(ops: any[], ctx: Pick<CoachContext, 'schedule' | 'g
             case 'delete_block': return [`take ${title} off your calendar`];
             case 'update_block':
                 if ((op.changes || op.fields)?.status === 'done') return [`mark ${title} as done`];
-                return [to.start && to.end ? `change ${title} to ${hhmm(to.start)} to ${hhmm(to.end)}` : `change ${title}`];
+                return [to.start && to.end ? `have ${title} run from ${hhmm(to.start)} to ${hhmm(to.end)}` : `change ${title}`];
             case 'create_block': return [`add ${title}`];
             case 'replan_day': return ['redo the rest of today'];
             case 'replan_week': return ['redo your week'];
@@ -170,26 +170,33 @@ export function describePlan(ops: any[], ctx: Pick<CoachContext, 'schedule' | 'g
     return `I'd ${listNames(parts.length ? parts : ['change a few things'])}.${cost} Should I?`;
 }
 
-const CHAT = new Set<string>([
-    CoachIntent.GENERAL_CHAT, CoachIntent.OUT_OF_SCOPE, CoachIntent.WHAT_NEXT, CoachIntent.EXPLAIN_SCHEDULE,
-    CoachIntent.PROGRESS_CHECK, CoachIntent.GOAL_PROGRESS,
-]);
-export const isChat = (intent: string) => CHAT.has(intent);
-
 const CLAIMS_DONE = /^(?:done|moved|added|cancel+ed|deleted|removed|rescheduled|scheduled)\b|\bI(?:'ve|’ve| have| just)? (?:moved|added|cancel+ed|deleted|removed|rescheduled|scheduled|marked)\b/i;
 
+const NOT_FOUND = "I couldn't find the rest of what you meant on your calendar, so I left that.";
+
+/** What talk can leave behind: something to remember. Anything else in it was not asked for. */
+const fitsTalk = (op: any) => typeOf(op) === 'update_memory';
+
 /** Null when the model asked something it may no longer ask: call it again with no questions left. */
-export async function judge(
-    env: CoachEnv, response: CoachResponse, message: string, intent: string, asked: Question[], said: string
-): Promise<Outcome | null> {
+export async function judge(env: CoachEnv, reading: Reading, asked: Question[], said: string, about = ''): Promise<Outcome | null> {
     const ctx = await env.context();
-    const plain = (response.dialogue_response || '').trim();
-    const ops = asNew(response.execution_mode === 'AUTO_EXECUTE' ? response.executed_ledger?.ops || [] : [], said, ctx);
-    const options = (response.proposed_options || []).filter(o => o.ledger?.ops?.length).slice(0, 3)
+    const { kind } = reading;
+    const plain = reading.say;
+    const talk = kind === 'chat' || kind === 'question';
+    const meant = kind === 'unclear' ? [] : talk ? reading.ops.filter(fitsTalk) : reading.ops;
+    const ops = asNew(meant, said, ctx);
+    const options = (kind === 'change' ? reading.options : []).slice(0, 3)
         .map(o => ({ ...o, ledger: { ...o.ledger, ops: asNew(o.ledger.ops, said, ctx) } }));
 
-    if (ops.length > 0) return weighAndAct(env, ops, plain, asked, said, ctx);
-    if (options.length === 1) return weighAndAct(env, options[0].ledger.ops, plain, asked, said, ctx, options[0]);
+    if (talk && ops.length > 0) {
+        const outcome = await act(env, ops, plain);
+        return outcome.mode === 'executed' && plain ? { ...outcome, content: plain } : outcome;
+    }
+    if (ops.length > 0) {
+        const outcome = await weighAndAct(env, ops, plain, asked, said, about, ctx);
+        return reading.dropped > 0 && outcome.mode === 'executed' ? { ...outcome, content: `${outcome.content} ${NOT_FOUND}` } : outcome;
+    }
+    if (options.length === 1) return weighAndAct(env, options[0].ledger.ops, plain, asked, said, about, ctx, options[0]);
 
     if (options.length > 1) {
         const usable = await onlyFree(env, options);
@@ -204,28 +211,31 @@ export async function judge(
         if (next.step === 'ask') {
             return {
                 content: plain || 'Which works?', mode: 'propose', options: usable.map((o, i) => tidy(o, i, ctx, said)),
-                pending: { request: null, asked: [...asked, 'open'], intent },
+                pending: { request: null, asked: [...asked, 'open'] },
             };
         }
-        const safe = usable.find(o => !weigh(o.ledger.ops, said, ctx).unasked);
+        const safe = usable.find(o => !weigh(o.ledger.ops, said, ctx, about).unasked);
         return safe ? act(env, safe.ledger.ops, plain) : say("I'd have to change something you didn't mention, so I've left it.");
     }
 
-    if (plain.endsWith('?') && !isChat(intent)) {
+    // It knew what to do, but to something that does not exist
+    if (kind === 'change' && reading.dropped > 0 && !plain.endsWith('?')) {
+        return say("I can't find that on your calendar or your list, so I haven't changed anything. What is it called?", 'ask');
+    }
+    if (!plain) return say("I didn't get that. Can you say it another way?", 'ask');
+    if (plain.endsWith('?') && !talk) {
         const next = decideNextStep({
             target: 'clear', destination: 'given', slot: 'not_needed', unasked: false, destructive: false, modelAsks: true,
         }, asked);
         if (next.step !== 'ask') return null;
-        return { content: plain, mode: 'ask', pending: { request: null, asked: [...asked, 'open'], intent } };
+        return { content: plain, mode: 'ask', pending: { request: null, asked: [...asked, 'open'] } };
     }
-    if (!isChat(intent) && CLAIMS_DONE.test(plain)) {
+    if (kind !== 'question' && CLAIMS_DONE.test(plain)) {
         console.warn('[Coach] The model claimed a change it did not make');
         return say("I haven't changed anything yet. Tell me what to move and when, and I'll do it.");
     }
     return say(plain, plain.endsWith('?') ? 'ask' : 'acknowledge');
 }
-
-const blocksIn = (ctx: Pick<CoachContext, 'schedule'>) => [...(ctx.schedule.this_week || []), ...(ctx.schedule.tomorrow || []), ...(ctx.schedule.today || [])] as any[];
 
 /** "Add" and "another" never move what is there, also when the model thinks so. */
 function asNew(ops: any[], said: string, ctx: CoachContext): any[] {
@@ -242,9 +252,9 @@ function asNew(ops: any[], said: string, ctx: CoachContext): any[] {
 }
 
 async function weighAndAct(
-    env: CoachEnv, ops: any[], plain: string, asked: Question[], said: string, ctx: CoachContext, option?: ProposedOption
+    env: CoachEnv, ops: any[], plain: string, asked: Question[], said: string, about: string, ctx: CoachContext, option?: ProposedOption
 ): Promise<Outcome> {
-    const { unasked: beyond, destructive } = weigh(ops, said, ctx);
+    const { unasked: beyond, destructive } = weigh(ops, said, ctx, about);
     const request = ops.length === 1 ? asRequest(ops[0], said) : null;
     // One move or addition finds a free place by itself. Anything else would push what is in the way.
     const pushed = beyond || request ? [] : await inTheWay(env, ops, ctx);
@@ -275,7 +285,7 @@ async function weighAndAct(
 /** Did the user say where it should go? The day or time the block has now is not an answer to that. */
 function saysWhen(op: any, said: string, env: CoachEnv, ctx: CoachContext): boolean {
     if (parseDestination(said, env)) return true;
-    const block = [...(ctx.schedule.this_week || []), ...(ctx.schedule.today || [])].find((b: any) => b.id === blockOf(op)) as any;
+    const block = blocksIn(ctx).find(b => b.id === blockOf(op));
     const to = newTimes(op);
     // Only its length changes
     if (block && (to.date || block.date) === block.date && hhmm(to.start) === hhmm(block.start_time)) return true;
@@ -290,7 +300,7 @@ function saysWhen(op: any, said: string, env: CoachEnv, ctx: CoachContext): bool
 
 /** The titles of blocks these operations would land on, which are not part of them. */
 async function inTheWay(env: CoachEnv, ops: any[], ctx: CoachContext): Promise<string[]> {
-    const blocks = new Map([...(ctx.schedule.this_week || []), ...(ctx.schedule.today || [])].map((b: any) => [b.id, b]));
+    const blocks = new Map(blocksIn(ctx).map(b => [b.id, b]));
     const own = ops.map(blockOf).filter(Boolean) as string[];
     const targets = ops.flatMap(op => {
         const type = typeOf(op);
@@ -369,7 +379,7 @@ async function onlyFree(env: CoachEnv, options: ProposedOption[]): Promise<Propo
 
 /** The row says when, or what; the second line says what it costs. */
 function tidy(option: ProposedOption, i: number, ctx: CoachContext, said: string): ProposedOption {
-    const blocks = [...(ctx.schedule.this_week || []), ...(ctx.schedule.today || [])] as any[];
+    const blocks = blocksIn(ctx);
     const removed = (option.ledger.ops as any[]).filter(op => typeOf(op) === 'delete_block')
         .map(op => blocks.find(b => b.id === blockOf(op))?.title || op.title).filter(Boolean);
     const { unasked } = weigh(option.ledger.ops, said, ctx);

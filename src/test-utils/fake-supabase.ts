@@ -50,6 +50,9 @@ export function fakeSupabase(tables: Record<string, Row[]>, columns: Record<stri
             if (extra) return { data: null, error: { message: `Could not find the '${extra}' column of '${table}'` }, count: null };
             const broken = written.map(r => violation(table, r, tables)).find(Boolean);
             if (broken) return { data: null, error: { message: broken }, count: null };
+            if (action === 'insert' && !upsertKeys && [payload].flat().some((r: Row) => r.id && rows.some(row => row.id === r.id))) {
+                return { data: null, error: { message: `duplicate key value violates unique constraint "${table}_pkey"` }, count: null };
+            }
             if (action === 'insert') {
                 result = [payload].flat().map((r: Row) => {
                     const existing = upsertKeys && rows.find(row => upsertKeys!.every(k => row[k] === r[k]));

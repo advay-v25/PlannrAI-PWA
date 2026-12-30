@@ -1,5 +1,6 @@
 /** Prompt 57 §8: do it when it is clear, ask once when it is not, remember what was asked. */
 import { fakeSupabase } from '@/test-utils/fake-supabase';
+import { coachAnswer, type Says } from '@/test-utils/coach-ai';
 
 jest.mock('@/lib/security/api-protection', () => ({
     secureApiRoute: (handler: any) => handler,
@@ -46,11 +47,9 @@ const questions = (db: any) => db.tables.coach_messages.filter((m: any) => ['ask
 const text = (res: any) => res.response.dialogue_response;
 const pending = (db: any) => db.tables.coach_conversations[0].metadata.pending;
 
-/** The model's reply to the schedule prompt, and its reading of the message. */
-const model = (intent: string, ...replies: any[]) => callAI.mockImplementation(async ({ systemPrompt }: any) => (
-    /intent classifier/.test(systemPrompt)
-        ? { success: true, data: { primary_intent: intent, confidence: 1, entities: {}, requires_clarification: false } }
-        : { success: true, data: replies.length > 1 ? replies.shift() : replies[0] }));
+/** What the model answers, one after the other; the last one stays. */
+const model = (db: any, ...replies: Says[]) => callAI.mockImplementation(async (request: any) =>
+    coachAnswer(request, replies.length > 1 ? replies.shift()! : replies[0], db));
 
 beforeEach(() => {
     jest.useFakeTimers({ now: new Date(NOON), doNotFake: ['nextTick', 'setImmediate', 'setTimeout'] });
@@ -148,7 +147,7 @@ describe('8b: the question is remembered', () => {
         expect([where(db, 'Gym'), where(db, 'Reading')]).toEqual([`${TODAY} 14:00`, `${TODAY} 17:00`]);
         expect(pending(db)).toBeNull();
 
-        model('general_chat', { response: 'Nice one.' });
+        model(db, { kind: 'chat', say: 'Nice one.' });
         await talk(db, 'move gym', 'my sister got the job at 7 today');
         expect(where(db, 'Gym')).toBe(`${TODAY} 14:00`);
         expect(pending(db)).toBeNull();
@@ -216,17 +215,17 @@ describe('8c, 8d: act or ask', () => {
 
 describe('the model is held to the same rules', () => {
     const move = (id: string, start: string, end: string) => ({ type: 'move_block', block_id: id, new_date: TODAY, new_start: start, new_end: end });
-    const does = (...ops: any[]) => ({ dialogue_response: 'Done.', execution_mode: 'AUTO_EXECUTE', executed_ledger: { ops } });
+    const does = (...ops: any[]) => ({ ops });
 
     it('acts when it was asked for exactly that', async () => {
         const db = setup();
-        model('move_block', does(move('Gym', '17:00', '18:00')));
+        model(db, does(move('Gym', '17:00', '18:00')));
         expect(text(await talk(db, 'I think gym would be nicer around 5'))).toBe("Done. I moved Gym from 14:00 to 17:00 today.");
     });
 
     it('has to ask before touching something nobody mentioned', async () => {
         const db = setup();
-        model('reschedule_day', does({ type: 'delete_block', block_id: 'Reading' }));
+        model(db, does({ type: 'delete_block', block_id: 'Reading' }));
         const res = await talk(db, 'I need some room for a friend');
         expect(text(res)).toBe("I'd take Reading off your calendar. Should I?");
         expect(where(db, 'Reading')).toBeTruthy();
@@ -236,15 +235,15 @@ describe('the model is held to the same rules', () => {
 
     it('cannot put a block on top of another', async () => {
         const db = setup();
-        model('move_block', does(move('Gym', '20:00', '21:00')));
+        model(db, does(move('Gym', '20:00', '21:00')));
         expect(text(await talk(db, 'gym feels better around 8'))).toBe("Reading's at 20:00. Does 21:00 work?");
         expect(where(db, 'Reading')).toBe(`${TODAY} 20:00`);
     });
 
     it('asks twice at most, then acts or says what is missing', async () => {
         const db = setup();
-        const question = (q: string) => ({ dialogue_response: q, execution_mode: 'AUTO_EXECUTE', executed_ledger: null });
-        model('create_goal', question('How long each day?'), question('How many days?'), question('Mornings or evenings?'),
+        const question = (q: string) => ({ say: q });
+        model(db, question('How long each day?'), question('How many days?'), question('Mornings or evenings?'),
             does({ type: 'create_todo', data: { title: 'Start Spanish' } }));
         expect(text(await talk(db, 'I would like to learn Spanish', '30 minutes'))).toBe('How many days?');
         const res = await talk(db, 'five');
@@ -256,7 +255,7 @@ describe('the model is held to the same rules', () => {
 
     it('may not claim a change it did not make', async () => {
         const db = setup();
-        model('move_block', { dialogue_response: "Done. I've moved Gym to 18:00.", execution_mode: 'AUTO_EXECUTE', executed_ledger: null });
+        model(db, { say: "Done. I've moved Gym to 18:00." });
         expect(text(await talk(db, 'gym later would be nicer'))).toMatch(/haven't changed anything yet/);
     });
 });
@@ -280,11 +279,11 @@ describe('conversations', () => {
 
     it('"i\'m behind on assignments, sort it out": one question at most', async () => {
         const db = setup();
-        model('reschedule_day', {
-            dialogue_response: 'Which works?', execution_mode: 'PROPOSE_OPTIONS',
-            proposed_options: [
-                { id: 'a', title: 'Reading later', ledger: { ops: [{ type: 'move_block', block_id: 'Reading', new_date: TOMORROW, new_start: '20:00', new_end: '21:00' }] } },
-                { id: 'b', title: 'Assignments at 16:00', ledger: { ops: [{ type: 'create_block', data: { title: 'Assignments', date: TODAY, start_time: '16:00', end_time: '18:00' } }] } },
+        model(db, {
+            say: 'Which works?',
+            options: [
+                { title: 'Reading later', ops: [{ type: 'move_block', block_id: 'Reading', new_date: TOMORROW, new_start: '20:00', new_end: '21:00' }] },
+                { title: 'Assignments at 16:00', ops: [{ type: 'create_block', data: { title: 'Assignments', date: TODAY, start_time: '16:00', end_time: '18:00' } }] },
             ],
         });
         await talk(db, "i'm behind on assignments, sort it out", 'you pick');

@@ -1,5 +1,6 @@
 /** Prompt 93 §2: an AI that does not understand, and no AI at all, are two different things. */
 import { fakeSupabase } from '@/test-utils/fake-supabase';
+import { coachAnswer, type Says } from '@/test-utils/coach-ai';
 
 jest.mock('@/lib/security/api-protection', () => ({
     secureApiRoute: (handler: any) => handler,
@@ -31,12 +32,8 @@ const send = async (db: any, line: string, message_id?: string) => {
 const text = (res: any) => res.response.dialogue_response;
 const logged: string[] = [];
 
-/** `reads` is what comes of the message, `answers` what comes of everything after it. */
-const ai = (reads: any, answers: any = reads) => callAI.mockImplementation(async ({ systemPrompt }: any) => (/intent classifier/.test(systemPrompt) ? reads : answers));
-const as = (primary_intent: string) => ({ success: true, data: { primary_intent, confidence: 1, entities: {}, requires_clarification: false } });
-const DOWN = { success: false, error: 'groq API 429: {"error":{"message":"Rate limit reached for model llama"}}' };
-const ALL_DOWN = { success: false, error: 'All coach providers failed' };
-const NONSENSE = { success: false, error: 'groq returned invalid JSON' };
+const ai = (answer: Says | null) => callAI.mockImplementation(async (request: any) => (answer ? coachAnswer(request, answer) : { success: false, error: 'No AI answered' }));
+const OFF = null;
 
 beforeEach(() => {
     jest.useFakeTimers({ now: new Date('2026-12-30T06:30:00Z'), doNotFake: ['nextTick', 'setImmediate', 'setTimeout'] });
@@ -46,15 +43,9 @@ beforeEach(() => {
 });
 afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); });
 
-it.each([
-    ['nobody reads the message', DOWN, DOWN],
-    ['a timeout', { success: false, error: 'Timeout after 10000ms' }, ALL_DOWN],
-    ['it was read, and then nobody was there', as('add_block'), ALL_DOWN],
-    ['small talk', as('general_chat'), ALL_DOWN],
-    ['a question about progress', as('progress_check'), ALL_DOWN],
-])('no AI: %s', async (_, reads, answers) => {
+it('no AI: the honest sentence', async () => {
     const db = setup();
-    ai(reads, answers);
+    ai(OFF);
     const res = await send(db, ESSAY);
     expect(text(res)).toBe(NO_AI);
     expect(res.unreachable).toBe(true);
@@ -65,30 +56,29 @@ it.each([
     expect(db.tables.schedule_blocks).toHaveLength(1);
 });
 
-it('an AI that did not understand: the sentence stays', async () => {
-    for (const reads of [NONSENSE, { success: false, error: 'groq returned empty response' },
-        { success: true, data: { ...as('clarification_needed').data, requires_clarification: true, clarification_question: NOT_UNDERSTOOD } }]) {
-        ai(reads);
-        const res = await send(setup(), ESSAY);
-        expect(text(res)).toBe(NOT_UNDERSTOOD);
-        expect(res.unreachable).toBe(false);
-    }
+it('an AI that did not understand asks about what is unclear, with no buttons', async () => {
+    ai({ kind: 'unclear', say: 'Which essay do you mean?' });
+    const res = await send(setup(), ESSAY);
+    expect(text(res)).toBe('Which essay do you mean?');
+    expect(res.unreachable).toBe(false);
+    expect(res.response).toMatchObject({ proposed_options: null, contextual_options: [] });
 });
 
 it('an AI that answers', async () => {
-    ai(as('general_chat'), { success: true, data: { response: 'You can do that.' } });
+    ai({ kind: 'question', say: 'You can do that.' });
     const res = await send(setup(), 'do you think I can finish my essay');
     expect(text(res)).toBe('You can do that.');
     expect(res.unreachable).toBe(false);
+    expect(callAI).toHaveBeenCalledTimes(1);
 });
 
 it('what is known without an AI is still said', async () => {
-    ai(as('what_next'), ALL_DOWN);
-    expect(text(await send(setup(), 'so tell me about the thing that comes after this'))).toContain('Gym');
+    ai(OFF);
+    expect(text(await send(setup(), "what's next?"))).toBe('Gym at 17:00.');
 });
 
 it('the example in the sentence works without an AI', async () => {
-    ai(DOWN);
+    ai(OFF);
     const db = setup();
     await send(db, ESSAY);
     expect(text(await send(db, NO_AI.match(/example: (.+)\.$/)![1]))).toBe('Added Gym, 20:00 to 21:00 tomorrow.');
@@ -96,23 +86,23 @@ it('the example in the sentence works without an AI', async () => {
 
 it('sent again, it is read afresh, and the chat still knows after a reload', async () => {
     const db = setup();
-    ai(DOWN);
+    ai(OFF);
     await send(db, ESSAY);
     const load = async () => (await (history as any)({ supabase: db, user: { id: 'u1' }, request: new NextRequest('http://x/api/coach/history') })).messages;
     expect((await load()).map((m: any) => m.unreachable)).toEqual([false, true]);
     expect((await load())[1]).not.toHaveProperty('intent');
 
-    ai(as('general_chat'), { success: true, data: { response: 'Saturday morning is quiet.' } });
+    ai({ kind: 'question', say: 'Saturday morning is quiet.' });
     expect(text(await send(db, ESSAY))).toBe('Saturday morning is quiet.');
 });
 
 it("keeps the question open that was being answered", async () => {
     const db = setup();
-    ai(as('create_goal'), { success: true, data: { dialogue_response: 'How long each day?', execution_mode: 'AUTO_EXECUTE', executed_ledger: null } });
+    ai({ say: 'How long each day?' });
     await send(db, 'I would like to learn Spanish');
     const before = structuredClone(db.tables.coach_conversations[0].metadata.pending);
     expect(before).toBeTruthy();
-    ai(DOWN);
+    ai(OFF);
     expect(text(await send(db, 'thirty or so, whatever is normal'))).toBe(NO_AI);
     expect(db.tables.coach_conversations[0].metadata.pending).toEqual(before);
 });

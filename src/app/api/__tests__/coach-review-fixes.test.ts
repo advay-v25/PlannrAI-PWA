@@ -1,5 +1,6 @@
 /** What a second pair of eyes found in the coach after Prompts 56, 57 and 60. One group per finding. */
 import { fakeSupabase } from '@/test-utils/fake-supabase';
+import { coachAnswer, type Says } from '@/test-utils/coach-ai';
 
 jest.mock('@/lib/security/api-protection', () => ({
     secureApiRoute: (handler: any) => handler,
@@ -47,17 +48,15 @@ const at = (db: any, title: string) => {
 };
 
 /** The model answers with `reply`; `before` is what the calendar held when it was asked. */
-function model(db: any, reply: any = { dialogue_response: 'Hm.', execution_mode: 'AUTO_EXECUTE', executed_ledger: null }, intent = 'move_block') {
+function model(db: any, reply: Says = { kind: 'chat', say: 'Hm.' }) {
     const seen: any[] = [];
-    callAI.mockImplementation(async ({ systemPrompt }: any) => {
+    callAI.mockImplementation(async (request: any) => {
         seen.push(structuredClone([db.tables.schedule_blocks, db.tables.todos]));
-        return /intent classifier/.test(systemPrompt)
-            ? { success: true, data: { primary_intent: intent, confidence: 1, entities: {}, requires_clarification: false } }
-            : { success: true, data: reply };
+        return coachAnswer(request, reply, db);
     });
     return seen;
 }
-const does = (...ops: any[]) => ({ dialogue_response: 'Done.', execution_mode: 'AUTO_EXECUTE', executed_ledger: { ops } });
+const does = (...ops: any[]) => ({ ops });
 
 beforeEach(() => {
     jest.useFakeTimers({ now: new Date('2026-12-24T06:30:00Z'), doNotFake: ['nextTick', 'setImmediate', 'setTimeout'] }); // 12:00 in Kolkata
@@ -89,7 +88,7 @@ describe('1: no means no', () => {
     const plan = () => does({ type: 'delete_goal', goal_id: 'reading' });
     it.each(['maybe later', 'not now', 'ask me later', 'whatever, forget it', "no that's ok", "no, it's okay", 'whatever'])('"%s" to "Should I?"', async line => {
         const db = setup();
-        model(db, plan(), 'update_goal');
+        model(db, plan());
         expect(text(await talk(db, 'I am tired of reading'))).toBe("I'd delete your Reading goal. Should I?");
         expect(text(await talk(db, line))).toMatch(/leav/i);
         expect(db.tables.goals).toHaveLength(2);
@@ -117,7 +116,7 @@ describe('2: cancelling never reaches into the past', () => {
     });
     it('asks when the model wants to delete one that is over', async () => {
         const db = setup(past());
-        model(db, does({ type: 'delete_block', block_id: 'Early' }), 'delete_block');
+        model(db, does({ type: 'delete_block', block_id: 'Early' }));
         expect(text(await talk(db, 'please cancel gym'))).toMatch(/Should I\?$/);
         expect(db.tables.schedule_blocks).toHaveLength(2);
     });
@@ -246,10 +245,9 @@ describe('12, 20: the clock Donna goes by', () => {
         const db = setup();
         db.tables.profiles[0].timezone = null;
         let prompt = '';
-        callAI.mockImplementation(async ({ systemPrompt }: any) => {
-            if (!/intent classifier/.test(systemPrompt)) prompt = systemPrompt;
-            return { success: true, data: /intent classifier/.test(systemPrompt)
-                ? { primary_intent: 'general_chat', confidence: 1, entities: {} } : { dialogue_response: 'Hi.', execution_mode: 'AUTO_EXECUTE' } };
+        callAI.mockImplementation(async (request: any) => {
+            prompt = request.systemPrompt;
+            return coachAnswer(request, { kind: 'chat', say: 'Hi.' });
         });
         await (message as any)({ supabase: db, user: { id: 'u1' } }, { message: 'how are things', clientTimezone: 'America/New_York' });
         const ctx = await buildCoachContext('u1', db, undefined, 'America/New_York');
@@ -281,7 +279,7 @@ describe('14: making something longer', () => {
     it('says what it would push', async () => {
         const db = setup([block('Gym', '14:00', '15:00'), block('Reading', '15:00', '16:00')]);
         model(db, does({ type: 'update_block', block_id: 'Gym', changes: { end_time: '15:30' } }));
-        expect(text(await talk(db, 'make gym 90 minutes'))).toBe("I'd change Gym. That pushes Reading later. Should I?");
+        expect(text(await talk(db, 'make gym 90 minutes'))).toBe("I'd have Gym run from 14:00 to 15:30. That pushes Reading later. Should I?");
         expect(at(db, 'Reading')).toBe(`${TODAY} 15:00-16:00`);
     });
 });
@@ -395,7 +393,7 @@ describe('Prompt 96: found by a second pair of eyes', () => {
 
     it('"Try again" while the first try is still at work does it once', async () => {
         const db = setup();
-        model(db, does({ type: 'create_todo', data: { title: 'Buy strings' } }), 'add_block');
+        model(db, does({ type: 'create_todo', data: { title: 'Buy strings' } }));
         const answers = callAI.getMockImplementation()!;
         callAI.mockImplementation(async (a: any) => { await new Promise(r => setTimeout(r, 30)); return answers(a); });
         const first = send(db, 'I keep forgetting strings, note that down', ID);

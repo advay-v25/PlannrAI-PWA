@@ -32,8 +32,6 @@ export interface Pending {
     asked: Question[];
     /** The message carrying the options, if it had any. */
     message_id?: string | null;
-    /** The model's reading of the request, to tell a follow-up from a new one. */
-    intent?: string;
     suggestion?: { goal_id: string; title: string; part: DayPart };
 }
 

@@ -1,5 +1,6 @@
 /** Prompt 61 §3: "thanks" is answered at once, and "my next block" is the next one. */
 import { fakeSupabase } from '@/test-utils/fake-supabase';
+import { coachAnswer, type Says } from '@/test-utils/coach-ai';
 
 jest.mock('@/lib/security/api-protection', () => ({
     secureApiRoute: (handler: any) => handler,
@@ -44,11 +45,9 @@ const questions = (db: any) => db.tables.coach_messages.filter((m: any) => ['ask
 const text = (res: any) => res.response.dialogue_response;
 const pending = (db: any) => db.tables.coach_conversations[0].metadata.pending;
 
-/** The model's reply to the schedule prompt, and its reading of the message. */
-const model = (intent: string, ...replies: any[]) => callAI.mockImplementation(async ({ systemPrompt }: any) => (
-    /intent classifier/.test(systemPrompt)
-        ? { success: true, data: { primary_intent: intent, confidence: 1, entities: {}, requires_clarification: false } }
-        : { success: true, data: replies.length > 1 ? replies.shift() : replies[0] }));
+/** What the model answers, one after the other; the last one stays. */
+const model = (db: any, ...replies: Says[]) => callAI.mockImplementation(async (request: any) =>
+    coachAnswer(request, replies.length > 1 ? replies.shift()! : replies[0], db));
 
 beforeEach(() => {
     jest.useFakeTimers({ now: new Date(NOON), doNotFake: ['nextTick', 'setImmediate', 'setTimeout'] });
@@ -72,7 +71,7 @@ describe('a thank you', () => {
 
     it('is not a choice while a question is open', async () => {
         const db = setup();
-        model('general_chat', { response: 'Take your pick.' });
+        model(db, { kind: 'chat', say: 'Take your pick.' });
         const res = await talk(db, 'move gym', 'ok thanks');
         expect(text(res)).not.toBe('Any time.');
         expect(callAI).toHaveBeenCalled();

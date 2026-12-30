@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { NO_AI_INTENT } from './no-ai';
 import { describeApplied, type ChangeRecord } from './wording';
@@ -135,21 +136,30 @@ export async function stillExists(supabase: SupabaseClient, messageId: string): 
     return !!error || !!data; // on a failed read, carry on rather than drop the reply
 }
 
+/** Fixed, and only for this: the same message always gives the same id. */
+const REPLIES = Buffer.from('6f1d3c52a7e84b0f9c2e5a1b7d40e863', 'hex');
+/** The id of the answer to a message (a uuid v5), so that the database itself refuses a second answer. */
+export function replyIdOf(messageId: string): string {
+    const hash = createHash('sha1').update(REPLIES).update(messageId.toLowerCase()).digest().subarray(0, 16);
+    hash[6] = (hash[6] & 0x0f) | 0x50;
+    hash[8] = (hash[8] & 0x3f) | 0x80;
+    return hash.toString('hex').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+}
+
+/** Removes the answer that no AI gave, right before the real one is saved under the same id. */
+export async function takeBackReply(supabase: SupabaseClient, userId: string, replyId: string) {
+    const { error } = await supabase.from('coach_messages').delete().eq('id', replyId).eq('user_id', userId).eq('intent', NO_AI_INTENT);
+    if (error) console.error('[Coach] Could not replace the answer:', error.message);
+}
+
 /** Donna's reply to a message, if it was saved, in the shape the message route returns. */
-export async function findReply(
-    supabase: SupabaseClient, userId: string, message: { conversation_id: string; created_at: string }
-) {
-    const { data } = await supabase
+export async function findReply(supabase: SupabaseClient, userId: string, messageId: string) {
+    const { data: reply } = await supabase
         .from('coach_messages')
-        .select('id, role, content, options, patch_applied, intent')
-        .eq('conversation_id', message.conversation_id)
+        .select('id, content, options, patch_applied, intent')
+        .eq('id', replyIdOf(messageId))
         .eq('user_id', userId)
-        .gt('created_at', message.created_at)
-        .order('created_at', { ascending: true })
-        .limit(5);
-    // An undo tapped meanwhile writes its own line, with no intent. That is not the answer to this message.
-    const next = data?.find(m => m.role === 'user' || m.intent);
-    const reply = next?.role === 'assistant' ? next : null;
+        .maybeSingle();
     if (!reply) return null;
     return {
         message_id: reply.id as string,

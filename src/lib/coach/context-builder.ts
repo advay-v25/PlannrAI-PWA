@@ -18,6 +18,8 @@ export interface CoachContext {
         morning_routine_mins: number;
         timezone: string;
         meals_per_day: number;
+        /** All of them: saving one replaces the whole set. */
+        meal_windows?: Record<string, { start: string; end: string }>;
         buffer_min: number;
         weekend_intensity: string;
         failure_modes: string[];
@@ -67,6 +69,8 @@ export interface CoachContext {
         today: ScheduleBlock[];
         tomorrow: ScheduleBlock[];
         this_week: ScheduleBlock[];
+        /** Yesterday and the seven days to come, also when those are not in this week. */
+        around?: ScheduleBlock[];
     };
 
     user_state: {
@@ -192,9 +196,11 @@ export async function buildCoachContext(
     const tomorrow = shiftDate(today, 1);
 
     // Get week boundaries (can remain in general date sync, but best to align relative to the local date)
-    // Get week boundaries (can remain in general date sync, but best to align relative to the local date)
     const weekStart = getWeekStart(today);
     const weekEnd = getWeekEnd(today);
+
+    const yesterday = shiftDate(today, -1);
+    const inAWeek = shiftDate(today, 7); // never before the end of this week
 
     // 3. Parallel fetch all remaining data using the localized dates
     const [
@@ -239,12 +245,12 @@ export async function buildCoachContext(
             .eq('date', tomorrow)
             .order('start_time'),
 
-        // Full week's blocks for comprehensive AI Coach context
+        // This week, and what is close to today but in another one: on a Sunday that is nearly everything
         supabase.from('schedule_blocks')
             .select('id, date, start_time, end_time, title, context, block_type, status, goal_id')
             .eq('user_id', userId)
-            .gte('date', weekStart)
-            .lte('date', weekEnd)
+            .gte('date', yesterday < weekStart ? yesterday : weekStart)
+            .lte('date', inAWeek)
             .order('date')
             .order('start_time'),
 
@@ -268,7 +274,8 @@ export async function buildCoachContext(
             .select('key, value, kind')
             .eq('user_id', userId)
             .eq('kind', 'preference')
-            .limit(5),
+            .order('updated_at', { ascending: false })
+            .limit(12),
 
         // Count missed blocks in last 24 hours (relative to local today)
         supabase.from('schedule_blocks')
@@ -282,7 +289,7 @@ export async function buildCoachContext(
             .eq('user_id', userId)
             .eq('is_completed', false)
             .order('order_index', { ascending: true })
-            .limit(5),
+            .limit(20),
             
         supabase.from('profile_preferences')
             .select('*')
@@ -296,7 +303,8 @@ export async function buildCoachContext(
     const commitments = commitmentsRes.data || [];
     const todayBlocks = todayBlocksRes.data || [];
     const tomorrowBlocks = tomorrowBlocksRes.data || [];
-    const weekBlocks = weekBlocksRes.data || [];
+    const around = weekBlocksRes.data || [];
+    const weekBlocks = around.filter((b: any) => b.date >= weekStart && b.date <= weekEnd);
     const lastEnergy = energyRes.data;
     if (dailyLogsRes.error) console.error('[CoachContext] Daily logs query failed:', dailyLogsRes.error.message);
     const dailyLogs = dailyLogsRes.data || [];
@@ -378,6 +386,7 @@ export async function buildCoachContext(
             morning_routine_mins: settings.morning_routine_mins,
             timezone: profile.timezone || DEFAULT_TIMEZONE,
             meals_per_day: settings.meals_per_day,
+            meal_windows: settings.meal_windows,
             buffer_min: settings.default_buffer_duration,
             weekend_intensity: settings.weekend_intensity,
             failure_modes: (profile.bio_data as any)?.failure_modes || [],
@@ -393,6 +402,7 @@ export async function buildCoachContext(
             today: todayWithLocks,
             tomorrow: tomorrowWithLocks,
             this_week: weekBlocks,
+            around,
         },
         user_state: {
             is_minimal_mode: isMinimalMode,
