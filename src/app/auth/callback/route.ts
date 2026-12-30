@@ -29,10 +29,11 @@ export async function GET(request: Request) {
                     .from('profiles')
                     .select('onboarding_complete')
                     .eq('id', user.id)
-                    .single();
+                    .maybeSingle();
 
                 // If no profile exists, create one and redirect to onboarding/set-password
-                if (profileError || !profile) {
+                // Not when it could not be read: that is an outage, not a new account
+                if (!profileError && !profile) {
                     // Create new profile for the user
                     const { error: createError } = await supabase.from('profiles').insert({
                         id: user.id,
@@ -53,7 +54,7 @@ export async function GET(request: Request) {
                 }
 
                 // Redirect to onboarding if not complete (unless resetting password)
-                if (!profile.onboarding_complete && next !== '/reset-password') {
+                if (profile && !profile.onboarding_complete && next !== '/reset-password') {
                     return NextResponse.redirect(`${origin}/onboarding`);
                 }
             }

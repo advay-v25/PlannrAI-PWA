@@ -4,7 +4,7 @@ const exchangeCodeForSession = jest.fn(async () => ({ error: null }));
 jest.mock('@/lib/supabase/server', () => ({
     createClient: async () => ({
         auth: { exchangeCodeForSession, getUser: async () => ({ data: { user: { id: 'u1', app_metadata: {} } } }) },
-        from: () => ({ select: () => ({ eq: () => ({ single: async () => ({ data: { onboarding_complete: true }, error: null }) }) }) }),
+        from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { onboarding_complete: true }, error: null }) }) }) }),
     }),
 }));
 jest.mock('@/lib/security/audit-logger', () => ({ logAuthEvent: jest.fn(async () => undefined) }));

@@ -5,6 +5,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { couldNotAsk } from '@/lib/supabase/outage';
 import { SupabaseClient } from '@supabase/supabase-js';
 import {
     checkMultipleRateLimits,
@@ -104,6 +105,11 @@ export function secureApiRoute(
             const { data: { user }, error: authError } = token 
                 ? await supabase.auth.getUser(token)
                 : await supabase.auth.getUser();
+
+            // Nobody could say who this is. That is not "signed out": the page keeps what it has and tries again.
+            if (requireAuth && !user && couldNotAsk(authError)) {
+                return apiError("We can't reach your account right now. Try again in a moment.", 503, 'AUTH_UNAVAILABLE');
+            }
 
             if (requireAuth && (!user || authError)) {
                 await logSuspiciousActivity(undefined, 'Unauthenticated API access attempt', request, {

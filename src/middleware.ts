@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { couldNotAsk, hasSession } from '@/lib/supabase/outage';
 
 export async function middleware(request: NextRequest) {
     try {
@@ -32,19 +33,24 @@ export async function middleware(request: NextRequest) {
             }
         );
 
+        /** A renewed session can be used once: an answer that leaves its cookies behind signs them out later. */
+        const withCookies = (response: NextResponse) => {
+            supabaseResponse.cookies.getAll().forEach(cookie => response.cookies.set(cookie));
+            return response;
+        };
+        const goTo = (path: string) => {
+            const url = request.nextUrl.clone();
+            url.pathname = path;
+            return withCookies(NextResponse.redirect(url));
+        };
+
         // Refresh session if expired
-        const { data: { user } } = await supabase.auth.getUser();
+        const { data: { user }, error: authError } = await supabase.auth.getUser();
+        // The page says "could not load, try again" by itself. Sending them to /login would say they are signed out.
+        const unsure = !user && couldNotAsk(authError) && hasSession(request.cookies.getAll());
 
         const { pathname } = request.nextUrl;
         
-        // Feature flag guard for preview features
-        if ((pathname.startsWith('/api/habit-stack/') || pathname === '/api/habit-stack') || pathname.startsWith('/api/goals/plan') || pathname.startsWith('/api/goals/strategy') || pathname.startsWith('/api/goals/generate-strategy') || pathname.startsWith('/api/goals/auto-schedule')) {
-            const isPreviewEnabled = process.env.NEXT_PUBLIC_IS_PREVIEW_BUILD === 'true' || process.env.NODE_ENV !== 'production';
-            if (!isPreviewEnabled) {
-                return new NextResponse(JSON.stringify({ ok: false, error: 'Feature disabled in production' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
-            }
-        }
-
         // CSRF Token Generation (Must happen before early returns to support soft navigations)
         const csrfCookie = request.cookies.get('csrf_token');
         if (!csrfCookie) {
@@ -55,6 +61,14 @@ export async function middleware(request: NextRequest) {
                 sameSite: 'lax',
                 secure: process.env.NODE_ENV === 'production',
             });
+        }
+
+        // Feature flag guard for preview features
+        if ((pathname.startsWith('/api/habit-stack/') || pathname === '/api/habit-stack') || pathname.startsWith('/api/goals/plan') || pathname.startsWith('/api/goals/strategy') || pathname.startsWith('/api/goals/generate-strategy') || pathname.startsWith('/api/goals/auto-schedule')) {
+            const isPreviewEnabled = process.env.NEXT_PUBLIC_IS_PREVIEW_BUILD === 'true' || process.env.NODE_ENV !== 'production';
+            if (!isPreviewEnabled) {
+                return withCookies(new NextResponse(JSON.stringify({ ok: false, error: 'Feature disabled in production' }), { status: 403, headers: { 'Content-Type': 'application/json' } }));
+            }
         }
 
         // Ignore static files and other api routes for this main auth guard
@@ -73,44 +87,24 @@ export async function middleware(request: NextRequest) {
         const isAuthRoute = pathname.startsWith('/login') || pathname.startsWith('/auth');
         
         // Redirect unauthenticated users from protected routes
-        if (!user && (isAppRoute || isOnboardingRoute || isSetPasswordRoute)) {
-            const redirectUrl = request.nextUrl.clone();
-            redirectUrl.pathname = '/login';
-            return NextResponse.redirect(redirectUrl);
-        }
+        if (!user && !unsure && (isAppRoute || isOnboardingRoute || isSetPasswordRoute)) return goTo('/login');
 
         // If authenticated
         if (user) {
-            // Fetch onboarding status safely
-            const { data: profile } = await supabase
+            const { data: profile, error } = await supabase
                 .from('profiles')
                 .select('onboarding_complete')
                 .eq('id', user.id)
-                .single();
+                .maybeSingle();
 
-            const isOnboarded = profile?.onboarding_complete === true;
+            // Only a row that was really read, or none at all, says they are new. Going through
+            // onboarding again would plan their week again.
+            const isNew = !error && profile?.onboarding_complete !== true;
 
-            // Redirect configured users away from onboarding
-            // if (isOnboarded && isOnboardingRoute) {
-            //     const redirectUrl = request.nextUrl.clone();
-            //     // Optional: send to /app instead
-            //     redirectUrl.pathname = '/app';
-            //     return NextResponse.redirect(redirectUrl);
-            // }
-
-            // Redirect un-onboarded users to onboarding
-            if (!isOnboarded && isAppRoute) {
-                const redirectUrl = request.nextUrl.clone();
-                redirectUrl.pathname = '/onboarding';
-                return NextResponse.redirect(redirectUrl);
-            }
+            if (isNew && isAppRoute) return goTo('/onboarding');
 
             // Redirect authenticated users away from login pages
-            if (isAuthRoute) {
-                const redirectUrl = request.nextUrl.clone();
-                redirectUrl.pathname = isOnboarded ? '/app' : '/onboarding';
-                return NextResponse.redirect(redirectUrl);
-            }
+            if (isAuthRoute) return goTo(isNew ? '/onboarding' : '/app');
         }
 
         return supabaseResponse;
