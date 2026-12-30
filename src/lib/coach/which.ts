@@ -241,7 +241,12 @@ export function pointsAt(text: string, goes: Goes, look: Look, /** The one that 
         const same = guess && before.some(b => sameTitle(b, guess)) ? before.filter(b => sameTitle(b, guess)) : before;
         // A day or a time in the messages before says which one as well, but it may be where it went
         const recent = same.filter(b => look.recent?.includes(b.id));
-        return { fits: recent.length > 0 ? recent : likeliest(same, text, goes, look).fits, how: 'context', named };
+        // "No, the one tomorrow" is not the one she just moved
+        const points = daysSaid(text, clock).some(d => !(goes.date && d.dates.includes(goes.date)) && !isDestinationAt(text, d.index));
+        if (recent.length > 0 && !points) return { fits: recent, how: 'context', named };
+        // "After gym you have revision and guitar." "Move that": it can be any of them
+        if (before.some(b => !sameTitle(b, before[0]))) return { fits: likelyOf(before, text, goes, look).sort((a, b) => `${a.date} ${a.start_time}`.localeCompare(`${b.date} ${b.start_time}`)), how: 'context', named };
+        return { fits: likeliest(same, text, goes, look).fits, how: 'context', named };
     }
     return { fits: [], how: 'nothing', named };
 }

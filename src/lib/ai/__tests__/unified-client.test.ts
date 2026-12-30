@@ -289,7 +289,9 @@ it('writes one line to the log, without what the user or the service said', asyn
 
 it('what nobody waits for never asks the first ones of the coach', () => {
     const coach = [...modelsFor('read').slice(0, 4), ...modelsFor('quick').slice(0, 4)].map(m => m.name);
-    for (const m of modelsFor('background')) expect(coach).not.toContain(m.name);
+    // Nvidia is the exception: it has a limit for a minute, but none for a day
+    for (const m of modelsFor('background')) if (m.service !== 'nvidia') expect(coach).not.toContain(m.name);
+    expect(modelsFor('background')[0].service).not.toBe('nvidia');
     expect(modelsFor('work')[0].name).not.toBe(modelsFor('read')[0].name);
 });
 

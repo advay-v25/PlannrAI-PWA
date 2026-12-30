@@ -225,6 +225,11 @@ async function reply(context: SecureApiContext, body: any): Promise<NextResponse
             return plain ? respond(plain, 'request') : respond(say(NO_AI), NO_AI_INTENT);
         }
         if (await stopped()) return stop();
+        // It answered, but with nothing the app knows. What the code reads by itself is better than "I didn't get that"
+        if (!reading.say && !reading.wants.length && !reading.ops.length) {
+            const plain = await handleWithoutAI(env, message, conversationHistory);
+            if (plain) return respond(plain, 'request');
+        }
 
         // A question asked earlier counts, unless this is about something else
         const asksBack = conversationHistory.at(-1)?.role === 'assistant' && conversationHistory.at(-1)!.content.trim().endsWith('?');

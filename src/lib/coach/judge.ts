@@ -9,12 +9,13 @@ import { decideNextStep, type Question } from './next-step';
 import type { CoachRequest } from './pending';
 import { kindOf, lastReply, putBackWrongOne } from './requests';
 import { asksAdvice, lengthSaid } from './understand';
+import { undoCoachChange } from './undo';
 import { asksForNew, mayMeanNew, names } from './second-one';
 import { statedLength } from './busy-window';
 import { dayName, hhmm, lengthOf, listNames, minutesOf, nameIs, timeAndDay } from './wording';
 import { toHHMM } from '@/lib/calendar/travel';
 import type { Reading, Want, Where } from './ask-ai';
-import { daysSaid, inFull, isMeant, namedIn, partsSaid, type Goes, type Look } from './which';
+import { daysSaid, inFull, isMeant, namedIn, partsSaid, pointsAt, sameTitle, type Goes, type Look } from './which';
 
 /**
  * Holds what the AI read to what they wrote. The AI says which blocks and what they said about the
@@ -38,7 +39,7 @@ const TO_REPAIR = /\b(?:day|today|schedule|calendar|afternoon|evening|everything
 const COMMON = new Set([...STOPWORDS, 'morning', 'afternoon', 'evening', 'night', 'session', 'daily', 'weekly', 'and', 'your', 'you', 'time']);
 /** Naming something is not asking for it to change: "gym was tough" asks for nothing. */
 const ASKS = {
-    move: /\b(?:mov(?:e|ed|ing)|re-?schedul\w*|shift\w*|push\w*|put|postpon\w*|delay\w*|bring|swap|switch|change|start|make|miss(?:ed|ing)?|can['’]?t|cannot|won['’]?t|could ?n['’]?t|not able|later|earlier|sooner|instead|rather|better|shorter|longer|shorten|extend|until|till|do|fit|find|another|other|new|kar\w*|badal\w*|baad|pehle)\b/i,
+    move: /\b(?:mov(?:e|ed|ing)|re-?schedul\w*|shift\w*|push\w*|put|postpon\w*|delay\w*|bring|swap|switch|change|start|make|miss(?:ed|ing)?|can['’]?t|cannot|won['’]?t|could ?n['’]?t|not able|needs? to|has to|should|later|earlier|sooner|instead|rather|better|shorter|longer|shorten|extend|until|till|do|fit|find|another|other|new|kar\w*|badal\w*|baad|pehle)\b/i,
     remove: /\b(?:cancel\w*|delete|remove|drop|skip\w*|scrap|clear|get rid|take\b.*\b(?:off|out)|replace|swap|instead|free up|call off|ditch|off|no|not|won['’]?t|can['’]?t|(?:don['’]?t|do not|no longer) need|any ?more|hata\w*|nahi|mat|chhod\w*|chod\w*)\b/i,
     add: /\b(?:add|schedule|put|book|plan|block|create|set|make|find|fit|need|want|remind|pencil|start|include|squeeze|give me|new|split|do|have|got|break|daal\w*|rakh\w*|meeting|at \d)\b/i,
 };
@@ -108,6 +109,7 @@ export function describePlan(ops: any[], ctx: Pick<CoachContext, 'schedule' | 'g
 
 const CANNOT = /\b(?:(?:won['’]?t|can['’]?t|cannot|not able to|not going to) (?:make|do|be|get|go|come|attend)|i['’]?(?:ll| will) miss)\b/i;
 const TAKE_OFF = /\b(?:cancel\w*|delete|remove|drop|skip\w*|scrap|clear|get rid|off|ditch|any ?more|no longer|this week)\b/i;
+const KEEP = /\b(?:keep|leave)\b|\b(?:don['’]?t|do not)\s+(?:cancel|remove|skip|delete|drop|take)\b/i;
 const CLAIMS_DONE = /^(?:done|moved|added|cancel+ed|deleted|removed|rescheduled|scheduled)\b|\bI(?:'ve|’ve| have| just)? (?:moved|added|cancel+ed|deleted|removed|rescheduled|scheduled|marked)\b/i;
 
 
@@ -215,7 +217,10 @@ export function held(to: Where | null, block: any | null, text: string, env: Pic
             dest.bound = lead === 'after' ? 'after' : lead ? 'before' : 'at';
         }
     }
-    const part = partsSaid(open).find(p => p === (to?.part === 'night' || to?.part === 'tonight' ? 'evening' : to?.part)) as DayPart | undefined;
+    // "To Saturday morning", and the AI only gave Saturday. "The evening one to Friday" says which one it is
+    const goal = open.match(/^[^]*\b(?:to|into|for|on|in)\b([^]*)$/i)?.[1] ?? '';
+    const part = (partsSaid(open).find(p => p === (to?.part === 'night' || to?.part === 'tonight' ? 'evening' : to?.part))
+        ?? (partsSaid(goal).length === 1 && !to?.part ? partsSaid(goal)[0] : undefined)) as DayPart | undefined;
     if (part && !dest.times) dest.part = part;
     const side = to?.after ? 'after' : to?.before ? 'before' : null;
     let besideId: string | undefined;
@@ -282,7 +287,12 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
         const title = titleOf(read);
         const own = partFor(text, title, reading.wants.filter(w => w !== read && titleOf(w) !== title).map(titleOf));
         // "I won't make it to the project": it needs another time, and nobody said that it can go
-        const want: Want = read.do === 'remove' && read.block && CANNOT.test(own) && !TAKE_OFF.test(own) ? { ...read, do: 'move', to: null } : read;
+        let want: Want = read.do === 'remove' && read.block && CANNOT.test(own) && !TAKE_OFF.test(own) ? { ...read, do: 'move', to: null } : read;
+        // "I missed gym, reschedule it", read as a new gym: it is the one that is there
+        if (want.do === 'add' && !asksForNew(own) && /\b(?:re-?schedul\w*|mov(?:e|ing)|postpone|shift)\b/i.test(own)) {
+            const { fits, how } = pointsAt(own, {}, { blocks, clock: env, kind: 'move' });
+            if (how === 'name' && fits.length === 1 && names(title, fits[0].title || fits[0].context || '')) want = { ...want, do: 'move', block: fits[0], title: undefined };
+        }
         if (want.do === 'add') {
             const request = asAddition(want, own, message, env, blocks, changed);
             if (!request) { unsure = true; continue; }
@@ -301,6 +311,11 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
             continue;
         }
         const { block } = want;
+        // "Keep the one on Saturday though"
+        if (want.do === 'remove' && KEEP.test(message) && !/\b(?:cancel|remove|skip|delete|drop)\b/i.test(message.replace(KEEP, ''))) {
+            notes.push(`OK, ${title.trim()} stays${block.date === env.today ? '' : ` ${/^[A-Z]/.test(dayName(block.date, env.today)) ? 'on ' : ''}${dayName(block.date, env.today)}`}.`);
+            continue;
+        }
         const { destination, minutes, goes } = want.do === 'move' ? held(want.to, block, own, env, corrects) : { destination: null, minutes: undefined, goes: {} };
         const request: CoachRequest = {
             kind: KIND[want.do], text: own, destination, minutes, ...(want.with ? { with_id: want.with.id } : {}), ...(want.title ? { title: want.title } : {}),
@@ -360,10 +375,18 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
     if (requests.length === 0 && ops.length === 0) {
         if (notes.length > 0) {
             const all = [...new Set(notes)].join(' ');
-            return say(all.replace(/calendar\.$/, "calendar, so I haven't changed anything. What is it called?"), /already at/.test(all) ? 'acknowledge' : 'ask');
+            return say(all.replace(/calendar\.$/, "calendar, so I haven't changed anything. What is it called?"), /already at|^OK, /.test(all) ? 'acknowledge' : 'ask');
         }
         if (reading.dropped > 0) return say("I can't find that on your calendar or your list, so I haven't changed anything. What is it called?", 'ask');
         return talkBack(env, reading, asked);
+    }
+
+    // "Oh wait, he can come after all": what was just taken off goes back, and that is all
+    const [only] = requests;
+    if (corrects && requests.length === 1 && ops.length === 0 && only.kind === 'add' && changed.length === 1 && changed[0].kind === 'removed' && sameTitle(changed[0], only)) {
+        const token = last!.patch_applied!.undo_token!;
+        const undone = await undoCoachChange(env.supabase, env.userId, token, env.today, false);
+        if (undone.ok) return { ...say(undone.say), undoneToken: token };
     }
 
     const right = corrects ? await putBackWrongOne(env, requests.flatMap(r => [r.block_id, ...(r.candidates || [])]).filter((id): id is string => !!id)) : (o: Outcome) => o;

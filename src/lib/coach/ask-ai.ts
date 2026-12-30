@@ -120,7 +120,8 @@ export async function askAI(message: string, history: Turn[], ctx: CoachContext,
     const { names, ...request } = requestFor(message, history, ctx, repair);
     const answer = await callAI({
         ...request, purpose: 'read', temperature: 0.2, maxTokens: ANSWER_TOKENS, requireJSON: true, deadline: ctx.deadline,
-        accept: data => { const r = readReading(data, names, ctx, message); return !!r.say || r.ops.length > 0 || r.wants.length > 0; },
+        // One that says something we have no use for is an answer too: the next service would say the same
+        accept: data => { const r = readReading(data, names, ctx, message); return !!r.say || r.ops.length > 0 || r.wants.length > 0 || r.dropped > 0; },
     });
     if (!answer.success) {
         // What the user wrote stays out of the log
@@ -235,8 +236,11 @@ function toWhere(raw: any, names: Names, ctx: CoachContext): Where | null {
 /** What is about a block. Null for anything else. */
 function toWant(raw: any, names: Names, ctx: CoachContext): Want | null {
     if (!raw || typeof raw !== 'object') return null;
-    const what = String(raw.do ?? '').toLowerCase();
-    const to = toWhere(raw.to, names, ctx);
+    let what = String(raw.do ?? '').toLowerCase();
+    // {"do":"change","id":"b16","length":120}: all services write it like that now and then
+    const beside = Object.fromEntries(['day', 'time', 'part', 'after', 'before', 'later', 'length', 'until'].flatMap(k => (raw[k] != null ? [[k, raw[k]]] : [])));
+    const to = toWhere({ ...beside, ...(raw.to && typeof raw.to === 'object' ? raw.to : {}) }, names, ctx);
+    if (what === 'change' && to && named(raw.id, names)?.kind === 'block') what = 'move';
     const title = typeof raw.title === 'string' ? raw.title.trim().slice(0, 120) : '';
     if (what === 'add') {
         const goal = names.get(String(raw.goal ?? '').toLowerCase());

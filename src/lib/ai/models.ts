@@ -8,6 +8,10 @@ import list from './models.json';
  * a stable, quick model that gives right JSON goes before a clever one that is slow.
  * Of the two from Google the older one comes first for the coach: it took 1 to 3 seconds each
  * time, the newer one sometimes 10 to 13.
+ *
+ * The order of "read" was measured on 31 December 2026 with `npm run coach-exam -- --model=…`: 30
+ * messages in which the right block matters. Right answers first, then speed, and the first two
+ * from different companies. The table is in UNATTENDED_REPORT.md, section 33.
  */
 export type ServiceName = keyof typeof list.services;
 export type ModelId = keyof typeof list.models;

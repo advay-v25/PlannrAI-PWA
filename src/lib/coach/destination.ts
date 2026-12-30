@@ -177,7 +177,7 @@ export function parseDestination(text: string, clock: Clock, everything = false)
 
     if (!time) {
         const near = text.match(/\b(after|before)\s+(?:my\s+|the\s+)?([a-z][\p{L}\p{N} ]*?)(?=\s+(?:today|tonight|tomorrow|on|please)\b|[.,!?]|$)/iu);
-        if (near && !new RegExp(`^(?:${DAY_WORDS}|that|this|then|it)$`, 'i').test(near[2])) {
+        if (near && !new RegExp(`^(?:${DAY_WORDS}|that|this|then|it|all)$`, 'i').test(near[2])) {
             dest.near = { side: near[1].toLowerCase() as 'after' | 'before', name: near[2].trim().toLowerCase() };
         }
         dest.shift = findShift(text);

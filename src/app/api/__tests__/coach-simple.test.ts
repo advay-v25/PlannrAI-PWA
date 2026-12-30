@@ -123,6 +123,28 @@ describe('at noon, without an AI', () => {
     });
 });
 
+it('"the essay needs 2 hours", said by the AI as a change of the block', async () => {
+    const db = setup([block('Gym', THU, '15:00-16:00')]);
+    let accepts: any;
+    callAI.mockImplementation(async (request: any) => {
+        const id = request.systemPrompt.match(/(b\d+) 15:00-16:00 Gym/)[1];
+        accepts = request.accept;
+        return { success: true, data: { kind: 'change', wants: [{ do: 'change', id, length: 120 }] } };
+    });
+    expect((await say(db, 'gym needs 2 hours not one')).text).toBe('Done. Gym now runs from 15:00 to 17:00 tomorrow.');
+    expect(callAI).toHaveBeenCalledTimes(1);
+    // An answer with nothing useful in it is still an answer: asking six services for the same is a waste
+    expect(accepts({ kind: 'change', wants: [{ do: 'dance', id: 'b1' }] })).toBe(true);
+    expect(accepts({ something: 'else' })).toBe(false);
+});
+
+it('"to Friday morning", when the AI only gives Friday', async () => {
+    const db = setup([block('Gym', THU, '15:00-16:00')]);
+    callAI.mockImplementation(async (request: any) => coachAnswer(request, { ops: [{ type: 'move_block', block_id: 'Gym', new_date: FRI }] }, db));
+    await say(db, 'move gym to friday morning');
+    expect(at(db, 'Gym')).toBe(`${FRI} 09:00-10:00`);
+});
+
 describe('Another time and Undo', () => {
     it('three times another place, and one Undo back to the start', async () => {
         const db = setup();

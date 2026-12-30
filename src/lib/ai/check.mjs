@@ -34,11 +34,11 @@ export function inPlainWords(status, body, headers) {
 
 const TINY = [{ role: 'user', content: 'Answer in JSON: {"day": "the day after Tuesday"}' }];
 
-/** About 5,000 tokens: made-up days, and one question about them. */
+/** About 2,000 tokens, as large as an ordinary message to the coach: made-up days, and one question about them. */
 const line = (day, i) => `Day ${day}, ${String(6 + i).padStart(2, '0')}:00 to ${String(6 + i).padStart(2, '0')}:45: ${['Reading', 'Gym', 'Lunch', 'Maths', 'Guitar'][i % 5]}, planned, goal ${i % 5}`;
 const REAL = [{
     role: 'user',
-    content: `${Array.from({ length: 13 }, (_, d) => Array.from({ length: 13 }, (_, i) => line(d + 1, i)).join('\n')).join('\n')}\n\nWhat is planned on day 3 at 08:00? Answer in JSON: {"title": "..."}`,
+    content: `${Array.from({ length: 6 }, (_, d) => Array.from({ length: 13 }, (_, i) => line(d + 1, i)).join('\n')).join('\n')}\n\nWhat is planned on day 3 at 08:00? Answer in JSON: {"title": "..."}`,
 }];
 
 async function ask(service, model, key, messages, env) {
