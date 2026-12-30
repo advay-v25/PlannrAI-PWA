@@ -334,7 +334,10 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
         }
         let block = want.block!;
         // "Keep the one on Saturday though"
-        if (want.do === 'remove' && KEEP.test(message) && !/\b(?:cancel|remove|skip|delete|drop)\b/i.test(message.replace(KEEP, ''))) {
+        const keeps = KEEP.test(message) && !/\b(?:cancel|remove|skip|delete|drop|mov(?:e|ing)|re-?schedul\w*|shift|put|push|swap)\b/i.test(message.replace(KEEP, ''));
+        // "Don't move guitar"
+        const not = want.do === 'move' && splitClauses(message).some(c => /\b(?:don['’]?t|do not|not)\s+(?:move|re-?schedule|shift|touch|change|push)\b/i.test(c.text) && namedIn(c.text, [block]).length > 0);
+        if (not || keeps && (want.do === 'remove' || (want.do === 'move' && findTimes(message).length === 0 && namedIn(message, [block]).length > 0))) {
             notes.push(`OK, ${title.trim()} stays${block.date === env.today ? '' : ` ${/^[A-Z]/.test(dayName(block.date, env.today)) ? 'on ' : ''}${dayName(block.date, env.today)}`}.`);
             continue;
         }

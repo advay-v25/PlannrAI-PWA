@@ -86,6 +86,9 @@ export async function handleAnswers(env: CoachEnv, typed: string, /** "Should I 
     }
     if (takeBack) return undoLatest(env, message);
 
+    const stays = await staysPut(env, message);
+    if (stays) return stays;
+
     // Whatever she asked last is dropped with it
     const bye = goodbye(message);
     if (bye) return say(bye);
@@ -99,6 +102,16 @@ export async function handleAnswers(env: CoachEnv, typed: string, /** "Should I 
         return say("Nothing's open right now. What should I change?");
     }
     return null;
+}
+/** "No, leave guitar where it is": nothing changes, and what she asked is dropped with it. */
+const LEAVE = /^[\s,.!]*(?:(?:no|nah|nope|ok|okay|actually|please|just|wait)[\s,.!]+)*(?:leave|keep)\b(.+?)\b(?:(?:where|as|how) (?:it|they)(?:['’]s| is| are)(?: now)?|there|alone|as is)(?:[\s,]+(?:please|pls|then|though|tho))*[\s.!]*$/i;
+async function staysPut(env: CoachEnv, typed: string): Promise<Outcome | null> {
+    const about = inFull(typed).match(LEAVE)?.[1];
+    if (!about) return null;
+    const blocks = await blocksOn(env, Array.from({ length: 11 }, (_, i) => shiftDate(env.today, i - 3)));
+    const named = namedIn(about, blocks);
+    if (named.length === 0 || !named.every(b => sameTitle(b, named[0])) || unknownWords(about, blocks).length > 0) return null;
+    return say(`OK, ${(named[0].title || named[0].context).trim()} stays where it is.`);
 }
 const PLAIN_ANSWER = /^\W*(?:yes|yeah|yep|yup|no|nah|nope|do it)(?: (?:please|pls|thanks|thank you))?\W*$/i;
 
@@ -194,6 +207,8 @@ async function pointedOut(env: CoachEnv, message: string, history: Array<{ role:
     const it = asks.findIndex(r => r?.refersBack && ['move', 'cancel'].includes(r.kind));
     const last = history.filter(m => m.role === 'user').at(-1)?.content;
     const corrected = it < 0 && CORRECTS.test(message) ? message.replace(CORRECTS, '') : null;
+    // "no, keep guitar" asks for nothing to move
+    if (corrected && /\b(?:leave|keep|don['’]?t|do not|not)\b/i.test(corrected)) return null;
     // "no, move gym to 6" is a request of its own
     if (it < 0 && (!corrected || asks.some(Boolean) || !last)) return null;
 

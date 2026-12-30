@@ -387,6 +387,26 @@ describe('Prompt 105', () => {
         await say(db, 'yes');
         expect([db.tables.goals.length, db.tables.todos.length, db.tables.schedule_blocks.length]).toEqual([5, 0, 2]);
     });
+    describe.each([['no AI', false], ['an AI that moves it', true]])('what they want to leave stays: %s', (_, ai) => {
+        it.each(['no leave guitar where it is', 'No, leave guitar there', 'nah keep guitar as it is', 'no, keep guitar', "no don't move guitar", 'leave guitar alone please'])('%s', async text => {
+            const db = setup([block('gym', 'Gym', WED, '15:00-16:00'), block('guitar', 'Guitar', WED, '16:45-17:30', { is_locked: true }), ...READING]);
+            await say(db, 'move reading to 9pm');
+            expect(at(db, 'read')).toBe(`${WED} 21:00-22:00`);
+            expect((await say(db, 'move gym to 4:45')).text).toMatch(/^Guitar's at 16:45\. .* want that\?$/);
+            if (ai) answers(db, [{ do: 'move', id: 'guitar', to: null }]);
+            const before = all(db);
+            await say(db, text);
+            expect(db.tables.schedule_blocks).toEqual(before);
+        });
+        it.each(['no leave guitar where it is', 'no, keep guitar'])('right after a move: %s', async text => {
+            const db = setup([block('guitar', 'Guitar', WED, '16:45-17:30'), ...READING]);
+            await say(db, 'move reading to 9pm');
+            if (ai) answers(db, [{ do: 'move', id: 'guitar', to: null }]);
+            const before = all(db);
+            await say(db, text);
+            expect(db.tables.schedule_blocks).toEqual(before);
+        });
+    });
     it('a time they gave is never lost on the to-do list', async () => {
         const db = setup(READING);
         reads({ kind: 'change', wants: [{ do: 'add_task', title: 'Call the dentist', due: FRI }] });
