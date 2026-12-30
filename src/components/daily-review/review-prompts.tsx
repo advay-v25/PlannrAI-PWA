@@ -28,8 +28,7 @@ export function ReviewPrompts({ daily }: { daily: ReturnType<typeof useDailyRevi
         'fixed z-[60] left-3.5 right-3.5 md:left-auto md:right-6 md:w-[420px] transition-[bottom] duration-300',
         // Home has its add button in that corner, and on a phone a bar under it
         pathname === '/app' ? 'bottom-[calc(var(--home-bar-top)+80px)] md:bottom-28'
-            // Settings can have "Unsaved changes" there
-            : 'bottom-[calc(env(safe-area-inset-bottom)+1rem+var(--unsaved-bar,0px))] md:bottom-[calc(1.5rem+var(--unsaved-bar,0px))]',
+            : 'bottom-[calc(env(safe-area-inset-bottom)+1rem)] md:bottom-6',
     );
 
     return (

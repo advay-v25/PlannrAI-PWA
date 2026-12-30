@@ -1,7 +1,8 @@
 
 import { ProfilePreferences } from '@/lib/types/settings';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import { useState } from 'react';
+import { TypedInput } from './typed-input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import { cleanCoachName, COACH_NAME_HELP, COACH_NAME_MAX, DEFAULT_COACH_NAME } from '@/lib/coach/coach-name';
@@ -14,8 +15,13 @@ interface Props {
 }
 
 export default function AIControls({ preferences, onChange }: Props) {
-    const coachName = preferences.coach_name ?? '';
-    const isInvalid = !!coachName.trim() && !cleanCoachName(coachName);
+    const saved = preferences.coach_name ?? '';
+    const [typed, setTyped] = useState<string | null>(null);
+    const [resets, setResets] = useState(0);
+    const coachName = typed ?? saved;
+    /** Empty is allowed: that is the name she has by herself. */
+    const isName = (name: string) => !name.trim() || !!cleanCoachName(name);
+    const isInvalid = !isName(coachName);
 
     return (
         <div className="space-y-6 max-md:space-y-2.5">
@@ -33,21 +39,27 @@ export default function AIControls({ preferences, onChange }: Props) {
                         {coachName.trim() && coachName.trim() !== DEFAULT_COACH_NAME && (
                             <button
                                 type="button"
-                                onClick={() => onChange({ coach_name: '' })}
+                                onClick={() => {
+                                    setTyped(null);
+                                    setResets(n => n + 1);
+                                    onChange({ coach_name: '' });
+                                }}
                                 className="text-xs text-[var(--text-secondary)] underline underline-offset-2 hover:text-[var(--text-primary)]"
                             >
                                 Reset to {DEFAULT_COACH_NAME}
                             </button>
                         )}
                     </div>
-                    <Input
+                    <TypedInput
+                        key={resets}
                         id="coach-name"
-                        value={coachName}
-                        onChange={e => onChange({ coach_name: e.target.value })}
+                        value={saved}
+                        isAllowed={isName}
+                        onTyped={setTyped}
+                        onCommit={coach_name => onChange({ coach_name })}
                         placeholder={DEFAULT_COACH_NAME}
                         maxLength={COACH_NAME_MAX}
                         autoComplete="off"
-                        aria-invalid={isInvalid}
                         aria-describedby="coach-name-help"
                     />
                     <p id="coach-name-help" aria-live="polite" className={`text-xs ${isInvalid ? 'text-[var(--color-error)]' : 'text-[var(--text-tertiary)]'}`}>
