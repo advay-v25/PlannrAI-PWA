@@ -1331,11 +1331,12 @@ Prompt 105, 31 December 2026, from 03:35 IST.
 ### Real AI, with the final instructions
 
 - **Google (`gemini-3.1-flash-lite`), 20 calls:** Aarav's messages and the list of the prompt. All 12 messages and his conversation are right after repairs. On the first try 11 of 12 were.
-- **Nvidia:** answered nothing. From 03:38 on every call ran into the time limit, also a plain short question straight to the service. At 02:35 it still worked. So the four old conversations ("locked-no", "another-day", "test", "taken") and the list are not asked there.
+- **Nvidia, 30 calls:** the service was silent from 03:38 until about 05:08, also for a plain short question, and slow after that. About half of the calls got no answer. Asked and right: "move gym to 6", "kal ka gym shift kar do", "should i skip gym today", and the conversations "test" and, after a repair, "locked-no". **Not asked:** "another-day", "taken" and the rest of the list.
 - While Nvidia was silent, the code did "move gym to 6", "kal ka gym shift kar do" and "cancel reading tonight" by itself. "Move gym to 6 and cancel reading tonight" it cannot do without an AI.
 
 Repaired:
 
+- **"No leave guitar where it is" moved the guitar** and put the reading back, when no AI answered at that moment. The code took it for "no, I meant guitar". Now nothing moves, also when an AI says it should, and also for "keep guitar" and "don't move guitar".
 - "Add dentist friday at 5" went on the to-do list, and the time was lost. A task with a clock time now becomes a block, unless they say "list".
 - "Should I skip gym today" got "it's up to you". One example in the instructions now shows an opinion. It took the place of the example about the friend in Delhi. That message was asked again and is still right.
 - One message ("should i skip gym") and "my friend moved to delhi" were asked with the very last instructions. The others were asked one or two small changes earlier.
@@ -1349,5 +1350,5 @@ Repaired:
 
 ### Tests
 
-- `npm test`: 2158 passed, with the random weeks. `tsc --noEmit`: clean. Production build: ok, in a copy and in the repo.
+- `npm test`: 2174 passed, with the random weeks. `tsc --noEmit`: clean. Production build: ok, in a copy and in the repo.
 - Twelve new messages in the exam (`--only=try`).
