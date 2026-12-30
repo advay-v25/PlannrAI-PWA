@@ -3,6 +3,7 @@ import { blockContainsTime, DAY_WORDS, isDestinationAt, resolveComingDay, resolv
 import { splitClauses } from './clauses';
 import { findDates, findTimes, LEAVES_IT, leavesItToDonna, parseDestination, partOf, type Destination } from './destination';
 import type { CoachRequest } from './pending';
+import { NEW_ONE } from './second-one';
 import { minutesOf } from './wording';
 
 /**
@@ -94,7 +95,8 @@ export function readRequest(message: string, clock: Clock): ReadRequest | null {
     const refersBack = PRONOUN.test(object);
     const base = { text, object, refersBack, clause, reasons: others.filter(c => c.reason).map(c => c.text) };
 
-    if (kind === 'add') return readAddition(clause, base, clock);
+    // "put another gym on Friday" is an addition, whatever is there already
+    if (kind === 'add' || (/^put\b/i.test(clause) && NEW_ONE.test(object))) return readAddition(clause, base, clock);
     if (kind === 'replace') {
         const [, out, into] = object.match(/^(.+?)\s+(?:with|for)\s+(.+)$/i)!;
         // "swap" with a time in it is an ordinary move, and "replace" needs two names
@@ -140,7 +142,7 @@ const blankDates = (text: string, { today }: Clock) => findDates(text, today)
 function readAddition(clause: string, base: Pick<ReadRequest, 'text' | 'object' | 'refersBack' | 'clause' | 'reasons'>, clock: Clock): ReadRequest | null {
     // The rest of the message too: "add milk and eggs at 6" was split at "and"
     const said = base.text.slice(base.text.toLowerCase().indexOf(clause.toLowerCase()))
-        .replace(/^(?:add|put|schedule|book|block out|pencil in|remind me to)\b/i, '').trim();
+        .replace(/^(?:add|put|schedule|book|block out|pencil in|remind me to)\b/i, '').trim().replace(NEW_ONE, '');
     const toList = /\b(?:to|on|in) (?:my |the )?(?:to-?do |task |shopping )?(?:list|todos?|tasks)\b/i;
     const reminder = /^remind/i.test(clause);
     if (base.refersBack || /^(?:more|another|\d)/i.test(said) || /\bto (?:my |the )?(?:gym|reading|study)\b/i.test(said)) return null;

@@ -13,6 +13,7 @@ import { claimOption, releaseOption, type AppliedRecord, type ReplyMode } from '
 import { decideNextStep, type Question, type Situation } from './next-step';
 import { checkOffer, targetsOf } from './offers';
 import { pendingOf, type CoachRequest, type Pending } from './pending';
+import { mayMeanNew, secondOne, type FirstOne } from './second-one';
 import {
     buildCoachOption, computeRescheduleOptions, describeImmutableBlock, describeWhichBlock,
 } from './response-generator';
@@ -60,6 +61,9 @@ const notBefore = (env: CoachEnv, date: string) =>
     date < env.calendarDate ? 1441 : date === env.calendarDate ? minutesOf(env.time) : 0;
 const endAt = (start: number, minutes: number) => toHHMM(Math.min(start + minutes, 1439));
 
+/** The button under a move, in words. */
+const SECOND_ONE = /^(?:no[,.]?\s+|i meant\s+|please\s+)*(?:add|make|put in|i want(?:ed)?)?\s*(?:a|the) second one(?: (?:instead|too|as well|please))*[.!\s]*$/i;
+
 // ── Entry points ────────────────────────────────────────────────────────────
 
 /**
@@ -69,6 +73,12 @@ const endAt = (start: number, minutes: number) => toHHMM(Math.min(start + minute
 export async function handleMessage(env: CoachEnv, typed: string): Promise<Outcome | null> {
     const message = await unaddressed(env, typed);
     const pending = pendingOf(env.conversation);
+
+    if (SECOND_ONE.test(message.trim())) {
+        const last = await lastReply(env);
+        const second = last && !last.selected_option_id && !last.patch_applied?.undone && last.options?.find(o => o.second);
+        if (second) return chooseOption(env, last, second, { request: null, asked: [] });
+    }
 
     const takeBack = readTakeBack(message);
     if (takeBack === 'cancel' && pending) return say('OK, leaving it.');
@@ -103,9 +113,12 @@ async function unaddressed(env: CoachEnv, message: string): Promise<string> {
     return titles.some(t => { const words = toWords(t || ''); return name.every((w, i) => words[i] === w); }) ? message : rest;
 }
 
-async function lastReply(env: CoachEnv): Promise<{ content: string; patch_applied: AppliedRecord | null } | undefined> {
+interface LastReply {
+    id: string; created_at: string; content: string; patch_applied: AppliedRecord | null; options: any[] | null; selected_option_id: string | null;
+}
+async function lastReply(env: CoachEnv): Promise<LastReply | undefined> {
     const { data, error } = await env.supabase
-        .from('coach_messages').select('content, patch_applied')
+        .from('coach_messages').select('id, created_at, content, patch_applied, options, selected_option_id')
         .eq('conversation_id', env.conversation.id).eq('user_id', env.userId).eq('role', 'assistant')
         .order('created_at', { ascending: false }).limit(1);
     if (error) throw new Error(`Could not read the last message: ${error.message}`);
@@ -205,7 +218,7 @@ async function chooseOption(env: CoachEnv, offer: any, option: any, pending: Pen
         if (!(await claimOption(env.supabase, env.userId, offer.id, option.id))) return say("You've already picked one of those.");
         const outcome = await act(env, option.ledger.ops);
         if (outcome.mode !== 'executed' && outcome.content !== HALF) await releaseOption(env.supabase, env.userId, offer.id, option.id);
-        return outcome;
+        return option.first ? orSecond(outcome, option.first) : outcome;
     }
     if (check.reason !== 'taken' || !check.option) return say(check.say);
     const next = decideNextStep(
@@ -275,9 +288,12 @@ async function startRequest(env: CoachEnv, read: ReadRequest, pending: Pending |
         resolution = resolveTargetBlock(text, blocks, day);
     }
 
-    if (resolution.kind === 'immutable') return say(describeImmutableBlock(resolution.block, resolution.time, request.kind));
+    // With "put X at 9" the time is where it goes: what is there at 9 is not what was meant
+    const inTheWay = !!orAdd && (resolution.kind === 'immutable' || resolution.kind === 'resolved')
+        && !names(resolution.block) && findNamedBlocks(text, [resolution.block]).length === 0;
+    if (resolution.kind === 'immutable' && !inTheWay) return say(describeImmutableBlock(resolution.block, resolution.time, request.kind));
 
-    if (resolution.kind === 'resolved') {
+    if (resolution.kind === 'resolved' && !inTheWay) {
         const { block, via } = resolution;
         if (via === 'time' || names(block) || findNamedBlocks(text, [block]).length > 0) {
             return understood([block], all) ? advance(env, { ...request, block_id: block.id }, []) : null;
@@ -288,7 +304,12 @@ async function startRequest(env: CoachEnv, read: ReadRequest, pending: Pending |
     if (named.length === 1) return advance(env, { ...request, block_id: named[0].id }, []);
     if (named.length > 1) return advance(env, { ...request, candidates: named.map(b => b.id) }, []);
 
-    if (orAdd) return startRequest(env, orAdd, pending);
+    if (orAdd) {
+        // "put reading on Friday", with one Reading planned today: which day it is now makes no difference
+        const only = orAdd.minutes ? null : await onlyOneAhead(env, orAdd.title!);
+        if (only && understood([only], all)) return advance(env, { ...request, block_id: only.id }, []);
+        return startRequest(env, orAdd, pending);
+    }
     // It may be on the to-do list instead
     if (request.kind === 'cancel' || request.kind === 'done') {
         const todo = await findTodo(env, object);
@@ -306,6 +327,14 @@ async function startRequest(env: CoachEnv, read: ReadRequest, pending: Pending |
         return advance(env, { ...request, candidates: resolution.candidates.slice(0, 5).map(b => b.id) }, []);
     }
     return null; // a name that is not on the calendar: the model may know what it is
+}
+
+/** The block of exactly this name in the coming week. Null when there are more: then nobody can say which one is meant. */
+async function onlyOneAhead(env: CoachEnv, title: string): Promise<any | null> {
+    const week = await blocksOn(env, Array.from({ length: 8 }, (_, i) => shiftDate(env.calendarDate, i)));
+    const same = week.filter(b => toWords(b.title || b.context || '').join(' ') === toWords(title).join(' ')
+        && !hasEnded(b, env) && b.status === 'planned' && !isImmutableTarget(b));
+    return same.length === 1 ? same[0] : null;
 }
 
 /** "cancel reading tonight" with one in the morning too; "I finished gym" with one still to come. */
@@ -335,7 +364,7 @@ async function findTodo(env: CoachEnv, object: string): Promise<{ id: string; ti
     return hits.length === 1 ? hits[0] as any : null;
 }
 
-const BLOCK_COLUMNS = 'id, title, context, date, start_time, end_time, status, block_type, goal_id';
+const BLOCK_COLUMNS = 'id, title, context, date, start_time, end_time, status, block_type, goal_id, pillar';
 async function blocksOn(env: CoachEnv, dates: string[]): Promise<any[]> {
     const { data, error } = await env.supabase
         .from('schedule_blocks').select(BLOCK_COLUMNS).eq('user_id', env.userId).in('date', dates).order('date').order('start_time');
@@ -391,6 +420,8 @@ async function moveBlock(env: CoachEnv, request: CoachRequest, block: any, asked
     const moveTo = (date: string, start: number) =>
         [{ type: 'move_block', block_id: block.id, title: name, new_date: date, new_start: toHHMM(start), new_end: endAt(start, minutes) }];
 
+    const orNew = request.may_mean_new ?? mayMeanNew(request.text, name);
+
     let destination = request.destination;
     if (!destination && request.leftToDonna && asksForLater(request.text)) {
         destination = { date: block.date < env.calendarDate ? env.calendarDate : block.date, times: [hhmm(block.end_time)], bound: 'after' };
@@ -404,14 +435,14 @@ async function moveBlock(env: CoachEnv, request: CoachRequest, block: any, asked
         if (same && place.date === block.date && place.start === minutesOf(block.start_time)) {
             return say(`${nameIs(name)} already at ${timeAndDay(block.date, block.start_time, env.today)}.`);
         }
-        return finishMove(env, block, moveTo(place.date, place.start));
+        return finishMove(env, block, moveTo(place.date, place.start), orNew);
     }
 
     if (place?.kind === 'taken') {
         const next = decideNextStep(situation({ slot: 'taken' }), asked);
-        if (next.step !== 'ask') return finishMove(env, block, moveTo(place.date, place.nearest));
-        return ask({ ...request, block_id: block.id, destination }, asked, next.question, place.say, [
-            timeOption(env, place.date, place.nearest, moveTo(place.date, place.nearest)),
+        if (next.step !== 'ask') return finishMove(env, block, moveTo(place.date, place.nearest), orNew);
+        return ask({ ...request, block_id: block.id, destination, may_mean_new: orNew }, asked, next.question, place.say, [
+            { ...timeOption(env, place.date, place.nearest, moveTo(place.date, place.nearest)), ...(orNew ? { first: block } : {}) },
         ]);
     }
 
@@ -454,14 +485,19 @@ const whenQuestion = (text: string, block: any, name: string) =>
         ? `Sure. When should I move ${name} to?`
         : `That's ${name}, ${hhmm(block.start_time)} to ${hhmm(block.end_time)}. When should I move it to?`;
 
-async function finishMove(env: CoachEnv, block: any, ops: any[]): Promise<Outcome> {
-    const outcome = await act(env, ops);
-    if (outcome.mode !== 'executed') return outcome;
+async function finishMove(env: CoachEnv, block: any, ops: any[], orNew = false): Promise<Outcome> {
+    const moved = await act(env, ops);
+    if (moved.mode !== 'executed') return moved;
+    const outcome = orNew ? orSecond(moved, block) : moved;
     const suggestion = await suggestImprovement(env, block, outcome.applied!.changes);
     return suggestion
         ? { ...outcome, content: `${outcome.content} ${suggestion.say}`, pending: { request: null, asked: [], suggestion: suggestion.offer } }
         : outcome;
 }
+
+/** With the button to have both, when the words left that open. */
+const orSecond = (outcome: Outcome, first: FirstOne): Outcome =>
+    outcome.mode === 'executed' ? { ...outcome, options: secondOne(first, outcome.applied!.changes) } : outcome;
 
 const timeOption = (env: CoachEnv, date: string, start: number, ops: any[]) => {
     const title = whenLabel(date, toHHMM(start), env.today);

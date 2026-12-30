@@ -10,6 +10,7 @@ import { decideNextStep, type Question } from './next-step';
 import { targetsOf } from './offers';
 import type { CoachRequest } from './pending';
 import { act, advance, say, type CoachEnv, type Outcome } from './requests';
+import { alike, asksForNew, mayMeanNew } from './second-one';
 import { hhmm, listNames, minutesOf, timeAndDay } from './wording';
 import { toHHMM } from '@/lib/calendar/travel';
 import type { CoachResponse, ProposedOption } from '@/types/coach-v4';
@@ -178,8 +179,9 @@ export async function judge(
 ): Promise<Outcome | null> {
     const ctx = await env.context();
     const plain = (response.dialogue_response || '').trim();
-    const ops = response.execution_mode === 'AUTO_EXECUTE' ? response.executed_ledger?.ops || [] : [];
-    const options = (response.proposed_options || []).filter(o => o.ledger?.ops?.length).slice(0, 3);
+    const ops = asNew(response.execution_mode === 'AUTO_EXECUTE' ? response.executed_ledger?.ops || [] : [], said, ctx);
+    const options = (response.proposed_options || []).filter(o => o.ledger?.ops?.length).slice(0, 3)
+        .map(o => ({ ...o, ledger: { ...o.ledger, ops: asNew(o.ledger.ops, said, ctx) } }));
 
     if (ops.length > 0) return weighAndAct(env, ops, plain, asked, said, ctx);
     if (options.length === 1) return weighAndAct(env, options[0].ledger.ops, plain, asked, said, ctx, options[0]);
@@ -213,6 +215,21 @@ export async function judge(
     return say(plain, plain.endsWith('?') ? 'ask' : 'acknowledge');
 }
 
+const blocksIn = (ctx: Pick<CoachContext, 'schedule'>) => [...(ctx.schedule.this_week || []), ...(ctx.schedule.tomorrow || []), ...(ctx.schedule.today || [])] as any[];
+
+/** "Add" and "another" never move what is there, also when the model thinks so. */
+function asNew(ops: any[], said: string, ctx: CoachContext): any[] {
+    if (!asksForNew(said)) return ops;
+    return ops.map(op => {
+        const block = ['move_block', 'update_block'].includes(typeOf(op)) && blocksIn(ctx).find(b => b.id === blockOf(op));
+        const to = newTimes(op);
+        const date = to.date || (block && block.date);
+        // The same start is a change of its length: "add 30 min to gym"
+        if (!block || !to.start || !to.end || (date === block.date && hhmm(to.start) === hhmm(block.start_time))) return op;
+        return { type: 'create_block', data: alike(block, { date, start: to.start, end: to.end }) };
+    });
+}
+
 async function weighAndAct(
     env: CoachEnv, ops: any[], plain: string, asked: Question[], said: string, ctx: CoachContext, option?: ProposedOption
 ): Promise<Outcome> {
@@ -226,7 +243,9 @@ async function weighAndAct(
         if (request) {
             const chosen = request.kind !== 'move' || saysWhen(ops[0], said, env, ctx) || leavesItToDonna(said);
             // The time is the model's own idea: the user has not said when
-            return advance(env, chosen ? request : { ...request, destination: null }, asked);
+            const title = request.kind === 'move' && blocksIn(ctx).find(b => b.id === request.block_id);
+            const known = { ...request, may_mean_new: !!title && mayMeanNew(said, title.title || title.context || '') };
+            return advance(env, chosen ? known : { ...known, destination: null }, asked);
         }
         const replan = ops.map(typeOf).find(t => t.startsWith('replan_'));
         return act(env, ops, replan ? `Done. I've redone ${replan === 'replan_week' ? 'your week' : 'the rest of today'}.` : plain);

@@ -101,7 +101,13 @@ export const nameIs = (title: string) => (/s$/i.test(title) ? `${title} is` : `$
 export const listNames = (names: string[]) =>
     names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
-/** "Done. Gym's at 18:30 today." */
+/** "from 14:00 to 18:30 today", "from today 17:00 to Fri 1 Jan, 09:00" */
+function fromTo(from: BlockTime, to: BlockTime, today: string): string {
+    if (from.date === to.date) return `from ${hhmm(from.start)} to ${timeAndDay(to.date, to.start, today)}`;
+    return `from ${dayName(from.date, today)} ${hhmm(from.start)} to ${dayName(to.date, today)}, ${hhmm(to.start)}`;
+}
+
+/** "Done. I moved Gym from 14:00 to 18:30 today." */
 export function describeApplied(changes: ChangeRecord[], today: string): string {
     const moved = changes.filter(c => c.kind === 'moved' && c.to);
     const added = changes.filter(c => c.kind === 'added' && c.to);
@@ -111,10 +117,14 @@ export function describeApplied(changes: ChangeRecord[], today: string): string 
         const [{ title, from, to }] = moved;
         const length = lengthOf(to!.start, to!.end);
         const before = from ? lengthOf(from.start, from.end) : length;
-        return `Done. ${nameIs(title)} at ${timeAndDay(to!.date, to!.start, today)}`
+        const stayed = !from || (from.date === to!.date && hhmm(from.start) === hhmm(to!.start));
+        return (stayed ? `Done. ${nameIs(title)} at ${timeAndDay(to!.date, to!.start, today)}` : `Done. I moved ${title} ${fromTo(from, to!, today)}`)
             + (length < before ? `, ${length} min instead of ${before}` : '')
             + (removed.length ? `, and ${removed[0].title} is off` : '')
             + '.';
+    }
+    if (moved.length === 1 && added.length === 1 && changes.length === 2 && moved[0].title === added[0].title) {
+        return `Done. ${nameIs(moved[0].title)} at ${timeAndDay(moved[0].to!.date, moved[0].to!.start, today)}, and there's a second one at ${timeAndDay(added[0].to!.date, added[0].to!.start, today)}.`;
     }
     if (added.length === 1 && !moved.length && !removed.length) {
         const [{ title, to }] = added;
@@ -158,6 +168,10 @@ export function describeUndone(changes: ChangeRecord[], today: string): string {
 
     if (back.length === 1 && !gone.length) return `Undone. ${nameIs(back[0].title)} back at ${place(back[0].from!)}.`;
     if (gone.length === 1 && !back.length) return `Undone. ${nameIs(gone[0].title)} off your calendar.`;
+    if (back.length === 1 && gone.length === 1) {
+        const [{ title, from }] = back;
+        return `Undone. ${nameIs(title)} back at ${place(from!)}, and ${gone[0].title === title ? 'the second one' : gone[0].title} is off your calendar.`;
+    }
     if (back.length) return `Undone. ${listNames(back.map(c => c.title))} are back where they were.`;
     return 'Undone.';
 }

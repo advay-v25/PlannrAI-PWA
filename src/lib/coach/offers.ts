@@ -101,6 +101,13 @@ export async function checkOffer(
         }
     }
 
+    const { back } = option;
+    if (back) {
+        const own = opsOf(option).map(idOf).filter(Boolean) as string[];
+        const clash = whatIsAt(await loadCalendarDays(supabase, userId, [back.date]), back.date, ...minutesRange(back), own);
+        if (clash) return { ok: false, reason: 'changed', say: `${clash.title || 'Something'} is at ${hhmm(clash.start_time)} now, so ${back.title} can't go back there.` };
+    }
+
     const targets = targetsOf(option);
     const gone = targets.find(t => t.date < now.date || (t.date === now.date && hhmm(t.start) < now.time));
     if (gone) return { ok: false, reason: 'expired', say: `${hhmm(gone.start)} has already gone. ${again}` };

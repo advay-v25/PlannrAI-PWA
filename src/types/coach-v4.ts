@@ -47,6 +47,8 @@ export interface ProposedOption {
     shortened?: string;
     /** Several changes at once, listed in the message. Shown as one button. */
     plan?: boolean;
+    /** "Add a second one instead", under a move. Gone once that move is undone. */
+    second?: boolean;
     tradeoff?: any;
     scenario_analysis?: string;
     preview?: any;

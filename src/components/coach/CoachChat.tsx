@@ -454,8 +454,11 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
                             {isThere && entries.map((entry, i) => {
                                 const { message, from } = entry;
                                 const last = i === entries.length - 1 || entries[i + 1].from !== from || startsNew(i + 1);
-                                const options = message?.role === 'assistant' && !message.selected_option_id ? message.options || [] : [];
-                                const canUndo = from === 'assistant' && message?.undoToken && !isPast;
+                                const options = message?.role === 'assistant' && !message.selected_option_id
+                                    // The offer to have both goes with the move it is about
+                                    ? (message.options || []).filter(o => !o.second || (message.undoToken && !isPast && now - entry.at <= HOUR)) : [];
+                                // With a second one added, the Undo under that answer is the one to use
+                                const canUndo = from === 'assistant' && message?.undoToken && !isPast && message.selected_option_id !== 'second';
                                 const replies = i === entries.length - 1 && !isPast ? message?.suggestedActions || [] : [];
 
                                 const bubble = entry.text && <CoachMessageBubble from={from} last={last}>{entry.text}</CoachMessageBubble>;

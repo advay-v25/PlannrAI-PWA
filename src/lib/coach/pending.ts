@@ -18,6 +18,8 @@ export interface CoachRequest {
     /** "you pick" */
     leftToDonna?: boolean;
     minutes?: number;
+    /** The words that asked for a move could also mean a new block. Only set when `text` does not have them. */
+    may_mean_new?: boolean;
     /** Anything else a new block should carry (goal, checklist). */
     details?: Record<string, unknown>;
 }
