@@ -1,5 +1,6 @@
 // @ts-nocheck
 
+import { plain } from '@/lib/api/plain-error';
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { createClient } from '@/lib/supabase/server';
 import { SupabaseClient } from '@supabase/supabase-js';
@@ -45,7 +46,7 @@ export const POST = secureApiRoute(
                 return apiSuccess({ success: true, changes: result.changes });
             } catch (err: any) {
                 console.error('[undo] patch token undo failed:', err.message);
-                return apiError('Undo failed: ' + err.message, 500);
+                return apiError(plain(err, "Couldn't undo that. Try again."), 500);
             }
         }
 
@@ -85,7 +86,7 @@ export const POST = secureApiRoute(
             return apiSuccess(result);
         } catch (err: any) {
             console.error('[undo] Failed:', err.message);
-            return apiError('Undo failed: ' + err.message, 500);
+            return apiError(plain(err, "Couldn't undo that. Try again."), 500);
         }
     },
     { requireAuth: true }

@@ -1,3 +1,4 @@
+import { plain } from '@/lib/api/plain-error';
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { CalendarEngine } from '@/lib/calendar/calendar-engine';
 import { z } from 'zod';
@@ -22,6 +23,6 @@ export const POST = secureApiRoute(async (context, rawBody) => {
         return apiSuccess({ success: true, data: result });
     } catch (e: any) {
         console.error('[inbox API] Error:', e);
-        return apiError(e.message, 500, 'INBOX_ERROR');
+        return apiError(plain(e, "Couldn't add that. Try again."), 500, 'INBOX_ERROR');
     }
 }, { requireAuth: true, requireCsrf: true, rateLimit: 'userStrict', auditAction: 'calendar_inbox_add' });

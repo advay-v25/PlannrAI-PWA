@@ -124,7 +124,7 @@ export const POST = secureApiRoute(
                         details: dbError?.details,
                     })}`
                 );
-                return unavailable(`Could not read week data: ${dbError?.message || 'unknown'}`);
+                return unavailable('Could not read week data');
             }
 
             // The deterministic proposals are passed in as CONTEXT only, so the
@@ -254,7 +254,7 @@ You MUST respond in JSON format matching this schema:
         } catch (error: any) {
             // Nothing in this route is worth a 500. The page renders without us.
             console.error(`[WeeklyReview] generate-report threw: ${error?.message}`, error?.stack);
-            return unavailable(error?.message || 'Unexpected error');
+            return unavailable('Unexpected error');
         }
     },
     { requireAuth: true, rateLimit: 'aiWeeklyReview' }

@@ -628,7 +628,7 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
 
         } catch (e: any) {
             console.error('[GenerateToday] Error:', e);
-            return apiError(`Schedule generation failed: ${e.message}`, 500);
+            return apiError("Couldn't plan today. Try again.", 500);
         }
     },
     { requireAuth: true, rateLimit: 'aiPlanDay' }

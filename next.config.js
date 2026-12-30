@@ -1,5 +1,19 @@
-/** @type {import('next').NextConfig} */
+// vercel.live is the comment bar on preview deployments
+const live = process.env.VERCEL_ENV === 'preview' ? ' https://vercel.live' : '';
+const contentSecurityPolicy = [
+    "default-src 'self'",
+    `script-src 'self' 'unsafe-inline'${live}${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: https: blob:",
+    "font-src 'self' data:",
+    `connect-src 'self' https://*.supabase.co wss://*.supabase.co${live}`,
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "object-src 'none'",
+    "form-action 'self'",
+].join('; ');
 
+/** @type {import('next').NextConfig} */
 const nextConfig = {
     compress: true,
     images: {
@@ -45,7 +59,7 @@ const nextConfig = {
                     },
                     {
                         key: 'Content-Security-Policy',
-                        value: `default-src 'self'; script-src 'self' 'unsafe-inline' https://vercel.live https://*.vercel.app ${process.env.NODE_ENV === 'development' ? "'unsafe-eval'" : ""}; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: blob:; font-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.vercel.app; frame-ancestors 'none';`,
+                        value: contentSecurityPolicy,
                     }
                 ],
             },

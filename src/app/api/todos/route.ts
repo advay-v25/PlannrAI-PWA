@@ -32,7 +32,8 @@ export const GET = secureApiRoute(
 
             return apiSuccess(todos || []);
         } catch (e: any) {
-            return apiError(e.message, 500);
+            console.error('[Todos] could not load:', e);
+            return apiError("Couldn't load your tasks. Try again.", 500);
         }
     },
     { requireAuth: true }
@@ -210,7 +211,8 @@ export const POST = secureApiRoute(
             return apiError("Unknown action", 400);
 
         } catch (e: any) {
-            return apiError(e.message, 500);
+            console.error('[Todos] could not save:', e);
+            return apiError("Couldn't save that. Try again.", 500);
         }
     },
     { requireAuth: true }

@@ -15,6 +15,7 @@ import {
 } from '@/lib/security/rate-limiter';
 import { logAuditEvent, logRateLimited, logSuspiciousActivity } from '@/lib/security/audit-logger';
 import { apiSuccess, apiError } from '@/lib/api/envelope';
+import { isAllowedOrigin } from '@/lib/security/origins';
 import { getSecurityHeaders, sanitizeError } from '@/lib/security/security-headers';
 
 export { apiSuccess, apiError };
@@ -53,6 +54,27 @@ export interface SecureApiOptions {
     skipRateLimit?: boolean;
 }
 
+const MOST_BYTES = 2 * 1024 * 1024;
+
+/** The body, or null when it is longer. Counted while it comes in: a body sent in pieces has no content-length. */
+async function readUpTo(request: Request, most: number): Promise<string | null> {
+    if (Number(request.headers.get('content-length') || 0) > most) return null;
+    if (!request.body) return '';
+    const reader = request.body.getReader();
+    const decoder = new TextDecoder();
+    let text = '', bytes = 0;
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) return text + decoder.decode();
+        bytes += value.byteLength;
+        if (bytes > most) {
+            void reader.cancel().catch(() => {});
+            return null;
+        }
+        text += decoder.decode(value, { stream: true });
+    }
+}
+
 /**
  * Wrap an API handler with security protections
  */
@@ -76,18 +98,7 @@ export function secureApiRoute(
         // 0. CORS origin check (production only)
         if (!isDev) {
             const origin = request.headers.get('origin');
-            const allowedOrigins = [
-                process.env.NEXT_PUBLIC_APP_URL,
-                'https://plannrai.in',
-                'https://www.plannrai.in',
-                'https://plannrai.com',
-                'https://www.plannrai.com',
-            ].filter(Boolean);
-
-            const isVercelPreview = origin && /^https:\/\/plannr-ai.*\.vercel\.app$/.test(origin);
-            const isLocalhost = origin && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
-
-            if (origin && allowedOrigins.length > 0 && !allowedOrigins.includes(origin) && !isVercelPreview && !isLocalhost) {
+            if (origin && !isAllowedOrigin(origin, request.headers.get('host'))) {
                 await logSuspiciousActivity(undefined, `Blocked cross-origin request from ${origin}`, request, {
                     endpoint: request.url,
                     origin,
@@ -196,12 +207,9 @@ export function secureApiRoute(
             let body: unknown = {};
 
             if (request.method !== 'GET' && request.method !== 'HEAD') {
-                const contentLength = Number(request.headers.get('content-length') || 0);
-                if (contentLength > 2 * 1024 * 1024) { // 2MB limit
-                    return apiError('Request entity too large', 413, 'PAYLOAD_TOO_LARGE');
-                }
+                const text = await readUpTo(request, MOST_BYTES);
+                if (text === null) return apiError('Request entity too large', 413, 'PAYLOAD_TOO_LARGE');
                 try {
-                    const text = await request.text();
                     if (text) {
                         body = JSON.parse(text);
                     }
@@ -220,7 +228,7 @@ export function secureApiRoute(
                     email: user?.email,
                 },
                 request,
-                params: nextContext?.params,
+                params: await nextContext?.params, // a promise since Next 15
                 ip,
                 supabase, // Pass the authenticated client
             };

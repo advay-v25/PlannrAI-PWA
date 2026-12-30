@@ -1,3 +1,5 @@
+import { plain, PlainError } from '@/lib/api/plain-error';
+import { preferencesFrom } from '@/lib/settings-schema';
 import { RELEASED_STATUSES } from '@/lib/calendar/released';
 import { SupabaseClient } from '@supabase/supabase-js';
 import sanitizeHtml from 'sanitize-html';
@@ -313,7 +315,8 @@ export class PatchService {
             .in('date', Array.from(dates));
 
         if (error) {
-            return { success: false, errors: [`Database error: ${error.message}`], updates: [], creates: [], deletes: [], preExecState: {} };
+            console.error('[PatchService] Could not read the calendar:', error.message);
+            return { success: false, errors: ['The calendar could not be read'], updates: [], creates: [], deletes: [], preExecState: {} };
         }
 
         const preExecState: Record<string, any> = {};
@@ -739,7 +742,7 @@ export class PatchService {
                 const { error: delErr } = await supabase.from('schedule_blocks').delete().in('id', deletes).eq('user_id', userId);
                 if (delErr) {
                     console.error('[PatchService] DB Delete failed:', delErr.message);
-                    return { success: false, undo_token: null, changes, errors: [`Delete failed: ${delErr.message}`] };
+                    return { success: false, undo_token: null, changes, errors: ['Delete failed'] };
                 }
                 changes += deletes.length;
                 landed.push(...deletes);
@@ -751,7 +754,7 @@ export class PatchService {
                 if (updErr) {
                     console.error('[PatchService] DB Update failed:', updErr.message);
                     if (await putBack()) changes = 0;
-                    return { success: false, undo_token: null, changes, errors: [`Update failed: ${updErr.message}`] };
+                    return { success: false, undo_token: null, changes, errors: ['Update failed'] };
                 }
                 changes += 1;
                 landed.push(upd.id);
@@ -763,7 +766,7 @@ export class PatchService {
                 if (insErr) {
                     console.error('[PatchService] DB Insert failed:', insErr.message);
                     if (await putBack()) changes = 0;
-                    return { success: false, undo_token: null, changes, errors: [`Insert failed: ${insErr.message}`] };
+                    return { success: false, undo_token: null, changes, errors: ['Insert failed'] };
                 }
                 changes += creates.length;
             }
@@ -901,8 +904,9 @@ export class PatchService {
                 opResults.push({ op: op.op, ok: true, data });
                 changes++;
             } catch (e: any) {
-                errors.push(`${op.op}: ${e.message}`);
-                opResults.push({ op: op.op, ok: false, error: e.message });
+                const why = plain(e, 'could not be saved');
+                errors.push(`${op.op}: ${why}`);
+                opResults.push({ op: op.op, ok: false, error: why });
                 console.error(`[PatchService] Op failed:`, op.op, e.message);
             }
         }
@@ -1547,7 +1551,7 @@ export class PatchService {
                 }
                 const checked = validateGoalFields(candidate);
                 if (!checked.ok) {
-                    throw new Error(`Update goal rejected: ${checked.errors.join('; ')}`);
+                    throw new PlainError(`Update goal rejected: ${checked.errors.join('; ')}`);
                 }
                 const sanitizedFields: any = checked.data;
 
@@ -1561,7 +1565,8 @@ export class PatchService {
             }
 
             case 'update_settings': {
-                const fields = op.fields || op.payload;
+                // What an undo puts back came out of the database, and may be empty there
+                const fields = source === 'undo' ? op.fields : preferencesFrom(op.fields || op.payload);
                 const { error } = await supabase
                     .from('profile_preferences')
                     .update(fields)
@@ -1576,7 +1581,7 @@ export class PatchService {
                 const value = op.value !== undefined ? op.value : payload.value;
                 const kind = op.kind || payload.kind || 'preference';
                 
-                if (!key) throw new Error('Update memory requires a key');
+                if (!key) throw new PlainError('Update memory requires a key');
 
                 // Upsert logic for memory fact
                 const { error } = await supabase
@@ -2263,8 +2268,9 @@ export class PatchService {
                 }
             } else if (opType === 'update_settings') {
                 const original = preExecState[SETTINGS_KEY];
-                const fields = op.fields || op.payload;
-                if (original && fields) inverseOps.push({ op: 'update_settings', fields: pick(original, Object.keys(fields)) });
+                // Only what was there: a field that was dropped has no column to put back
+                const fields = Object.keys(op.fields || op.payload || {}).filter(key => original && key in original);
+                if (fields.length > 0) inverseOps.push({ op: 'update_settings', fields: pick(original, fields) });
             } else if (opType === 'update_memory') {
                 const key = memoryKey(op)!;
                 const original = preExecState[`memory:${key}`];

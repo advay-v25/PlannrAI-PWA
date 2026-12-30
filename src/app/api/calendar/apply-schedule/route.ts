@@ -83,7 +83,7 @@ export const POST = secureApiRoute(
 
         } catch (e: any) {
             console.error('[ApplySchedule] Error:', e);
-            return apiError(`Apply failed: ${e.message}`, 500);
+            return apiError("Couldn't save this plan. Try again.", 500);
         }
     },
     { requireAuth: true }

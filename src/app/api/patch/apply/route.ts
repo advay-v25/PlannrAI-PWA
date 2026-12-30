@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 const ApplyBodySchema = z.object({
     patch: z.any(), // Accepts PatchSchema format; PatchService validates internally
-    source: z.string().default('ai_assist'),
+    source: z.string().refine(s => s !== 'undo').default('ai_assist'),
     context: z.string().optional(),
 });
 
@@ -27,7 +27,7 @@ export const POST = secureApiRoute(
             return apiSuccess(result);
         } catch (error: any) {
             console.error('[Patch Apply Error]', error);
-            return apiError('Failed to apply patch', 500, 'INTERNAL_ERROR', { message: error.message });
+            return apiError('Failed to apply patch', 500, 'INTERNAL_ERROR');
         }
     },
     {

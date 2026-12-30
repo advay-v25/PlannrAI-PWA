@@ -21,6 +21,6 @@ export const GET = secureApiRoute(async (context) => {
         return apiSuccess(healthData);
 
     } catch (e: any) {
-        return apiError("Health check crashed", 500, "HEALTH_CRASH", e.message);
+        return apiError("Health check crashed", 500, "HEALTH_CRASH");
     }
 }, { requireAuth: false, skipRateLimit: true });

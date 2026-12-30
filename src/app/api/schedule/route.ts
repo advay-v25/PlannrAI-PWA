@@ -1,3 +1,4 @@
+import { plain } from '@/lib/api/plain-error';
 import { NextRequest } from 'next/server';
 import { secureApiRoute, apiSuccess, apiError, validateRequiredFields } from '@/lib/security/api-protection';
 import { createClient } from '@/lib/supabase/server';
@@ -85,7 +86,8 @@ export const POST = secureApiRoute(
 
             return apiSuccess({ block }, 201);
         } catch (e: any) {
-            return apiError(e.message, 400); // 400 for conflict/validation errors
+            console.error('[Schedule] add failed:', e);
+            return apiError(plain(e, "Couldn't add that block. Try again."), 400); // 400 for conflict/validation errors
         }
     },
     { requireAuth: true, auditAction: 'schedule_create' }
@@ -155,7 +157,8 @@ export const PUT = secureApiRoute(
             return apiSuccess({ block });
 
         } catch (e: any) {
-            return apiError(e.message, 400);
+            console.error('[Schedule] save failed:', e);
+            return apiError(plain(e, "Couldn't save that block. Try again."), 400);
         }
     },
     { requireAuth: true, auditAction: 'schedule_update' }
@@ -187,7 +190,8 @@ export const DELETE = secureApiRoute(
 
             return apiSuccess({ success: true });
         } catch (e: any) {
-            return apiError(e.message, 400);
+            console.error('[Schedule] remove failed:', e);
+            return apiError(plain(e, "Couldn't remove that block. Try again."), 400);
         }
     },
     { requireAuth: true, auditAction: 'schedule_delete' }

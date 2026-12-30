@@ -265,7 +265,7 @@ export const PUT = secureApiRoute(
             // §5: a bare "Failed to update goal" with no detail is exactly what
             // made a rejected write look like a frozen goal. Name the cause.
             console.error(`[Goals] Update rejected: ${logText({ id: data.id, fields: Object.keys(updates), error })}`);
-            return apiError(`Could not save: ${error.message}`, 400);
+            return apiError('Could not save this goal. Try again.', 400);
         }
 
         // If paused or archived, remove future schedule blocks for this goal

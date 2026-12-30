@@ -109,7 +109,7 @@ export const POST = secureApiRoute(async (context, rawBody) => {
     const { error: profileError } = await admin.from('profiles').delete().eq('id', userId);
     if (profileError) {
         console.error(`[DeleteAccount] Failed to delete profile row for user ${userId}:`, profileError);
-        return apiError('Failed to delete profile record: ' + profileError.message, 500, 'DELETION_FAILED');
+        return apiError('Your data was removed, but your account could not be deleted. Try again.', 500, 'DELETION_FAILED');
     }
 
     // 4. Hard-delete the auth user — only reached once every table above is
@@ -119,7 +119,7 @@ export const POST = secureApiRoute(async (context, rawBody) => {
 
     if (deleteError) {
         console.error('[DeleteAccount] Auth user deletion failed:', deleteError);
-        return apiError('Failed to delete user account: ' + deleteError.message, 500, 'DELETION_FAILED');
+        return apiError('Your data was removed, but your account could not be deleted. Try again.', 500, 'DELETION_FAILED');
     }
 
     console.log(`[DeleteAccount] Account and all cascaded data successfully deleted for user: ${userId}. Cleared: ${cleared.join(', ')}`);
