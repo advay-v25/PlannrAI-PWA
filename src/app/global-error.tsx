@@ -6,7 +6,7 @@ import type { PageError } from '@/components/brand/broken-page';
 const ACTION: CSSProperties = { minHeight: 44, padding: '0 20px', borderRadius: 22, border: '1px solid #ffffff33', font: '600 15px system-ui, sans-serif', color: '#fff', background: 'none', display: 'inline-flex', alignItems: 'center', textDecoration: 'none', cursor: 'pointer' };
 
 /** The layout around everything broke. This has nothing of the app in it, not even its styles, so that it cannot break as well. */
-export default function GlobalError({ error, unstable_retry }: PageError) {
+export default function GlobalError({ error }: PageError) {
     useEffect(() => { console.error('[App] It broke:', error); }, [error]);
 
     return (
@@ -20,7 +20,7 @@ export default function GlobalError({ error, unstable_retry }: PageError) {
                 </div>
                 <h1 style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>Something went wrong.</h1>
                 <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 12 }}>
-                    <button type="button" onClick={() => unstable_retry()} style={{ ...ACTION, background: '#7c3aed' }}>Try again</button>
+                    <button type="button" onClick={() => location.reload()} style={{ ...ACTION, background: '#7c3aed' }}>Try again</button>
                     <a href="/app" style={ACTION}>Go to Home</a>
                 </div>
             </body>

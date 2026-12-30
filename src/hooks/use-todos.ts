@@ -138,8 +138,8 @@ export function useTodos() {
             clearTimeout(timer);
             toast.dismiss(shown);
             try {
-                // The page may be closing
-                await apiClient.post('/api/todos', { action: 'delete_todo', todoId }, { keepalive: true });
+                // The page may be closing: then there is no time to look up the session, and the cookie does as well
+                await apiClient.post('/api/todos', { action: 'delete_todo', todoId }, { keepalive: true, skipAuth: true });
                 dispatchAppEvent({ type: 'calendar-refresh' });
             } catch (e) {
                 console.error('Failed to delete note:', e);

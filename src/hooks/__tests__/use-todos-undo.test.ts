@@ -39,7 +39,7 @@ it('is off the screen at once, and off the server when Undo is over', async () =
     await jest.advanceTimersByTimeAsync(UNDO_MS - 1);
     expect(post).not.toHaveBeenCalled();
     await jest.advanceTimersByTimeAsync(1);
-    expect(post).toHaveBeenCalledWith('/api/todos', { action: 'delete_todo', todoId: 'b' }, { keepalive: true });
+    expect(post).toHaveBeenCalledWith('/api/todos', { action: 'delete_todo', todoId: 'b' }, { keepalive: true, skipAuth: true });
 });
 
 it('Undo brings back everything of it, and nothing is sent', async () => {

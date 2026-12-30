@@ -9,7 +9,7 @@ const error = Object.assign(new Error('relation "schedule_blocks" does not exist
 
 describe('a page that broke, and one that is not there (Prompt 91 §7)', () => {
     it.each([['in the app', AppError], ['outside it', RootError], ['around everything', GlobalError]])('%s: a way on, and nothing technical', (_, Page) => {
-        const html = renderToString(<Page error={error} unstable_retry={() => {}} />);
+        const html = renderToString(<Page error={error} />);
         expect(html).toContain('Something went wrong');
         expect(html).toContain('Try again');
         expect(html).toMatch(/<a href="\/app"[^>]*>Go to Home/);
