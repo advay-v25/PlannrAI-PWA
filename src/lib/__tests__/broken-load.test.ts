@@ -1,4 +1,9 @@
 type Loaded = typeof import('@/lib/broken-load');
+type Style = ReturnType<typeof style>;
+const style = (sheet: object | null = null) => {
+    const link = { tagName: 'LINK', rel: 'stylesheet', href: '/_next/static/css/a.css', sheet, again: 0, after: () => { link.again++; }, cloneNode: () => ({}), hasAttribute: () => false };
+    return link;
+};
 
 /** A tab: its storage outlives a full load, everything else begins anew. */
 function tab({ blocked = false, onLine = true } = {}) {
@@ -9,15 +14,19 @@ function tab({ blocked = false, onLine = true } = {}) {
         setItem: (k: string, v: string) => { if (blocked) throw new Error('blocked'); stored.set(k, v); },
         removeItem: (k: string) => { if (blocked) throw new Error('blocked'); stored.delete(k); },
     };
-    const open = (pathname: string): Loaded => {
-        const listeners: ((e: unknown) => void)[] = [];
+    const open = (pathname: string, there: { styles?: Style[]; scripts?: string[]; came?: number } = {}): Loaded => {
+        const listeners: [string, (e: unknown) => void][] = [];
         const classes = new Set<string>();
         const page = {
             location: { pathname, assign: (to: string) => went.push(to), reload: () => went.push(`again ${pathname}`) },
-            addEventListener: (_: string, f: (e: unknown) => void) => listeners.push(f),
+            addEventListener: (kind: string, f: (e: unknown) => void) => listeners.push([kind, f]),
+            webpackChunk_N_E: Array(there.came ?? 0).fill([]),
             sessionStorage: storage, navigator: { onLine },
-            document: { documentElement: { classList: classes, appendChild: (el: { innerHTML: string }) => said.push(el.innerHTML) }, createElement: () => ({ style: {}, setAttribute: () => {} }) },
-            fail: (src: string, tagName = 'LINK') => listeners.forEach(f => f({ target: { src, tagName, hasAttribute: () => false } })),
+            document: { documentElement: { classList: classes, appendChild: (el: { innerHTML: string }) => said.push(el.innerHTML) }, createElement: () => ({ style: {}, setAttribute: () => {} }),
+                querySelectorAll: (q: string) => (q.startsWith('link') ? there.styles ?? [] : (there.scripts ?? []).map(src => ({ src, noModule: false, hasAttribute: () => false }))) },
+            fail: (src: string, tagName = 'LINK') => listeners.forEach(([kind, f]) => kind === 'error' && f({ target: { src, tagName, hasAttribute: () => false } })),
+            failStyle: (style: Style) => listeners.forEach(([kind, f]) => kind === 'error' && f({ target: style })),
+            finish: () => listeners.forEach(([kind, f]) => kind === 'load' && f({})),
             classes,
         };
         for (const [name, value] of Object.entries({ ...page, window: page })) Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
@@ -26,7 +35,7 @@ function tab({ blocked = false, onLine = true } = {}) {
         new Function(loaded.EARLY)();
         return loaded;
     };
-    return { open, went, said, stored, page: () => (globalThis as unknown as { window: { fail: (src: string, tagName?: string) => void; classes: Set<string> } }).window };
+    return { open, went, said, stored, page: () => (globalThis as unknown as { window: { fail: (src: string, tagName?: string) => void; failStyle: (style: Style) => void; finish: () => void; classes: Set<string> } }).window };
 }
 const chunk = Object.assign(new Error('Loading chunk 7360 failed.'), { name: 'ChunkLoadError' });
 const mistake = new TypeError("Cannot read properties of null (reading 'title')");
@@ -53,6 +62,26 @@ describe('one small failure on the way in (Prompt 95 §1)', () => {
         t.page().fail('/_next/static/chunks/main-app.js', 'SCRIPT');
         expect(t.went).toHaveLength(1);
         expect(t.said[0]).toMatch(/Something went wrong.*Try again.*<a href="\/app"/);
+    });
+
+    it('Prompt 96: styles that failed before anyone could notice are asked for once more, and then the page is loaded anew', () => {
+        const t = tab(), link = style(), fine = style({});
+        t.open('/app/goals', { styles: [link, { ...fine, href: '/_next/static/css/b.css' }] });
+        expect([link.again, fine.again, t.went]).toEqual([1, 0, []]);
+        t.page().failStyle(link);
+        expect([link.again, t.went]).toEqual([1, ['again /app/goals']]);
+    });
+
+    it('Prompt 96: a script that failed before anyone could notice is missed when everything has arrived', () => {
+        const scripts = ['1', '2', '3'].map(n => `/_next/static/chunks/${n}-00000000000000a${n}.js`);
+        const whole = tab();
+        whole.open('/app', { scripts: [...scripts, '/_next/static/chunks/webpack-00000000000000aa.js'], came: 3 });
+        whole.page().finish();
+        expect(whole.went).toEqual([]);
+        const t = tab();
+        t.open('/app', { scripts, came: 2 });
+        t.page().finish();
+        expect(t.went).toEqual(['again /app']);
     });
 
     it('a page that only misses a file is loaded anew once, and then says so', () => {

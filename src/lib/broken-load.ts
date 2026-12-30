@@ -30,13 +30,22 @@ export const PLAIN_MESSAGE = `${plainLogo('80px')}<h1 style="position:relative;m
  * In the first HTML, before any file is asked for. It counts what of the app could not be loaded. A script of this HTML
  * itself is waited for without end if it failed, so then the page is loaded anew, once, and after that it says so. And it
  * shows the logo at once if the page before this one left with it on the screen (`keepLogo`). Home does that anyway.
+ *
+ * React puts the styles and most scripts above this one, and the browser runs it only when the styles are there or have
+ * failed. So by then something may be missing that no event tells about any more: styles without a sheet are asked for
+ * once more, and at the end every script has to have handed in its part (`webpackChunk_N_E`).
  */
 export const EARLY = `(function(){var w=window,d=document,s,logo=0,over=0;w.__missed=0;
 try{s=sessionStorage;logo=Date.now()-(+s.getItem('${FROM_LOGO}')||0)<2e4;s.removeItem('${FROM_LOGO}');if(logo)d.documentElement.classList.add('from-logo')}catch(e){}
 function stuck(){if(over)return;over=1;
 try{var n=Date.now();if(navigator.onLine!==false&&!((${TOO_SOON})(+s.getItem('${TRIED}')||0,n,performance.now(),${AGAIN_MS},${HANGS_MS}))){s.setItem('${TRIED}',n);if(logo)s.setItem('${FROM_LOGO}',n);location.reload();return}}catch(e){}
 var m=d.createElement('div');m.setAttribute('role','alert');m.style.cssText=${JSON.stringify(PLAIN)};m.innerHTML=${JSON.stringify(PLAIN_MESSAGE).replace(/<\//g, '<\\/')};d.documentElement.appendChild(m)}
-addEventListener('error',function(e){var t=e.target;if(t&&t!==w&&/\\/_next\\/static\\//.test(t.src||t.href||'')){w.__missed++;if(t.tagName==='SCRIPT'&&!t.hasAttribute('data-webpack'))stuck()}},true)})()`;
+var asked={};function dress(l){if(l.rel!=='stylesheet')return;if(asked[l.href])return stuck();asked[l.href]=1;l.after(l.cloneNode())}
+function each(q,f){Array.prototype.forEach.call(d.querySelectorAll(q),f)}
+each('link[rel=stylesheet][href*="/_next/static/"]',function(l){if(!l.sheet){w.__missed++;dress(l)}});
+addEventListener('error',function(e){var t=e.target;if(t&&t!==w&&/\\/_next\\/static\\//.test(t.src||t.href||'')){w.__missed++;if(t.tagName==='SCRIPT'&&!t.hasAttribute('data-webpack'))stuck();if(t.tagName==='LINK')dress(t)}},true);
+addEventListener('load',function(){var n={};each('script[src*="/_next/static/chunks/"]',function(t){if(!t.noModule&&!t.hasAttribute('data-webpack')&&/-[0-9a-f]{16}\\.js/.test(t.src)&&!/\\/webpack-/.test(t.src))n[t.src]=1});
+if(Object.keys(n).length>(w.webpackChunk_N_E||[]).length){w.__missed++;stuck()}})})()`;
 
 /** Something of the app did not load since this page was opened. What was fetched ahead cannot be trusted then. */
 export const hasMissed = () => !!window.__missed;
