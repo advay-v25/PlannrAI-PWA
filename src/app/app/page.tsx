@@ -13,6 +13,7 @@ import { LinearTimeline } from '@/components/home/linear-timeline';
 import { ProgressBars } from '@/components/home/progress-bars';
 import { PillarBalance } from '@/components/home/pillar-balance';
 import { EnergyCheckin } from '@/components/home/energy-checkin';
+import { useNewDay } from '@/hooks/use-new-day';
 import { useScheduleSync } from '@/hooks/use-schedule-sync';
 import { apiClient } from '@/lib/api-client';
 import { format } from 'date-fns';
@@ -104,6 +105,8 @@ export default function HomePage() {
     useEffect(() => {
         if (data) lastSeen = { day: format(new Date(), 'yyyy-MM-dd'), data, stateData, briefing, briefingTone, priorities, proactiveSuggestion };
     }, [data, stateData, briefing, briefingTone, priorities, proactiveSuggestion]);
+
+    useNewDay(() => { void fetchHomeData(); }, true);
 
     const isThere = !!data;
     const retry = () => { setLoading(true); void fetchHomeData(); };

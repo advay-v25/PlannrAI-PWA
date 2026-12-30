@@ -1,6 +1,7 @@
 'use client';
 
 import { startTransition, useState, useEffect, useMemo, useCallback, useRef, Suspense, type CSSProperties } from 'react';
+import { useNewDay } from '@/hooks/use-new-day';
 import { useEscape } from '@/hooks/use-escape';
 import { useCalendar } from '@/hooks/use-calendar';
 import { useCalendarTheme } from '@/hooks/use-calendar-theme';
@@ -256,6 +257,8 @@ function CalendarPageInner() {
     }, [isPlanning, isApplying]);
 
     const todayStr = format(new Date(), 'yyyy-MM-dd');
+    // Opened again on another day, it goes along when it was showing the day that is over
+    useNewDay(before => { if (format(selectedDate, 'yyyy-MM-dd') === before) setSelectedDate(new Date()); });
     const viewDateStr = format(selectedDate, 'yyyy-MM-dd');
     const weekStart = startOfWeek(selectedDate, { weekStartsOn: 1 });
 
