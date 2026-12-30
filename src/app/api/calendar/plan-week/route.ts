@@ -1,9 +1,10 @@
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { z } from 'zod';
 import { buildCalendarContext } from '@/lib/calendar/context-builder';
+import { blocksThatStay } from '@/lib/calendar/from-now';
+import { mondayOfIso } from '@/lib/weekly-review/window';
 import { generateWeekPlan, shortfallsOf } from '@/lib/calendar/ai/plan-week';
 import { shortLine } from '@/lib/calendar/no-room';
-import { format, startOfWeek, addDays } from 'date-fns';
 import { SchedulingProtocol } from '@/lib/scheduling/protocol';
 import { getUserNow } from '@/lib/timezone';
 import { resolveRelativeDate } from '@/lib/calendar/relative-dates';
@@ -54,11 +55,13 @@ export const POST = secureApiRoute(
             if (resolved.interpreted) {
                 console.log(`[PlanWeek] normalised start_date "${start_date}" → ${resolved.date} (${timezone}), user=${userId}`);
             }
-            weekStart = resolved.date;
+            // Any day stands for the week it is in
+            weekStart = mondayOfIso(resolved.date);
         } else {
-            const thisMonday = startOfWeek(new Date(`${today}T00:00:00`), { weekStartsOn: 1 });
-            weekStart = format(thisMonday, 'yyyy-MM-dd');
+            weekStart = mondayOfIso(today);
         }
+        // Planning a week that has begun starts now. One that is ahead is planned whole.
+        const planFrom = weekStart === mondayOfIso(today) ? today : undefined;
 
         try {
             // Inputs on the record before anything can throw — when this route
@@ -96,7 +99,9 @@ export const POST = secureApiRoute(
             const variants = await generateWeekPlan(calendarCtx, weekStart, effectiveMode, allowWeekend, {
                 maxGoalBlocksPerDay: modeConfig.maxGoalBlocksPerDay,
                 maxDeepWorkMins: modeConfig.maxDeepWorkMins,
-            });
+            }, planFrom);
+            const stays = blocksThatStay(calendarCtx.schedule.target_week, planFrom, calendarCtx.current)
+                .map(({ date, start_time, end_time, title, block_type, pillar, status }) => ({ date, start_time, end_time, title, block_type, pillar, status }));
 
             // 5. Convert to option format expected by frontend
             const options = variants.map(v => ({
@@ -104,6 +109,7 @@ export const POST = secureApiRoute(
                 label: v.label,
                 description: v.description,
                 tradeoff: v.philosophy,
+                plan: { kind: 'week' as const, week_start: weekStart },
                 analysis: {
                     unscheduled: v.stats.unscheduled_minutes,
                     unscheduled_reasons: v.stats.unscheduled_reasons,
@@ -144,6 +150,7 @@ export const POST = secureApiRoute(
             return apiSuccess({
                 plan_summary: `Generated ${options.length} schedule options for ${weekStart}.`,
                 options,
+                stays,
                 goal_shortfalls: shortfalls,
                 deferred_goals: deferredGoals,
                 warnings: [

@@ -195,8 +195,8 @@ describe('planning again after going from three meals to two', () => {
         await apply();
         const now = supabase.tables.schedule_blocks;
         for (const date of days.slice(1)) expect(mealsOn(now, date)).toEqual(NEW);
-        // Monday's finished lunch is history, and a second one next to it would be wrong
-        expect(mealsOn(now, MON)).toEqual(['Lunch 12:30-13:15', NEW[1]]);
+        // Monday is over, and stays as it was
+        expect(mealsOn(now, MON)).toEqual(['Breakfast 08:00-08:30', 'Lunch 12:30-13:15', 'Dinner 19:00-19:45']);
         expect(now.filter((b: any) => b.id === 'moved')).toHaveLength(1);
     });
 

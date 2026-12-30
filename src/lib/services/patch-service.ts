@@ -6,6 +6,7 @@ import sanitizeHtml from 'sanitize-html';
 import { CalendarEngine } from '@/lib/calendar/calendar-engine';
 import { buildCalendarContext } from '@/lib/calendar/context-builder';
 import { generateWeekPlan, shortfallsOf } from '@/lib/calendar/ai/plan-week';
+import { keepsItsPlace } from '@/lib/calendar/from-now';
 import { isStillWanted, metaWhenRescheduled } from '@/lib/calendar/rescheduled';
 import { writeWeek } from './week-writer';
 import { copyWeekForward, BIO_TYPES } from './week-copy';
@@ -1926,7 +1927,7 @@ export class PatchService {
                 const variants = await generateWeekPlan(calendarCtx, currentMondayStr, mode, allowWeekend, {
                     maxGoalBlocksPerDay: modeConfig.maxGoalBlocksPerDay,
                     maxDeepWorkMins: modeConfig.maxDeepWorkMins,
-                });
+                }, todayStr);
                 if (!variants || variants.length === 0) {
                     throw new Error('plan_current_week failed to generate any variants');
                 }
@@ -1970,6 +1971,9 @@ export class PatchService {
                         (b: any) => !BIO_TYPES.has(b.block_type) && b.date >= currentMondayStr && b.date <= currentSundayStr
                     );
                 }
+
+                // A copy of last week has every day in it, also the ones that are over
+                goalBlocksToWrite = goalBlocksToWrite.filter((b: any) => b.date >= todayStr);
 
                 for (const n of copy.notes) console.log(`[PlanCurrentWeek] ${n}`);
                 for (const t of copy.triage) {
@@ -2105,11 +2109,9 @@ export class PatchService {
                 if (readErr) throw new Error(`Replan failed to read today: ${readErr.message}`);
 
                 const toClear = (todayBlocks || []).filter((b: any) => {
-                    if (!withinToday(b.date, b.start_time)) return false; // earlier today is safe
+                    if (keepsItsPlace(b, { date: todayStr, time: timeStr })) return false; // earlier today, ticked or running
                     if (b.is_locked) return false;
-                    if (b.block_type === 'anchor') return false;
-                    if (b.status === 'done' || b.status === 'in_progress') return false;
-                    return true;
+                    return b.block_type !== 'anchor';
                 });
                 const rescheduled = toClear.filter(isStillWanted);
                 const idsToRemove = toClear.filter((b: any) => !isStillWanted(b)).map((b: any) => b.id);

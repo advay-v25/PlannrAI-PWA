@@ -15,6 +15,7 @@
  */
 
 import { isForGoal, isLocked } from '@/lib/calendar/locked';
+import { countsAsTime, nextQuarter } from '@/lib/calendar/from-now';
 import type { CalendarContext, ScheduleBlock } from '@/lib/calendar/context-builder';
 import { mergeIntervals, occupiedRanges } from '@/lib/calendar/travel';
 
@@ -176,7 +177,7 @@ function buildAllocator(context: CalendarContext, date: string, extraBlocked: In
     const dayEnd = windDownStart > dayStartBase ? windDownStart : 1439;
 
     // Never place anything before the current moment on today's schedule
-    const nowMins = date === context.current.date ? timeToMinutes(context.current.time) : 0;
+    const nowMins = date === context.current.date ? nextQuarter(context.current.time) : 0;
     const dayStart = Math.max(dayStartBase, nowMins);
 
     const alloc = new DayAllocator(dayStart, dayEnd);
@@ -191,8 +192,10 @@ function buildAllocator(context: CalendarContext, date: string, extraBlocked: In
     return alloc;
 }
 
-function scheduledMinutesForGoal(blocks: ScheduleBlock[], goal: { id: string; title: string }): number {
+/** What was planned earlier and not done is no time for the goal. */
+function scheduledMinutesForGoal(blocks: ScheduleBlock[], goal: { id: string; title: string }, now: CalendarContext['current']): number {
     return blocks
+        .filter(b => countsAsTime(b, now))
         .filter(b => b.goal_id === goal.id || (isLocked(b) && isForGoal(b, goal)))
         .reduce((sum, b) => sum + Math.max(0, timeToMinutes(b.end_time) - timeToMinutes(b.start_time)), 0);
 }
@@ -239,7 +242,7 @@ function fillGoalsToDailyTarget(
     for (const goal of goals) {
         const target = goal.minutes_per_day || 60;
         // Never exceed the goal's daily allowance — chunks are capped at `remaining`
-        let remaining = target - scheduledMinutesForGoal(dayBlocks, goal);
+        let remaining = target - scheduledMinutesForGoal(dayBlocks, goal, context.current);
         if (remaining < 30) continue;
 
         const isBody = (goal.pillar || '').toLowerCase() === 'body';

@@ -11,6 +11,7 @@ import { getUserNow } from '@/lib/timezone';
 import { getFirstName } from '@/lib/profile-name';
 import { normalizeTravelMins } from './travel';
 import { resolveDaySettings, type MealWindows } from './day-settings';
+import { isDone } from './from-now';
 
 // ── Normalization Helpers ───────────────────────────────────────
 // Goals are stored with string enum values ('low'/'medium'/'high' importance,
@@ -494,9 +495,8 @@ export async function buildCalendarContext(userId: string, supabase?: any, targe
 
     // ── New: Goal Progress (weekly tracking) ─────────────────────
 
-    const completedWeekBlocks = weekBlocks.filter((b: any) =>
-        (b.status === 'done' || b.status === 'completed') && b.goal_id
-    );
+    // Partly done counts, as on the goal cards
+    const completedWeekBlocks = weekBlocks.filter(b => isDone(b) && b.goal_id);
 
     // Sum completed minutes per goal this week
     const completedMinutesByGoal = new Map<string, number>();

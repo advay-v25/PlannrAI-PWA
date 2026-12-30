@@ -10,9 +10,12 @@ import {
 } from '@/lib/calendar/flow-protocol';
 import { SchedulingProtocol, type MoodLevel } from '@/lib/scheduling/protocol';
 import { format } from 'date-fns';
-import { DEFAULT_TIMEZONE, getUserToday, nowInTimezone } from '@/lib/timezone';
+import { DEFAULT_TIMEZONE, getUserToday } from '@/lib/timezone';
+import { blocksThatStay, countsAsTime, nextQuarter } from '@/lib/calendar/from-now';
+import { isForGoal } from '@/lib/calendar/locked';
+import { isDate } from '@/lib/valid';
 import { plannedMeals, type Meal } from '@/lib/calendar/day-settings';
-import { fitMorningRoutine, mergeIntervals, resolvedAnchorRanges, toHHMM, type DayEdges } from '@/lib/calendar/travel';
+import { fitMorningRoutine, mergeIntervals, occupiedRanges, resolvedAnchorRanges, toHHMM, type DayEdges } from '@/lib/calendar/travel';
 import { tagOf } from '@/lib/log-tag';
 
 /**
@@ -37,7 +40,10 @@ export const POST = secureApiRoute(
         const { userId, supabase } = context;
         const { date, force, mode } = body as { date?: string; force?: boolean; mode?: string };
 
-        const targetDate = date || await getUserToday(supabase, userId);
+        const today = await getUserToday(supabase, userId);
+        const targetDate = date || today;
+        if (!isDate(targetDate)) return apiError('Invalid date', 400);
+        if (targetDate < today) return apiError('That day is over.', 400);
         const dayName = format(new Date(targetDate + 'T12:00:00'), 'EEEE');
 
         try {
@@ -65,7 +71,12 @@ export const POST = secureApiRoute(
             const routineDow = new Date(targetDate + 'T12:00:00').getDay();
             const routineCommitments = ctx.commitments
                 .filter((c: any) => !c.days_of_week || c.days_of_week.includes(routineDow));
-            const routineFit = fitMorningRoutine(
+            // Winding down after midnight does not end this day
+            const evening = windDownStart > wakeMinsOfDay ? windDownStart : 1439;
+            // Today, planning starts now
+            const startsAt = targetDate === ctx.current.date ? nextQuarter(ctx.current.time) : 0;
+            if (startsAt + 15 > evening) return apiError('Today is almost over. There is no time left to plan.', 400);
+            const routineFit = startsAt > wakeMinsOfDay ? null : fitMorningRoutine(
                 wakeMinsOfDay,
                 ctx.user.morning_routine_mins,
                 commitmentRangesWithTravel(routineCommitments, { wakeTime, sleepStart: sleepTime }),
@@ -74,6 +85,7 @@ export const POST = secureApiRoute(
             const morningRoutineBufferMins = routineFit ? routineFit.end - routineFit.start : 0;
             // effectiveWakeTime is when scheduling can actually begin (after morning routine)
             const effectiveWakeTime = routineFit ? toHHMM(routineFit.end) : wakeTime;
+            const planFrom = toHHMM(Math.max(timeToMinutes(effectiveWakeTime), startsAt));
 
             // Check for existing blocks today
             const { data: existingBlocks } = await supabase
@@ -82,6 +94,19 @@ export const POST = secureApiRoute(
                 .eq('user_id', userId)
                 .eq('date', targetDate)
                 .order('start_time');
+
+            const dayBlocks = (existingBlocks || []).filter((b: any) => b.status !== 'cancelled');
+            const stays = blocksThatStay(dayBlocks, startsAt > 0 ? targetDate : undefined, ctx.current);
+            /** Time that is not free: what is before now, and what stays. */
+            const staying = [
+                ...(startsAt > 0 ? [{ start: 0, end: startsAt }] : []),
+                ...occupiedRanges(stays, { wakeTime, sleepStart: sleepTime }).map(r => ({ start: r.start, end: r.end <= r.start ? 1440 : r.end })),
+            ];
+            const isStaying = (start: number, end: number) => staying.some(r => start < r.end && end > r.start);
+            /** Minutes a goal has on this day already. */
+            const minutesToday = (goal: { id: string; title: string }) => stays
+                .filter((b: any) => isForGoal(b, goal) && countsAsTime(b, ctx.current))
+                .reduce((sum: number, b: any) => sum + Math.max(0, timeToMinutes(b.end_time) - timeToMinutes(b.start_time)), 0);
 
             // If >3 blocks exist and the caller didn't pass force, warn instead of
             // generating — force here only means "generate a plan anyway despite
@@ -111,7 +136,7 @@ export const POST = secureApiRoute(
 
             // 4. Build goals text with priority ordering
             // Sort goals: weekly progress behind → high energy demand → importance
-            const sortedGoals = [...ctx.goals].sort((a, b) => {
+            const sortedGoals = ctx.goals.filter(g => minutesToday(g) < g.minutes_per_day).sort((a, b) => {
                 const aProgress = ctx.goalProgress.find(gp => gp.goal_id === a.id);
                 const bProgress = ctx.goalProgress.find(gp => gp.goal_id === b.id);
 
@@ -161,8 +186,9 @@ export const POST = secureApiRoute(
                 ).join('\n')
                 : '  (No habit stacks)';
 
-            const existingText = existingBlocks && existingBlocks.length > 0 && !force
-                ? existingBlocks.map((b: any) => `  - ${b.start_time}–${b.end_time}: ${b.title} [${b.status}]`).join('\n')
+            const shown = force ? stays : existingBlocks || [];
+            const existingText = shown.length > 0
+                ? shown.map((b: any) => `  - ${b.start_time}–${b.end_time}: ${b.title} [${b.status}]${force ? ' (STAYS — DO NOT OVERLAP OR REPEAT)' : ''}`).join('\n')
                 : '  (Clean slate — plan the entire day)';
 
             // Bio-context from today's check-in or profile defaults
@@ -171,9 +197,9 @@ export const POST = secureApiRoute(
             const userStress = ctx.user.stress_level || 3;
             const meals = plannedMeals(ctx.user, {
                 dayStart: timeToMinutes(effectiveWakeTime),
-                // Winding down after midnight does not end this day
-                windDown: windDownStart > wakeMinsOfDay ? windDownStart : 1439,
-            });
+                windDown: evening,
+                // The ones that are over or stay are there already
+            }).filter(m => timeToMinutes(m.end) > startsAt && !stays.some((b: any) => b.block_type === 'meal' && b.title === m.title));
             const mealsText = meals.map(m => `${m.title} ${m.start}–${m.end}`).join(', ') || 'none';
 
             let scheduleMode: any;
@@ -242,7 +268,7 @@ Return valid JSON only.`;
             const userPrompt = `ARCHITECT ${ctx.user.first_name}'s ${dayName} (${targetDate})
 
 ━━━ TIME WINDOW ━━━
-Wake: ${wakeTime}
+${startsAt > 0 ? `It is ${ctx.current.time} now. Plan only the rest of the day, from ${planFrom} on.` : `Wake: ${wakeTime}`}
 Wind-down: ${windDownTime}
 Sleep: ${sleepTime}
 ${flowFragment}
@@ -287,7 +313,7 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
 
 ━━━ RULES ━━━
 1. Use 24-hour HH:MM format for all times
-2. Cover the FULL day from ${effectiveWakeTime} to ${windDownTime}
+2. Cover the ${startsAt > 0 ? 'rest of the' : 'FULL'} day from ${planFrom} to ${windDownTime}
 3. For goal blocks, use the EXACT goal ID and title from the list above
 4. ${morningRoutineBufferMins > 0 ? 'Morning Routine checklist should include habit stacks' : 'The user has no morning routine today: do not add one'}
 5. Follow the ENERGY ARC phases — deep work in Peak, light work in Trough
@@ -296,7 +322,7 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
 8. Include at least 1 "Free Time" or unstructured block — high performers need whitespace
 9. Meals are exactly these, at these times: ${mealsText}. No exceptions.
 10. If there's a large commitment (e.g., Work 9-5), fill morning and evening windows intelligently, not just 1 block
-11. Generate 10-20 blocks for a FULL, COMPLETE day — not just 3-4 blocks
+11. ${startsAt > 0 ? 'Generate only as many blocks as fit in the time that is left' : 'Generate 10-20 blocks for a FULL, COMPLETE day — not just 3-4 blocks'}
 12. EVERY goal block MUST have a 2-4 item checklist. The checklist MUST be derived directly from the 'AI Strategy' provided for that goal. DO NOT INVENT RANDOM TASKS if an AI Strategy is provided.`;
 
             // 6. Call AI
@@ -333,7 +359,7 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
             } else {
                 // Fallback: generate flow-state-aware deterministic schedule
                 console.warn('[GenerateToday] AI failed, using fallback:', response.error);
-                const fb = generateFlowStateFallback(ctx, targetDate, effectiveWakeTime, windDownTime, phases, scheduleMode.strategy, morningRoutineBufferMins, wakeTime);
+                const fb = generateFlowStateFallback({ ...ctx, goals: sortedGoals }, targetDate, morningRoutineBufferMins > 0 ? effectiveWakeTime : planFrom, windDownTime, phases, scheduleMode.strategy, morningRoutineBufferMins, wakeTime);
                 blocks = fb.blocks;
                 summary = fb.summary;
                 philosophy = fb.philosophy;
@@ -404,12 +430,13 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
                 const isPinned = (b: any) => b.block_type === 'meal';
                 const taken = [
                     ...dayCommitmentRanges.map(r => ({ start: r.start - 30, end: r.end + 30 })), // travel + 30-min buffer
+                    ...staying,
                     ...dayBlocks.filter(isPinned).map(b => ({ start: timeToMinutes(b.start_time), end: timeToMinutes(b.end_time) })),
                 ].sort((a, b) => a.start - b.start);
 
                 const processedDay: any[] = dayBlocks.filter(isPinned);
                 let lastEndTime = 0;
-                let bodyGoalCount = 0;
+                let bodyGoalCount = stays.filter((b: any) => b.pillar === 'body').length;
 
                 for (let i = 0; i < dayBlocks.length; i++) {
                     if (isPinned(dayBlocks[i])) continue;
@@ -444,6 +471,8 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
                     }
                     // Pushed past midnight, it is not on this day any more
                     if (bStart + duration > 1439) continue;
+                    // What does not fit in what is left of today does not go into the night
+                    if (startsAt > 0 && bStart > timeToMinutes(b.start_time) && bStart + duration > evening) continue;
 
                     // Apply shifted times
                     b.start_time = minToTime(bStart);
@@ -554,7 +583,7 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
                     const from = timeToMinutes(start);
                     const minutes = timeToMinutes(end) - from;
                     const isFree = (at: number) => !commitmentZones.some(z =>
-                        z.title !== 'Morning Routine' && at < z.end && at + minutes > z.start);
+                        z.title !== 'Morning Routine' && at < z.end && at + minutes > z.start) && !isStaying(at, at + minutes);
                     const windowEnd = timeToMinutes(ctx.user.meal_windows[meal].end);
                     const later = Array.from({ length: Math.max(0, Math.floor((windowEnd - minutes - from) / 15)) }, (_, i) => from + (i + 1) * 15);
                     const at = [from, ...(meal === 'breakfast' ? [effWakeMin] : later)].find(isFree);
@@ -576,6 +605,8 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
                 if (b.title === 'Morning Routine') return true;
                 const bStart = timeToMinutes(b.start_time);
                 const bEnd = timeToMinutes(b.end_time);
+                // A goal goes to the next free time. A break or a walk that was meant for earlier does not
+                if (isStaying(bStart, bEnd) && b.block_type !== 'goal') return false;
                 for (const zone of commitmentZones) {
                     // Morning Routine is treated as a commitment zone for other reasons, but don't drop blocks that overlap it
                     if (zone.title === 'Morning Routine') continue;
@@ -596,7 +627,19 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
                 console.log(`[GenerateToday] Flow violations detected:`, flowValidation.violations.map(v => v.violation).join(', '));
             }
 
-            const finalBlocks = flowValidation.fixedBlocks;
+            const left = new Map(ctx.goals.map(g => [g.id, g.minutes_per_day - minutesToday(g)]));
+            const finalBlocks = flowValidation.fixedBlocks.flatMap((b: any) => {
+                const start = timeToMinutes(b.start_time);
+                const end = timeToMinutes(b.end_time);
+                if (isStaying(start, end)) return [];
+                const goal = b.goal_id ? goalMap.get(b.goal_id) : undefined;
+                // Only what its minutes for the day still allow, when some of them are on the day already
+                if (!goal || minutesToday(goal) === 0) return [b];
+                const minutes = Math.min(end - start, left.get(goal.id)!);
+                if (minutes < 15) return [];
+                left.set(goal.id, left.get(goal.id)! - minutes);
+                return [{ ...b, end_time: toHHMM(start + minutes) }];
+            });
 
             // 8. Return as a single option for the caller to review — this
             // endpoint performs ZERO writes. The caller must POST the returned
@@ -610,6 +653,7 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
                 label: `${dayName} Schedule`,
                 description: summary,
                 tradeoff: philosophy,
+                plan: { kind: 'day' as const, date: targetDate },
                 patch: {
                     ops: finalBlocks.map((b: any) => ({
                         op: 'create_event' as const,
@@ -623,6 +667,7 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
             return apiSuccess({
                 plan_summary: summary,
                 options: [option],
+                stays: stays.map((b: any) => ({ date: b.date, start_time: b.start_time, end_time: b.end_time, title: b.title, block_type: b.block_type, pillar: b.pillar, status: b.status })),
                 warnings: flowValidation.violations.map(v => `${v.block_title}: ${v.violation}`),
             });
 

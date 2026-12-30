@@ -33,25 +33,26 @@ beforeEach(() => {
 afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); });
 const at = (now: string) => jest.useFakeTimers({ now: new Date(now), doNotFake: ['nextTick', 'setImmediate'] });
 
-// Monday is 2026-09-14 and 2026-09-21. The third column: the coming Friday, as in "plan from friday".
+// Monday is 2026-09-14 and 2026-09-21. The last column: the Monday of the week the coming Friday is in.
 describe.each<[string, string | null, string, string, string, string]>([
-    ['Los Angeles, Sunday 23:30', 'America/Los_Angeles', '2026-09-21T06:30:00Z', '2026-09-20', '2026-09-14', '2026-09-25'],
-    ['Los Angeles, Monday 00:30', 'America/Los_Angeles', '2026-09-21T07:30:00Z', '2026-09-21', '2026-09-21', '2026-09-25'],
-    ['Auckland, Sunday 23:30', 'Pacific/Auckland', '2026-09-20T11:30:00Z', '2026-09-20', '2026-09-14', '2026-09-25'],
-    ['Auckland, Monday 00:30', 'Pacific/Auckland', '2026-09-20T12:30:00Z', '2026-09-21', '2026-09-21', '2026-09-25'],
-    ['India, Monday 00:30', 'Asia/Kolkata', '2026-09-20T19:00:00Z', '2026-09-21', '2026-09-21', '2026-09-25'],
-    ['no time zone: India', null, '2026-09-20T19:00:00Z', '2026-09-21', '2026-09-21', '2026-09-25'],
-    ['one that does not exist: India', 'Mars/Base', '2026-09-20T19:00:00Z', '2026-09-21', '2026-09-21', '2026-09-25'],
+    ['Los Angeles, Sunday 23:30', 'America/Los_Angeles', '2026-09-21T06:30:00Z', '2026-09-20', '2026-09-14', '2026-09-21'],
+    ['Los Angeles, Monday 00:30', 'America/Los_Angeles', '2026-09-21T07:30:00Z', '2026-09-21', '2026-09-21', '2026-09-21'],
+    ['Auckland, Sunday 23:30', 'Pacific/Auckland', '2026-09-20T11:30:00Z', '2026-09-20', '2026-09-14', '2026-09-21'],
+    ['Auckland, Monday 00:30', 'Pacific/Auckland', '2026-09-20T12:30:00Z', '2026-09-21', '2026-09-21', '2026-09-21'],
+    ['India, Monday 00:30', 'Asia/Kolkata', '2026-09-20T19:00:00Z', '2026-09-21', '2026-09-21', '2026-09-21'],
+    ['no time zone: India', null, '2026-09-20T19:00:00Z', '2026-09-21', '2026-09-21', '2026-09-21'],
+    ['one that does not exist: India', 'Mars/Base', '2026-09-20T19:00:00Z', '2026-09-21', '2026-09-21', '2026-09-21'],
 ])('%s', (_, zone, now, today, monday, friday) => {
     it('plans the right week', async () => {
         at(now);
         await planWeek(context(zone), {} as any);
         expect(planned.mock.calls[0][1]).toBe(monday);
     });
-    it('knows which friday', async () => {
+    it('knows which week friday is in, and starts now when that is this one', async () => {
         at(now);
         await planWeek(context(zone), { start_date: 'friday' } as any);
         expect(planned.mock.calls[0][1]).toBe(friday);
+        expect(planned.mock.calls[0][5]).toBe(friday === monday ? today : undefined);
     });
     it('plans the first week from today', async () => {
         at(now);

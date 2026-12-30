@@ -3,10 +3,11 @@ import { writeWeek, timeToMin } from '../week-writer';
 /**
  * §4: completion marks across a regeneration.
  *
- * Days before the generation day keep the marks they already carried; blocks
- * newly created for those days carry none; everything from the generation day
- * onward is unmarked whatever it arrived as.
+ * Planning starts now (Prompt 102): what was before now stays, and so does what is ticked,
+ * wherever it is. Nothing new is written before now, and nothing new carries a mark.
  */
+beforeEach(() => { jest.useFakeTimers({ now: new Date('2026-09-02T06:00:00+05:30') }); });
+afterEach(() => { jest.useRealTimers(); });
 
 type Row = {
     id: string; date: string; start_time: string; end_time: string;
@@ -90,9 +91,9 @@ describe('§4 completion marks on regeneration', () => {
         expect(deleted).not.toContain('e2'); // missed, 09-01
     });
 
-    it('still clears unmarked planner blocks on earlier days', async () => {
+    it('leaves what was planned on earlier days and not done where it is', async () => {
         const { deleted } = await run([]);
-        expect(deleted).toContain('e3');
+        expect(deleted).not.toContain('e3');
     });
 
     it('does not re-create a block that was preserved for its mark', async () => {
@@ -101,16 +102,14 @@ describe('§4 completion marks on regeneration', () => {
             { date: '2026-08-31', start_time: '09:00', end_time: '10:00', title: 'Gym', block_type: 'goal', goal_id: 'gym' },
         ]);
         expect(inserted.filter(r => r.date === '2026-08-31')).toHaveLength(0);
-        expect(result.skipped.some(s => /marked "done"/.test(s.reason))).toBe(true);
+        expect(result.skipped).toMatchObject([{ code: 'over' }]);
     });
 
-    it('creates a NEW earlier-day block unmarked when it does not collide with a preserved one', async () => {
+    it('puts nothing on a day that is over, also where it is free', async () => {
         const { inserted } = await run([
             { date: '2026-08-31', start_time: '15:00', end_time: '16:00', title: 'Reading', block_type: 'goal', goal_id: 'read' },
         ]);
-        const row = inserted.find(r => r.date === '2026-08-31');
-        expect(row).toBeDefined();
-        expect(row.status).toBe('planned');
+        expect(inserted).toEqual([]);
     });
 
     it('writes everything from the generation day onward unmarked, even if it arrives marked', async () => {
@@ -123,21 +122,22 @@ describe('§4 completion marks on regeneration', () => {
         }
     });
 
-    it('CLEARS a block marked done on the generation day or later', async () => {
-        // Prompt 48 §4: the done-sparing rule used to be unconditional, so a
-        // block marked done on a FUTURE date survived every regeneration
-        // forever — which is how Saturday and Sunday showed ✓ DONE days before
-        // they happened. A completion mark on a future day is meaningless.
+    it('keeps a block that was ticked ahead of its time, in the week that has begun', async () => {
         const { deleted } = await run([]);
-        expect(existingRows.find(r => r.id === 'e4')!.date >= CUTOFF).toBe(true);
+        expect(deleted).not.toContain('e4');
+    });
+
+    it('a week that is ahead is planned as before: the same mark goes', async () => {
+        jest.setSystemTime(new Date('2026-08-29T06:00:00+05:30'));
+        const { deleted } = await run([]);
         expect(deleted).toContain('e4');
     });
 
-    it('regenerates that day unmarked', async () => {
+    it('writes a new block unmarked', async () => {
         const { inserted } = await run([
-            { date: '2026-09-03', start_time: '09:00', end_time: '10:00', title: 'Gym', block_type: 'goal', goal_id: 'gym' },
+            { date: '2026-09-04', start_time: '09:00', end_time: '10:00', title: 'Gym', block_type: 'goal', goal_id: 'gym' },
         ]);
-        const row = inserted.find(r => r.date === '2026-09-03');
+        const row = inserted.find(r => r.date === '2026-09-04');
         expect(row).toBeDefined();
         expect(row.status).toBe('planned');
     });
@@ -163,12 +163,11 @@ describe('§1 the writer rejects overlapping and malformed rows', () => {
     });
 
     it('rejects a candidate that overlaps a block surviving the clear step', async () => {
-        // e1 is done on 08-31 09:00–10:00 and is preserved, so nothing may be
-        // written across it.
+        // e4 is ticked on 09-03 09:00–10:00 and stays, so nothing may be written across it.
         const { inserted, result } = await run([
-            { date: '2026-08-31', start_time: '09:30', end_time: '10:30', title: 'PlannrAI', block_type: 'goal', goal_id: 'pl' },
+            { date: '2026-09-03', start_time: '09:30', end_time: '10:30', title: 'PlannrAI', block_type: 'goal', goal_id: 'pl' },
         ]);
-        expect(inserted.filter(r => r.date === '2026-08-31')).toHaveLength(0);
+        expect(inserted).toHaveLength(0);
         expect(result.skipped.some(s => /overlaps "Gym"/.test(s.reason))).toBe(true);
     });
 

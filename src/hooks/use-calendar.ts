@@ -52,6 +52,28 @@ function withChanges<B extends ScheduleBlock>(block: B, changes: Partial<Schedul
     return { ...block, ...mark, ...changes };
 }
 
+/** What applying an option sends. `shownDay` is for a plan for one day that does not say which. */
+export function applyBody(option: any, shownDay: string) {
+    const ops = option.patch?.ops || [];
+    const add = ops.filter((o: any) => o.op === 'create_event' || o.op === 'create').map((o: any) => o.payload || o.event || {});
+    const update = ops.filter((o: any) => o.op === 'update_event' || o.op === 'move_event').map((o: any) => ({
+        id: o.event_id || o.block_id,
+        changes: o.fields || {
+            ...(o.to_start ? { start_time: o.to_start, end_time: o.to_end } : {}),
+            ...((o.date || o.new_date) ? { date: o.date || o.new_date } : {}),
+        }
+    }));
+    const remove = ops.filter((o: any) => o.op === 'delete_event' || o.op === 'delete').map((o: any) => o.event_id || o.block_id);
+
+    // The server says what was planned. The blocks do not: a week planned on a Sunday has one day in it
+    const week = option.plan?.kind === 'week' ? option.plan.week_start as string : null;
+    // A full plan takes the place of what is there. A change to the day (`delta`) applies only its own
+    // ops: clearing would wipe the meals, the routines and every block it did not make again
+    const clears = option.patch?.delta === true ? {}
+        : week ? { clear_week: true, week_start: week } : { clear_date: option.plan?.date ?? shownDay };
+    return { action: week ? 'plan_week' : 'optimize_day', variant_id: option.id, patch: { add, update, remove }, ...clears };
+}
+
 export function useCalendar(initialDate: Date = new Date()) {
     const router = useRouter();
     const { showToast, showSuccess } = useToast();
@@ -378,6 +400,7 @@ export function useCalendar(initialDate: Date = new Date()) {
             return {
                 summary: res.plan_summary,
                 options: res.options || [],
+                stays: res.stays || [],
                 warnings: res.warnings || [],
                 note: res.donna_note
             };
@@ -419,6 +442,7 @@ export function useCalendar(initialDate: Date = new Date()) {
                         recommendation: 'Your day has been planned from scratch with AI',
                     },
                     options: res.options || [],
+                    stays: res.stays || [],
                     warnings: res.warnings || [],
                     note: res.plan_summary,
                 };
@@ -434,7 +458,7 @@ export function useCalendar(initialDate: Date = new Date()) {
                 note: res.donna_note
             };
         } catch (e: any) {
-            showToast("Failed to optimize day", "error");
+            showToast(e?.message || "Failed to optimize day", "error");
             throw e;
         } finally {
             setIsOptimizing(false);
@@ -445,51 +469,7 @@ export function useCalendar(initialDate: Date = new Date()) {
     const applyOption = async (option: any) => {
         setIsApplying(true);
         try {
-            // Extract blocks from the patch ops
-            const ops = option.patch?.ops || [];
-            const createOps = ops.filter((o: any) => o.op === 'create_event' || o.op === 'create');
-            const addBlocks = createOps.map((o: any) => o.payload || o.event || {});
-
-            const updateOps = ops.filter((o: any) => o.op === 'update_event' || o.op === 'move_event');
-            const formattedUpdates = updateOps.map((o: any) => ({
-                id: o.event_id || o.block_id,
-                changes: o.fields || {
-                    ...(o.to_start ? { start_time: o.to_start, end_time: o.to_end } : {}),
-                    ...((o.date || o.new_date) ? { date: o.date || o.new_date } : {}),
-                }
-            }));
-
-            const deleteOps = ops.filter((o: any) => o.op === 'delete_event' || o.op === 'delete');
-            const removeIds = deleteOps.map((o: any) => o.event_id || o.block_id);
-
-            // Determine affected date range
-            const dates = [...new Set(addBlocks.map((b: any) => b.date).filter(Boolean))] as string[];
-            const uniqueDates = dates.sort();
-            const isSingleDay = uniqueDates.length <= 1;
-
-            const body: any = {
-                action: isSingleDay ? 'optimize_day' : 'plan_week',
-                variant_id: option.id,
-                patch: { 
-                    add: addBlocks,
-                    update: formattedUpdates,
-                    remove: removeIds,
-                },
-            };
-
-            // Force clear existing schedule when applying a FULL plan (generate-today /
-            // plan-week). Delta patches (patch.delta === true, e.g. Optimize Day) only
-            // apply their own ops — clearing the day would wipe meals, routines, and
-            // every block the option didn't recreate.
-            const isDelta = option.patch?.delta === true;
-            if (!isDelta && (body.action === 'plan_week' || body.action === 'optimize_day')) {
-                if (isSingleDay) {
-                    body.clear_date = uniqueDates[0] || format(selectedDate, 'yyyy-MM-dd');
-                } else {
-                    body.clear_week = true;
-                    body.week_start = uniqueDates[0] || format(startOfWeek(selectedDate, { weekStartsOn: 1 }), 'yyyy-MM-dd');
-                }
-            }
+            const body = applyBody(option, format(selectedDate, 'yyyy-MM-dd'));
 
             // Use apply-schedule endpoint
             const result: any = await apiClient.post('/api/calendar/apply-schedule', body);

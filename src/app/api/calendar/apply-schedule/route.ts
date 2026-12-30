@@ -10,6 +10,8 @@ import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protect
 import { z } from 'zod';
 import { writeWeek, addDaysIso } from '@/lib/services/week-writer';
 import { getUserToday } from '@/lib/timezone';
+import { isDate } from '@/lib/valid';
+import { mondayOfIso } from '@/lib/weekly-review/window';
 import { clearNeedsRescheduling } from '@/lib/bio-data';
 
 const ApplyScheduleSchema = z.object({
@@ -43,7 +45,19 @@ export const POST = secureApiRoute(
             return apiError('No changes to apply', 400);
         }
 
+        // Clearing from any other day on would reach into the next week
+        if (clear_week && !(isDate(week_start) && mondayOfIso(week_start) === week_start)) {
+            return apiError('week_start must be a Monday (YYYY-MM-DD)', 400);
+        }
+        if (clear_date !== undefined && !isDate(clear_date)) return apiError('Invalid date', 400);
+
         try {
+            const today = await getUserToday(supabase, userId);
+            const lastDay = clear_week ? addDaysIso(week_start!, 6) : clear_date;
+            if (action !== 'manual' && lastDay && lastDay < today) {
+                return apiError(clear_week ? 'That week is over.' : 'That day is over.', 400);
+            }
+
             // clear_week and clear_date are the same operation over different
             // windows, so they collapse into one range for the writer.
             const clearRange = clear_week && week_start
@@ -60,7 +74,7 @@ export const POST = secureApiRoute(
                 add: patch.add || [],
                 update: patch.update || [],
                 remove: patch.remove || [],
-                markCutoffDate: await getUserToday(supabase, userId),
+                markCutoffDate: today,
             });
 
             // Clear needs_rescheduling once an AI-generated day/week plan has
