@@ -207,6 +207,14 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
     // Hours nobody named are made up, and would block out every week
     const madeUp = wanted.find(op => typeOf(op) === 'create_anchor' && !/\d|\bnoon\b/.test(`${said}\n${about}`));
     if (madeUp) return say(`From when to when is ${madeUp.title}, and on which days? Then I'll keep that time free every week.`, 'ask');
+    // "around 8", and it wants to remove something that is not at 8 and that nobody mentioned
+    const times = findTimes(said).flatMap(t => t.readings);
+    const besides = (op: any) => {
+        const block = typeOf(op) === 'delete_block' && blocksIn(ctx).find(b => b.id === blockOf(op));
+        return !!block && times.length > 0 && !ASKS.remove.test(said) && !names(block.title || block.context || '', `${said}\n${about}`)
+            && !times.some(t => t >= hhmm(block.start_time) && t < hhmm(block.end_time));
+    };
+    if (wanted.length > 0 && wanted.every(besides)) return say('Do you want me to change something for that, or were you just telling me?', 'ask');
     const ops = asNew(wanted.filter(op => !isThere(op)), said, ctx);
     const double = wanted.map(isThere).find(Boolean);
     if (double && ops.length === 0) return say(`${nameIs(double.title)} already at ${timeAndDay(double.date, double.start_time, env.today)}.`);

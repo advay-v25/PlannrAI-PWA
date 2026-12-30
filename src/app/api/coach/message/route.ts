@@ -243,6 +243,9 @@ async function reply(context: SecureApiContext, body: any): Promise<NextResponse
             return known ? respond(say(known), 'question') : respond(say(NO_AI), NO_AI_INTENT);
         }
         if (await stopped()) return stop();
+        // A weaker model asks "what do you mean by left?" where the calendar has the answer
+        const plain = reading.kind === 'unclear' && reading.ops.length === 0 && !before ? withoutAI(message, ctx) : null;
+        if (plain) return respond(say(plain), 'question');
 
         // A question asked earlier counts, unless this is about something else
         const asksBack = conversationHistory.at(-1)?.role === 'assistant' && conversationHistory.at(-1)!.content.trim().endsWith('?');

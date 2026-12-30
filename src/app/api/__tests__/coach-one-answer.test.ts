@@ -185,6 +185,22 @@ describe('what the user wrote counts for more than what the model made of it', (
         expect(at(db, 'Study group')).toEqual([`${TODAY} 14:00-15:00`]);
     });
 
+    it('a model that only asks back does not hide what the code knows', async () => {
+        const db = setup();
+        await send(db, 'add study group today at 2pm');
+        ai(db, { kind: 'unclear', say: 'What do you mean by left?', ops: [] });
+        expect(JSON.stringify(await send(db, 'what do i have left today'))).toMatch(/Study group/i);
+    });
+
+    it('a time alone does not offer to remove what is not there at that time', async () => {
+        const db = setup();
+        await send(db, 'add study group today at 2pm');
+        const { id } = db.tables.schedule_blocks.at(-1);
+        ai(db, { ops: [{ type: 'delete_block', block_id: id }], say: 'Done.' });
+        expect(JSON.stringify(await send(db, 'my friend comes around 8'))).toContain('were you just telling me?');
+        expect(at(db, 'Study group')).toEqual([`${TODAY} 14:00-15:00`]);
+    });
+
     it('"actually no, tomorrow" is the same', async () => {
         const db = setup();
         await send(db, 'add study group today at 2pm');
