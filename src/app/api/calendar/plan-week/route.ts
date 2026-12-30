@@ -5,7 +5,7 @@ import { generateWeekPlan, shortfallsOf } from '@/lib/calendar/ai/plan-week';
 import { shortLine } from '@/lib/calendar/no-room';
 import { format, startOfWeek, addDays } from 'date-fns';
 import { SchedulingProtocol } from '@/lib/scheduling/protocol';
-import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
+import { getUserNow } from '@/lib/timezone';
 import { resolveRelativeDate } from '@/lib/calendar/relative-dates';
 
 export const maxDuration = 60;
@@ -30,8 +30,8 @@ export const POST = secureApiRoute(
         const { start_date, mode, allow_weekend } = validation.data;
         const allowWeekend = allow_weekend;
 
-        // 2. Determine week start (default to current week's Monday, computed in
-        // the app's default timezone rather than the server's local clock)
+        // 2. Determine week start (default to current week's Monday, where the user lives)
+        const { timezone, date: today } = await getUserNow(supabase, userId);
         let weekStart: string;
         if (start_date) {
             // A malformed date here used to travel all the way into date-fns as an
@@ -43,7 +43,7 @@ export const POST = secureApiRoute(
             // internal caller formats a date first — so these arrive from an
             // LLM-generated op passing the user's own words through. The 400
             // stays for anything genuinely unparseable.
-            const resolved = resolveRelativeDate(start_date, DEFAULT_TIMEZONE);
+            const resolved = resolveRelativeDate(start_date, timezone);
             if (!resolved) {
                 console.error(
                     `[PlanWeek] Invalid start_date "${start_date}" from user=${userId} ` +
@@ -52,12 +52,11 @@ export const POST = secureApiRoute(
                 return apiError(`Invalid start_date: expected YYYY-MM-DD, received "${start_date}"`, 400);
             }
             if (resolved.interpreted) {
-                console.log(`[PlanWeek] normalised start_date "${start_date}" → ${resolved.date} (${DEFAULT_TIMEZONE}), user=${userId}`);
+                console.log(`[PlanWeek] normalised start_date "${start_date}" → ${resolved.date} (${timezone}), user=${userId}`);
             }
             weekStart = resolved.date;
         } else {
-            const todayIst = new Date(`${nowInTimezone(DEFAULT_TIMEZONE).date}T00:00:00`);
-            const thisMonday = startOfWeek(todayIst, { weekStartsOn: 1 });
+            const thisMonday = startOfWeek(new Date(`${today}T00:00:00`), { weekStartsOn: 1 });
             weekStart = format(thisMonday, 'yyyy-MM-dd');
         }
 

@@ -10,7 +10,7 @@ import {
 } from '@/lib/calendar/flow-protocol';
 import { SchedulingProtocol, type MoodLevel } from '@/lib/scheduling/protocol';
 import { format } from 'date-fns';
-import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
+import { DEFAULT_TIMEZONE, getUserToday, nowInTimezone } from '@/lib/timezone';
 import { plannedMeals, type Meal } from '@/lib/calendar/day-settings';
 import { fitMorningRoutine, mergeIntervals, resolvedAnchorRanges, toHHMM, type DayEdges } from '@/lib/calendar/travel';
 import { tagOf } from '@/lib/log-tag';
@@ -37,7 +37,7 @@ export const POST = secureApiRoute(
         const { userId, supabase } = context;
         const { date, force, mode } = body as { date?: string; force?: boolean; mode?: string };
 
-        const targetDate = date || nowInTimezone(DEFAULT_TIMEZONE).date;
+        const targetDate = date || await getUserToday(supabase, userId);
         const dayName = format(new Date(targetDate + 'T12:00:00'), 'EEEE');
 
         try {

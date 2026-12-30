@@ -1,5 +1,5 @@
 import { secureApiRoute, apiSuccess } from '@/lib/security/api-protection';
-import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
+import { getUserToday } from '@/lib/timezone';
 import { startOfWeek, format } from 'date-fns';
 
 export const POST = secureApiRoute(
@@ -12,7 +12,7 @@ export const POST = secureApiRoute(
         const { generateWeekPlan } = await import('@/lib/calendar/ai/plan-week');
         const { PatchService } = await import('@/lib/services/patch-service');
         
-        const today = nowInTimezone(DEFAULT_TIMEZONE).date;
+        const today = await getUserToday(supabase, effectiveUserId);
         // Anchor to Monday like the in-app Plan Week feature does (so the
         // underlying Mon..Sun generation loop lands on the right calendar
         // days), but bound the actual output to today..Sunday via

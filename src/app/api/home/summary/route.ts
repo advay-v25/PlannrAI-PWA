@@ -1,7 +1,7 @@
 
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { startOfWeek, endOfWeek, format, parseISO } from 'date-fns';
-import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
+import { getUserNow } from '@/lib/timezone';
 import { isComplete, isEligible } from '@/lib/chain/chain-service';
 import { durationMinutes } from '@/lib/chain/week-stats';
 import { weekPercent } from '@/lib/goals/week-percent';
@@ -16,7 +16,8 @@ export const GET = secureApiRoute(
         const { searchParams } = new URL(context.request.url);
         const asked = searchParams.get('date');
         if (asked && !isDate(asked)) return apiError('Invalid date', 400);
-        const date = asked || nowInTimezone(DEFAULT_TIMEZONE).date;
+        const { date: today, time: currentTimeStr } = await getUserNow(supabase, userId);
+        const date = asked || today;
         
         const todayDateObj = parseISO(date);
         const weekStartStr = format(startOfWeek(todayDateObj, { weekStartsOn: 1 }), 'yyyy-MM-dd');
@@ -136,7 +137,6 @@ export const GET = secureApiRoute(
         // 2. Identification of "Next Up"
         // schedule_blocks times are the user's local wall-clock — compare against
         // "now" in the user's timezone, not the server's (Vercel runs UTC).
-        const currentTimeStr = nowInTimezone(profile.timezone || DEFAULT_TIMEZONE).time;
 
         let nextUpBlock = null;
         let nextUpReason = "Scheduled";

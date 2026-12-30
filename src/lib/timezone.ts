@@ -1,9 +1,4 @@
-/**
- * PlannrAI is currently sold only in India — Asia/Kolkata (IST) is the
- * single supported timezone. This is the one place that default lives,
- * so it can be extended to multi-timezone later without hunting down
- * every 'UTC' fallback in the codebase again.
- */
+/** Only for a profile without a time zone. Everybody else has their own: see `getUserNow`. */
 export const DEFAULT_TIMEZONE = 'Asia/Kolkata';
 
 /** Resolves a profile's stored timezone, falling back to the app default. */
@@ -17,9 +12,20 @@ export function getUserTimezone(profileTimezone?: string | null): string {
  * India until 05:30.
  */
 export async function getUserToday(supabase: any, userId: string): Promise<string> {
+    return (await getUserNow(supabase, userId)).date;
+}
+
+/** Date, time and weekday where this user lives. */
+export async function getUserNow(supabase: any, userId: string) {
     const { data, error } = await supabase.from('profiles').select('timezone').eq('id', userId).single();
     if (error) console.error(`[Timezone] Could not read timezone, using ${DEFAULT_TIMEZONE}: ${error.message}`);
-    return nowInTimezone(getUserTimezone(data?.timezone)).date;
+    const timezone = getUserTimezone(data?.timezone);
+    try {
+        return { timezone, ...nowInTimezone(timezone) };
+    } catch {
+        console.error(`[Timezone] There is no timezone "${timezone}", using ${DEFAULT_TIMEZONE}`);
+        return { timezone: DEFAULT_TIMEZONE, ...nowInTimezone(DEFAULT_TIMEZONE) };
+    }
 }
 
 /**

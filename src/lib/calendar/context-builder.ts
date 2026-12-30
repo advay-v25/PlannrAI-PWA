@@ -7,7 +7,7 @@
 import { createClient } from '@/lib/supabase/server';
 import { computeWeekCapacity, describeCapacity, type WeekCapacity } from '@/lib/scheduling/capacity';
 import { format, startOfWeek, endOfWeek, addWeeks, subDays, addDays } from 'date-fns';
-import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
+import { getUserNow } from '@/lib/timezone';
 import { getFirstName } from '@/lib/profile-name';
 import { normalizeTravelMins } from './travel';
 import { resolveDaySettings, type MealWindows } from './day-settings';
@@ -211,11 +211,8 @@ export async function buildCalendarContext(userId: string, supabase?: any, targe
     // Use provided supabase or create a new client
     const db = supabase || await createClient();
 
-    // "Today" is computed in the app's default timezone (Asia/Kolkata) rather
-    // than the server's local clock — Vercel runs UTC, which would otherwise
-    const nowIst = nowInTimezone(DEFAULT_TIMEZONE);
-    const todayStr = nowIst.date;
-    const currentTimeStr = nowIst.time;
+    // "Today" is where the user lives, and not where the server runs (Vercel: UTC)
+    const { timezone, date: todayStr, time: currentTimeStr } = await getUserNow(db, userId);
     const now = new Date(`${todayStr}T00:00:00`); // anchor for pure calendar-day arithmetic below
     
     const currentWeekStart = startOfWeek(now, { weekStartsOn: 1 });
@@ -226,7 +223,7 @@ export async function buildCalendarContext(userId: string, supabase?: any, targe
     // or the server computed the wrong "today".
     console.log(
         `[CalendarContext] targetWeekStart=${targetWeekStart ?? '(none → current)'} ` +
-        `currentWeekStartStr=${currentWeekStartStr} today=${todayStr} (${DEFAULT_TIMEZONE})`
+        `currentWeekStartStr=${currentWeekStartStr} today=${todayStr} (${timezone})`
     );
 
     if (targetWeekStart && !/^\d{4}-\d{2}-\d{2}$/.test(targetWeekStart)) {
@@ -559,7 +556,7 @@ export async function buildCalendarContext(userId: string, supabase?: any, targe
             default_buffer_duration: profile.default_buffer_duration,
             chronotype: (profile.body_preferences as any)?.chronotype || 'bear',
             weekend_intensity: profile.weekend_intensity,
-            timezone: (profile as any).timezone || DEFAULT_TIMEZONE,
+            timezone,
         },
 
         goals,
