@@ -98,9 +98,22 @@ export const SINGLES: Single[] = [
     { id: 'hindi', kind: 'hindi', say: 'aaj gym nahi jaunga yaar', does: [re(`^removed Gym ${THU}`)], orAsks: true },
     { id: 'commute', kind: 'memory', say: 'remember that my bus takes 30 min', does: [/^changed memory/] },
     { id: 'pause', kind: 'goal', say: 'pause my guitar goal, my hand hurts', does: [/^changed goals/], orAsks: true },
+
+    // Guitar today is locked
+    { id: 'locked-move', kind: 'locked', say: 'move guitar to 6pm', does: [re(`^moved Guitar .* > ${THU} 18:00-18:45`)] },
+    { id: 'locked-cancel', kind: 'locked', say: 'cancel guitar today', asks: true },
+    { id: 'locked-way', kind: 'locked', say: 'move gym to 4:45 and reading to 9pm', asks: true },
 ];
 
 export const TALKS: Talk[] = [
+    { id: 'locked-yes', turns: [
+        { say: 'move gym to 4:45 and reading to 9pm', asks: true },
+        { say: 'yes', does: [re(`^moved Gym .* > ${THU} 16:45-17:45`), re(`^moved Guitar .* > ${THU} 17:45-18:30`), re(`^moved Reading .* > ${THU} 21:00-22:00`)] },
+    ], ends: [re(`^Gym ${THU} 16:45-17:45`), re(`^Guitar ${THU} 17:45-18:30`)] },
+    { id: 'locked-no', turns: [
+        { say: 'move gym to 4:45 and reading to 9pm', asks: true },
+        { say: 'no leave guitar where it is' },
+    ], ends: [re(`^Guitar ${THU} 16:45-17:30`)] },
     { id: 'another-day', turns: [
         { say: 'can you put cricket tomorrow at 2pm for an hour', does: [re(`^added cricket ${FRI} 14:00-15:00`)] },
         { say: 'actually no, saturday', does: [re(`^moved cricket .* > ${SAT}`)] },

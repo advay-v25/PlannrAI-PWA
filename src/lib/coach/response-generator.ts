@@ -225,7 +225,7 @@ function findReplaceableBlock(
             if (b.id === missedBlock.id) return false;
             const type = (b.block_type || '').toLowerCase();
             if (['sleep', 'meal', 'wind_down', 'anchor', 'buffer', 'routine'].includes(type)) return false;
-            if (b.status !== 'planned') return false;
+            if (b.status !== 'planned' || b.is_locked) return false;
             const calendarDate = now.calendar_date ?? now.date;
             if (b.date < calendarDate) return false;
             if (b.date === calendarDate && b.start_time <= now.time) return false;

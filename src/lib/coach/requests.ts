@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { resolveDaySettings, type Meal } from '@/lib/calendar/day-settings';
-import { applyCoachPatch } from './apply-patch';
+import { applyCoachPatch, lockedBy } from './apply-patch';
 import {
     findNamedBlocks, hasEnded, isImmutableTarget, resolveComingDay, resolveTargetBlock, resolveTargetDay, shiftDate, toWords,
 } from './block-resolver';
@@ -10,6 +10,7 @@ import type { DayConversation } from './day-conversation';
 import { DAY_PARTS, partOf, type Destination } from './destination';
 import { loadCalendarDays, nearestFree, whatIsAt, type CalendarDays } from './free-time';
 import { claimOption, releaseOption, type AppliedRecord, type ReplyMode } from './messages';
+import { lockedQuestion } from './locked-question';
 import { decideNextStep, type Question, type Situation } from './next-step';
 import { checkOffer, targetsOf } from './offers';
 import { pendingOf, type CoachRequest, type Pending } from './pending';
@@ -196,7 +197,7 @@ async function handleAnswer(env: CoachEnv, pending: Pending, message: string): P
         candidates,
         options: usable.map(o => {
             const targets = targetsOf(o);
-            return { id: o.id, date: targets[0]?.date, start: targets[0]?.start, costs: !!(o.replaces || o.shortened || o.plan) };
+            return { id: o.id, date: targets[0]?.date, start: targets[0]?.start, costs: !!(o.replaces || o.shortened || o.plan || o.ledger.may_move) };
         }),
     });
 
@@ -222,9 +223,10 @@ async function handleAnswer(env: CoachEnv, pending: Pending, message: string): P
             // Best is the first that costs nothing. If they all do, she still has to say what it costs.
             // "Whatever" is not a yes to "Should I?".
             if (usable.some(o => o.plan)) return say("OK, I'll leave it as it is.");
-            const best = usable.find(o => !o.replaces && !o.shortened);
+            const best = usable.find(o => !o.replaces && !o.shortened && !o.ledger.may_move);
             if (best) return chooseOption(env, offer, best, pending);
             if (request) return advance(env, { ...request, destination: null, leftToDonna: true }, asked);
+            if (usable[0]?.ledger.may_move) return say("OK, I'll leave it as it is.");
             return usable[0] ? chooseOption(env, offer, usable[0], pending) : null;
         }
         default:
@@ -238,8 +240,10 @@ async function chooseOption(env: CoachEnv, offer: any, option: any, pending: Pen
     if (check.ok) {
         // Claimed first: a tap at the same moment would do it twice
         if (!(await claimOption(env.supabase, env.userId, offer.id, option.id))) return say("You've already picked one of those.");
-        const outcome = await act(env, option.ledger.ops);
+        const outcome = await act(env, option.ledger.ops, undefined, { may_move: option.ledger.may_move });
         if (outcome.mode !== 'executed' && outcome.content !== HALF) await releaseOption(env.supabase, env.userId, offer.id, option.id);
+        // Still to be asked about: the button to have both comes after that
+        if (option.first && outcome.options?.length && outcome.mode === 'propose') outcome.options[0].first = option.first;
         return option.first ? orSecond(outcome, option.first) : outcome;
     }
     if (check.reason !== 'taken' || !check.option) return say(check.say);
@@ -250,7 +254,7 @@ async function chooseOption(env: CoachEnv, offer: any, option: any, pending: Pen
             content: check.say, mode: 'propose', options: [check.option],
             pending: { ...pending, asked: [...pending.asked, next.question] },
         }
-        : act(env, check.option.ledger.ops);
+        : act(env, check.option.ledger.ops, undefined, { may_move: check.option.ledger.may_move });
 }
 
 // ── A new request ───────────────────────────────────────────────────────────
@@ -593,9 +597,18 @@ async function replaceBlock(env: CoachEnv, request: CoachRequest, out: any, aske
 }
 
 /** Does it, through the same safety checks as a tapped option. */
-export async function act(env: CoachEnv, ops: any[], wording?: string): Promise<Outcome> {
+export async function act(env: CoachEnv, ops: any[], wording?: string, /** Set once they said yes to exactly this */ agreed?: { may_move?: string[] }): Promise<Outcome> {
     if (await env.stopped?.()) return say('Stopped.');
-    const result = await applyCoachPatch(env.userId, { operations: ops }, env.supabase);
+    const askAbout = (locked: Parameters<typeof lockedQuestion>[1]): Outcome => {
+        const { say: content, option } = lockedQuestion(ops, locked, env.today, agreed?.may_move);
+        return option ? { content, mode: 'propose', options: [option], pending: { request: null, asked: ['confirm'] } } : say(content);
+    };
+    if (!agreed && ops.some(op => /^delete(?:_block|_event)?$/.test(op.type || op.op))) {
+        const locked = await lockedBy(env.userId, { operations: ops }, env.supabase);
+        if (locked.removed.length > 0) return askAbout(locked);
+    }
+    const result = await applyCoachPatch(env.userId, { operations: ops, may_move: agreed?.may_move }, env.supabase);
+    if (!result.ok && result.reason === 'locked') return askAbout({ pushed: result.locked });
     if (!result.ok) return say(result.reason === 'rejected' ? FIXED : result.reason === 'partial' ? HALF : BROKEN);
     const done = result.changes.length > 0 ? describeApplied(result.changes, env.today) : wording || 'Done.';
     // What is not on the calendar or the list has to be mentioned as well

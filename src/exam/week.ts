@@ -11,12 +11,12 @@ const GOALS: Array<[string, string]> = [['Gym', 'body'], ['Reading', 'mind'], ['
 function blocks() {
     let n = 100;
     const list: any[] = [];
-    const add = (title: string, date: string, start: string, end: string, type = 'goal') => {
+    const add = (title: string, date: string, start: string, end: string, type = 'goal', is_locked = false) => {
         const goal = GOALS.findIndex(([t]) => t === title);
         list.push({
             id: id(n++), user_id: 'u1', title, context: title, date, start_time: `${start}:00`, end_time: `${end}:00`, block_type: type,
             status: date < TODAY ? (title === 'Reading' && date === WED ? 'missed' : 'done') : 'planned',
-            goal_id: goal < 0 ? null : id(goal + 1), checklist: null, is_locked: false,
+            goal_id: goal < 0 ? null : id(goal + 1), checklist: null, is_locked,
         });
     };
     for (const d of DAYS.slice(0, 7)) {
@@ -29,7 +29,7 @@ function blocks() {
     }
     for (const d of [MON, TUE, WED, THU, FRI]) { add('Maths', d, '10:00', '11:30'); add('Physics class', d, '11:45', '12:45', 'anchor'); }
     add('Gym', MON, '15:00', '16:00'); add('Gym', THU, '15:00', '16:00'); add('Gym', SAT, '11:00', '12:00');
-    add('Guitar', THU, '16:45', '17:30'); add('Guitar', SUN, '11:00', '11:45');
+    add('Guitar', THU, '16:45', '17:30', 'goal', true); add('Guitar', SUN, '11:00', '11:45');
     add('English essay', FRI, '16:00', '17:30', 'flex');
     add('Football with Arjun', SAT, '17:00', '18:30', 'flex');
     return list;

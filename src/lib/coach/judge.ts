@@ -6,6 +6,7 @@ import { toWords } from './block-resolver';
 import { endsInTheNight, statedLength } from './busy-window';
 import type { CoachContext } from './context-builder';
 import { loadCalendarDays, nearestFree, whatIsAt } from './free-time';
+import { lockedBy } from './apply-patch';
 import { decideNextStep, type Question } from './next-step';
 import { targetsOf } from './offers';
 import type { CoachRequest } from './pending';
@@ -14,6 +15,7 @@ import { alike, asksForNew, mayMeanNew, names } from './second-one';
 import { dayName, hhmm, lengthOf, listNames, nameIs, minutesOf, timeAndDay } from './wording';
 import { toHHMM } from '@/lib/calendar/travel';
 import type { ProposedOption } from '@/types/coach-v4';
+import type { LockedInTheWay } from '@/lib/services/patch-service';
 import type { Reading } from './ask-ai';
 import { blocksIn } from './facts';
 
@@ -144,7 +146,7 @@ export function weigh(ops: any[], said: string, ctx: Pick<CoachContext, 'schedul
 }
 
 /** "I'd move Gym to 17:00 today and take Reading off your calendar. Should I?" */
-export function describePlan(ops: any[], ctx: Pick<CoachContext, 'schedule' | 'goals'>, today: string, pushed: string[] = []): string {
+export function describePlan(ops: any[], ctx: Pick<CoachContext, 'schedule' | 'goals'>, today: string, pushed: string[] = [], /** Pushed as well, but locked */ locked: LockedInTheWay[] = []): string {
     const blocks = new Map(blocksIn(ctx).map(b => [b.id, b]));
     const parts = ops.flatMap(op => {
         const block = blocks.get(blockOf(op)!);
@@ -182,7 +184,8 @@ export function describePlan(ops: any[], ctx: Pick<CoachContext, 'schedule' | 'g
         }
     });
     const cost = pushed.length > 0 ? ` That pushes ${listNames(pushed)} later.` : '';
-    return `I'd ${listNames(parts.length ? parts : ['change a few things'])}.${cost} Should I?`;
+    const held = locked.length > 0 ? ` ${listNames(locked.map(b => b.title))} ${locked.length > 1 ? 'are' : 'is'} locked and would move to ${listNames(locked.map(b => hhmm(b.to!)))}.` : '';
+    return `I'd ${listNames(parts.length ? parts : ['change a few things'])}.${cost}${held} Should I?`;
 }
 
 const CLAIMS_DONE = /^(?:done|moved|added|cancel+ed|deleted|removed|rescheduled|scheduled)\b|\bI(?:'ve|’ve| have| just)? (?:moved|added|cancel+ed|deleted|removed|rescheduled|scheduled|marked)\b/i;
@@ -234,7 +237,7 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
     if (options.length === 1) return weighAndAct(env, options[0].ledger.ops, plain, asked, said, about, ctx, options[0]);
 
     if (options.length > 1) {
-        const usable = await onlyFree(env, options);
+        const usable = await withLocked(env, await onlyFree(env, options));
         if (usable.length === 0) {
             // Every time she had is taken: look for others, or say so
             const request = asRequest(options[0].ledger.ops[0], said);
@@ -368,7 +371,11 @@ async function weighAndAct(
     const { unasked: beyond, destructive } = weigh(ops, said, ctx, about);
     const request = ops.length === 1 ? asRequest(ops[0], said) : null;
     // One move or addition finds a free place by itself. Anything else would push what is in the way.
-    const pushed = beyond || request ? [] : await inTheWay(env, ops, ctx);
+    const locked = request && !beyond ? [] : (await lockedBy(env.userId, { operations: ops }, env.supabase)).pushed;
+    const held = locked.map(b => b.title);
+    const pushed = beyond || request ? [] : (await inTheWay(env, ops, ctx)).filter(title => !held.includes(title));
+    // Only something locked is in the way, or it cannot make way: `act` asks about that, or says so
+    if (locked.length > 0 && ((!beyond && pushed.length === 0) || locked.some(b => !b.to))) return act(env, ops, plain);
     const unasked = beyond || pushed.length > 0;
     if (!unasked) {
         // One block going somewhere: the same path as a request read without the model, so it lands on free time
@@ -390,8 +397,8 @@ async function weighAndAct(
     const next = decideNextStep({ target: 'clear', destination: 'given', slot: 'free', unasked, destructive }, asked);
     if (next.step === 'ask') {
         return {
-            content: describePlan(ops, ctx, env.today, pushed), mode: 'propose',
-            options: [{ ...(option || {}), id: 'opt_1', title: 'Do it', impact: '', plan: true, recommended: true, ledger: { ops } }],
+            content: describePlan(ops, ctx, env.today, pushed, locked), mode: 'propose',
+            options: [{ ...(option || {}), id: 'opt_1', title: 'Do it', impact: '', plan: true, recommended: true, ledger: { ops, ...(locked.length > 0 ? { may_move: locked.map(b => b.id) } : {}) } }],
             pending: { request: null, asked: [...asked, next.question] },
         };
     }
@@ -494,6 +501,21 @@ async function onlyFree(env: CoachEnv, options: ProposedOption[]): Promise<Propo
             : { type: 'create_block', data: { ...data, start_time: times.from, end_time: times.to } };
         return [{ ...option, ledger: { ...option.ledger, ops: [moved as any] } }];
     });
+}
+
+/** An option of several steps may push something locked. Its row says so, and picking it is the yes to that. */
+async function withLocked(env: CoachEnv, options: ProposedOption[]): Promise<ProposedOption[]> {
+    const looked = await Promise.all(options.map(async option => {
+        if (option.ledger.ops.length < 2) return option;
+        const { pushed } = await lockedBy(env.userId, { operations: option.ledger.ops }, env.supabase);
+        if (pushed.length === 0) return option;
+        if (pushed.some(b => !b.to)) return null;
+        return {
+            ...option, description: `Moves ${listNames(pushed.map(b => `${b.title} (locked) to ${hhmm(b.to!)}`))}`,
+            ledger: { ...option.ledger, may_move: pushed.map(b => b.id) },
+        };
+    }));
+    return looked.filter((o): o is ProposedOption => !!o);
 }
 
 /** The row says when, or what; the second line says what it costs. */

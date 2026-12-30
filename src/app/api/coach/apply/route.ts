@@ -3,6 +3,7 @@ import { applyCoachPatch } from '@/lib/coach/apply-patch';
 import { getCoachDay } from '@/lib/coach/day-conversation';
 import { claimOption, recordChoice, releaseOption, saveCoachMessage } from '@/lib/coach/messages';
 import { answeredByTap, askedAgain } from '@/lib/coach/pending';
+import { lockedQuestion } from '@/lib/coach/locked-question';
 import { checkOffer, withOfferState } from '@/lib/coach/offers';
 import { secondOne } from '@/lib/coach/second-one';
 import { secureApiRoute } from '@/lib/security/api-protection';
@@ -57,7 +58,19 @@ export const POST = secureApiRoute(
             if (!(await claimOption(supabase, user.id, message.id, option_id))) {
                 return refuse("You've already picked one of those.", 409, { reason: 'used' });
             }
-            const result = await applyCoachPatch(user.id, { operations: option.ledger.ops }, supabase);
+            const result = await applyCoachPatch(user.id, { operations: option.ledger.ops, may_move: option.ledger.may_move }, supabase);
+            if (!result.ok && result.reason === 'locked') {
+                // Nothing was changed. One question first, about what is locked
+                await releaseOption(supabase, user.id, message.id, option_id);
+                const { say, option: yes } = lockedQuestion(option.ledger.ops, { pushed: result.locked }, now.day, option.ledger.may_move);
+                const options = yes && await withOfferState(supabase, user.id, [{ ...yes, ...(option.first ? { first: option.first } : {}) }]);
+                const reply = await saveCoachMessage(supabase, {
+                    conversation_id: message.conversation_id, user_id: user.id, role: 'assistant',
+                    content: say, mode: options ? 'propose' : 'acknowledge', options,
+                });
+                await askedAgain(supabase, user.id, message, options ? reply?.id ?? null : null, 'confirm');
+                return NextResponse.json({ success: false, reason: 'locked', error: say, reply });
+            }
             if (!result.ok) {
                 // After half of it went through, picking it again would do that half twice
                 if (result.reason !== 'partial') await releaseOption(supabase, user.id, message.id, option_id);

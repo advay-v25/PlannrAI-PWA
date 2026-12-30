@@ -53,12 +53,12 @@ export async function saveMetadata(
 }
 
 /** The time was taken when it was tapped, so Donna asked something new: "yes" is about that, and not about the old options. */
-export async function askedAgain(supabase: SupabaseClient, userId: string, message: { id: string; conversation_id: string }, newId: string | null) {
+export async function askedAgain(supabase: SupabaseClient, userId: string, message: { id: string; conversation_id: string }, newId: string | null, asked: Question = 'taken') {
     const { data } = await supabase
         .from('coach_conversations').select('id, metadata').eq('id', message.conversation_id).eq('user_id', userId).maybeSingle();
     if (!data || (!newId && data.metadata?.pending?.message_id !== message.id)) return;
     await saveMetadata(supabase, userId, { ...data, metadata: data.metadata ?? {} } as DayConversation, {
-        pending: newId && { request: null, asked: ['taken'], message_id: newId },
+        pending: newId && { request: null, asked: [asked], message_id: newId },
     });
 }
 

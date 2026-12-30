@@ -2,14 +2,17 @@ import { logText } from '@/lib/log-tag';
 import { clearNeedsRescheduling } from '@/lib/bio-data';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isImmutableTarget } from '@/lib/coach/block-resolver';
-import { PatchService } from '@/lib/services/patch-service';
+import { LOCKED_IN_THE_WAY, PatchService, type LockedInTheWay } from '@/lib/services/patch-service';
 import { getUserToday } from '@/lib/timezone';
 import { heldUpNote, noRoomNote } from '@/lib/calendar/no-room';
+import { isLocked } from '@/lib/calendar/locked';
 import type { ChangeRecord } from './wording';
 
 export type ApplyResult =
     | { ok: true; undoToken: string | null; changes: ChangeRecord[]; applied: number; errors: string[]; /** What the user should know besides: a block that no longer fitted */ note: string | null }
-    | { ok: false; reason: 'rejected' | 'failed' | 'partial'; errors: string[] };
+    | { ok: false; reason: 'rejected' | 'failed' | 'partial'; errors: string[] }
+    /** Nothing was changed: these are locked, and would have to make way */
+    | { ok: false; reason: 'locked'; errors: string[]; locked: LockedInTheWay[] };
 
 /**
  * The only way a coach change reaches the calendar, whether the user picked an
@@ -33,6 +36,7 @@ export async function applyCoachPatch(userId: string, patch: any, supabase: Supa
 
     const before = await blocksById(normalized.ops.map((o: any) => o.event_id).filter(Boolean), userId, supabase);
     const result = await PatchService.applyPatch(userId, normalized, supabase, 'coach');
+    if (result.code === LOCKED_IN_THE_WAY) return { ok: false, reason: 'locked', errors: result.errors, locked: result.locked! };
     if (!result.success) {
         console.error('[Coach Apply] Patch failed:', result.errors);
         return { ok: false, reason: result.changes === 0 ? 'failed' : 'partial', errors: result.errors || [] };
@@ -56,6 +60,20 @@ export async function applyCoachPatch(userId: string, patch: any, supabase: Supa
             heldUpNote((result.op_results || []).flatMap((r: any) => r.data?.goal_shortfalls || [])),
         ].filter(Boolean).join(' ') || null,
     };
+}
+
+/** What of this the user should say yes to first: locked blocks it would push, and locked ones it would remove. */
+export async function lockedBy(userId: string, patch: any, supabase: SupabaseClient): Promise<{ pushed: LockedInTheWay[]; removed: string[] }> {
+    const normalized = normalizePatchForService(patch);
+    if ((await resolveBlockIds(normalized, userId, supabase)).length > 0) return { pushed: [], removed: [] };
+    const gone = normalized.ops.filter((o: any) => o.op === 'delete_event').map((o: any) => o.event_id);
+    const { data, error } = gone.length > 0
+        ? await supabase.from('schedule_blocks').select('id, title, context, status, is_locked').eq('user_id', userId).in('id', gone)
+        : { data: [], error: null };
+    if (error) throw new Error(`Could not read the calendar: ${error.message}`);
+    const pushed = (await validateCoachOps(normalized, userId, supabase)).length > 0 ? []
+        : await PatchService.lockedInTheWay(userId, normalized, supabase);
+    return { pushed, removed: (data || []).filter(isLocked).map((b: any) => b.title || b.context || 'it') };
 }
 
 async function blocksById(ids: string[], userId: string, supabase: SupabaseClient): Promise<Map<string, any>> {
@@ -269,6 +287,7 @@ export function normalizePatchForService(patch: any): any {
 
         return {
             ops,
+            ...(patch.may_move?.length ? { may_move: patch.may_move } : {}),
             undoable: patch.undoable !== false,
             reason: patch.reason || 'Coach action',
             scope: ops.some((o: any) => o.op === 'replan_week') ? 'week' : (patch.scope || 'day'),

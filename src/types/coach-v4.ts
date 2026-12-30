@@ -32,6 +32,8 @@ interface CalendarPatchOp {
 export interface MutationLedger {
     ops: CalendarPatchOp[];
     reason?: string;
+    /** The locked blocks this moves out of the way. Picking the option is the yes to that. */
+    may_move?: string[];
 }
 
 export interface ProposedOption {

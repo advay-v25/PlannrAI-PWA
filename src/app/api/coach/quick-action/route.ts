@@ -8,6 +8,7 @@ import { pendingOf, saveMetadata } from '@/lib/coach/pending';
 import { withOfferState } from '@/lib/coach/offers';
 import { canBeRescheduled, isOver, rescheduleMissed } from '@/lib/coach/reschedule-missed';
 import { listNames, moveLine as describeMove, QUICK_ACTION_LABELS, shortenedNote } from '@/lib/coach/wording';
+import { isLocked } from '@/lib/calendar/locked';
 import { resolveDaySettings } from '@/lib/calendar/context-builder';
 import { getCommitmentTravel, mergeIntervals, occupiedRanges } from '@/lib/calendar/travel';
 
@@ -48,6 +49,7 @@ interface Block {
     status: string;
     goal_id?: string | null;
     commitment_id?: string | null;
+    is_locked?: boolean | null;
     meta?: Record<string, any> | null;
 }
 
@@ -266,7 +268,7 @@ export const POST = secureApiRoute(
                 .eq('user_id', user.id)
                 .eq('status', 'active'),
             supabase.from('schedule_blocks')
-                .select('id, date, start_time, end_time, title, context, block_type, status, goal_id, commitment_id, meta')
+                .select('id, date, start_time, end_time, title, context, block_type, status, goal_id, commitment_id, is_locked, meta')
                 .eq('user_id', user.id)
                 .gte('date', weekStart)
                 .lte('date', weekEnd)
@@ -318,7 +320,8 @@ export const POST = secureApiRoute(
             for (const block of actionableToday) {
                 const goal = goals.find(g => g.id === block.goal_id);
                 if (!goal) continue;
-                if (isHighPriority(goal)) {
+                // What is locked stays as well
+                if (isHighPriority(goal) || isLocked(block)) {
                     highPriorityKept.push(block);
                 } else {
                     candidates.push(block);
@@ -387,7 +390,7 @@ export const POST = secureApiRoute(
             let summary: string;
             if (candidates.length === 0) {
                 summary = keptNames.length > 0
-                    ? "Only the important things are on today, so I'd leave it as it is."
+                    ? (highPriorityKept.some(isLocked) ? "What's left today is important or locked, so I'd leave it as it is." : "Only the important things are on today, so I'd leave it as it is.")
                     : "There's nothing left today that I can move.";
             } else {
                 summary = [
@@ -513,7 +516,7 @@ export const POST = secureApiRoute(
             const currentT = currentTime;
 
             // 1. Filter candidates: from all blocks from tomorrow onwards, take the `type === 'goal'` blocks whose `status` is not done.
-            let candidates = allBlocks.filter(b => b.date > todayStr && b.block_type === 'goal' && canBeRescheduled(b));
+            let candidates = allBlocks.filter(b => b.date > todayStr && b.block_type === 'goal' && canBeRescheduled(b) && !isLocked(b));
 
             // 2. Never move Body-pillar blocks; if a candidate would result in two body blocks today, skip it.
             // (The prompt says: "skip any block with pillar === 'body'")
