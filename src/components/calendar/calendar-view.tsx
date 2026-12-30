@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { useContext, useMemo, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import Link from 'next/link';
 import { addDays, format, startOfWeek } from 'date-fns';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -9,7 +9,7 @@ import { CalendarStatsSkeleton } from '@/components/calendar/calendar-skeleton';
 import { MiniCalendar } from '@/components/calendar/mini-calendar';
 import { CalendarEnd, calendarGround, CalendarOnPhoneBar, PhoneCalendarLine } from '@/components/calendar/phone-calendar-bars';
 import { WeekGrid } from '@/components/calendar/week-grid';
-import { LoadProblem, skeletonLook } from '@/components/ui/handoff';
+import { LoadProblem, skeletonLook, Still } from '@/components/ui/handoff';
 import { LiquidGlassButton } from '@/components/ui/liquid-glass-button';
 import { PageBackground } from '@/components/ui/PageBackground';
 import type { useCalendarTheme } from '@/hooks/use-calendar-theme';
@@ -49,6 +49,7 @@ export interface CalendarViewProps extends Pick<Grid, 'blocks' | 'planningPhase'
 
 // ── Weekly Progress Sidebar ──────────────────────────────────────
 function WeeklyProgressBar({ blocks, weekStart, loadPhase }: { blocks: any[]; weekStart: Date; loadPhase: LoadPhase }) {
+    const isStill = useContext(Still);
     const weekStats = useMemo(() => {
         const weekEnd = addDays(weekStart, 6);
         const ws = format(weekStart, 'yyyy-MM-dd');
@@ -64,7 +65,7 @@ function WeeklyProgressBar({ blocks, weekStart, loadPhase }: { blocks: any[]; we
 
     return (
         <motion.div
-            initial={{ opacity: 0, x: -8 }}
+            initial={isStill ? false : { opacity: 0, x: -8 }}
             animate={{ opacity: 1, x: 0 }}
             className="hidden lg:flex flex-col items-center gap-3 w-11 shrink-0 border-r border-[var(--glass-border)] themed:bg-[var(--color-bg-primary)] py-8"
         >
@@ -76,7 +77,7 @@ function WeeklyProgressBar({ blocks, weekStart, loadPhase }: { blocks: any[]; we
             </span>
             <div className="flex-1 w-1.5 bg-[var(--glass-bg)] rounded-full overflow-hidden relative min-h-[100px]">
                 <motion.div
-                    initial={{ height: 0 }}
+                    initial={isStill ? false : { height: 0 }}
                     animate={{ height: `${weekStats.pct}%` }}
                     transition={{ duration: 1.2, ease: 'easeOut', delay: 0.3 }}
                     className="absolute bottom-0 left-0 right-0 rounded-full"

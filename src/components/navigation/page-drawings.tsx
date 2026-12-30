@@ -1,7 +1,8 @@
 'use client';
 
 import { Plus } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { AnimatePresence } from 'framer-motion';
+import { Fragment, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Sections } from '@/app/app/settings/_components/sections';
 import { SettingsFrame } from '@/app/app/settings/_components/settings-frame';
 import { CalendarView } from '@/components/calendar/calendar-view';
@@ -14,13 +15,14 @@ import { StillBoard } from '@/components/todos/MindspaceBoard';
 import { MindspaceFrame } from '@/components/todos/MindspaceFrame';
 import { GlassButton } from '@/components/ui/glass-button';
 import { Still } from '@/components/ui/handoff';
+import { calendarOpensWith } from '@/lib/calendar/days';
 import { useCalendarTheme } from '@/hooks/use-calendar-theme';
 import { useChatPicture } from '@/hooks/use-chat-picture';
 import { useChatTheme } from '@/hooks/use-chat-theme';
 import { useCoach } from '@/hooks/use-coach';
-import { today } from '@/hooks/use-page-copies';
+import { idle, today } from '@/hooks/use-page-copies';
 import { asking, lastAhead } from '@/lib/ahead';
-import { copyPage, type PageCopy } from '@/lib/page-copies';
+import { ALWAYS_DRAWN, copyPage, type PageCopy } from '@/lib/page-copies';
 import { getFirstName } from '@/lib/profile-name';
 import { quickPromptsAs } from '@/lib/quick-prompts';
 import { useUserStore } from '@/stores';
@@ -35,7 +37,7 @@ function Calendar() {
     if (!data || !ready) return null;
     return (
         <CalendarView
-            theme={theme} mode={mode} loadPhase="done" date={new Date()} blocks={data.blocks} view="day" planningPhase={null} themeButton={themeButton} onUndo={null}
+            theme={theme} mode={mode} loadPhase="done" {...calendarOpensWith()} blocks={data.blocks} planningPhase={null} themeButton={themeButton} onUndo={null}
             onView={nothing} onStep={nothing} onToday={nothing} onPick={nothing} onOptimize={nothing} onPlanWeek={nothing} onExport={nothing}
             onThemes={nothing} onAdd={nothing} onRetry={nothing} onBlockMove={nothing} onBlockSelect={nothing} onCellClick={nothing}
         />
@@ -120,10 +122,8 @@ const DRAWINGS: Record<string, () => ReactNode> = {
     '/app/settings': () => <Settings />,
 };
 
-/** What moves into place when it appears has arrived by then. */
-const SETTLE_MS = 700;
-/** Nothing is waiting for it, so it may take longer than a copy of the open page. */
-const MOST_MS = 60;
+/** What moves into place when it appears has arrived by then. In the calendar that is little: its blocks are there at once. */
+const SETTLE_MS = 700, SETTLE_CALENDAR_MS = 250;
 
 /**
  * Draws a page with what was fetched for it, out of sight and as large as the pages are, and makes a still copy of that.
@@ -136,25 +136,25 @@ export function PageDrawing({ href, look, onDrawn }: { href: string; look: strin
     useEffect(() => { done.current = onDrawn; }, [onDrawn]);
     useEffect(() => {
         const { account } = asking('calendar');
-        let idle = 0;
-        const timer = setTimeout(() => {
-            const take = () => {
-                const copy = root.current && copyPage(root.current, today(), look, undefined, MOST_MS);
-                done.current(asking('calendar').account === account ? copy : null);
-            };
-            if (typeof window.requestIdleCallback === 'function') idle = requestIdleCallback(take, { timeout: 2000 });
-            else take();
-        }, SETTLE_MS);
+        let isWanted = true;
+        // Someone can be waiting for it
+        const rest = () => idle(200);
+        const timer = setTimeout(async () => {
+            await rest();
+            const copy = root.current && await copyPage(root.current, today(), look, rest, () => isWanted);
+            if (isWanted) done.current(asking('calendar').account === account ? copy : null);
+        }, href === ALWAYS_DRAWN ? SETTLE_CALENDAR_MS : SETTLE_MS);
         return () => {
             clearTimeout(timer);
-            if (idle) cancelIdleCallback(idle);
+            isWanted = false;
         };
     }, [href, look]);
 
     const page = document.querySelector<HTMLElement>('.page-scroll');
     return (
         <div ref={root} aria-hidden="true" inert className="page-drawing fixed left-0 top-0 -z-50 overflow-y-auto invisible pointer-events-none text-[var(--text-primary)]" style={{ width: page?.clientWidth ?? 1000, height: page?.clientHeight ?? 800, contain: 'strict' }}>
-            <Still value={true}>{DRAWINGS[href]?.()}</Still>
+            {/* What fades in or grows when it appears is there at once */}
+            <Still value={true}><AnimatePresence initial={false}><Fragment key={href}>{DRAWINGS[href]?.()}</Fragment></AnimatePresence></Still>
         </div>
     );
 }

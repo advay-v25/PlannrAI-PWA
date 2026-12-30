@@ -5,10 +5,9 @@ import { format, addDays, startOfWeek, isSameDay, differenceInCalendarDays, diff
 import { DndContext, rectIntersection, useDraggable, useDroppable, DragEndEvent, type DragStartEvent, useSensor, useSensors, MouseSensor, TouchSensor, type ClientRect, type CollisionDetection } from '@dnd-kit/core';
 import { PriorityMark } from '@/components/goals/priority-blocks';
 import { importanceOf } from '@/lib/goals/importance';
-import { Still } from '@/components/ui/handoff';
 import { cn } from '@/lib/utils';
 import type { LoadPhase } from '@/lib/loading';
-import { skeletonLook } from '@/components/ui/handoff';
+import { skeletonLook, Still } from '@/components/ui/handoff';
 import { SkeletonCard } from '@/components/ui/skeleton';
 import { Lock, Check, Plus } from 'lucide-react';
 import { calculateLayout, LayoutBlock } from '@/lib/calendar-layout';
@@ -916,6 +915,8 @@ function BlockCard({ onClick, index = 0, held, nowTop, ...card }: BlockCardProps
     const shake = useShake(size.isPhone && isFixed);
     const nowInside = nowTop === undefined ? -1 : nowTop - layout.top;
 
+    /** In a picture it is there at once. */
+    const isStill = useContext(Still);
     const animatingBlocks = usePremiumCalendar(state => state.animatingBlocks);
     const animBlock = animatingBlocks.find(b => b.id === block.id);
     /** The animation whose waiting time is over. Until then the block stays hidden. */
@@ -933,7 +934,7 @@ function BlockCard({ onClick, index = 0, held, nowTop, ...card }: BlockCardProps
             ref={setNodeRef}
             data-block-id={block.id}
             // On its way to this place: it is there at once, and seen when the moving one has arrived
-            initial={held === 'landing' ? false : isHidden ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
+            initial={held === 'landing' || isStill ? false : isHidden ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
             // Held, this is only the mark of where it came from. The one that moves is `HeldBlockCard`
             animate={isHidden ? { opacity: 0 } : { opacity: held === 'held' ? 0.35 : 1, scale: 1 }}
             transition={held ? { duration: 0 } : { type: 'spring', stiffness: 400, damping: 30, delay: isHidden ? 0 : index * 0.05 }}

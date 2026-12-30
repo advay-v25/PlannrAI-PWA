@@ -20,7 +20,8 @@ const NAME_HEIGHT = 30;
 /** Something lies over the page, or the page is not what is looked at. The small card about a review covers nothing. */
 const OVER = '[role="dialog"]:not([data-review-prompt]), [aria-modal="true"], .fixed.inset-0.z-50, .fixed.inset-0.z-\\[60\\]';
 
-type Look = { href: string; copy: PageCopy | null };
+/** `on` says which one is in front: the highest. */
+type Look = { href: string; copy: PageCopy | null; on: number };
 /** `top` of the panel, and the middle of the word measured from there. */
 type Place = { left: number; top: number; word: number };
 
@@ -34,13 +35,22 @@ class NoDrawing extends Component<{ onFail: () => void; children: ReactNode }, {
     render() { return this.state.hasFailed ? null : this.props.children; }
 }
 
-/** The last look of a page, set down in the panel. */
-function Copy({ copy }: { copy: PageCopy }) {
+const frontOf = (looks: Look[]) => looks.reduce<Look | undefined>((a, b) => (a && a.on > b.on ? a : b), undefined);
+
+/** Puts one in front. What is in the panel stays where it is in there: an element that is moved loses its place in a list. */
+function inFront(looks: Look[], href: string, copy: PageCopy | null): Look[] {
+    const on = Math.max(0, ...looks.map(l => l.on)) + 1;
+    const isIt = (l: Look) => l.href === href && l.copy === copy;
+    return looks.some(isIt) ? looks.map(l => (isIt(l) ? { ...l, on } : l)) : [...looks, { href, copy, on }];
+}
+
+/** The last look of a page, set down in the panel. Its lists are put in their place each time it comes to the front. */
+function Copy({ copy, on }: { copy: PageCopy; on: number }) {
     const box = useRef<HTMLDivElement>(null);
     useLayoutEffect(() => {
-        box.current?.append(copy.page);
+        if (copy.page.parentNode !== box.current) box.current?.append(copy.page);
         for (const [element, left, top] of copy.scrolled) element.scrollTo({ left, top, behavior: 'instant' });
-    }, [copy]);
+    }, [copy, on]);
     return <div ref={box} className="contents [&>div]:h-full" />;
 }
 
@@ -54,7 +64,7 @@ export function MenuPreview({ menu, pathname, isFolded }: { menu: RefObject<HTML
     const look = resolvedTheme ?? '';
     const take = usePageCopies(PREVIEWED.find(item => item.href === pathname)?.href ?? null, look);
 
-    /** Every page that has been in the panel since it opened. The last one is on top. */
+    /** Every page that has been in the panel since it opened. */
     const [looks, setLooks] = useState<Look[]>([]);
     const [shown, setShown] = useState<{ href: string; place: Place } | null>(null);
     /** Where it shrinks back to. */
@@ -62,10 +72,14 @@ export function MenuPreview({ menu, pathname, isFolded }: { menu: RefObject<HTML
     const isOpen = useRef(false);
     const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
+    /** The word the mouse rests on, when there is nothing to show for it yet: not even an outline. */
+    const awaited = useRef<{ href: string; open: () => void } | null>(null);
+
     // What comes while it is looked at fades in over the outline
     const onCopy = useCallback((href: string, copy: PageCopy) => {
+        if (awaited.current?.href === href) awaited.current.open();
         if (!isOpen.current) return;
-        setLooks(old => (old.at(-1)?.href === href ? [...old, { href, copy }] : old));
+        setLooks(old => (frontOf(old)?.href === href ? inFront(old, href, copy) : old));
     }, []);
     const { drawing, onDrawn, first, refresh } = usePagesAhead(look, pathname, onCopy);
     const [Drawing, setDrawing] = useState<ComponentType<{ href: string; look: string; onDrawn: (copy: PageCopy | null) => void }> | null>(null);
@@ -74,15 +88,21 @@ export function MenuPreview({ menu, pathname, isFolded }: { menu: RefObject<HTML
         void import('./page-drawings').then(m => setDrawing(() => m.PageDrawing)).catch(() => onDrawn(null));
     }, [drawing, Drawing, onDrawn]);
 
-    // Fetched when nothing else is going on, long before it is needed
+    // Fetched when nothing else is going on, long before it is needed, or when the mouse comes into the menu before that
     const [Outline, setOutline] = useState<ComponentType<{ href: string }> | null>(null);
-    useEffect(() => {
-        const start = setTimeout(() => { void import('./menu-outlines').then(m => setOutline(() => m.MenuOutline)).catch(() => {}); }, 2500);
-        return () => clearTimeout(start);
+    const fetchParts = useCallback(() => {
+        void import('./menu-outlines').then(m => setOutline(() => m.MenuOutline)).catch(() => {});
+        void import('./page-drawings').then(m => setDrawing(() => m.PageDrawing)).catch(() => {});
     }, []);
+    useEffect(() => {
+        const start = setTimeout(fetchParts, 2500);
+        return () => clearTimeout(start);
+    }, [fetchParts]);
+    useEffect(() => { if (Outline) awaited.current?.open(); }, [Outline]);
 
     const close = useCallback(() => {
         clearTimeout(timer.current);
+        awaited.current = null;
         isOpen.current = false;
         setShown(null);
     }, []);
@@ -90,17 +110,26 @@ export function MenuPreview({ menu, pathname, isFolded }: { menu: RefObject<HTML
     const open = useCallback((href: string, link: Element) => {
         if (!link.isConnected || !menu.current || isCovered()) return;
         const what = previewOf(href, location.pathname, today(), look);
-        if (!what || (what === 'outline' && !Outline)) return close();
+        if (!what || (what === 'outline' && !Outline)) {
+            close();
+            if (what) awaited.current = { href, open: () => openLatest.current(href, link) };
+            return;
+        }
+        awaited.current = null;
         const copy = what === 'outline' ? null : what;
         const word = link.getBoundingClientRect();
         const middle = word.top + word.height / 2;
         const top = Math.round(Math.max(GAP, Math.min(innerHeight - HEIGHT - GAP, middle - HEIGHT / 2)));
         const place = { left: Math.round(menu.current.getBoundingClientRect().right) + GAP, top, word: middle - top };
-        setLooks(old => [...(isOpen.current ? old.filter(o => o.href !== href) : []), { href, copy }]);
+        const isFirst = !isOpen.current;
+        setLooks(old => inFront(isFirst ? [] : old, href, copy));
         setLastPlace(place);
         setShown({ href, place });
         isOpen.current = true;
     }, [menu, look, Outline, close]);
+
+    const openLatest = useRef(open);
+    useLayoutEffect(() => { openLatest.current = open; }, [open]);
 
     useEffect(() => {
         const el = menu.current;
@@ -116,6 +145,7 @@ export function MenuPreview({ menu, pathname, isFolded }: { menu: RefObject<HTML
             }
             over = link;
             clearTimeout(timer.current);
+            awaited.current = null;
             // Next to the words it stays as it is
             if (!link) return;
             const href = link.getAttribute('href') ?? '';
@@ -128,6 +158,7 @@ export function MenuPreview({ menu, pathname, isFolded }: { menu: RefObject<HTML
             if (e.pointerType !== 'mouse') return;
             stopTaking();
             stopTaking = take();
+            fetchParts();
             refresh();
         };
         const onLeave = () => {
@@ -161,7 +192,7 @@ export function MenuPreview({ menu, pathname, isFolded }: { menu: RefObject<HTML
             window.removeEventListener('wheel', close);
             window.removeEventListener('scroll', onScroll, { capture: true });
         };
-    }, [menu, take, open, close, first, refresh]);
+    }, [menu, take, open, close, first, refresh, fetchParts]);
 
     useEffect(() => close, [pathname, isFolded, close]);
 
@@ -183,6 +214,7 @@ function MenuPanel({ looks, shown, place, hasNames, Outline, onGone }: { looks: 
     }, [shown]);
 
     const page = document.querySelector<HTMLElement>('.page-scroll');
+    const front = frontOf(looks)?.on;
     return (
         <div
             ref={mover}
@@ -197,18 +229,18 @@ function MenuPanel({ looks, shown, place, hasNames, Outline, onGone }: { looks: 
                 style={{ transformOrigin: `-${GAP}px ${place.word}px` }}
                 onTransitionEnd={e => { if (e.target === e.currentTarget && e.propertyName === 'opacity' && !shown) onGone(); }}
             >
-                {looks.map(({ href, copy }, i) => {
+                {looks.map(({ href, copy, on }) => {
                     const hasName = hasNames || !copy;
                     const width = copy?.width ?? page?.clientWidth ?? 1000;
                     const scale = WIDTH / width;
                     const height = HEIGHT - (hasName ? NAME_HEIGHT : 0);
                     return (
-                        <div key={`${href} ${copy?.at ?? ''}`} className={cn('absolute inset-0 bg-[var(--color-bg-primary)]', i === looks.length - 1 && i > 0 && 'menu-preview-in')}>
+                        <div key={`${href} ${copy?.at ?? ''}`} className={cn('absolute inset-0 bg-[var(--color-bg-primary)]', on === front && looks.length > 1 && 'menu-preview-in')} data-front={on === front || undefined} style={{ zIndex: on }}>
                             {hasName && <div className="flex items-center px-3.5 text-[13px] font-semibold border-b border-[var(--glass-border)]" style={{ height: NAME_HEIGHT }}>{PREVIEWED.find(item => item.href === href)?.label}</div>}
                             <div className="relative overflow-hidden" style={{ height }}>
                                 {/* As large as the page is, and all of it made small at once */}
                                 <div className="menu-preview-page absolute left-0 top-0 isolate overflow-hidden origin-top-left" style={{ width, height: copy?.height ?? page?.clientHeight ?? 800, transform: `scale(${scale})` }}>
-                                    {copy ? <Copy copy={copy} /> : Outline && <Outline href={href} />}
+                                    {copy ? <Copy copy={copy} on={on} /> : Outline && <Outline href={href} />}
                                 </div>
                             </div>
                         </div>

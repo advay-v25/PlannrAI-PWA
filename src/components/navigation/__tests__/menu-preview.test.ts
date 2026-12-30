@@ -1,5 +1,5 @@
 import { leaveFor } from '@/hooks/use-account-watch';
-import { clearPageCopies, copyOf, isLoading, keepCopy, type PageCopy } from '@/lib/page-copies';
+import { clearPageCopies, copyOf, inPieces, isLoading, keepCopy, type PageCopy } from '@/lib/page-copies';
 import { MENU_ITEMS, PREVIEWED, previewOf } from '../menu-items';
 
 jest.mock('@/lib/supabase/client', () => ({ createClient: jest.fn() }));
@@ -61,4 +61,29 @@ test('a page that is empty or still an outline is not copied', () => {
     expect(isLoading(page(0, null))).toBe(true);
     expect(isLoading(page(1, {}))).toBe(true);
     expect(isLoading(page(1, null))).toBe(false);
+});
+
+describe('work in pieces', () => {
+    let time = 0;
+    const now = () => time;
+    function* work(steps: number) {
+        for (let i = 0; i < steps; i++) {
+            time += 3;
+            yield;
+        }
+        return 'all of it';
+    }
+    beforeEach(() => { time = 0; });
+
+    test('rests after every 8 ms and gives everything', async () => {
+        const rested: number[] = [];
+        expect(await inPieces(work(10), async () => { rested.push(time); }, () => true, now)).toBe('all of it');
+        expect(rested).toEqual([9, 18, 27]);
+    });
+
+    test('gives nothing instead of a half when the page changed in between', async () => {
+        let rests = 0;
+        expect(await inPieces(work(10), async () => { rests++; }, () => rests < 2, now)).toBeNull();
+        expect(rests).toBe(2);
+    });
 });

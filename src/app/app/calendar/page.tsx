@@ -6,7 +6,7 @@ import { useEscape } from '@/hooks/use-escape';
 import { useCalendar } from '@/hooks/use-calendar';
 import { useCalendarTheme } from '@/hooks/use-calendar-theme';
 import { useChatTheme } from '@/hooks/use-chat-theme';
-import { dayInAddress } from '@/lib/calendar/days';
+import { calendarOpensWith } from '@/lib/calendar/days';
 import { apiClient } from '@/lib/api-client';
 import { useSearchParams } from 'next/navigation';
 import { cn } from '@/lib/utils';
@@ -104,6 +104,7 @@ export default function CalendarPage() {
 
 function CalendarPageInner() {
     const searchParams = useSearchParams();
+    const [opensWith] = useState(() => calendarOpensWith(searchParams));
     const {
         selectedDate, setSelectedDate,
         blocks, inbox, goals,
@@ -114,12 +115,12 @@ function CalendarPageInner() {
         isOptimizing, isPlanning, isApplying,
         lastUndoToken, undoLastCalendarAction,
         conflictError, dismissConflict
-    } = useCalendar(dayInAddress(searchParams.get('date')));
+    } = useCalendar(opensWith.date);
 
     const { phase: loadPhase, restart } = useLoad(isWaiting, !!error && !isLoading, week);
 
     const { showToast } = useToast();
-    const [viewMode, setViewMode] = useState<ViewMode>('day');
+    const [viewMode, setViewMode] = useState<ViewMode>(opensWith.view);
     // In small pieces: a week is a lot to draw in one go on a phone
     const showView = useCallback((view: ViewMode) => startTransition(() => setViewMode(view)), []);
     const aboveKeyboard = useAboveKeyboard();

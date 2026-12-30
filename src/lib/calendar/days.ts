@@ -7,6 +7,14 @@ export function dayInAddress(text: string | null | undefined): Date | undefined 
     return isValid(day) ? day : undefined;
 }
 
+/**
+ * What the calendar opens with. Always today, one day wide, however it was left, unless the address asks for something
+ * else: a day, or the week that was just planned. The preview in the menu shows this too.
+ */
+export function calendarOpensWith(address?: { get: (name: string) => string | null } | null): { date: Date; view: 'day' | 'week' } {
+    return { date: dayInAddress(address?.get('date')) ?? new Date(), view: address?.get('setup') === 'complete' ? 'week' : 'day' };
+}
+
 /** Monday and Sunday of the week a day is in, by the calendar here and not in London. */
 export function weekOf(day: Date): { start: string; end: string } {
     const monday = startOfWeek(day, { weekStartsOn: 1 });

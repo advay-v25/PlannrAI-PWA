@@ -5,13 +5,14 @@ import { calendarAhead } from '@/hooks/use-calendar';
 import { useCoach } from '@/hooks/use-coach';
 import { useCoachName } from '@/hooks/use-coach-name';
 import type { GoalCapacity } from '@/hooks/use-goals-manager';
-import { today } from '@/hooks/use-page-copies';
+import { useCalendarTheme } from '@/hooks/use-calendar-theme';
+import { idle, today } from '@/hooks/use-page-copies';
 import type { TodoItem } from '@/hooks/use-todos';
 import { asking, changedAt, changedElsewhere, isFresh, isOutdated, keepAhead, lastAhead, STALE_MS, type Ahead, type AheadKey } from '@/lib/ahead';
 import { apiClient } from '@/lib/api-client';
 import { weekOf } from '@/lib/calendar/days';
 import { useJourney } from '@/lib/logo-journey';
-import { copyOf, isLoading, keepCopy, type PageCopy } from '@/lib/page-copies';
+import { ALWAYS_DRAWN, copyOf, isLoading, keepCopy, type PageCopy } from '@/lib/page-copies';
 import type { ProfilePreferences } from '@/lib/types/settings';
 import type { Goal } from '@/types/database';
 
@@ -61,12 +62,10 @@ const REST_MS = 600;
 /** More changes may follow the first one. */
 const CHANGE_MS = 4000;
 const AGAIN_MS = 30_000;
+/** A drawing that does not work out is tried again this often. */
+const MOST_MISSES = 3;
 
 const pause = (ms: number) => new Promise<void>(resolve => { setTimeout(resolve, ms); });
-const idle = () => new Promise<void>(resolve => {
-    if (typeof window.requestIdleCallback === 'function') requestIdleCallback(() => resolve(), { timeout: 3000 });
-    else setTimeout(resolve, 50);
-});
 
 /** Failed ones are asked for once more, later. After that not before they would be too old anyway. */
 const failed = new Map<AheadKey, { times: number; at: number }>();
@@ -94,12 +93,16 @@ async function get<K extends AheadKey>(key: K) {
 /** When the coach was given another name, which two of the pages say. */
 let named = { name: '', at: 0 };
 const NAMED = ['/app/daily-review', '/app/coach'];
+/** When the calendar was given another look. No answer says that. */
+let dressed = { theme: '', at: 0 };
 
 /** Is there something newer to show of this page than the last look of it? */
 function isDrawingDue(href: string, needs: AheadKey[], look: string) {
     if (needs.some(key => lastAhead(key) === undefined)) return false;
     const copy = copyOf(href, today(), look), page = document.querySelector('.page-scroll');
     if (!copy || !page) return !!page;
+    // Drawn with a line for now, which goes on
+    if (href === ALWAYS_DRAWN && Math.max(performance.now() - STALE_MS, dressed.at) > copy.at) return true;
     // One page can have a scroll bar where another has none
     if (Math.abs(copy.width - page.clientWidth) > 20 || copy.height !== page.clientHeight) return true;
     return Math.max(...needs.map(changedAt), NAMED.includes(href) ? named.at : 0) > copy.at;
@@ -126,6 +129,15 @@ export function usePagesAhead(look: string, pathname: string | null, onCopy: (hr
         work.current?.start();
     }, [name]);
 
+    const { theme, ready } = useCalendarTheme();
+    const dress = ready ? JSON.stringify(theme) : '';
+    useEffect(() => {
+        if (!dress) return;
+        if (dressed.theme && dressed.theme !== dress) dressed = { theme: dress, at: performance.now() };
+        else dressed.theme = dress;
+        work.current?.start();
+    }, [dress]);
+
     useEffect(() => {
         if (!look) return;
         let isGone = false, isBusy = false, isThere = false, again = false;
@@ -137,33 +149,42 @@ export function usePagesAhead(look: string, pathname: string | null, onCopy: (hr
 
         const pageIsThere = async () => {
             const since = performance.now();
-            while (!isGone && performance.now() - since < WAIT_MS) {
+            while (!isGone && !isAwaited() && performance.now() - since < WAIT_MS) {
                 const page = document.querySelector('.page-scroll');
                 if (useJourney.getState().phase === 'idle' && document.readyState === 'complete' && page && !isLoading(page)) break;
                 await pause(LOOK_MS);
             }
-            await pause(REST_MS);
-            isThere = true;
+            for (let waited = 0; waited < REST_MS && !isAwaited(); waited += 100) await pause(100);
+            // Someone waits for a picture. The rest of them still wait for the page
+            isThere = !isAwaited();
         };
 
         const isNeeded = (key: AheadKey) => (isRefreshing.current ? !isFresh(key) : lastAhead(key) === undefined || isOutdated(key)) && mayAsk(key);
         const tried = new Set<string>();
+        const misses = new Map<string, number>();
         /** The next page something can be done for. The open one looks after itself. */
         const next = () => {
-            const due = PAGES.filter(([href, needs]) => href !== location.pathname
-                && ((needs.some(isNeeded) && !tried.has(href)) || (isDrawingDue(href, needs, look) && !tried.has(`drawing ${href}`))));
+            const due = PAGES.filter(([href, needs]) => {
+                const canDraw = isDrawingDue(href, needs, look) && !tried.has(`drawing ${href}`);
+                // It leaves no copy of itself, so that there is one for whoever leaves it, it is drawn once while it is open
+                if (href === location.pathname) return href === ALWAYS_DRAWN && canDraw && !copyOf(href, today(), look);
+                return canDraw || (needs.some(isNeeded) && !tried.has(href));
+            });
             return due.find(([href]) => href === wanted.current) ?? due[0];
         };
 
+        /** The mouse is on a word whose picture is not there yet. */
+        const isAwaited = () => wanted.current !== null && next()?.[0] === wanted.current;
+
         const run = async () => {
-            if (!isThere) await pageIsThere();
             for (;;) {
+                if (!isThere && !isAwaited()) await pageIsThere();
                 if (wanted.current === null) await idle();
                 if (isGone || document.visibilityState === 'hidden') return;
                 const page = next();
                 if (!page) return;
                 const [href, needs] = page;
-                if (needs.some(isNeeded) && !tried.has(href)) {
+                if (href !== location.pathname && needs.some(isNeeded) && !tried.has(href)) {
                     tried.add(href);
                     for (const key of needs) if (!isGone && isNeeded(key) && !await get(key) && failed.get(key)?.times === 1) later(AGAIN_MS);
                     continue;
@@ -179,6 +200,11 @@ export function usePagesAhead(look: string, pathname: string | null, onCopy: (hr
                 if (copy) {
                     keepCopy(href, copy);
                     news.current(href, copy);
+                    misses.delete(href);
+                } else {
+                    // It changed all the time, or could not be drawn
+                    misses.set(href, (misses.get(href) ?? 0) + 1);
+                    if (misses.get(href)! <= MOST_MISSES) later(CHANGE_MS);
                 }
             }
         };
