@@ -11,7 +11,8 @@ import { LiquidGlassButton } from '@/components/ui/liquid-glass-button';
 import { GlassInput } from '@/components/ui/glass-input'; // Ensure this exists or use html input
 import { PriorityBlocks } from '@/components/goals/priority-blocks';
 import { ValueSlider } from '@/components/ui/value-slider';
-import { DAYS, daysSpoken, MINUTES, minutesSpoken, nearestStep } from '@/lib/motion/slider';
+import { minutesRange } from '@/lib/goals/target';
+import { DAYS, daysSpoken, minutesSpoken, nearestStep } from '@/lib/motion/slider';
 import { useToast } from '@/components/ui/toast';
 import {
     Brain, Dumbbell, Briefcase, // Pillars
@@ -39,7 +40,7 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
     // Form State
     const [title, setTitle] = useState(initialValues?.title || '');
     const [category, setCategory] = useState<GoalCategory>(initialValues?.category || 'mind');
-    const [minutes, setMinutes] = useState(nearestStep(initialValues?.minutes_per_day || 30, MINUTES));
+    const [minutes, setMinutes] = useState<number>(initialValues?.minutes_per_day || 30);
     const [daysPerWeek, setDaysPerWeek] = useState(nearestStep(initialValues?.days_per_week || 7, DAYS));
     const pillarColor = PILLARS.find(p => p.id === category)?.color;
     const [importance, setImportance] = useState<GoalImportance>(initialValues?.importance || 'medium');
@@ -226,7 +227,7 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
                                     <span className="font-mono text-sm font-bold">{minutes}m</span>
                                 </div>
                                 <ValueSlider
-                                    range={MINUTES}
+                                    range={minutesRange({ minutes_per_day: initialValues?.minutes_per_day || 30 })}
                                     value={minutes}
                                     onChange={setMinutes}
                                     label="Minutes a day"
