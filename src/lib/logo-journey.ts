@@ -61,6 +61,11 @@ let hasMemory = false;
 export const rememberAccount = () => { hasMemory = true; };
 export const mayStay = () => !hasMemory;
 
+/** The app itself was open since the last full page load. Its pages can still hold what they showed. */
+let wasInside = false;
+export const enterApp = () => { wasInside = true; hasMemory = true; };
+export const isFirstTime = () => !wasInside;
+
 /** The layer is in the page. */
 export function setLayer(root: HTMLElement | null) {
     if (!root) { layer = null; return; }

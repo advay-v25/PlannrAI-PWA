@@ -95,6 +95,7 @@ export function MondayReviewPrompt({ isHeld, place }: { isHeld: boolean; place: 
                     role="dialog"
                     aria-labelledby="monday-prompt-title"
                     data-testid="monday-review-prompt"
+                    data-review-prompt
                     initial={{ opacity: 0, y: 24 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: 24 }}

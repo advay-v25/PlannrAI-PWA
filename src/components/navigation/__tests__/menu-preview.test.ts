@@ -1,5 +1,5 @@
 import { leaveFor } from '@/hooks/use-account-watch';
-import { clearPageCopies, copyOf, keepCopy, type PageCopy } from '@/lib/page-copies';
+import { clearPageCopies, copyOf, isLoading, keepCopy, type PageCopy } from '@/lib/page-copies';
 import { MENU_ITEMS, PREVIEWED, previewOf } from '../menu-items';
 
 jest.mock('@/lib/supabase/client', () => ({ createClient: jest.fn() }));
@@ -54,4 +54,11 @@ test('whoever leaves an account leaves no copies', () => {
     expect(replace).toHaveBeenCalledWith('/login');
     expect(show('/app/goals')).toBe('outline');
     delete (globalThis as { window?: unknown }).window;
+});
+
+test('a page that is empty or still an outline is not copied', () => {
+    const page = (childElementCount: number, skeleton: object | null) => ({ childElementCount, querySelector: () => skeleton }) as unknown as Element;
+    expect(isLoading(page(0, null))).toBe(true);
+    expect(isLoading(page(1, {}))).toBe(true);
+    expect(isLoading(page(1, null))).toBe(false);
 });

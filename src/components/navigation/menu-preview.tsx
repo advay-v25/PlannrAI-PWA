@@ -16,8 +16,8 @@ const REST_MS = 220;
 /** From the menu to its button at the edge and back is not leaving it. */
 const LEAVE_MS = 90;
 const NAME_HEIGHT = 30;
-/** Something lies over the page, or the page is not what is looked at. */
-const OVER = '[role="dialog"], [aria-modal="true"], .fixed.inset-0.z-50, .fixed.inset-0.z-\\[60\\]';
+/** Something lies over the page, or the page is not what is looked at. The small card about a review covers nothing. */
+const OVER = '[role="dialog"]:not([data-review-prompt]), [aria-modal="true"], .fixed.inset-0.z-50, .fixed.inset-0.z-\\[60\\]';
 
 type Look = { href: string; copy: PageCopy | null };
 /** `top` of the panel, and the middle of the word measured from there. */

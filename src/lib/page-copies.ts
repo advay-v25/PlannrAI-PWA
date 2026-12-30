@@ -35,8 +35,8 @@ const TAKEN_OFF = ['name', 'for', 'href', 'role', 'tabindex', 'autofocus', 'cont
 /** What an SVG can point at with `url(#…)`. */
 const POINTS = ['fill', 'stroke', 'filter', 'mask', 'clip-path'];
 
-/** The page is still loading, so there is nothing to copy yet. */
-const isLoading = (root: Element) => !!root.querySelector('.handoff-skeleton');
+/** The page is still loading, so there is nothing to copy yet. Home is empty then, while the logo waits for it. */
+export const isLoading = (root: Element) => root.childElementCount === 0 || !!root.querySelector('.handoff-skeleton');
 
 /**
  * A still copy of the first screen of a page. `root` is the element that scrolls it; however far down it is, the copy is

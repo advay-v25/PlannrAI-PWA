@@ -26,7 +26,7 @@ import { useDailyReview } from '@/hooks/use-daily-review';
 import { useIsPhone } from '@/hooks/use-is-phone';
 import { usePageScroll } from '@/hooks/use-page-scroll';
 import { useHasMouse } from '@/hooks/use-has-mouse';
-import { rememberAccount } from '@/lib/logo-journey';
+import { enterApp } from '@/lib/logo-journey';
 import { PRO_ENABLED } from '@/lib/featureFlags';
 
 /** Only for a computer, so a phone does not load it. */
@@ -39,7 +39,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     const displayName = profile?.full_name?.split(' ')[0] || profile?.full_name || 'User';
 
     const dailyReview = useDailyReview();
-    useEffect(rememberAccount, []);
+    useEffect(enterApp, []);
 
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
     const [isMenuOpen, setIsMenuOpen] = useState(false);
