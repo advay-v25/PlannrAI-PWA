@@ -888,3 +888,27 @@ Prompt 94, 30 Dec 2026. The short version is `prompt-queue/GOOD_MORNING.md`.
 - A real iPhone, the real Google page, answers of a real AI, and the real database.
 
 `npm test`: 1574 passed. `tsc --noEmit`: clean. The linter shows no new faults. Production build: ok, in a copy.
+
+## 25. The first button, and real previews
+
+Prompt 95, 30 Dec 2026.
+
+### Section 1: "Something went wrong" after Get Started (`1542014`)
+
+- **Cause:** a file of the app that does not arrive once is never asked for again by the browser code. After a new build the old file names are gone too, so one missing file broke the page for good. The same went for a file behind the previews, the error page and a date package.
+- **Now:** a file that fails is noticed, the page is loaded anew once by itself, and the logo stays on the screen meanwhile (about 0.6 s longer). When it fails again within 30 seconds, there is a plain message with Try again, and no endless circle.
+- Tried with every one of the 47 files Home needs failing once, a cut-off answer, a server error, no network, a sign-in that is refused once, and a file that never comes; both buttons, with and without being signed in, 1288 and 390 wide.
+- Not tried in a browser: the last page of all (`global-error.tsx`) loading itself anew.
+
+### Section 2: the previews show the real pages (`884bbd0`)
+
+- Once the first page is there and the browser is idle, the contents of the other six are fetched one after the other: done after about 5.5 seconds. Seven or eight requests, each address once, only GET. Not on a phone.
+- Each preview is drawn by the drawing part of its page (`page-drawings.tsx`), out of sight, and kept as a still copy. For that the calendar (`calendar-view.tsx`), the coach (`ChatView.tsx`) and Goals (`goals-content.tsx`) were split into a part that loads and a part that draws. All ten pages, old and new next to each other, are the same picture (at most 11 pixels differ, which is the clock).
+- All six pages also open with that content: there after about 65 ms without an outline, and refreshed behind it.
+- After a change in the app, only what the change can touch is fetched again, four seconds after the last one. A failed answer keeps the outline and is tried once more after 30 seconds, without a message.
+- Yesterday's review is still waiting after its preview was shown: nothing was written. Someone else signing in sees nothing of the first account.
+- Home is as fast as before (170 ms in both), and the panel moves at 60 pictures a second over a calendar with 160 blocks.
+- The prompt says `/api/profile/me` only reads. For an account without preferences it also saves the first ones. The preview now asks with `?peek`, which saves nothing.
+- Home itself is not among the six, so its preview is an outline until it has been open.
+
+`npm test`: 1592 passed. `tsc --noEmit`: clean. Production build: ok, in a copy.
