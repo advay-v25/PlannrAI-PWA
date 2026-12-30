@@ -10,6 +10,10 @@ const LAST = 'plannrai-last-error';
 const FROM_LOGO = 'plannrai-from-logo';
 /** Broken again within this time, it is not something that passes. */
 const AGAIN_MS = 30_000;
+/** A file can also hang for minutes before it fails. So a page that was just loaded anew is not loaded anew again this early. */
+const HANGS_MS = 300_000;
+/** `t` is when it was tried, `n` is now, `p` how long this page has been open. Also written into the first HTML. */
+const TOO_SOON = (t: number, n: number, p: number, again: number, hangs: number) => n - t < again || (n - p - t < again && p < hangs);
 
 declare global { interface Window { __missed?: number } }
 
@@ -30,7 +34,7 @@ export const PLAIN_MESSAGE = `${plainLogo('80px')}<h1 style="position:relative;m
 export const EARLY = `(function(){var w=window,d=document,s,logo=0,over=0;w.__missed=0;
 try{s=sessionStorage;logo=Date.now()-(+s.getItem('${FROM_LOGO}')||0)<2e4;s.removeItem('${FROM_LOGO}');if(logo)d.documentElement.classList.add('from-logo')}catch(e){}
 function stuck(){if(over)return;over=1;
-try{var n=Date.now();if(navigator.onLine!==false&&!(n-(+s.getItem('${TRIED}')||0)<${AGAIN_MS})){s.setItem('${TRIED}',n);if(logo)s.setItem('${FROM_LOGO}',n);location.reload();return}}catch(e){}
+try{var n=Date.now();if(navigator.onLine!==false&&!((${TOO_SOON})(+s.getItem('${TRIED}')||0,n,performance.now(),${AGAIN_MS},${HANGS_MS}))){s.setItem('${TRIED}',n);if(logo)s.setItem('${FROM_LOGO}',n);location.reload();return}}catch(e){}
 var m=d.createElement('div');m.setAttribute('role','alert');m.style.cssText=${JSON.stringify(PLAIN)};m.innerHTML=${JSON.stringify(PLAIN_MESSAGE).replace(/<\//g, '<\\/')};d.documentElement.appendChild(m)}
 addEventListener('error',function(e){var t=e.target;if(t&&t!==w&&/\\/_next\\/static\\//.test(t.src||t.href||'')){w.__missed++;if(t.tagName==='SCRIPT'&&!t.hasAttribute('data-webpack'))stuck()}},true)})()`;
 
@@ -62,12 +66,14 @@ export function startPageOver() {
 }
 
 let isLeaving = false;
+/** "Back" brought this page out of the browser's memory, so it was not left after all. */
+export const stayHere = () => { isLeaving = false; };
 
 /** Whether loading anew may help: not tried just now, and there is a connection. */
 export function mayStartOver(): boolean {
     if (isLeaving) return true;
     try {
-        return navigator.onLine !== false && !(Date.now() - Number(sessionStorage.getItem(TRIED) ?? 0) < AGAIN_MS);
+        return navigator.onLine !== false && !TOO_SOON(Number(sessionStorage.getItem(TRIED) ?? 0), Date.now(), performance.now(), AGAIN_MS, HANGS_MS);
     } catch { return false; }
 }
 

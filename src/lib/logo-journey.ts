@@ -238,6 +238,11 @@ export function askAgain(pathname: string) {
     return startOver(bound);
 }
 
+/** What the logo stays for has been opened. Going elsewhere from there is what someone wants. */
+export function reached(pathname: string) {
+    if (pathname === bound) bound = null;
+}
+
 /** The page is there. From here on it says itself what is wrong. */
 export function arrived() {
     clearTimeout(late);

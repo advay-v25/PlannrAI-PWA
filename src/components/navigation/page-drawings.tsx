@@ -64,7 +64,7 @@ function Review() {
 }
 
 function Coach() {
-    const { messages, today: day, conversationId, hasMore } = useCoach();
+    const { messages, today: day, conversationId, hasMore, isPast } = useCoach();
     const chats = lastAhead('chats');
     const profile = useUserStore(state => state.profile);
     const { ready, userId, theme } = useChatTheme();
@@ -73,7 +73,8 @@ function Coach() {
     const textarea = useRef<HTMLTextAreaElement>(null);
     const [themeButton, chatsButton] = [useRef<HTMLButtonElement>(null), useRef<HTMLButtonElement>(null)];
     // Its own picture comes out of the browser's storage
-    const isThere = !!chats && ready && (theme.background !== 'picture' || picture.url !== undefined);
+    // An older chat is open there, and it would open with the one of today
+    const isThere = !isPast && !!chats && ready && (theme.background !== 'picture' || picture.url !== undefined);
     const entries = entriesOf(messages);
     const isEmpty = entries.length === 0;
     // At its end, as it opens

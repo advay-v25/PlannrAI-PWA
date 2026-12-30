@@ -4,7 +4,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { LoadProblem } from '@/components/ui/handoff';
 import { useMounted } from '@/hooks/use-mounted';
-import { askAgain, fadeAway, resetJourney, setLayer, useJourney } from '@/lib/logo-journey';
+import { stayHere } from '@/lib/broken-load';
+import { askAgain, fadeAway, reached, resetJourney, setLayer, useJourney } from '@/lib/logo-journey';
 import { LogoCore } from './logo-core';
 
 /** The pages that come out of the logo themselves. */
@@ -27,11 +28,11 @@ export function LogoLayer() {
         return () => setLayer(null);
     }, []);
 
-    useEffect(() => { if (!LANDS.includes(pathname) && !askAgain(pathname)) void fadeAway(); }, [pathname]);
+    useEffect(() => { reached(pathname); if (!LANDS.includes(pathname) && !askAgain(pathname)) void fadeAway(); }, [pathname]);
 
     // "Back" can bring a page out of the browser's memory as it was: gone into the logo
     useEffect(() => {
-        const onShow = (e: PageTransitionEvent) => { if (e.persisted) resetJourney(); };
+        const onShow = (e: PageTransitionEvent) => { if (e.persisted) { stayHere(); resetJourney(); } };
         window.addEventListener('pageshow', onShow);
         return () => window.removeEventListener('pageshow', onShow);
     }, []);

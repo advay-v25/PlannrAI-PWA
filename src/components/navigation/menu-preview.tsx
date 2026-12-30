@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type RefObject } from 'react';
+import { Component, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useTheme } from '@/components/theme-provider';
 import { today, usePageCopies } from '@/hooks/use-page-copies';
@@ -25,6 +25,14 @@ type Look = { href: string; copy: PageCopy | null };
 type Place = { left: number; top: number; word: number };
 
 const isCovered = () => [...document.querySelectorAll(OVER)].some(el => el.checkVisibility?.() ?? true);
+
+/** A page that cannot be drawn has no picture, and that is all: the app goes on. */
+class NoDrawing extends Component<{ onFail: () => void; children: ReactNode }, { hasFailed: boolean }> {
+    state = { hasFailed: false };
+    static getDerivedStateFromError = () => ({ hasFailed: true });
+    componentDidCatch() { this.props.onFail(); }
+    render() { return this.state.hasFailed ? null : this.props.children; }
+}
 
 /** The last look of a page, set down in the panel. */
 function Copy({ copy }: { copy: PageCopy }) {
@@ -158,7 +166,7 @@ export function MenuPreview({ menu, pathname, isFolded }: { menu: RefObject<HTML
     useEffect(() => close, [pathname, isFolded, close]);
 
     return createPortal(<>
-        {drawing && Drawing && <Drawing key={`${drawing} ${look}`} href={drawing} look={look} onDrawn={onDrawn} />}
+        {drawing && Drawing && <NoDrawing key={`${drawing} ${look}`} onFail={() => onDrawn(null)}><Drawing href={drawing} look={look} onDrawn={onDrawn} /></NoDrawing>}
         {lastPlace && looks.length > 0 && <MenuPanel looks={looks} shown={shown?.href ?? null} place={shown?.place ?? lastPlace} hasNames={isFolded} Outline={Outline} onGone={() => { if (!isOpen.current) setLooks([]); }} />}
     </>, document.body,
     );

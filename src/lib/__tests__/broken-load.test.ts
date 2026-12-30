@@ -65,8 +65,10 @@ describe('one small failure on the way in (Prompt 95 §1)', () => {
         const second = t.open('/app/calendar');
         expect(second.isWorthAnother(chunk)).toBe(false);
         expect(second.startPageOver()).toBe(false);
-        // Later it is a new failure
-        jest.advanceTimersByTime(31_000);
+        // A file that hangs fails much later, and that is still the same failure
+        jest.advanceTimersByTime(120_000);
+        expect(second.isWorthAnother(chunk)).toBe(false);
+        jest.advanceTimersByTime(300_000);
         expect(second.isWorthAnother(chunk)).toBe(true);
     });
 
