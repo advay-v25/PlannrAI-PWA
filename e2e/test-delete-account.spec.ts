@@ -1,3 +1,4 @@
+// Careful: this signs up a real account in the Supabase project that .env.local points at, and deletes it again.
 import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 

@@ -96,7 +96,7 @@ Inside files:
 
 No code, script or config refers to these by name.
 
-- **Scripts that talk to the real services when run:** `test-*.ts`, `test_*.ts`, `test-delete-auth.js`, `test-drop-constraint.ts`, `test-login.spec.js`, `scratch_schema_check.ts`. They were not run. `test-delete-auth.js` deletes a real account, `test-drop-constraint.ts` changes the schema, and `scratch_schema_check.ts` tries an insert.
+- **Scripts that talk to the real services when run:** `test-*.ts`, `test_*.ts`, `test-drop-constraint.ts`, `test-login.spec.js`, `scratch_schema_check.ts`. They were not run. `test-drop-constraint.ts` changes the schema, and `scratch_schema_check.ts` tries an insert.
 - **One-off helpers:** `check-image.py`, `mask_earth.py`, `mask_earth_hard.py`, `debug-page.js`, `get-html.js`, `run-test.js`, `screenshot.js`, `screenshot2.js`, `style-check.js`, `verify.js`
 - **Old pages and output:** `new_landing_page.tsx`, `pr128_page.tsx`, `output.html`, `dev.log`, `server.log`, `push_out.txt`, `ai_stress_report.json`, `cta_audit.json`, `knip-report.json`, `knip_text_report.txt`
 - **`package.json`:** `test:memory`, `test:interventions`, `test:briefing` and `test:ai` run files in `scripts/` that do not exist.
