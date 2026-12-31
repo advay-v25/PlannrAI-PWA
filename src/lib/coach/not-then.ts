@@ -35,14 +35,14 @@ export const notThen = (text: string): string[] => pieces(text).filter(refusing(
 /** "Skip gym tonight, put it some other time": the skipping only says when it can not be */
 function refusing(text: string): (part: string) => boolean {
     const later = isPutOff(text);
-    return part => REFUSES.test(part) || (later && SKIPS.test(part));
+    return part => REFUSES.test(part) || (later && (SKIPS.test(part) || NONE_THEN.test(part)));
 }
 
 /** "Before friday", "until 6": also in a part that refuses, that is where it does go. */
 export const isLimit = (text: string, index: number): boolean => /\b(?:to|till|until|before|by|after|except|but)\s+$/i.test(text.slice(0, index));
 
 /** Taking it off, or leaving it out */
-const SKIPS = /\b(?:skip\w*|cancel\w*|drop\w*|remov\w*|delet\w*|ditch\w*|scrap\w*|scratch|bail\w*|bin|omit|axe|rehne d[oe]|off|leave (?:\S+ ){0,3}?out|pass on)\b/i;
+const SKIPS = /\b(?:skip\w*|cancel\w*|drop\w*|remov\w*|delet\w*|ditch\w*|scrap\w*|scratch|bail\w*|bin|omit|get(?:ting)? rid|axe|rehne d[oe]|off|leave (?:\S+ ){0,3}?out|pass on)\b/i;
 const SOME_TIME = String.raw`(?:some|any|an|a|on)? ?(?:other|another|different|new) (?:time|day|date|slot|evening|night|morning|afternoon)|some ?(?:time|day|where)(?: else)?|when(?:ever|\s+i\b)|later|baad|soon`;
 const OTHER_TIME = String.raw`(?:${SOME_TIME}|next week|(?:on |at |over |this |the )*weekend|(?:on |at |by |after |before |around )*(?:${DAY}|\d{1,2}(?::\d\d)?(?: ?[ap]m)?)|after \w+|this week)`;
 const DOES = String.raw`(?:do|doing|put|putting|move|moving|shift|push|fit|squeeze|place|stick|slot|give(?: me)?|make|re-?schedule|resched|have|find|get|continue|finish|try|redo|keep|start|hit|kar\w*)`;
@@ -70,15 +70,26 @@ export const putsItLater = (text: string): boolean => PUTS_IT.some(p => p.test(t
  * block in the second half is another matter: "skip gym and do reading later".
  */
 export function isPutOff(text: string, namesAnother: (part: string) => boolean = () => false): boolean {
-    if (!SKIPS.test(text)) return false;
+    if (!SKIPS.test(text) && !NONE_THEN.test(text)) return false;
     // "Skip gym to tomorrow", "for another day"
     if (new RegExp(String.raw`(?<!\b${DAY} )\bto ${DAY}\b|\b(?:for|to|until|till) (?:later|(?:an)?other (?:time|day)|some (?:other|time|day)\b)`, 'i').test(text) && !/\bfrom\b/i.test(text)) return true;
-    const parts = splitClauses(text.replace(/&/g, ' and ').replace(/(?<=\w) - (?=\w)/g, ', ')).filter(c => !c.reason || putsItLater(c.text)).flatMap(c => c.text.split(TURNS)).map(p => p.trim()).filter(Boolean);
-    const skip = parts.findIndex(p => SKIPS.test(p));
-    return parts.some((p, i) => i !== skip && !SKIPS.test(p.replace(/\boff\b/i, '')) && !REFUSES.test(p) && !namesAnother(p) && putsItLater(p))
+    const parts = splitClauses(text.replace(/&/g, ' and ').replace(/(?<=\w) - (?=\w)/g, ', '))
+        .flatMap(c => c.text.split(TURNS).map(p => ({ text: p.trim(), reason: c.reason && !putsItLater(c.text) }))).filter(p => p.text);
+    const isSkip = (p: string) => SKIPS.test(p) || NONE_THEN.test(p), skip = parts.findIndex(p => isSkip(p.text));
+    const skipped = daysIn(parts[skip]?.text ?? '');
+    return parts.some(({ text: p, reason }, i) => i !== skip && !reason && !REFUSES.test(p) && !namesAnother(p) && (!isSkip(p) || /\bon\b/i.test(p)) && (putsItLater(p) || AGAIN.test(p)
+        // Whatever they say about another day, unless it is one more to skip: "today, tomorrow and friday"
+        || (daysIn(p).some(d => !skipped.includes(d) && (d !== 'today' || skipped.length > 0)) && !ONLY_DAYS.test(p))))
         // "Skip gym tonight do it tomorrow", without anything in between
-        || parts.some(p => { const at = p.search(/\b(?:do|put|move|shift|push|make) (?:it|that)\b/i); return at > 0 && SKIPS.test(p.slice(0, at)) && !namesAnother(p.slice(at)) && putsItLater(p.slice(at)); });
+        || parts.some(({ text: p }) => { const at = p.search(/\b(?:do|put|move|shift|push|make) (?:it|that)\b/i); return at > 0 && SKIPS.test(p.slice(0, at)) && !namesAnother(p.slice(at)) && putsItLater(p.slice(at)); });
 }
+/** "No gym today" */
+const NONE_THEN = new RegExp(String.raw`^(?:(?:so|ok|okay|and|sorry) )*no (?:\S+ ){1,3}(?:on )?${DAY}\b`, 'i');
+/** "Move it along", "rebook it", "schedule it again" */
+const AGAIN = /\b(?:again|(?:mov(?:e|ing)|shift|push|put|re-?book|re-?plan|re-?do|re-?sched\w*|schedule|book|plan|bring|place) (?:it|that|this)(?! off)|(?:bring|put|move) (?:it|that) back)\b/i;
+const daysIn = (text: string) => (text.toLowerCase().match(new RegExp(String.raw`\b${DAY}\b`, 'gi')) ?? []).map(d => (/^(?:tonight|aaj)$/.test(d) ? 'today' : d));
+/** "And tomorrow too", "on friday": more days for the same thing */
+const ONLY_DAYS = new RegExp(String.raw`^(?:(?:and|also|on|this|both|plus|or|then|too|as well|please|pls|my|the|one|morning|afternoon|evening|night|${DAY}|['’]s)[\s]*)+$`, 'i');
 
 /** For what an AI wants to take off: is it to happen at another time, whichever words they have for that? */
 export const wantsLater = (text: string, namesAnother?: (part: string) => boolean): boolean =>

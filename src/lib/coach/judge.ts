@@ -226,7 +226,7 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
         if (outcome) return outcome;
     }
     // The same block, and the AI does not say where it goes: what they wrote about that counts
-    if (herself?.only && !CORRECTS.test(message) && ['away', 'missing', 'missed', 'move'].includes(herself.deed) && reading.wants.length === 1 && !reading.ops.length && sole.do === 'move' && !sole.to && sole.block?.id === herself.only && (herself.asked || herself.deed === 'move')) {
+    if (herself?.only && !CORRECTS.test(message) && ['away', 'missing', 'missed', 'move'].includes(herself.deed) && reading.wants.length === 1 && !reading.ops.length && sole.do === 'move' && !sole.to && sole.block?.id === herself.only && (herself.asked || herself.deed === 'move' || isPutOff(message))) {
         const outcome = await herself.outcome();
         if (outcome) return outcome;
     }
@@ -239,7 +239,7 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
         const title = titleOf(read);
         const own = partFor(text, title, reading.wants.filter(w => w !== read && titleOf(w) !== title).map(titleOf));
         // "I won't make it to the project": it needs another time, and nobody said that it can go
-        let want: Want = read.do === 'remove' && read.block && wantsLater(own) ? { ...read, do: 'move', to: null }
+        let want: Want = read.do === 'remove' && read.block && wantsLater(own, part => namedIn(part, [...blocks, ...(ctx.goals || [])]).some(b => !sameTitle(b, { title }))) ? { ...read, do: 'move', to: null }
             // "I did gym", read as moving it
             : read.do === 'move' && !read.to && herself?.deed === 'done' ? { ...read, do: 'done' }
             : read.do === 'remove' && read.block && REFUSES.test(own) && !/\bnot (?:gonna |going to )?go(?:ing)?\b(?! to\b)/i.test(own) && !TAKE_OFF.test(own.replace(/\boff the table\b|\bwrite[- ]?off\b/gi, '')) ? { ...read, do: 'move', to: null }

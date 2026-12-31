@@ -66,3 +66,20 @@ it('"guitar needs new strings" puts nothing on the list, "remind me to buy guita
     expect((await say('guitar needs new strings', task)).changes).toEqual([]);
     expect((await say('remind me to buy new guitar strings', task)).changes).toEqual(['listed Buy new guitar strings']);
 });
+
+describe.each(ANSWERS)('it is wanted at another time, with an AI that %s', (_, turn) => {
+    it.each([
+        'gym is cancelled for today, move it along', 'remove guitar tonight, im gonna do it at the weekend', 'cancel gym today cuz im sick, tomorrow should be ok', 'drop guitar today - ill play tomorrow',
+        'no gym today, saturday though', 'skip maths homework, doing it tomorrow morning', 'get rid of gym today and rebook it', 'guitar off today please, back on tomorrow',
+        'cancel guitar today, would love to do it some other evening', 'skip gym this time but schedule it again soon', 'skip gym today, id rather go tomorrow', 'omit guitar today, redo it sunday',
+    ])('"%s"', async text => {
+        const { answer, changes } = await say(text, turn(titleIn(text)));
+        expect([answer, changes.filter(c => !c.startsWith('moved'))]).toEqual([answer, []]);
+    });
+});
+describe('and what they do want off still comes off', () => {
+    it.each(['skip gym today', 'cancel gym today, i have an exam tomorrow', 'cancel gym today and do maths homework tomorrow', 'skip gym today im sick', 'drop gym today please, too tired'])('"%s"', async text => {
+        const { answer, changes } = await say(text, want('Gym', { do: 'remove' }));
+        expect([answer, changes]).toEqual([answer, ['removed Gym 2026-12-24 15:00-16:00']]);
+    });
+});

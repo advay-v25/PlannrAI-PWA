@@ -62,7 +62,7 @@ const DEEDS: Array<[Deed, RegExp[]]> = [
         String.raw`\b(?:put|bring|switch|do|have|make|schedule|plan) ${MY}X (?=.*(?:\b${DAY}\b|\blater\b|\bearlier\b|\bsomewhere\b|\bsome ?time\b|\banother\b|\binstead\b|\d|\bafter\b|\bbefore\b))`,
         String.raw`\b(?:find|make|get|give|need) ${FEW}(?:time|times|space|slot|spot|room|place|gap|hour|window|day|home) ${FEW}X\b`,
         String.raw`\b(?:fit|squeeze|slot|sneak) ${FEW}X\b`, String.raw`\b(?:new|another|different|other|better) (?:time|day|slot|spot|place) ${FEW}X\b`,
-        String.raw`\bX ${FEW}(?:needs?|has|gotta|must|should|got|have)(?: to)? (?:(?:go |be )?(?:somewhere|some other|some time|elsewhere)|(?:go |be )?(?:to |on )?${DAY}|be moved|move|moved|get moved|go to another|(?:a |an )?(?:new|different|better|other|another)? ?(?:time|day|slot|place|spot|home))\b`,
+        String.raw`\bX ${FEW}(?:needs?|has|gotta|must|should|got|have)(?: to)? (?:(?:go |be )?(?:somewhere|some other|some time|elsewhere)|(?:go |be )?(?:to |on )?${DAY}|be moved|move|moved|moving|shifting|rescheduling|get moved|go to another|(?:a |an )?(?:new|different|better|other|another)? ?(?:time|day|slot|place|spot|home))\b`,
         String.raw`\bX (?:to |on |at |for )?(?:somewhere|some ?time|some other|another|a different) ?(?:else|time|day|slot|place)?\b`, String.raw`\bX (?:to |on |for )?${DAY}(?: (?:morning|afternoon|evening))? (?:instead|please|then)\b`,
         String.raw`\bX ${FEW}(?:ke liye|ko) ${FEW}(?:time|jagah|slot)\b`,
     ].map(p => new RegExp(p))],
@@ -75,7 +75,7 @@ const NOT_THAT = /\b(?:can't|won't|don't|not|never|shouldn't|didn't|no need to|n
 /** It names it, and says nothing about when: what it has or needs, what it should become, or something that is only from it, about it or like it. */
 const NOT_ABOUT_WHEN = new RegExp([
     // "Gym got new machines", not "gym got rained out", "gym needs to wait", "gym needs a new home"
-    String.raw`\bX ${FEW}(?:has|have|had|got|gets|needs|need|wants|gives|made|makes)(?: me)? (?!to\b|\w+(?:ed|en)\b|\S+ (?:up|out|off|down|over)\b)(?!.*\b(?:time|times|day|slot|spot|place|home|hour|gap|later|earlier|elsewhere|another|break from)\b)\w`,
+    String.raw`\bX ${FEW}(?:has|have|had|got|gets|needs|need|wants|gives|made|makes)(?: me)? (?!to\b|moving\b|shifting\b|rescheduling\b|\w+(?:ed|en)\b|\S+ (?:up|out|off|down|over)\b)(?!.*\b(?:time|times|day|slot|spot|place|home|hour|gap|later|earlier|elsewhere|another|break from)\b)\w`,
     // "My gym buddy"
     String.raw`\bX (?:budd(?:y|ies)|friends?|teacher|coach|trainer|partner|bag|shoes|clothes|streak)\b(?!.*\bX\b)`,
     String.raw`\bX (?:should|could|will|would|can|might|must) (?!(?:\S+ ){0,3}?(?:somewhere|another|other|later|earlier|elsewhere|instead|moved?|on|at|to|before|after|${DAY})\b)`,
@@ -273,7 +273,7 @@ function forOne(env: CoachEnv, { deed, message, open, where, title, goal, todo, 
     const theirs = (d: { index: number; word: string }) => OWNED.test(where.slice(d.index + d.word.length));
     const goesThere = (d: { index: number; word: string }) => isDestinationAt(where, d.index) || /^\s*(?:instead|works)\b/i.test(where.slice(d.index + d.word.length));
     const saidDays = daysSaid(where, env), inRefused = saidDays.filter(d => new RegExp(`\\b${d.word}\\b`, 'i').test(refused));
-    const whichOne = (deed === 'away' || deed === 'missing') && inRefused.length > 0 ? inRefused
+    const whichOne = (deed === 'away' || deed === 'missing') && (inRefused.length > 0 || isPutOff(message)) ? inRefused
         : saidDays.filter(d => (deed !== 'move' ? !goesThere(d) || saidDays.length === 1
             : inRefused.includes(d) || (isDay(d.dates) && (theirs(d) || (/\b(?:move|shift|push|postpone|delay|re-?schedule)\b(?! kar)/i.test(message) && !goesThere(d))))));
     const text = whichOne.map(d => d.word).join(' ');
