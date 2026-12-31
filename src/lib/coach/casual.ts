@@ -25,6 +25,7 @@ const IN_WORDS: Array<[RegExp, string | ((...m: string[]) => string)]> = [
     [/\baaj\b/g, 'today'], [/\bkal\b/g, 'tomorrow'], [/\bsubah\b/g, 'morning'], [/\bdop[ae]har\b/g, 'afternoon'], [/\b(?:shaa?m|raat)\b/g, 'evening'],
     [/\b(\p{L}+|\d{1,2}(?::\d\d)?) ke baad\b/gu, 'after $1'], [/\b(\p{L}+|\d{1,2}(?::\d\d)?) (?:se|ke) (?:pehle|pahle)\b/gu, 'before $1'],
     [/\bthod[aie]\b/g, 'a bit'], [/\bbaad(?: (?:mein|me|main))?\b/g, 'later'], [/\b(?:pehle|pahle|jaldi)\b/g, 'earlier'],
+    [/\bonce i(?:['’]?ve| have)?(?: eaten| had| finished| done)* (?=breakfast|lunch|dinner|school|college|class|work|gym)/g, 'after '],
     [/\bkoi bhi\b/g, 'any'], [/\bkabhi bhi\b/g, 'anytime'], [/\b(?:kuch|koi|kisi|kissi)(?: aur| dusra| doosra)\b/g, 'another'], [/\baur (?=time|din|day|koi)/g, 'another '], [/\bdin\b/g, 'day'],
     [/\b(?:nahi|nahin|nai|nhi)\b/g, 'no'], [/\b(?:haan|haa|han|ha ji|ji haan|haanji)\b/g, 'yes'],
 ];
@@ -40,7 +41,7 @@ const PIECES: Array<[Piece, RegExp]> = [
     ['not then', new RegExp(String.raw`\b(?:${DAY})(?:'?s| is| looks)? (?:really |too |so |super |already |totally )?(?:doesn't work|won't work|(?:a )?(?:no go|no good|bad|packed|full|busy|out|crazy|hectic|taken|not (?:good|possible|great|ideal))|no)\b`, 'g')],
     ['another day', /\b(?:(?:do|try|pick|find|on|some|any|a|an)(?: a| an)? )?(?:another|other|different|new|dusr[aei]|doosr[aei]) days?\b/g],
     ['another time', /\b(?:(?:some|any|a|an|have|got|find|show|give)(?: (?:me|any|an|a))? )?(?:another|other|different|new|dusr[aei]|doosr[aei]) (?:times?|slots?|ones?|places?|options?)\b|\b(?:some|any)(?:thing|where|time) (?:else|different)\b|\bwhat else\b/g],
-    ['another time', new RegExp(String.raw`\bnot (?:then|that(?: time| one)?|at ${HOUR}|${HOUR})\b|\b(?:that|it|this|that one|that time)?(?:'s| is)? ?(?:doesn't|won't|don't)(?: really)? (?:work|fit|suit)(?: (?:for )?me)?\b|\b(?:i )?can't (?:then|make (?:it|that))\b|\bbusy then\b|\b(?:bad|wrong) time\b`, 'g')],
+    ['another time', new RegExp(String.raw`\bnot (?:then|that(?: time| one)?|at ${HOUR}|${HOUR})\b|\b(?:that|it|this|that one|that time)?(?:'s| is)? ?(?:doesn't|won't|don't)(?: really)? (?:work|fit|suit)(?: (?:for )?me)?\b|\b(?:i )?can't (?:then|make (?:it|that))\b|\b(?:busy|not free|not around) then\b|\b(?:bad|wrong) time\b|\b(?:no|not) (?:so |that |very |really )?(?:good|great|ideal)\b|\bno go\b|\bi can't do (?:that|it)(?: time)?\b`, 'g')],
     ['later', /\b(?:(?:it'?s |that'?s )?(?:way |bit |a bit |kinda )?too (?:early|soon)|(?:push|move) it (?:more|back(?: a bit)?))\b/g],
     ['earlier', /\b(?:it'?s |that'?s )?(?:way |bit |a bit |kinda )?too late\b/g],
     ['pick', /\b(?:you (?:pick|choose|decide|tell me)|(?:your|ur) (?:call|choice|pick)|up to you|(?:tu|tum|aap) (?:hi )?(?:dekh|bata|decide)(?: (?:le|lo|lena|kar|karo|kar le|kar lo|do|de))?|surprise me|(?:i )?(?:don't|doesn't) (?:care|mind|matter)|(?:it )?doesn't matter|what(?:ever|evs)(?: works)?|whichever|wherever|when(?:ever)?(?: (?:i'm|you're|it's|its|i am))? free|whenever|any ?time|any ?day|any(?: one)?(?: is)?(?: (?:fine|works|ok|good))?|(?:i )?(?:don't know|have no idea|no idea)|not sure|no preference|best one)\b/g],
@@ -72,7 +73,8 @@ export interface Short {
 
 /** Days they rule out, anywhere in a message: "im dead today do another day". `other`: any but the one she offered. */
 export function daysRefused(typed: string): { days: string[]; other: boolean } {
-    const plain = inPlainWords(typed).replace(/[.,?]+/g, ' ').replace(/\s+/g, ' ');
+    // The comma stays: "cant make it, saturday instead" does not rule out Saturday
+    const plain = inPlainWords(typed).replace(/[.?]+/g, ' ').replace(/\s+/g, ' ');
     const pattern = (piece: Piece) => PIECES.filter(([p]) => p === piece).map(([, r]) => r);
     return { days: pattern('not then').flatMap(r => plain.match(r) ?? []).flatMap(m => m.match(new RegExp(DAY, 'g')) ?? []), other: pattern('another day').some(r => (plain.match(r) ?? []).length > 0) };
 }
@@ -90,8 +92,14 @@ export function shortFor(reply: string): Short | null {
     return known[word] ?? (/^not \w+day\b|^not to(?:day|morrow)\b/.test(word) ? { means: 'not then', text: word } : null);
 }
 /** To "Which one?": the first, the second, or both. */
-export function readWhich(typed: string): number | 'both' | null {
+export function readWhich(typed: string, /** HH:MM, of each she named */ starts: string[] = []): number | 'both' | null {
     const plain = inPlainWords(typed).replace(/[.,?]+/g, ' ').trim();
+    // "The 10 one"
+    const hour = plain.match(/^(?:the |at )*(\d{1,2})(?::(\d\d))? ?(am|pm)?(?: (?:one|wal[aei]|please))*$/);
+    if (hour) {
+        const fits = starts.flatMap((s, i) => (+s.slice(0, 2) % 12 === +hour[1] % 12 && s.slice(3, 5) === (hour[2] ?? '00') && (!hour[3] || (hour[3] === 'pm') === +s.slice(0, 2) >= 12) ? [i] : []));
+        return fits.length === 1 ? fits[0] : null;
+    }
     const m = plain.match(/^(?:(?:um+|uh+|hmm*|the|move|do|yes|ok|just|lol|cancel) )*(?:(both|dono|all|all of (?:them|em)|both of (?:them|em))|(first|1st|pehl[aei]|former)|(second|2nd|dusr[aei]|doosr[aei]|latter))(?: (?:one|wal[aei]|please|then|ig|i guess))*$/);
     return m ? (m[1] ? 'both' : m[2] ? 0 : 1) : null;
 }
@@ -101,7 +109,7 @@ export function readShort(typed: string, state: State, today: string): Short | n
     if (typed.length > 60 || state === 'nothing' || state === 'question' || state === 'asked which one') return null;
     // "Is tomorrow better?" asks, and "good evening" greets
     if (asksAboutOption(typed) || asksAdvice(typed) || goodbye(typed) || /^\W*(?:good (?:morning|afternoon|evening|night)|should)\b/i.test(typed)) return null;
-    const plain = inPlainWords(typed).replace(/\?+$/g, '').replace(/[.,?]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const plain = inPlainWords(typed).replace(/\?+$/g, '').replace(/[.?]+/g, ' ').replace(/\s*,\s*/g, ' , ').replace(/\s+/g, ' ').replace(/^[ ,]+|[ ,]+$/g, '');
     if (!plain) return null;
 
     const found: Piece[] = [], days: string[] = [];
@@ -131,7 +139,7 @@ export function readShort(typed: string, state: State, today: string): Short | n
     if (way) kinds.add(way);
     const said = (...list: Piece[]) => list.some(k => kinds.has(k));
     const asked = place.replace(/\b(today|tomorrow|tonight|\p{L}+day|morning|afternoon|evening)'?s\b/gu, '$1').split(/\s+/)
-        .filter(w => KEPT.has(w) || !FILLER.has(w.replace(/[^\p{L}']/gu, ''))).join(' ').replace(/(?:^|\s)(?:to|on|in|by|around|about|the)$/, '').trim();
+        .filter(w => w !== ',' && (KEPT.has(w) || !FILLER.has(w.replace(/[^\p{L}']/gu, '')))).join(' ').replace(/(?:^|\s)(?:to|on|in|by|around|about|the)$/, '').trim();
 
     if (said('undo')) return state === 'moved' && !hasPlace && !said('pick', 'another day') ? { means: 'undo', text: 'undo' } : null;
     if (said('later', 'earlier')) {

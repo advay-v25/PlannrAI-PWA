@@ -40,7 +40,8 @@ export async function handleAnswers(env: CoachEnv, typed: string, /** "Should I 
         if (['yes', 'no', 'thanks', 'undo'].includes(short.means)) message = short.text;
     }
 
-    const which = pending?.request?.candidates ? readWhich(message) : null;
+    const could = pending?.request?.candidates && !pending.request.block_id ? await readBlocks(env, pending.request.candidates) : [];
+    const which = could.length > 1 && could.length === pending!.request!.candidates!.length ? readWhich(message, could.map(b => b.start_time)) : null;
     const chosen = which !== null && await answerWhich(env, which);
     if (chosen) return chosen;
 
@@ -299,7 +300,7 @@ async function pointedOut(env: CoachEnv, message: string, history: Array<{ role:
     const blocks = await blocksOn(env, Array.from({ length: 11 }, (_, i) => shiftDate(env.today, i - 3)));
     if (corrected !== null) {
         const before = kindOf(last!);
-        if (!before || namedIn(corrected, blocks).length === 0) return null;
+        if (!before || namedIn(corrected, blocks).length === 0 || unknownWords(corrected, blocks).length > 0) return null;
         const look: Look = { blocks, clock: env, kind: before, before: inFull(last!) };
         const { fits, elsewhere } = pointsAt(corrected, {}, look);
         if (elsewhere || fits.length === 0) return null;
@@ -439,6 +440,9 @@ async function handleAnswer(env: CoachEnv, pending: Pending, message: string): P
             return advance(env, { ...request, ...known, destination }, asked);
         }
         case 'destination':
+            // "Before that would be better" has no name after "before" that anybody knows
+            if (answer.destination.near && !['breakfast', 'lunch', 'dinner'].includes(answer.destination.near.name)
+                && namedIn(answer.destination.near.name, await blocksOn(env, Array.from({ length: 8 }, (_, i) => shiftDate(env.today, i)))).length === 0) return null;
             return request && ['move', 'add'].includes(request.kind)
                 ? advance(env, {
                     ...request, destination: mergeDestination(request.destination, answer.destination),

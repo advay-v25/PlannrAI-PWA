@@ -48,6 +48,8 @@ function oneOff(a: string, b: string): boolean {
 export function sameWord(said: string, title: string): boolean {
     const [a, b] = [said, title].map(w => w.replace(/['’]s$/, ''));
     if (a === b) return true;
+    // "studied" for Studying
+    if (/ied$/.test(a) && a.length > 5 && b === a.replace(/ied$/, 'ying')) return true;
     const [short, long] = a.length < b.length ? [a, b] : [b, a];
     if (short.length >= 4 && long.startsWith(short) && long.length - short.length <= 3) return true;
     return short.length >= 5 && oneOff(a, b);
@@ -104,7 +106,7 @@ export function daysSaid(text: string, clock: Clock): DaySaid[] {
 }
 
 const PART_WORDS: Array<[RegExp, DayPart]> = [
-    [/\b(?:morning|subah)\b/i, 'morning'], [/\b(?:afternoon|dopahar)\b/i, 'afternoon'], [/\b(?:evening|tonight|night|shaam|raat)\b/i, 'evening'],
+    [/\b(?:morning|subah|first thing|(?:after|when|once) i(?:['’]?ve)? w[ao]ke(?:n)?(?: up)?)\b/i, 'morning'], [/\b(?:afternoon|dopahar)\b/i, 'afternoon'], [/\b(?:evening|tonight|night|shaam|raat)\b/i, 'evening'],
 ];
 export const partsSaid = (text: string): DayPart[] => PART_WORDS.filter(([word]) => word.test(text)).map(([, part]) => part);
 
@@ -140,7 +142,7 @@ const PLAIN = new Set(`a about actually after again all also am an and another a
 /** Anything in the text that could be a name, and that no block has. */
 export const unknownWords = (text: string, blocks: any[]): string[] => {
     const known = blocks.flatMap(b => toWords(titleOf(b)));
-    return toWords(text).filter(w => w.length > 1 && !/^\d/.test(w) && !PLAIN.has(w) && !known.some(k => sameWord(w, k)));
+    return toWords(text).filter(w => w.length > 1 && !/^\d/.test(w) && !PLAIN.has(w.replace(/['’]s$/, '')) && !PLAIN.has(w) && !known.some(k => sameWord(w, k)));
 };
 
 /** Only the parts of the message that are about this block. "Move gym to 6 and cancel tomorrow's reading" has two. */

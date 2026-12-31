@@ -235,7 +235,7 @@ async function reply(context: SecureApiContext, body: any): Promise<NextResponse
         }
         if (await stopped()) return stop();
         // It answered, but with nothing the app knows. What the code reads by itself is better than "I didn't get that"
-        if (!reading.say && !reading.wants.length && !reading.ops.length) {
+        if (!reading.say && !reading.reply && !reading.wants.length && !reading.ops.length) {
             const plain = await handleWithoutAI(env, message, conversationHistory);
             if (plain) return respond(plain, 'request');
         }

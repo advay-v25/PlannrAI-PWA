@@ -43,7 +43,7 @@ const TO_REPAIR = /\b(?:day|today|schedule|calendar|afternoon|evening|everything
 const COMMON = new Set([...STOPWORDS, 'morning', 'afternoon', 'evening', 'night', 'session', 'daily', 'weekly', 'and', 'your', 'you', 'time']);
 /** Naming something is not asking for it to change: "gym was tough" asks for nothing. */
 const ASKS = {
-    move: /\b(?:mov(?:e|ed|ing)|re-?schedul\w*|shift\w*|push\w*|put|postpon\w*|delay\w*|bring|swap|switch|change|start|make|miss(?:ed|ing)?|can['’]?t|cannot|won['’]?t|could ?n['’]?t|not able|needs? to|has to|should|later|earlier|sooner|instead|rather|better|shorter|longer|shorten|extend|until|till|do|fit|find|another|other|new|kar\w*|badal\w*|baad|pehle)\b/i,
+    move: /\b(?:mov(?:e|ed|ing)|re-?schedul\w*|shift\w*|push\w*|put|postpon\w*|delay\w*|bring|swap|switch|change|start|make|miss(?:ed|ing)?|can['’]?t|cannot|won['’]?t|could ?n['’]?t|not able|not (?:gonna|going to)|gotta|needs? to|has to|should|later|earlier|sooner|instead|rather|better|shorter|longer|shorten|extend|until|till|do|fit|find|another|other|new|kar\w*|badal\w*|baad|pehle)\b/i,
     remove: /\b(?:cancel\w*|delete|remove|drop|skip\w*|scrap|clear|get rid|take\b.*\b(?:off|out)|replace|swap|instead|free up|call off|ditch|off|no|not|won['’]?t|can['’]?t|(?:don['’]?t|do not|no longer) need|any ?more|hata\w*|nahi|mat|chhod\w*|chod\w*)\b/i,
     add: /\b(?:add|schedule|put|book|plan|block|create|set|make|find|fit|need|want|remind|pencil|start|include|squeeze|give me|new|split|do|have|got|break|daal\w*|rakh\w*|meeting|at \d)\b/i,
 };
@@ -228,7 +228,7 @@ export function held(to: Where | null, block: any | null, text: string, env: Pic
     if (part && !dest.times) dest.part = part;
     const side = to?.after ? 'after' : to?.before ? 'before' : null;
     let besideId: string | undefined;
-    if (side && !dest.times && /\b(?:after|before|baad|pehle|pahle)\b/i.test(open)) {
+    if (side && !dest.times && /\b(?:after|before|once|baad|pehle|pahle)\b/i.test(open)) {
         besideId = side === 'after' ? to!.afterId : to!.beforeId;
         dest.near = { side, name: (side === 'after' ? to!.after : to!.before)!.toLowerCase(), ...(besideId ? { id: besideId } : {}) };
     } else if (own?.near && !dest.times) dest.near = own.near;
@@ -422,7 +422,7 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
             continue;
         }
         // "My friend comes around 8" asks for nothing
-        if (want.do !== 'swap' && want.do !== 'replace' && namedIn(own, [block]).length === 0 && !(want.do === 'done' ? /\b(?:done|did|finish\w*|complete\w*|tick\w*|mark\w*|ho gaya|kar liya)\b/i : ASKS[want.do]).test(own)) {
+        if (want.do !== 'swap' && want.do !== 'replace' && namedIn(own, [block]).length === 0 && !(want.do === 'done' ? /\b(?:done|did|finish\w*|complete\w*|tick\w*|mark\w*|ho gaya|kar liya|already|\w+ied)\b/i : ASKS[want.do]).test(own)) {
             notes.push('Do you want me to change something, or were you just telling me?');
             continue;
         }
