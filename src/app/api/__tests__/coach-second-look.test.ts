@@ -110,7 +110,8 @@ describe('1. "No, studying at 8", with Studying at 8 on Friday as well', () => {
     it('one that was missed does not go back into the past', async () => {
         const db = setup();
         await say(db, 'I missed plannrai earlier today, reschedule it');
-        expect((await say(db, 'no, plannrai at 5')).text).toMatch(/^Moved PlannrAI to 17:00 tomorrow/);
+        // It is at 17:00 tomorrow already, and going there again would be no answer
+        expect((await say(db, 'no, plannrai at 5')).text).toBe("PlannrAI's already at 17:00 tomorrow. When should it be?");
         expect(at(db, 'plan')).toBe(`${THU} 17:00-18:00`);
     });
     it('"after 5" is not "at 5", and the length they gave stays', async () => {

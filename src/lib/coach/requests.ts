@@ -1,9 +1,10 @@
 import { act, HALF, say, type CoachEnv, type Outcome } from './act';
 import { findNamedBlocks, hasEnded, isImmutableTarget, resolveComingDay, resolveTargetBlock, resolveTargetDay, shiftDate, toWords } from './block-resolver';
-import { advance, ANOTHER_TIME, anotherTime } from './carry-out';
+import { advance, alreadyThere, ANOTHER_TIME, anotherTime, type Another } from './carry-out';
 import { splitClauses } from './clauses';
 import { loadWeek, minutesIn } from './core-rules';
-import { findTimes, partOf } from './destination';
+import { DAY_PARTS, findTimes, partOf } from './destination';
+import { readElsewhere } from './elsewhere';
 import { whatIsAt } from './free-time';
 import { claimOption, releaseOption, type AppliedRecord } from './messages';
 import { checkOffer, targetsOf } from './offers';
@@ -13,6 +14,7 @@ import { describeImmutableBlock } from './response-generator';
 import { takeSuggestion } from './suggestions';
 import { undoableChanges, undoCoachChange } from './undo';
 import { asksAdvice, goodbye, isThanks, lengthSaid, mergeDestination, NEXT_BLOCK, readAnswer, readRequest, readTakeBack, unread, withoutName, type ReadRequest } from './understand';
+import { toHHMM } from '@/lib/calendar/travel';
 import { type ChangeRecord, hhmm, minutesOf, nameIs, timeAndDay } from './wording';
 import { BESIDE, daysSaid, inFull, namedIn, pointsAt, sameTitle, unknownWords, type Look } from './which';
 
@@ -33,31 +35,8 @@ export async function handleAnswers(env: CoachEnv, typed: string, /** "Should I 
         if (button) return takeAnother(env, last, button, message);
     }
 
-    // "Moved Gym to 15:00." "17:00": the same block, to there
-    if (!pending) {
-        const last = await lastReply(env);
-        const button = last && !last.selected_option_id && !last.patch_applied?.undone && last.options?.find(o => o.another?.was);
-        // "No, the one tomorrow" is another block, not another place
-        const answer = button && !/\bones?\b/i.test(message) && readAnswer(message, clockOf(env), { options: [] });
-        if (button && answer?.type === 'destination') {
-            const { block_id, minutes } = button.another.request;
-            const change = last.patch_applied?.changes?.length === 1 ? last.patch_applied.changes[0] : null;
-            if (change?.kind === 'moved' && change.from && answer.destination.times && (answer.destination.bound ?? 'at') === 'at' && !lengthSaid(message)) return putAt(env, last.patch_applied!, change, answer.destination.times, answer.destination.date);
-            // From where it was before that, so one Undo goes all the way back
-            const token = last.patch_applied?.undo_token ?? button.another.token;
-            const undone = token ? await undoCoachChange(env.supabase, env.userId, token, env.today, false) : null;
-            const outcome = await advance(env, { kind: 'move', text: message, block_id, minutes, destination: answer.destination, may_mean_new: false }, []);
-            if (!undone?.ok) return outcome;
-            return { ...outcome, undoneToken: token, content: outcome.mode === 'executed' ? outcome.content : `${undone.say.replace(/^Undone\. /, '')} ${outcome.content}` };
-        }
-        if (button && /^\W*(?:no|nah|nope|never ?mind)\W*$/i.test(message)) {
-            const token = last.patch_applied?.undo_token ?? button.another.token;
-            return {
-                content: 'Another time, or should I put it back?', mode: 'propose', pending: null,
-                options: [{ ...button, offered: undefined, another: { ...button.another, token } }],
-            };
-        }
-    }
+    const elsewhere = await toElsewhere(env, message, pending);
+    if (elsewhere) return elsewhere;
 
     const again = pending ? null : await sameOneAgain(env, message);
     if (again) return again;
@@ -103,6 +82,80 @@ export async function handleAnswers(env: CoachEnv, typed: string, /** "Should I 
     }
     return null;
 }
+
+interface Place { state: Another; token: string | null; title: string; change: ChangeRecord | null; option: any | null }
+/** Where she just put a block, or offered to. Null when her last message was about something else. */
+async function placeNow(env: CoachEnv, pending: Pending | null): Promise<Place | null> {
+    const last = await lastReply(env);
+    if (!last || last.selected_option_id || last.patch_applied?.undone) return null;
+    const option = last.options?.find(o => o.another) ?? null;
+    const [only, more] = last.patch_applied?.changes ?? [];
+    const change = only && !more && only.kind === 'moved' && only.block_id && only.from && only.to ? only : null;
+    const id = option?.another.request.block_id ?? change?.block_id ?? (pending?.request?.kind === 'move' ? pending.request.block_id : undefined);
+    if (!id) return null;
+    const [block] = await readBlocks(env, [id]);
+    if (!block) return null;
+    const title = (block.title || block.context || '').trim();
+    const token = last.patch_applied?.undo_token ?? option?.another.token ?? null;
+    const own = { date: block.date, start: minutesOf(block.start_time) };
+    if (change) {
+        const { from, to } = change as Required<ChangeRecord>;
+        const length = (t: { start: string; end: string }) => minutesIn({ start_time: t.start, end_time: t.end });
+        const request: CoachRequest = option?.another.request ?? { kind: 'move', text: '', block_id: id, ...(length(from) !== length(to) ? { minutes: length(to) } : {}) };
+        // Moved by hand since then: that is where it is now, and that stays theirs to undo
+        const byHand = own.date !== to.date || own.start !== minutesOf(to.start);
+        const was = option?.another.was ?? { date: from.date, start_time: from.start, end_time: from.end, status: 'planned' };
+        return { state: { request, not: option?.another.not ?? [], spot: own, ...(byHand ? {} : { was }) }, token: byHand ? null : token, title, change: byHand ? null : change, option };
+    }
+    if (option) return { state: option.another, token, title, change: null, option };
+    const offers = (last.options || []).filter(o => o.ledger?.ops?.length);
+    const [target] = offers.length === 1 ? targetsOf(offers[0]).filter(t => t.id === id) : [];
+    return target ? { state: { request: pending!.request!, not: pending!.request!.not ?? [], spot: { date: target.date, start: minutesOf(target.start) } }, token: null, title, change: null, option } : null;
+}
+
+/** "Moved Gym to 15:00 on Saturday." "17:00", "no, later on Saturday", "not Saturday", "no, after dinner": the same block, to there. */
+async function toElsewhere(env: CoachEnv, message: string, pending: Pending | null): Promise<Outcome | null> {
+    const place = await placeNow(env, pending);
+    if (!place) return null;
+    const { state, token, title, change, option } = place;
+    const { spot, request } = state;
+    const how = readElsewhere(message, title, env);
+    if (how?.shift !== undefined) {
+        const start = spot.start + how.shift, day = how.date ?? spot.date;
+        const date = start < 0 || start >= 1440 ? shiftDate(day, start < 0 ? -1 : 1) : day, time = toHHMM((start + 1440) % 1440);
+        return change ? putAt(env, { undo_token: token }, change, [time], date)
+            : advance(env, { ...request, text: message, destination: { times: [time], bound: 'at', date }, may_mean_new: false }, []);
+    }
+    if (how) return anotherTime(env, state, message, token, how);
+    if (pending) return null;
+
+    // "No, the one tomorrow" is another block, not another place. Where they said the time themselves, only a correction is about it
+    const corrects = CORRECTS.test(message);
+    const answer = (option?.another.was || (change && corrects)) && !/\bones?\b/i.test(message) ? readAnswer(message, clockOf(env), { options: [] }) : null;
+    if (answer?.type === 'destination') {
+        const wanted = { ...answer.destination }, bare = !wanted.near && wanted.shift === undefined;
+        if (change && wanted.times && (wanted.bound ?? 'at') === 'at' && !lengthSaid(message)) return putAt(env, { undo_token: token }, change, wanted.times, wanted.date);
+        // The day they talk about stays the day, unless that part of it is over
+        const over = wanted.part && spot.date === env.calendarDate && DAY_PARTS[wanted.part][1] <= minutesOf(env.time);
+        if (!over) wanted.date ??= spot.date;
+        if (!corrects && bare && !wanted.times && wanted.date === spot.date && (!wanted.part || partOf(toHHMM(spot.start)) === wanted.part)) {
+            return { content: alreadyThere(env, title, spot.date, toHHMM(spot.start)), mode: 'ask', pending: { request: { ...request, destination: null }, asked: ['when'] } };
+        }
+        // From where it was before that, so one Undo goes all the way back
+        const undone = token ? await undoCoachChange(env.supabase, env.userId, token, env.today, false) : null;
+        const outcome = await advance(env, { kind: 'move', text: message, block_id: request.block_id, minutes: request.minutes, destination: wanted, may_mean_new: false }, []);
+        if (!undone?.ok) return outcome;
+        return { ...outcome, undoneToken: token!, content: outcome.mode === 'executed' ? outcome.content : `${undone.say.replace(/^Undone\. /, '')} ${outcome.content}` };
+    }
+    if (option?.another.was && /^\W*(?:no|nah|nope|never ?mind)\W*$/i.test(message)) {
+        return {
+            content: 'Another time, or should I put it back?', mode: 'propose', pending: null,
+            options: [{ ...option, offered: undefined, another: { ...option.another, token } }],
+        };
+    }
+    return null;
+}
+
 /** "No, leave guitar where it is": nothing changes, and what she asked is dropped with it. */
 const LEAVE = /^[\s,.!]*(?:(?:no|nah|nope|ok|okay|actually|please|just|wait)[\s,.!]+)*(?:leave|keep)\b(.+?)\b(?:(?:where|as|how) (?:it|they)(?:['’]s| is| are)(?: now)?|there|alone|as is)(?:[\s,]+(?:please|pls|then|though|tho))*[\s.!]*$/i;
 async function staysPut(env: CoachEnv, typed: string): Promise<Outcome | null> {
@@ -142,6 +195,10 @@ async function sameOneAgain(env: CoachEnv, typed: string): Promise<Outcome | nul
 /** The block she just moved, to a time they say now. What she did is taken back first, so one Undo goes all the way. */
 async function putAt(env: CoachEnv, last: { undo_token: string | null }, change: ChangeRecord, readings: string[], date?: string, bound: 'at' | 'after' | 'before' = 'at'): Promise<Outcome> {
     const { from, to, block_id } = change, title = change.title.trim();
+    // The answer is never the same as the one before
+    if (to && bound === 'at' && (date ?? to.date) === to.date && readings.includes(hhmm(to.start))) {
+        return { content: alreadyThere(env, title, to.date, to.start), mode: 'ask', pending: { request: { kind: 'move', text: '', block_id, may_mean_new: false }, asked: ['when'] } };
+    }
     const token = last.undo_token;
     const undone = token ? await undoCoachChange(env.supabase, env.userId, token, env.today, false) : null;
     if (token && !undone?.ok) return say(undone!.say);
