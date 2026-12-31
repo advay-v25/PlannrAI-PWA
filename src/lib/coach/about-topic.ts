@@ -10,7 +10,7 @@ import { chooseOption, lastReply, placeNow, readBlocks, replyById, takeAnother, 
 import { ruleOut, topicOf, type Topic } from './topic';
 import { undoCoachChange } from './undo';
 import { toHHMM } from '@/lib/calendar/travel';
-import { minutesOf } from './wording';
+import { minutesOf, timeAndDay } from './wording';
 import { daysSaid, namedIn, partsSaid } from './which';
 import { blocksIn } from './facts';
 
@@ -36,8 +36,19 @@ export async function readAboutTopic(env: CoachEnv, message: string): Promise<Sh
     return short;
 }
 
+/** "Moved Gym to 17:00." After a few short messages nobody knows any more which day that was. */
+const withDay = <O extends Outcome | null>(env: CoachEnv, outcome: O): O => {
+    const [change, more] = outcome?.applied?.changes ?? [];
+    if (!outcome || !change?.to || more) return outcome;
+    const [, ...day] = timeAndDay(change.to.date, change.to.start, env.today).split(' ');
+    return { ...outcome, content: outcome.content.replace(/( (?:to|at) \d\d:\d\d)(?=[.,])/, `$1 ${day.join(' ') || 'today'}`) };
+};
+
 /** Null when it is not about the topic after all, or when the rest of the code answers it just as well. */
 export async function answerTopic(env: CoachEnv, short: Short, typed: string): Promise<Outcome | null> {
+    return withDay(env, await answer(env, short, typed));
+}
+async function answer(env: CoachEnv, short: Short, typed: string): Promise<Outcome | null> {
     const topic = topicOf(env.conversation);
     if (!topic) return null;
     const pending = pendingOf(env.conversation);
@@ -82,6 +93,9 @@ export async function answerWhich(env: CoachEnv, which: number | 'both'): Promis
  * there is one Undo. Null when there is no topic, or its blocks are gone.
  */
 export async function moveTopic(env: CoachEnv, message: string, to: Destination | null, minutes: number | undefined): Promise<Outcome | null> {
+    return withDay(env, await place(env, message, to, minutes));
+}
+async function place(env: CoachEnv, message: string, to: Destination | null, minutes: number | undefined): Promise<Outcome | null> {
     const topic = topicOf(env.conversation);
     const rows = topic ? await readBlocks(env, topic.blocks) : [];
     if (!topic || rows.length === 0 || rows.length !== topic.blocks.length || rows.some(isImmutableTarget)) return null;

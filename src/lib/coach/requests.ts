@@ -273,7 +273,7 @@ async function readAndStart(env: CoachEnv, message: string, pending: Pending | n
     // "What I have right after gym": that is not gym
     if (request && BESIDE.test(message)) {
         const blocks = await blocksOn(env, Array.from({ length: 8 }, (_, i) => shiftDate(env.today, i)));
-        const { fits, how } = pointsAt(message, { date: request.destination?.date }, { blocks, clock: env, kind: request.kind as Look['kind'] });
+        const { fits, how } = pointsAt(message, { date: request.destination?.date }, { blocks, clock: env, kind: request.kind as Look['kind'], topic: topicOf(env.conversation)?.blocks });
         if (how === 'place') {
             const { object: _, refersBack: __, orAdd: ___, clause: ____, reasons: _____, ...rest } = request;
             return fits.length === 1 ? advance(env, { ...rest, text: message, block_id: fits[0].id }, []) : null;
@@ -301,7 +301,7 @@ async function pointedOut(env: CoachEnv, message: string, history: Array<{ role:
     if (corrected !== null) {
         const before = kindOf(last!);
         if (!before || namedIn(corrected, blocks).length === 0 || unknownWords(corrected, blocks).length > 0) return null;
-        const look: Look = { blocks, clock: env, kind: before, before: inFull(last!) };
+        const look: Look = { blocks, clock: env, kind: before, before: inFull(last!), topic: topicOf(env.conversation)?.blocks };
         const { fits, elsewhere } = pointsAt(corrected, {}, look);
         if (elsewhere || fits.length === 0) return null;
         const undone = await putBackWrongOne(env, fits.map(b => b.id));
@@ -313,7 +313,7 @@ async function pointedOut(env: CoachEnv, message: string, history: Array<{ role:
     if (asks.some((r, i) => i !== it && r && r.kind !== 'move')) return null;
     const rest = parts.filter((_, i) => i !== it).join(', ');
     const about = history.slice(-2).map(m => m.content).join('\n');
-    const look: Look = { blocks, clock: env, kind: read.kind as Look['kind'], about };
+    const look: Look = { blocks, clock: env, kind: read.kind as Look['kind'], about, topic: topicOf(env.conversation)?.blocks };
     const { fits, how } = pointsAt(rest, {}, look);
     if (how === 'nothing' || fits.length === 0 || (how === 'context' && rest)) return null;
     const { object: _, refersBack: __, orAdd: ___, clause: ____, reasons: _____, ...request } = read;

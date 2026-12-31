@@ -251,3 +251,33 @@ it('a tapped option and an undone one are the topic too', async () => {
     expect(done.undo).toBeTruthy();
     others(db, MISSED);
 });
+
+it.each(['push it back pls', 'shift it a little', 'can you push that', 'move it to sunday', 'reschedule it', 'reschedule studying'])('without AI, "%s" is the missed one and not another day\'s', async text => {
+    const db = setup();
+    await missed(db);
+    await say(db, text);
+    others(db, MISSED);
+});
+it('"studying to saturday" is the one they were talking about', async () => {
+    for (const turn of [null, (r: any) => ({ kind: 'change', wants: [{ do: 'move', id: short(r, 'Studying', FRI), to: { day: SAT } }], say: '' })]) {
+        const db = setup();
+        use(turn);
+        await missed(db);
+        await say(db, 'move studying to saturday');
+        expect(at(db, MISSED)).toMatch(new RegExp(`^${SAT}`));
+        others(db, MISSED);
+        // Another day named: that one it is
+        await say(db, "move sunday's studying to 6pm");
+        expect(at(db, MISSED)).toMatch(new RegExp(`^${SAT}`));
+    }
+});
+
+it('the day and the time are always in it', async () => {
+    const db = setup();
+    use(null);
+    await missed(db);
+    for (const text of ['later', 'make it 6', 'sat', 'bit earlier', 'tmrw', 'actually today', 'evening']) {
+        const { text: answer } = await say(db, text);
+        expect(answer).toMatch(/\d\d:\d\d (?:today|tomorrow|on \w+day)/);
+    }
+});

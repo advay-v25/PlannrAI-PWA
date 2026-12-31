@@ -84,7 +84,7 @@ describe('8a: the destination is used', () => {
         const db = setup([...gymAndReading().slice(0, 1), dinner()]);
         expect(text(await talk(db, 'move gym to 19:00'))).toBe("Dinner's at 19:00. 20:00 is free, want that?");
         expect(where(db, 'Gym')).toBe(`${TODAY} 14:00`);
-        expect(text(await talk(db, 'yes'))).toBe("Moved Gym to 20:00.");
+        expect(text(await talk(db, 'yes'))).toBe("Moved Gym to 20:00 today.");
         expect(questions(db)).toBe(1);
     });
 });

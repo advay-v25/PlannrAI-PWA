@@ -68,7 +68,7 @@ global.fetch = (async (url: any, init: any) => {
     writeFileSync(CALLS, JSON.stringify({ [today]: counted }));
     lastCall = realNow();
     const from = lastCall;
-    const response = await realFetch(url, init);
+    const response = await realFetch(url, init).catch(e => { print(`   (${model}: no answer after ${((realNow() - from) / 1000).toFixed(0)} s, ${e.name})`); throw e; });
     const text = await response.text();
     const ms = realNow() - from;
     const [left, of] = ['remaining', 'limit'].map(n => Number(response.headers.get(`x-ratelimit-${n}-requests`) ?? NaN));
@@ -81,6 +81,7 @@ global.fetch = (async (url: any, init: any) => {
         took = ms;
         writeFileSync(file, JSON.stringify({ model, ms, text }));
     } else if (response.status === 429) print(`   (${model}: ${text.replace(/\borg[_-]\w+/g, '[account]').replace(/\s+/g, ' ').slice(0, 400)})`);
+    else print(`   (${model}: ${response.status})`);
     return new Response(text, { status: response.status, headers: response.headers });
 }) as typeof fetch;
 

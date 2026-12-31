@@ -126,7 +126,7 @@ const REFUSES = /\b(?:miss|can['’]?t|cannot|won['’]?t|not able|no time)\b/i;
 const CORRECTS = /^\W*(?:(?:actually|oh|oops|ah|hm+)\W+)*(?:no|nope|wait|sorry|not that)\b|\bi mean?t?\b/i;
 const LONGER = /\b(?:longer|extend\w*|extra|more|add)\b/i;
 const SHORTER = /\b(?:shorter|shorten|less|cut|reduce|trim|remove|off)\b/i;
-const VAGUE = /\b(?:bit|little|slightly|thoda)\b/i;
+const VAGUE = /\b(?:bit|little|lil|slightly|thod[aie])\b/i;
 /** "The last half hour of gym", "I did 30 minutes of it": a part, not the whole of it. */
 const isPart = (text: string) => statedLength(text) !== null || /\b(?:half|part|some|most) of\b/i.test(text);
 
@@ -199,7 +199,8 @@ export function held(to: Where | null, block: any | null, text: string, env: Pic
         const day = said.dates.includes(to!.day!) && to!.day! >= env.today ? to!.day! : said.dates[0];
         const date = day === env.today ? env.calendarDate : day;
         // "tomorrow's gym" is where it is now
-        if (!block || date !== block.date || isDestinationAt(open, said.index)) dest.date = date;
+        const whose = !!block && /^['’]?s\s/.test(open.slice(said.index + said.word.length)) && namedIn(open.slice(said.index + said.word.length + 2, said.index + said.word.length + 40), [block]).length > 0;
+        if (!whose && (!block || date !== block.date || isDestinationAt(open, said.index))) dest.date = date;
     } else if (own?.date && days.some(d => isDestinationAt(open, d.index) && d.dates.includes(own.date!))) dest.date = own.date;
 
     const times = findTimes(open);
@@ -228,13 +229,15 @@ export function held(to: Where | null, block: any | null, text: string, env: Pic
     if (part && !dest.times) dest.part = part;
     const side = to?.after ? 'after' : to?.before ? 'before' : null;
     let besideId: string | undefined;
-    if (side && !dest.times && /\b(?:after|before|once|baad|pehle|pahle)\b/i.test(open)) {
+    if (side && !dest.times && /\b(?:after|before|once|baad|pehle|pahle)\b/i.test(open) || (side && !dest.times && names((side === 'after' ? to!.after : to!.before)!, open))) {
         besideId = side === 'after' ? to!.afterId : to!.beforeId;
         dest.near = { side, name: (side === 'after' ? to!.after : to!.before)!.toLowerCase(), ...(besideId ? { id: besideId } : {}) };
     } else if (own?.near && !dest.times) dest.near = own.near;
     if (block && !dest.times && !dest.near && !lengthOnly) {
         if (own?.shift !== undefined) dest.shift = own.shift;
         else if (VAGUE.test(open) && /\b(?:earlier|sooner|later)\b/i.test(open)) dest.shift = /\blater\b/i.test(open) ? 30 : -30;
+        // "Push it a bit"
+        else if (VAGUE.test(open) && to?.later) dest.shift = to.later > 0 ? 30 : -30;
         // Later on its own is for the search in carry-out.ts, which may take another day
         else if (/\b(?:earlier|sooner)\b/i.test(open) && !/\bearlier (?:today|this|on)\b/i.test(open) && !dest.date && !dest.part) Object.assign(dest, { times: [hhmm(block.start_time)], bound: 'before', date: block.date });
     }
@@ -273,7 +276,9 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
     const onTopic = !!topic && topic.blocks.length > 0 && !leavesTopic(message, blocks) && !reading.wants.some(w => w.missing && names(w.missing, message));
     // "Another day", "you pick": the AI says which of the few answers it is, and the code does the rest
     const which = reading.reply ? ['first', 'second', 'both'].indexOf(reading.reply) : -1;
-    const chosen = which >= 0 ? await answerWhich(env, which === 2 ? 'both' : which) : null;
+    // "The class one": a word that neither of them has is a guess of the AI, and then the first one is likelier
+    const guessed = which >= 0 && which < 2 && unknownWords(message, blocks).length > 0 && namedIn(message, blocks).length === 0;
+    const chosen = which >= 0 ? await answerWhich(env, which === 2 ? 'both' : guessed ? 0 : which) : null;
     if (chosen) return chosen;
     const short = topic && reading.reply && !reading.wants.length && !reading.ops.length && !leavesFor(reading.reply, message, blocks) ? shortFor(reading.reply) : null;
     if (short) {
@@ -319,7 +324,7 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
         let want: Want = read.do === 'remove' && read.block && CANNOT.test(own) && !TAKE_OFF.test(own) ? { ...read, do: 'move', to: null } : read;
         // "I missed gym, reschedule it", read as a new gym: it is the one that is there
         if (want.do === 'add' && !asksForNew(own) && /\b(?:re-?schedul\w*|mov(?:e|ing)|postpone|shift)\b/i.test(own)) {
-            const { fits, how } = pointsAt(own, {}, { blocks, clock: env, kind: 'move' });
+            const { fits, how } = pointsAt(own, {}, { blocks, clock: env, kind: 'move', topic: topic?.blocks });
             if (how === 'name' && fits.length === 1 && names(title, fits[0].title || fits[0].context || '')) {
                 if (reading.wants.some(w => w !== read && w.block?.id === fits[0].id)) continue;
                 want = { ...want, do: 'move', block: fits[0], title: undefined };
@@ -347,7 +352,7 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
         }
         const verb = KIND[want.do as keyof typeof KIND];
         if (want.missing || !want.block) {
-            const look: Look = { blocks, clock: env, kind: verb };
+            const look: Look = { blocks, clock: env, kind: verb, topic: topic?.blocks };
             const fixed = want.missing ? fixedOne(own, {}, look, want.missing) ?? (ctx.commitments || []).filter(c => namedIn(want.missing!, [c]).length > 0).map(c => ({ ...c, block_type: 'anchor' }))[0] : null;
             if (fixed) { notes.push(describeImmutableBlock(fixed, undefined, verb)); continue; }
             // A second thing that they never wrote about
