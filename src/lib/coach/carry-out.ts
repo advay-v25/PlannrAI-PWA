@@ -176,7 +176,8 @@ async function finish(env: CoachEnv, step: Step, asked: Question[], quiet = fals
         return { ...outcome, options: [anotherButton({ request: { kind: 'move', text: '', block_id: made, may_mean_new: false }, not: [rangeOfSpot(step.found!)], spot: { date, start } })] };
     }
     if (!step.block) return outcome;
-    const options = (step.orNew ? secondOne(step.block, outcome.applied!.changes) : null) ?? (step.another ? [anotherButton(step.another)] : null);
+    const buttons = [...(step.another ? [anotherButton(step.another)] : []), ...((step.orNew && secondOne(step.block, outcome.applied!.changes)) || [])];
+    const options = buttons.length > 0 ? buttons : null;
     const suggestion = quiet ? null : await suggestImprovement(env, step.block, outcome.applied!.changes);
     return {
         ...outcome, options,
@@ -276,7 +277,9 @@ async function aimOf(env: CoachEnv, week: Week, wanted: Destination, minutes: nu
 /** What they cannot do: "I'll miss studying tomorrow morning" keeps the morning free of it, "missing it today" the day. */
 function offLimits(text: string, block: any, env: CoachEnv): Range[] {
     const refused = notThen(text);
-    return (refused.length > 0 ? refused : splitClauses(text).map(c => c.text).filter(part => /\b(?:not|busy)\b/i.test(part))).flatMap(part => {
+    if (/\b(?:another|(?:a |some )(?:different|other)) day\b/i.test(text)
+        || (block.date === env.today && /\bnot (?:today|tonight)\b/i.test(text))) return [{ date: block.date, start: 0, end: 1440 }];
+    return (refused.length > 0 ? refused : splitClauses(text).map(c => c.text).filter(part => /\b(?:not|busy|(?:be|am|i['’]?m) (?:out|away|gone))\b/i.test(part))).flatMap(part => {
         const [of] = partsSaid(part), theDay = daysSaid(part, env).some(d => d.dates.includes(block.date));
         // "Not happening tonight": this afternoon is not what they mean either
         if (of && !(theDay && /\b(?:tonight|today|aaj)\b/i.test(part))) return [{ date: block.date, start: DAY_PARTS[of][0], end: DAY_PARTS[of][1] }];
@@ -387,7 +390,8 @@ const plain = (request: CoachRequest, block: any): CoachRequest => ({ ...request
 function moved(env: CoachEnv, request: CoachRequest, block: any, spot: Spot, asked: Asked, not: Range[], orNew: boolean): Extract<Step, { kind: 'do' }> {
     const { date, start_time, end_time, status } = block;
     return {
-        kind: 'do', ops: [moveOp(block, spot.date, spot.start, spot.minutes)], asked, block, orNew,
+        // Without a place of their own there was nothing a second one could be for
+        kind: 'do', ops: [moveOp(block, spot.date, spot.start, spot.minutes)], asked, block, orNew: orNew && !!request.destination,
         another: {
             request: { ...request, block_id: block.id, candidates: undefined }, not: [...not, rangeOfSpot(spot)],
             was: { date, start_time, end_time, status: status || 'planned' }, spot: { date: spot.date, start: spot.start },

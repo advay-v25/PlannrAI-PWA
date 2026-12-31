@@ -2,7 +2,7 @@ import { hasEnded, isDestinationAt, isImmutableTarget, STOPWORDS, toWords } from
 import { act, say, type CoachEnv, type Outcome } from './act';
 import { carryOut } from './carry-out';
 import { asksBack, withoutWhen } from './asks-when';
-import { byHerself, namesSomething, staysAsItIs } from './by-herself';
+import { byHerself, onlyAsks, namesSomething, staysAsItIs } from './by-herself';
 import { splitClauses } from './clauses';
 import type { CoachContext } from './context-builder';
 import { findTimes, parseDestination, type Destination } from './destination';
@@ -13,7 +13,7 @@ import { REFUSES } from './not-then';
 import type { CoachRequest } from './pending';
 import { handleAnswers, kindOf, lastReply, putBackWrongOne } from './requests';
 import { answerTopic, answerWhich, givesWay, moveTopic } from './about-topic';
-import { clashes, daysRefused, readShort, shortFor, withoutRefusals } from './casual';
+import { clashes, daysRefused, inPlainWords, readShort, shortFor, withoutRefusals } from './casual';
 import { topicOf } from './topic';
 import { asksAdvice, readRequest } from './understand';
 import { undoCoachChange } from './undo';
@@ -220,6 +220,11 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
     }
     // "Missing gym today", and the AI wants to take something off the list that they never named
     if (herself && !reading.wants.length && reading.ops.length > 0 && !reading.ops.some(op => names(op.title ?? op.data?.title ?? '', text))) return await herself.outcome() ?? back();
+    // It saw the block, but not the place they wrote: "aaj ka gym kal pe daal do"
+    if (herself && ['away', 'move'].includes(herself.deed) && !onTopic && reading.wants.length === 1 && !reading.ops.length && sole.do === 'move' && !sole.to && sole.block && /\b(?:pe|par) (?:daal|dal|rakh)|\b(?:instead|still)\b/i.test(message) && !UNDECIDED.test(message)) {
+        const outcome = await herself.outcome();
+        if (outcome) return outcome;
+    }
     const requests: CoachRequest[] = [], notes: string[] = [], hints: string[] = [];
     let talked = false, unsure = asksAdvice(text), open: CoachRequest | null = null;
     const several = reading.wants.length > 1;
@@ -332,7 +337,9 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
             // "No, studying at 8", when the last one she moved was wrong: that asks for the same again
             const sameAgain = corrects && changed.some(c => c.kind === 'moved');
             // "Gym was tough today" asks for nothing
-            if (want.do === 'move' && !destination && !minutes && !sameAgain && !ASKS.move.test(text) && !REFUSES.test(own) && JUST_SAYING.test(own)) { talked = true; continue; }
+            if (want.do === 'move' && !destination && !minutes && !sameAgain && !ASKS.move.test(text) && !REFUSES.test(own) && !/\b(?:no|nahi)\b/i.test(own) && JUST_SAYING.test(own)) { talked = true; continue; }
+            // "My brother can't make it to gym", "i always miss gym", "what if i miss gym?"
+            if (want.do === 'move' && !destination && (OTHERS_CANT.test(inPlainWords(own)) || HABIT.test(own) || onlyAsks(own)) && !/\b(?:mov\w*|re-?sched\w*|shift|push|put|find|another|instead|sort|time)\b/i.test(text)) { talked = true; continue; }
             // "Add another gym" is never about the one that is there
             if (want.do === 'move' && asksForNew(own) && destination && names(title, own)) {
                 requests.push({ kind: 'add', text: own, title, destination, minutes: minutes ?? lengthOf(block.start_time, block.end_time), details: { block_type: block.block_type, goal_id: block.goal_id, pillar: block.pillar } });
@@ -503,8 +510,11 @@ function asAddition(want: Want, text: string, message: string, env: CoachEnv, bl
 const WHICH = 'Which block do you mean?';
 /** Decided on nothing yet */
 const UNDECIDED = /\b(?:might|not sure|idk if|don['’]?t know if|thinking (?:of|about))\b/i;
+/** Somebody else can't come: whether it still happens is theirs to say */
+const OTHERS_CANT = /\b(?:he|she|they|friends?|coach|buddy|partner|mom|mum|dad|brother|sister|trainer|teacher|cousins?|everyone|nobody|someone)(?:'s)? (?:can't|won't|isn't|not) \w+/i;
+const HABIT = /\b(?:always|usually|often|sometimes|never) (?:\w+ )?(?:miss|skip|forget)\b/i;
 /** How it went, or how it feels */
-const JUST_SAYING = /\b(?:was|were|went|felt|feel\w*|is|are|so|really|too|very|love\w*|hate\w*|like\w*|tough|hard|easy|great|good|bad|fun|boring|tired|killed|crushed|nailed|lol|haha|ugh|omg)\b/i;
+const JUST_SAYING = /\b(?:was|were|went|felt|feel\w*|is|are|so|really|too|very|love\w*|hate\w*|like\w*|tough|hard|easy|great|good|bad|fun|boring|tired|killed|crushed|nailed|lol|haha|ugh|omg|\w+s me|nervous|excited|dread\w*|worr\w*)\b/i;
 /** They were only telling her something, whatever the AI made of it. */
 function justTalk(plain: string): Outcome {
     const words = withoutWhen(plain, true);
@@ -516,7 +526,7 @@ async function talkBack(env: CoachEnv, { kind, say: answered, ops: all, wants }:
     const talk = kind !== 'change' && kind !== 'unclear';
     const ops = talk ? all.filter(fitsTalk) : [];
     // She finds the time herself, so nothing she says asks for one. Only from when to when something is every week nobody else can know
-    const weekly = EVERY_WEEK.test(message) || /\bweekly\b/i.test(message);
+    const weekly = (EVERY_WEEK.test(message) || /\bweekly\b/i.test(message)) && namesSomething(message, await env.context()).length === 0;
     const plain = weekly && !talk ? answered : withoutWhen(answered, talk);
     if (ops.length > 0) {
         const outcome = await act(env, ops, { wording: plain });

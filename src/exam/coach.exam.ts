@@ -9,12 +9,13 @@ jest.mock('@/lib/security/api-protection', () => ({ secureApiRoute: (handler: an
 import { POST as message } from '@/app/api/coach/message/route';
 import { SINGLES, TALKS, type Check } from './questions';
 import { CASUAL, chatBefore, gradeCasual, type Casual } from './casual';
+import { DOES_IT } from './does-it';
 import { copyOf, differences, newWeek, NOON, startOf, type World } from './week';
 
 const env = (name: string) => process.env[`COACH_EXAM_${name}`];
 const ROOT = join(__dirname, '../..');
 const DIR = join(ROOT, 'node_modules/.cache/coach-exam');
-const FILE = join(DIR, `${env('CASUAL') === 'code' ? 'casual-code' : env('ONLY')?.includes('casual') ? 'casual' : env('MODEL') ? `only-${env('MODEL')}` : env('WITHOUT') ? `without-${env('WITHOUT')}` : 'all'}.json`);
+const FILE = join(DIR, `${env('CASUAL') === 'code' ? 'casual-code' : env('ONLY')?.includes('casual') ? 'casual' : /does-it|just-talk|new-/.test(env('ONLY') ?? '') ? 'does-it' : env('MODEL') ? `only-${env('MODEL')}` : env('WITHOUT') ? `without-${env('WITHOUT')}` : 'all'}.json`);
 const WAIT_MS = Number(env('WAIT') || 6) * 1000;
 
 interface Turn { say: string; answer: string; buttons: string[]; changes: string[]; service: string; ms: number; asked: string[]; wrong: string[]; wrongChange: boolean }
@@ -58,6 +59,7 @@ global.fetch = (async (url: any, init: any) => {
         const kept = JSON.parse(readFileSync(file, 'utf8'));
         service = model;
         took = kept.ms;
+        asked.push(whatItSaid(kept.text));
         return new Response(kept.text, { status: 200 });
     } catch { /* not asked before */ }
     if (sum() >= MOST) throw enough = new Enough(`${MOST} calls today`);
@@ -79,11 +81,15 @@ global.fetch = (async (url: any, init: any) => {
     if (response.ok) {
         service = model;
         took = ms;
+        asked.push(whatItSaid(text));
         writeFileSync(file, JSON.stringify({ model, ms, text }));
     } else if (response.status === 429) print(`   (${model}: ${text.replace(/\borg[_-]\w+/g, '[account]').replace(/\s+/g, ' ').slice(0, 400)})`);
     else print(`   (${model}: ${response.status})`);
     return new Response(text, { status: response.status, headers: response.headers });
 }) as typeof fetch;
+
+/** For `--why`: the answer of the AI itself, before the code looked at it. */
+const whatItSaid = (text: string) => { try { return `it said ${JSON.parse(text).choices[0].message.content.replace(/\s+/g, ' ')}`; } catch { return 'it said nothing that can be read'; } };
 
 class RanOut extends Error {}
 
@@ -178,6 +184,7 @@ it('the exam', async () => {
     const all = [
         ...SINGLES.map(s => ({ id: s.id, kind: s.kind, group: 'singles', run: () => take(s.id, s.kind, s.world, [s]) })),
         ...TALKS.map(t => ({ id: t.id, kind: 'talk', group: 'talks', run: () => take(t.id, 'talk', t.world, t.turns, t.ends, t.endsWithout) })),
+        ...(/does-it|just-talk|new-/.test(only ?? '') ? DOES_IT.map(s => ({ id: s.id, kind: s.kind, group: 'his', run: () => take(s.id, s.kind, s.world, [s]) })) : []),
         ...(only?.includes('casual') ? CASUAL.map(c => ({ id: c.id, kind: `casual ${c.state}`, group: 'casual', run: () => takeCasual(c) })) : []),
     ].filter(q => !only || only.split(',').some(o => [q.id, q.kind, q.group].includes(o)));
 

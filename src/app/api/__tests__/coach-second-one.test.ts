@@ -55,7 +55,7 @@ it.each(['put reading on Friday at 9am', 'put reading on Friday morning'])('"%s"
     const db = setup();
     const res = await talk(db, line);
     expect(text(res)).toBe(MOVED);
-    expect(offered(res)).toEqual([SECOND]);
+    expect(offered(res)).toEqual(line.includes('morning') ? ['Another time', SECOND] : [SECOND]);
     expect(places(db)).toEqual([`${FRIDAY} 09:00-09:45`]);
 });
 
@@ -173,7 +173,7 @@ describe('the button', () => {
         const { message_id, response } = await talk(db, 'put reading on Friday at 9am');
         expect(text({ response })).toBe("Dentist's at 09:00 on Friday, so I put Reading at 08:00 on Friday.");
         expect(places(db)).toEqual([`${FRIDAY} 08:00-08:45`]);
-        expect(response.proposed_options.map((o: any) => o.title)).toEqual([SECOND]);
+        expect(response.proposed_options.map((o: any) => o.title)).toEqual(['Another time', SECOND]);
         await tap(db, message_id);
         expect(places(db)).toHaveLength(2);
     });

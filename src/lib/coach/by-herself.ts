@@ -35,15 +35,18 @@ const MOVES = String.raw`(?:move|shift|push|postpone|delay|reschedule|resched|sl
 const DEEDS: Array<[Deed, RegExp[]]> = [
     ['missed', [
         String.raw`\b(?:missed|forgot|forgot about|forgot to do|didn't (?:even )?(?:do|get to|make|make it to|finish|manage|go to|have time for)|couldn't (?:do|get to|make|make it to|finish|manage|go to)|never (?:did|got to)) ${MY}X\b`,
+        String.raw`\b(?:slept through|slept past|overslept) ${MY}X\b`,
         String.raw`\bX ${FEW}(?:no|nahi) (?:hua|hui|kiya|ki|(?:ho|kar|kr) pa(?:y|ay)[ai])\b`, String.raw`\bX (?:\w+ )?(?:miss ho|reh|rah|chhoot|choot) (?:gay[ai]|gaa?)\b`,
     ].map(p => new RegExp(p))],
     ['away', [
         String.raw`\b(?:can't|can not|cannot|won't|not able to|unable to)(?: (?:even|really|be able to|possibly))* (?:do|make|make it to|make it for|get to|get around to|go to|go for|go|come to|attend|finish|fit|fit in|manage|be at|be doing|start|work on|have time for) ${MY}X\b`,
         String.raw`\bX ${FEW}(?:can't|won't|isn't|ain't|aint|is not|not)(?: (?:gonna|going to|be))* (?:happen|happening|work out|possible|doable)\b`,
+        String.raw`\bX ${FEW}(?:doesn't|won't|isn't|ain't|not)(?: (?:gonna|going to|be|get|getting|really))* (?:done|work|working|fit)\b`, String.raw`\bX ${FEW}no[- ]go\b`,
         String.raw`\b(?:can't|won't|isn't|ain't|aint|not) (?:gonna |going to )?(?:happening|happen) ${FEW}X\b`,
         String.raw`\bnot (?:gonna |going to |be )*(?:do|doing|make|making|make it to|making it to|get to|getting to|attend|attending|go to|going to|go for|going for|manage) ${MY}X\b`,
         String.raw`\b(?:no|don't have|won't have)(?: (?:any|the|enough|much))? (?:time|energy)(?: ${DAY})?(?: left)? (?:for|to do|to make) ${MY}X\b`, String.raw`\bX ${FEW}no time\b`,
-        String.raw`\btoo busy ${FEW}(?:for|to do) ${MY}X\b`,
+        String.raw`\btoo (?:busy|tired|sick|ill|exhausted|drained|sore|sleepy) ${FEW}(?:for|to do|to go to) ${MY}X\b`, String.raw`\bno way ${FEW}(?:make|making|do|doing|get|getting) (?:it )?(?:to )?${MY}X\b`,
+        String.raw`\b(?:have to|gotta|gonna|going to|need to) pass on ${MY}X\b`, String.raw`\bnot (?:today|tonight|tomorrow) for ${MY}X\b`,
         String.raw`\b(?:i'll|i will|gonna|going to|have to|gotta|will|imma) (?:\w+ )?miss (?:out on )?${MY}X\b`, String.raw`\bmiss ${MY}X (?:on )?${DAY}\b`,
         String.raw`\bX ${FEW}(?:no|nahi|nhi) (?:hoga|hogi|karna|(?:ho|kar|kr|ja) ?(?:pa\w*g[ai]\w*|sak\w*|rah\w*)?)(?! pa(?:y|ay)[ai]\b)`,
         String.raw`\bno (?:ho|kar|kr) ?(?:pa\w*g[ai]\w*|sak\w*) X\b`, String.raw`\bX (?:\w+ )?(?:miss ho|reh|rah) ja(?:y|e)\w*\b`,
@@ -57,12 +60,14 @@ const DEEDS: Array<[Deed, RegExp[]]> = [
         String.raw`^${FEW}(?:finished|completed|done with|wrapped up) ${MY}X\b`, String.raw`\bX (?:is |'s )?(?:all )?done\b`, String.raw`\bX (?:ho gay[ai]|kar li(?:y[ae])?)\b`,
     ].map(p => new RegExp(p))],
     ['move', [
-        String.raw`\b${MOVES} ${FEW}X\b`, String.raw`\bX ${FEW}(?:move|shift|postpone|reschedule|badal|aage) ?(?:kar|kr|de|do|ho)\w*\b`,
+        String.raw`\b${MOVES} ${FEW}X\b`, String.raw`\bX ${FEW}(?:move|shift|postpone|reschedule|badal|aage|daal|dal|rakh) ?(?:kar|kr|de|do|ho)\w*\b`,
         String.raw`\b(?:put|bring|switch|do|have|make|schedule|plan) ${MY}X (?=.*(?:\b${DAY}\b|\blater\b|\bearlier\b|\bsomewhere\b|\bsome ?time\b|\banother\b|\binstead\b|\d|\bafter\b|\bbefore\b))`,
         String.raw`\b(?:find|make|get|give|need|got) ${FEW}(?:time|times|space|slot|spot|room|place|gap|hour|window|day|home) ${FEW}X\b`,
         String.raw`\b(?:fit|squeeze|slot|sneak) ${FEW}X\b`, String.raw`\b(?:new|another|different|other|better) (?:time|day|slot|spot|place) ${FEW}X\b`,
         String.raw`\bX ${FEW}(?:needs?|has|gotta|must|should|got|have)(?: to)? (?:go|be|be moved|move|moved|get moved|a new|a different|a better|another|somewhere|some other|some time|a slot|a place|a spot)\b`,
         String.raw`\bX (?:to )?(?:somewhere|some ?time|some other|another|a different) ?(?:else|time|day|slot|place)?\b`, String.raw`\bX (?:to |on |for )?${DAY}(?: (?:morning|afternoon|evening))? (?:instead|please|then)\b`,
+        String.raw`\b(?:can|could|let) X (?:go|be|be moved|move|happen) (?:to |on |at )?${DAY}\b`,
+        String.raw`\b(?:during|same time as|clash\w* with|overlap\w* with|conflict\w* with) ${MY}X\b(?=.*\b(?:sort|fix|figure|handle|change)\b)`,
         String.raw`\bX ${FEW}(?:ke liye|ko) ${FEW}(?:time|jagah|slot)\b`,
     ].map(p => new RegExp(p))],
 ];
@@ -79,6 +84,9 @@ const ASKS = /^\W*(?:(?:so|and|ok|okay|hey|wait|but|btw) )*(?:what(?!ever)|when(
 /** "Can you move gym?" is asked politely, "can i skip gym?" is a question. */
 const POLITELY = /\b(?:can|could|will|would) (?:you|we|i|it|X|that|this)\b|\bplease\b|\bhow about\b/;
 const PERMISSION = /\b(?:can|could|may) i\b|\b(?:ok|okay|fine|allowed) (?:if|to)\b/;
+
+/** "What happens if i miss gym?" Not "can you move gym?" */
+export const onlyAsks = (typed: string): boolean => { const plain = inPlainWords(typed); return ASKS.test(plain) && !POLITELY.test(plain); };
 
 const words = (text: string) => text.replace(/[,;:]+(?= |$)/g, ' ,').replace(/[.?!]+(?= |$)/g, ' .').replace(/\s+/g, ' ').trim();
 /** "missing sitesmith today" is "missing X today". */
@@ -120,7 +128,9 @@ export function readDeed(typed: string, titles: string[]): Deed | null {
     if (/\b(?:move|shift|push|put|reschedule|do) it\b/.test(text) && [...found].some(d => d !== 'remove' && d !== 'done')) found.add('move');
     if (/\b(?:cancel|skip|drop|delete|remove) it\b|\btake it off\b/.test(text)) found.add('remove');
     if (found.has('done')) return found.size === 1 ? 'done' : null;
-    if (found.has('remove')) return found.has('move') || (PERMISSION.test(text) && typed.includes('?')) || /\d|\bnot\b|\bbut\b|\bhalf\b|\bpart\b/.test(text) ? null : 'remove';
+    // "Skipping gym today but i still wanna do it this week"
+    if (found.has('remove') && /\b(?:still|but)\b.*\b(?:want|wanna|need|gotta|have) (?:to )?(?:do|fit|get|make)\b/.test(text)) return 'away';
+    if (found.has('remove')) return found.has('move') || (PERMISSION.test(text) && typed.includes('?')) || /\d|\b(?:not|but|half|part|and|then|onto|into|until|till|for now)\b/.test(text) ? null : 'remove';
     // "Couldn't do gym, find another time": it is moved, and it was missed
     return (['missed', 'away', 'missing', 'move'] as const).find(d => found.has(d)) ?? null;
 }
@@ -146,10 +156,14 @@ function about(text: string, blocks: any[], ctx: Pick<CoachContext, 'goals'> & P
 /** Does the message name a block, a goal or a task? Then "Which block do you mean?" is no answer. */
 export const namesSomething = (message: string, ctx: CoachContext): string[] => about(inFull(message), blocksIn(ctx), ctx).titles;
 
+/** "today's", "aaj ka" */
+const OWNED = /^(?:['’]s| ka| ki| ke| wal[aei])\b/i;
 /** What they said about where it goes, in the way the AI gives it. */
 function placeIn(text: string, env: CoachEnv) {
     const open = withoutNotThen(text), read = parseDestination(open, env, true);
-    const day = daysSaid(open, env).flatMap(d => d.dates.find(x => x >= env.today) ?? [])[0];
+    // "Aaj ka gym kal pe", "today's gym to tomorrow": the first day only says which one
+    const said = daysSaid(open, env), going = said.filter(d => !OWNED.test(open.slice(d.index + d.word.length)));
+    const day = (going.length > 0 ? going : said).flatMap(d => d.dates.find(x => x >= env.today) ?? [])[0];
     const [part] = partsSaid(open);
     const near = read?.near && { [read.near.side]: read.near.name };
     const length = statedLength(open);
@@ -215,7 +229,7 @@ function forOne(env: CoachEnv, { deed, message, where, title, goal, todo, rows, 
     const to = placeIn(message, env), refused = notThen(message).join(', ');
     // "Missing X today", "missed X yesterday", "cancel X tomorrow": that day says which one. "Fit X in tomorrow" says where it goes
     const isDay = (dates: string[]) => rows.some(b => dates.includes(b.date));
-    const theirs = (d: { index: number; word: string }) => /^(?:['’]s| ka| ki| ke| wal[aei])\b/i.test(where.slice(d.index + d.word.length));
+    const theirs = (d: { index: number; word: string }) => OWNED.test(where.slice(d.index + d.word.length));
     const goesThere = (d: { index: number; word: string }) => isDestinationAt(where, d.index) || /^\s*(?:instead|works)\b/i.test(where.slice(d.index + d.word.length));
     const saidDays = daysSaid(where, env), inRefused = saidDays.filter(d => new RegExp(`\\b${d.word}\\b`, 'i').test(refused));
     const whichOne = (deed === 'away' || deed === 'missing') && inRefused.length > 0 ? inRefused

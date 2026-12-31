@@ -1,6 +1,7 @@
 import { isDestinationAt } from './block-resolver';
 import type { CoachEnv } from './act';
 import type { Where } from './ask-ai';
+import { untilSunday } from './core-rules';
 import { statedLength } from './busy-window';
 import { splitClauses } from './clauses';
 import { findTimes, isClose, parseDestination, type DayPart, type Destination } from './destination';
@@ -15,6 +16,9 @@ import { hhmm, lengthOf, minutesOf } from './wording';
 export const CORRECTS = /^\W*(?:(?:actually|oh|oops|ah|hm+)\W+)*(?:no|nope|wait|sorry|not that)\b|\bi mean?t?\b/i;
 const LONGER = /\b(?:longer|extend\w*|extra|more|add)\b/i;
 const SHORTER = /\b(?:shorter|shorten|less|cut|reduce|trim|remove|off)\b/i;
+const LESS = /\b(?:shorter|shorten|less|cut|reduce|trim)\b/i;
+/** "Onto the weekend", but not the one after it */
+const WEEKEND = /\b(?:to|on|onto|for|over|this|at)\s+(?:the\s+|this\s+)?weekend\b/i;
 const VAGUE = /\b(?:bit|little|lil|slightly|thod[aie])\b/i;
 /** "The last half hour of gym", "I did 30 minutes of it": a part, not the whole of it. */
 export const isPart = (text: string) => statedLength(text) !== null || /\b(?:half|part|some|most) of\b/i.test(text);
@@ -39,7 +43,8 @@ function lengthFrom(text: string, to: Where | null, block: any | null, start: st
         const minutes = minutesOf(to.until) - from;
         if (minutes > 0) return minutes;
     }
-    if (block && (LONGER.test(text) || SHORTER.test(text)) && (amount || to?.length)) {
+    // "Get it off today" says nothing about how long it is, "take 10 minutes off" does
+    if (block && (LONGER.test(text) || (amount ? SHORTER : LESS).test(text)) && (amount || to?.length)) {
         if (!amount) return LONGER.test(text) ? own + 30 : own > 45 ? own - 30 : Math.max(15, Math.round(own / 2 / 5) * 5);
         if (!/\bto\s+(?:just |only |about )?(?:half|an?|\d)/i.test(text)) return LONGER.test(text) ? own + amount : own > amount ? own - amount : undefined;
     }
@@ -97,6 +102,16 @@ export function held(to: Where | null, block: any | null, text: string, env: Pic
     else if (block && !own?.date) {
         const there = days.find(d => /\bko\s+$/i.test(open.slice(0, d.index)))?.dates.find(d => d >= env.today);
         if (there) dest.date = there === env.today ? env.calendarDate : there;
+    }
+
+    // "Can't do gym today, tomorrow instead", "kal karunga"
+    if (block && !dest.date && rest && rest !== text && days.length === 1 && /\b(?:instead|kar(?:unga|ungi|enge|lunga|lungi))\b/i.test(open)) {
+        const day = days[0].dates.find(d => d >= env.today);
+        if (day) dest.date = day === env.today ? env.calendarDate : day;
+    }
+    if (block && !dest.date && WEEKEND.test(open)) {
+        const days = untilSunday(env.today).slice(-2);
+        dest.date = days.find(d => d === to?.day) ?? days[0];
     }
 
     const times = findTimes(open).filter(t => isPlace(t.index));

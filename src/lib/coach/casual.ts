@@ -18,7 +18,7 @@ const IN_WORDS: Array<[RegExp, string | ((...m: string[]) => string)]> = [
     [/[’‘`]/g, "'"], [/(\p{L})\1{2,}/gu, '$1'],
     [/\b(?:u|yu)\b/g, 'you'], [/\bur\b/g, 'your'], [/\b(?:pls|plz|plss|plis)\b/g, 'please'], [/\b(?:smth|smthn|sth|sumn)\b/g, 'something'],
     [/\bdiff\b/g, 'different'], [/\b(?:tn|2nite)\b/g, 'tonight'], [/\b(?:eve|evng)\b/g, 'evening'], [/\b(?:mrng|morn)\b/g, 'morning'], [/\b(?:aft|arvo)\b/g, 'afternoon'],
-    [/\b(?:dnt)\b/g, "don't"], [/\b(don|can|won|doesn|isn|didn|wouldn)t\b/g, "$1't"], [/\bcannot\b/g, "can't"], [/\bdoes not\b/g, "doesn't"], [/\bdo not\b/g, "don't"], [/\bim\b/g, "i'm"], [/\b(id|ill)\b/g, w => (w === 'id' ? "i'd" : "i'll")],
+    [/\b(?:dnt)\b/g, "don't"], [/\bcu?dn'?t\b/g, "couldn't"], [/\b(don|can|won|doesn|isn|didn|wouldn|couldn|wasn|haven|hasn)t\b/g, "$1't"], [/\bcannot\b/g, "can't"], [/\bdoes not\b/g, "doesn't"], [/\bdo not\b/g, "don't"], [/\bim\b/g, "i'm"], [/\b(id|ill)\b/g, w => (w === 'id' ? "i'd" : "i'll")],
     [/\b(?:nvm|nvmd|nm)\b/g, 'never mind'], [/\b(?:idk|dunno|idek)\b/g, "i don't know"], [/\bidc\b/g, "i don't care"],
     [/\bmon\b/g, 'monday'], [/\btues?\b/g, 'tuesday'], [/\bweds?\b/g, 'wednesday'], [/\bthurs?\b/g, 'thursday'], [/\bfri\b/g, 'friday'], [/\bsat\b/g, 'saturday'], [/\bsun\b/g, 'sunday'],
     [/\blil\b/g, 'little'], [/\bpost (?=breakfast|lunch|dinner|school|college|class|work|gym)/g, 'after '], [/\bpre (?=breakfast|lunch|dinner|school|college|class|work|gym)/g, 'before '],
