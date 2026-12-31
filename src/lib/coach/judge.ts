@@ -218,6 +218,8 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
         const replan = [{ op: 'replan_day' }];
         return { content: describePlan(replan, ctx, env.today), mode: 'propose', options: [{ id: 'opt_1', title: 'Do it', impact: '', plan: true, recommended: true, ledger: { ops: replan } }], pending: { request: null, asked: [...asked, 'confirm'] } };
     }
+    // "Missing gym today", and the AI wants to take something off the list that they never named
+    if (herself && !reading.wants.length && reading.ops.length > 0 && !reading.ops.some(op => names(op.title ?? op.data?.title ?? '', text))) return await herself.outcome() ?? back();
     const requests: CoachRequest[] = [], notes: string[] = [], hints: string[] = [];
     let talked = false, unsure = asksAdvice(text), open: CoachRequest | null = null;
     const several = reading.wants.length > 1;
@@ -326,6 +328,7 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
             if (want.do === 'done' && isPart(own)) unsure = true;
             // "Might skip gym": not decided yet
             if (['move', 'remove'].includes(want.do) && !destination && !unsure && UNDECIDED.test(own)) { talked = true; continue; }
+            if (['swap', 'replace'].includes(want.do) && (UNDECIDED.test(own) || (JUST_SAYING.test(own) && !ASKS.move.test(own) && !ASKS.remove.test(own)))) { talked = true; continue; }
             // "No, studying at 8", when the last one she moved was wrong: that asks for the same again
             const sameAgain = corrects && changed.some(c => c.kind === 'moved');
             // "Gym was tough today" asks for nothing

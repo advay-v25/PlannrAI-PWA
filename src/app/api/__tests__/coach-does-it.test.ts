@@ -185,3 +185,15 @@ it('missed, and it is over: open space the same day first', async () => {
     }
 });
 
+
+it.each(['sitesmith was tough', 'might skip sitesmith'])('"%s", and the AI makes a swap of it: nothing changes', async text => {
+    const db = setup(PLANS['later today']()), before = list(db);
+    use(r => ({ kind: 'change', wants: [{ do: 'swap', id: short(r, 'SiteSmith'), with: short(r, 'Gym') }], say: '' }));
+    await say(db, text);
+    expect(list(db)).toEqual(before);
+});
+it('the AI wants to take off something else than they name: she does what they wrote', async () => {
+    const db = setup(PLANS['later today'](), { todos: [{ id: '55555555-5555-4555-8555-555555555555', user_id: 'u1', title: 'Call the dentist', status: 'pending', due_date: THU }] });
+    use(() => ({ kind: 'change', wants: [{ do: 'remove', id: 't1' }], say: '' }));
+    expect((await say(db, 'missing sitesmith today')).text).toMatch(/^Moved SiteSmith to \d\d:\d\d tomorrow/);
+});
