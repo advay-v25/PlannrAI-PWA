@@ -1460,3 +1460,54 @@ Calls: 79 of 80. Google 19, large Groq model 16, small Groq model 35, Nvidia 9, 
 3. Run `npm test`. It checks that no exam line is among the examples, and that every example ends up right.
 4. Run `npm run coach-exam -- --only=casual --casual=code --again`. It is free, and the last lines say which ones need the AI.
 5. Ask the AI about the new one only: `npm run coach-exam -- --only=casual-102 --most=<today's calls plus 1>`. The number is its place in the exam file.
+
+## 38. Loading, buffers, the date in the chat, and the weekly review
+
+Prompt 108, 31 December 2026, in the evening. No real AI was called.
+
+### What changed
+
+- **Logo:** a light circles it while the app loads (`globals.css`, the logo layer). It is gone before the logo moves to its place. With reduced motion it does not turn.
+- **"Next Week Not Planned"** only shows from Saturday on.
+- **Buffer:** one function says whether a place keeps it, `shortOf` in `src/lib/calendar/buffer.ts`. A place with the buffer goes first; without one, the closest place that is free is taken, as before. "Right after reading" still means right after.
+- **Chat:** a small pill at the top says the day and time of the topmost message (`ChatWhen.tsx`). Over today's messages it goes 2 seconds after the scrolling. Where a note says the same, only the note shows.
+- **Weekly review:** loading and page share one frame (`review-frame.tsx`), so the heartbeat and its sentences go on instead of starting again. Parts fade into each other (`review-parts.tsx`). A late text from the AI does not push anything that is on the screen (`steady.tsx`); if it is longer than its place, there is a "Read on" button. That button is new.
+
+### Buffers, measured
+
+| Where | Checked | Too close although there was room |
+|---|---|---|
+| Moving a block, buffers 5, 10 and 15 | 1,500 random weeks, 3,699 changes with room | 0 |
+| "A bit later", "a bit earlier" | 600 weeks, 436 with room | 0 |
+| Days the AI wrote for "plan today" | 200 days | 0 |
+| Planning a week, balanced | 200 weeks in two variants, 8,385 goal blocks | 1,609 before, 0 now |
+| Planning a week, recovery | the same, 4,296 goal blocks | 1,648 before, 0 now |
+
+- 324 more changes had no place with room and got the closest free one. In the planned weeks that is 216 blocks (balanced) and 36 (recovery).
+- "Momentum" plans tightly on purpose and was left as it was.
+- In recovery weeks, blocks less than 45 minutes apart went from 472 to 503 pairs. That is the cost of keeping the buffer.
+
+### Expected times that changed in the tests
+
+All of these moved only because of the buffer.
+
+- Conversations: gym after lunch 14:15 to 14:30; the friend's visit, Reading and History 21:00 to 21:15; Gym with a taken time 18:00 to 18:15; an hour and a half 13:30 to 13:15; gym after reading 21:00 to 21:15; "Dinner's at 19:00" 20:00 to 20:15; "no, after dinner" 19:30 to 19:45; Friday's Dinner 17:30 to 17:15; Lunch 12:15 to 14:15; Dentist 08:15 to 08:00; Gym instead of Reading 20:00 to 20:15; Reading after Assignments 19:00 to 19:15; Gym beside a commitment 18:45 to 19:00; Guitar and Gym 19:00 to 19:15; planning around a moved block 14:00 to 13:45; the third offer for Saturday evening is on Sunday now. In the later-on test, Reading on Saturday starts at 16:10 instead of 16:00.
+- Writing a week: 10:30 to 10:45, 10:00 to 10:15, 17:00 to 17:15, and the 23rd from 07:30 to 12:15. In two tests the week itself was changed so that they still test the same thing.
+- Studying 12:00 to 11:45, Essay 14:00 to 14:15, Sketching and Chemistry 18:00 to 18:15. The saved example of a whole planned week was made again.
+- Saved answers: "put assignments after gym tomorrow" 16:00 to 16:15.
+
+### Tests
+
+- `npm test`: 2628 passed, 0 failed. `tsc --noEmit`: clean. Production build in a copy: ok.
+- Old exam on saved answers: 121 of 123 messages and 19 of 19 conversations, as before. "read-week" and "fix" were wrong before too; two conversations have no saved answer. Casual messages that need no AI: all right.
+- Weekly review in the browser, 1280 and 390, dark and light, slow, middling and quick, looked at in every frame: 132 checks ok. Never empty, one heartbeat, nothing jumps. Text arriving late at four places of the page: 57 ok. Line breaks at 1280, 390 and 320: 36 ok.
+- Chat with messages of five days: 18 ok. At 70 places the pill and a note were never both there, and never both missing. The chat is not drawn again while it scrolls.
+- The browser found three mistakes that are repaired: the heartbeat dropped while the numbers came in, on a phone the next part did not begin at its top, and "Read on" in the wins left the box around it cut off.
+
+### Known and left
+
+- "Semi-Automated" cannot be pressed any more when there is nothing to choose. Before, it led to an empty page.
+- When the AI's text is shorter than its place, a gap stays under it until the page is opened again. The other choice was that everything below jumps up.
+- Not changed, because nothing on the screen uses them: `GoalScheduler`, `lib/scheduling/week-service.ts`, `week-orchestrator` and `scheduler-service`. They do not know the buffer.
+- Also from before: the server ignores the choice "how to solve it" in the window about a conflict.
+- Not tested: a real iPhone.

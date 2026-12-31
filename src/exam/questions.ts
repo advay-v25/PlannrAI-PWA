@@ -62,7 +62,7 @@ const WHICH: Single[] = ([
     ['guitar-4', 'change my guitar session to tomorrow at 4', [from('Guitar', THU, '17:00', `${FRI} 16:00`)]],
     ['gym-friday', 'move the gym thing i have friday to sunday morning', [from('Gym', FRI, '15:00', SUN)]],
     ['reading-sat', 'reading on saturday should be at 9pm', [from('Reading', SAT, '20:00', `${SAT} 21:00`)]],
-    ['after-the-gym', 'put assignments after gym tomorrow', [from('Assignments', FRI, '09:00', `${FRI} 16:00`)]],
+    ['after-the-gym', 'put assignments after gym tomorrow', [from('Assignments', FRI, '09:00', `${FRI} 16:15`)]],
 ] as Array<[string, string, RegExp[]]>).map(([id, say, does]): Single => ({ id, kind: 'which', world: 'which', say, does,
     // "3 baje" can be taken for the third block. Then she asks, and that is fine
     ...(id === 'teen-baje' ? { orAsks: true } : {}),
