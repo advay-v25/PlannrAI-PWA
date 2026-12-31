@@ -1511,3 +1511,64 @@ All of these moved only because of the buffer.
 - Not changed, because nothing on the screen uses them: `GoalScheduler`, `lib/scheduling/week-service.ts`, `week-orchestrator` and `scheduler-service`. They do not know the buffer.
 - Also from before: the server ignores the choice "how to solve it" in the window about a conflict.
 - Not tested: a real iPhone.
+
+## 39. Donna finds the time herself
+
+Prompt 109, 31 December 2026, in the evening. After "missing sitesmith today" she asked when, twice. Now she moves it and says so in one sentence.
+
+### What changed
+
+- **The code decides whether there is anything to ask, not the AI** (`by-herself.ts`). When the AI asks back, or none answers, the code reads which block or goal it is and what should happen. A question about a day, a time or a length never reaches the chat (`asks-when.ts`).
+- **"Missing", "can't", "no time for", "aint happening", "aaj nahi hoga" with a day** mean: not on that day. One file knows these words (`not-then.ts`), and everything that reads a message uses it.
+- **A goal without a block** gets one, as long as the goal says per day: "SiteSmith wasn't on your calendar, so I put it in at 17:00 tomorrow."
+- **A taken time:** within an hour on the same day she takes the nearest free place and says why. Further away stays an offer.
+- **Moving one block that was named** needs no "Should I?" any more. "No" after a move looks for another time. "Yes" after a move gets "It's done already."
+- **"Another time" is under every place she found.** "Add a second one instead" used to push it out; now both are there.
+- **Every answer about one block or goal** sets what "it" means, also when no AI answered.
+- The AI's instructions say that the app finds the time. Four examples that taught a question teach talk now, and four new ones teach a move.
+- Sections 2, 3 and 4 are in one commit, because they change the same lines.
+
+### What she can still ask
+
+| When | What she says |
+|---|---|
+| Two or more blocks fit equally well | "Which Gym, the one at 15:00 today or 15:00 tomorrow?", "Do you mean Studying, 08:00 tomorrow?", "What should Gym trade places with?" |
+| Nothing is named and there is no topic | "Which block do you mean?", "Nothing's open right now. What should I change?" |
+| The name is no block, goal or task | "I can't find … What is it called?" |
+| Something comes off that they did not ask for | "Put Gym at 19:45 tomorrow instead of Reading?", a locked block, a block that is over, a whole goal |
+| Something the AI wants and they did not write | "I'd add Chemistry at 17:45 today. Should I?" |
+| The free place is more than an hour away, on another day, or shorter | "Reading's at 20:00. 21:15 is free, want that?", "Want 45 minutes of Gym …?" |
+| A weekly commitment without times | "From when to when is Choir, and on which days?" This is the only question about times |
+| Several blocks at once, or a habit | The plans with "Do it", "Want it in the evenings from now on?" |
+
+In plain talk the AI may still ask a friendly question ("what's making it rough?"), but never about a time.
+
+### Tested
+
+- `npm test`: 3758 passed, 0 failed. `tsc --noEmit`: clean. Production build in a copy: ok.
+- **His chat** in four set-ups with 13 kinds of AI answers, and about 75 other sentences.
+- **The rule over everything:** after every test, all answers of Donna are checked for a question about when (`never-asks-when.ts`). Also 400 random weeks, and 274 saved answers of real AIs, each on four messages: 0 such questions.
+- **Wrong blocks:** 0 in the random weeks and in the old exam. The old exam has 121 of 123 messages and 19 of 19 conversations right, as before; seven of its questions expect the new behaviour now.
+- **In the browser** at 1280 and 390, with an AI that always asks back: 36 checks ok.
+
+### Real AI: 40 of 40 calls, 10 of them to Google
+
+- 37 answers came. Nvidia did not answer three times, so its share went to Groq.
+- **The AI asked back 0 times.** What went wrong was how the code read its answers.
+- First try: 12 of 20 changes and 14 of 17 talk messages right. Three talk messages changed something ("my brother cant make it to guitar today", "gym tomorrow scares me", "the project with riya stresses me out"). After the repair all 37 are right, on the same saved answers. No new sentences were left to check that with, so expect some new wordings to go wrong still.
+- Three of the 20 talk messages were never sent to a real AI, because the calls had run out.
+- **With an AI that only asks back,** the code alone got 4 of 20 wordings right that it had not seen, and 7 of 20 after the repair. For the others it mostly says "I've left Gym as it is. Say "move Gym" and I'll find the time."
+
+### Expectations in the tests that changed on purpose
+
+- "… is free, want that?" within an hour is a change now: Gym 17:15, 17:45 and 13:15, Reading 08:00, History 18:15.
+- "… When should it be?" and "That has changed since then. When do you want it?" are gone.
+- "Do you want me to change something, or were you just telling me?" is "Noted. Your calendar stays as it is. If you want it moved, say so and I'll find the time."
+- "i cant do gym tomorrow because my cousin comes" and "reschedule gym on friday" are done without an AI.
+- After "put reading on Friday morning" there are two buttons.
+
+### Known and left
+
+- When a place on an offer was taken in the meantime, she still offers the next one ("… is at 17:00 now. 17:45 is free, want that?"). That is the safety check of the button, and I did not change it.
+- "Can't do gym today", with gym only on another day: she says where it is and that there is none today. She does not add one.
+- "My whole day got messed up can you fix it" can still get the AI's own question "What happened?". It was like that before.
