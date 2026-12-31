@@ -1352,3 +1352,39 @@ Repaired:
 
 - `npm test`: 2174 passed, with the random weeks. `tsc --noEmit`: clean. Production build: ok, in a copy and in the repo.
 - Twelve new messages in the exam (`--only=try`).
+
+## 36. "Another time" as a button, and "later on Saturday"
+
+Prompt 106, 31 December 2026, in the afternoon. No call to a real AI service.
+
+### 1. The button (`7a449f2`)
+
+- `.chat-button` in `globals.css`: the size, corners, line, edge and icon of the prompt, in `--chat-surface` and `--text-primary`. "Do it", or the time she offers, beside it has the same shape and keeps its colours.
+- "Do it" on its own, for several changes at once, is as it was: the prompt only named the one beside "Another time".
+- Contrast of the text and the line: at least 16.7 in all six looks that were measured. White on "Do it": 5.2, as before.
+- The line is 1.5 px on a sharp screen. On a screen with one pixel per point Chrome draws 1 px.
+
+### 2. Later, earlier, not Saturday (`50c8cca`)
+
+- `src/lib/coach/elsewhere.ts` reads these before the AI is asked, so it works the same with a right answer, a wrong one or none. "Later" counts from where the block is now, also after "Another time", after a time they gave themselves, and after a move by hand.
+- The day talked about stays: "no, after dinner" and "no, evening" are on Saturday.
+- A place where she put the block or offered to put it is not offered again in that conversation. A day they ruled out counts until they name it themselves.
+- Nothing later that day: "Nothing's free later on Saturday. Sunday at 15:15 is free, want that?" The block stays where it is until they say yes.
+- The place where it is already: "PlannrAI's already at 15:00 on Saturday. When should it be?"
+- With words the code does not know, the AI reads it, and `carry-out.ts` still keeps to later or earlier on that day.
+
+### 3. Old buttons (`513e044`)
+
+- `src/lib/coach/old-buttons.ts`. The button goes once a newer answer changed the same block, or the change was undone, on the screen and after a reload. A "Do it" beside it goes too, because it was about the same old place.
+- Tapped in another window that still shows it: "That has changed since then. When do you want it?" Nothing moves.
+
+### Tests
+
+- `npm test`: 2374 passed, 200 of them new, with 60 random weeks for "later", "earlier" and "not Saturday". `tsc --noEmit`: clean. Production build in a copy: ok.
+- One old test was changed: "no, plannrai at 5" with PlannrAI at 17:00 already now gets "already at 17:00" and a question, not the same answer again.
+- In the browser, at 1280 and 390, dark and light, without a background, with Ocean and with solid Copper: pictures `106-….png` in `prompt-queue/reference/check/`.
+
+### Known and left
+
+- After Undo, asking for the same day again gives another time than the one that was undone, because that one counts as turned down.
+- Without an AI, "a bit later" only works right after the move, not after another message in between.
