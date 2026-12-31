@@ -22,6 +22,8 @@ const IN_WORDS: Array<[RegExp, string | ((...m: string[]) => string)]> = [
     [/\b(?:nvm|nvmd|nm)\b/g, 'never mind'], [/\b(?:idk|dunno|idek)\b/g, "i don't know"], [/\bidc\b/g, "i don't care"],
     [/\bmon\b/g, 'monday'], [/\btues?\b/g, 'tuesday'], [/\bweds?\b/g, 'wednesday'], [/\bthurs?\b/g, 'thursday'], [/\bfri\b/g, 'friday'], [/\bsat\b/g, 'saturday'], [/\bsun\b/g, 'sunday'],
     [/\blil\b/g, 'little'], [/\bpost (?=breakfast|lunch|dinner|school|college|class|work|gym)/g, 'after '], [/\bpre (?=breakfast|lunch|dinner|school|college|class|work|gym)/g, 'before '],
+    // "Good night" is said before this
+    [/\bnight\b/g, 'evening'],
     // Hinglish
     [/\baaj\b/g, 'today'], [/\bkal\b/g, 'tomorrow'], [/\bsubah\b/g, 'morning'], [/\bdop[ae]har\b/g, 'afternoon'], [/\b(?:shaa?m|raat)\b/g, 'evening'],
     [/\b(\p{L}+|\d{1,2}(?::\d\d)?) ke baad\b/gu, 'after $1'], [/\b(\p{L}+|\d{1,2}(?::\d\d)?) (?:se|ke) (?:pehle|pahle)\b/gu, 'before $1'],

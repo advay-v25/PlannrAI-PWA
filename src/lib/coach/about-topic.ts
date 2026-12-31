@@ -79,6 +79,13 @@ async function answer(env: CoachEnv, short: Short, typed: string): Promise<Outco
 
 interface Offered { pending: Pending | null; open?: LastReply; offer: any; choose: () => Promise<Outcome> }
 
+/** The block that would come off for the one she offered to put there. */
+export async function givesWay(env: CoachEnv): Promise<string | null> {
+    const topic = topicOf(env.conversation), reply = topic?.message_id ? await replyById(env, topic.message_id) : undefined;
+    const ops: any[] = reply?.options?.find(o => o.ledger?.ops?.length)?.ledger.ops ?? [];
+    return ops.find(op => /^delete_/.test(op.type || op.op))?.block_id ?? null;
+}
+
 /** "Which one, Maths at 10:00 or Maths homework at 17:00?" "Dusra wala", "both" */
 export async function answerWhich(env: CoachEnv, which: number | 'both'): Promise<Outcome | null> {
     const request = pendingOf(env.conversation)?.request, all = request?.candidates;

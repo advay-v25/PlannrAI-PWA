@@ -18,6 +18,7 @@ const SHORT: Array<[RegExp, string | ((...m: string[]) => string)]> = [
     [/\b(?:tmr+w?|tmw|2mr+w?|tom+or+ow|tommorr?ow|tomm?orow)\b/gi, 'tomorrow'], [/\b(?:tdy|2day)\b/gi, 'today'], [/\b(?:tonite|2nite|2night)\b/gi, 'tonight'],
     [/\bmon\b/gi, 'monday'], [/\btues?\b/gi, 'tuesday'], [/\bweds?\b/gi, 'wednesday'], [/\bthu(?:rs?)?\b/gi, 'thursday'],
     [/\bfri\b/gi, 'friday'], [/\bsat\b(?!\s+(?:down|next|on|in|with|at the))/gi, 'saturday'], [/\bsun\b(?<!\bthe sun)/gi, 'sunday'],
+    [/\b(?:padh?ai|padhna|padhne)\b/gi, 'studying'],
     [/\bsom(?:a|)?[vw]aa?r\b/gi, 'monday'], [/\bmangal[vw]aa?r\b/gi, 'tuesday'], [/\bbudh[vw]aa?r\b/gi, 'wednesday'], [/\b(?:guru|veer|bruhaspati)[vw]aa?r\b/gi, 'thursday'],
     [/\bshukra?[vw]aa?r\b/gi, 'friday'], [/\bshani[vw]aa?r\b/gi, 'saturday'], [/\b(?:ravi|it)[vw]aa?r\b/gi, 'sunday'],
     [new RegExp(`\\bhalf past ${NUMBER}\\b`, 'gi'), (_, h) => `${digits(h)}:30`],
@@ -137,6 +138,7 @@ const PLAIN = new Set(`a about actually after again all also am an and another a
     swap switch take thanks that that's the them then there these they thing things think this those time times to today tomorrow tonight too until till up us use wait want wanna was we well what whatever when where which will with won't wont work would yes yeah yesterday you your
     block blocks calendar drop earlier everything first free half nice nicer play plan postponed replace rest second start than
     morning afternoon evening night monday tuesday wednesday thursday friday saturday sunday am pm noon o'clock bit
+    lol lmao haha sry srry ngl tbh rn ig idk imo btw bro bruh dude man yo hmm uh um ugh pls plz kinda sorta gonna gotta wanna
     mera meri mere apna apni baje kal aaj parso ka ki ke ko kar karo kardo do de dena dedo hai hain ho mein me se par pe usko use isko ise ye yeh wo woh uska iska hata hatao hatado baad pehle subah shaam raat dopahar nahi mat bhi wala wali aur bhai yaar`.split(/\s+/));
 
 /** Anything in the text that could be a name, and that no block has. */

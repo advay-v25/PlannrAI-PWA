@@ -239,6 +239,11 @@ async function reply(context: SecureApiContext, body: any): Promise<NextResponse
             const plain = await handleWithoutAI(env, message, conversationHistory);
             if (plain) return respond(plain, 'request');
         }
+        // "Sry missed studying": it asks when, and the code knows what to do with that
+        if (reading.kind === 'unclear' && !reading.wants.length && !reading.ops.length && !pendingOf(conversation)) {
+            const plain = await handleWithoutAI(env, message, conversationHistory);
+            if (plain) return respond(plain, 'request');
+        }
 
         // A question asked earlier counts, unless this is about something else
         const asksBack = conversationHistory.at(-1)?.role === 'assistant' && conversationHistory.at(-1)!.content.trim().endsWith('?');

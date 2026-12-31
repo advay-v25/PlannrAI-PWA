@@ -281,3 +281,27 @@ it('the day and the time are always in it', async () => {
         expect(answer).toMatch(/\d\d:\d\d (?:today|tomorrow|on \w+day)/);
     }
 });
+
+describe('"instead of Gym?": what is said about Gym is an answer', () => {
+    const full = () => [
+        block(MISSED, 'Studying', WED, '16:00-17:00', { status: 'missed' }),
+        ...[THU, FRI, SAT, SUN].flatMap(d => [block(`c${d}`, 'College', d, '07:00-18:00', { block_type: 'anchor', goal_id: null }), block(`n${d}`, 'Family', d, '19:00-23:00', { block_type: 'anchor', goal_id: null })]),
+        block(GYM, 'Gym', THU, '18:00-19:00'), ...[FRI, SAT, SUN].map(d => block(`g${d}`, 'Gym', d, '18:00-19:00')),
+    ];
+    const start = async () => {
+        const db = setup(full());
+        db.tables.goals.find((g: any) => g.id === 'studying').importance = 'high';
+        db.tables.goals.find((g: any) => g.id === 'gym').importance = 'low';
+        const res = await say(db, 'i missed studying yesterday, reschedule it');
+        expect(res.text).toMatch(/instead of Gym\?/);
+        return db;
+    };
+    it.each([["but i really want to go to gym", false], ["i dont wanna lose gym", false], ['i can live without gym for once', true]] as Array<[string, boolean]>)('%s', async (text, yes) => {
+        const db = await start();
+        use(r => ({ kind: 'change', wants: [{ do: yes ? 'remove' : 'move', id: short(r, 'Gym', THU), to: null }], say: '' }));
+        const res = await say(db, text);
+        if (yes) expect(res.text).toMatch(/^Moved Studying to 18:00 today, and Gym is off/);
+        expect(at(db, GYM)).toBe(yes ? undefined : `${THU} 18:00`);
+        expect(at(db, MISSED)).toBe(yes ? `${THU} 18:00` : `${WED} 16:00`);
+    });
+});

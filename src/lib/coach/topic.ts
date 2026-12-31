@@ -104,7 +104,12 @@ export const ruledOut = (conversation: DayConversation, id: string): Range[] =>
  */
 export function topicNamed(before: Topic | null, message: string, reply: string, blocks: any[], clock: Clock): Topic | null {
     const text = inFull(message), movable = blocks.filter(b => !isImmutableTarget(b));
-    const asked = namedIn(text, movable), told = asked.length > 0 ? [] : namedIn(reply, movable);
+    // "What do I have after gym?" is about what comes after it, and Gym only says where to look
+    const beside = [...text.matchAll(/\b(?:after|before|between)\s+(?:my\s+|the\s+)?([^,.!?]+)/gi)].map(m => m[1]).join(', ');
+    const markers = beside ? namedIn(beside, movable) : [];
+    const isMarker = (b: any) => markers.some(m => sameTitle(m, b));
+    const asked = namedIn(text, movable).filter(b => !isMarker(b)), told = asked.length > 0 ? [] : namedIn(reply, movable).filter(b => !isMarker(b));
+    if (markers.length > 0 && asked.length === 0 && !(told.length > 0 && told.every(b => sameTitle(b, told[0])))) return null;
     const named = asked.length > 0 ? asked : told;
     if (named.length === 0 || (asked.length === 0 && !named.every(b => sameTitle(b, named[0])))) return before;
     if (before?.blocks.some(id => named.some(b => b.id === id))) return before;

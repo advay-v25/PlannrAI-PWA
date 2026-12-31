@@ -8,7 +8,7 @@ import { blocksIn } from './facts';
 import { decideNextStep, type Question } from './next-step';
 import type { CoachRequest } from './pending';
 import { handleAnswers, kindOf, lastReply, putBackWrongOne } from './requests';
-import { answerTopic, answerWhich, moveTopic } from './about-topic';
+import { answerTopic, answerWhich, givesWay, moveTopic } from './about-topic';
 import { daysRefused, readShort, shortFor, withoutRefusals } from './casual';
 import { topicOf } from './topic';
 import { asksAdvice, lengthSaid, readRequest } from './understand';
@@ -277,7 +277,7 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
     // "Another day", "you pick": the AI says which of the few answers it is, and the code does the rest
     const which = reading.reply ? ['first', 'second', 'both'].indexOf(reading.reply) : -1;
     // "The class one": a word that neither of them has is a guess of the AI, and then the first one is likelier
-    const guessed = which >= 0 && which < 2 && unknownWords(message, blocks).length > 0 && namedIn(message, blocks).length === 0;
+    const guessed = which >= 0 && which < 2 && isGuess(message, blocks);
     const chosen = which >= 0 ? await answerWhich(env, which === 2 ? 'both' : guessed ? 0 : which) : null;
     if (chosen) return chosen;
     const short = topic && reading.reply && !reading.wants.length && !reading.ops.length && !leavesFor(reading.reply, message, blocks) ? shortFor(reading.reply) : null;
@@ -290,6 +290,21 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
     const to = onTopic && (kind === 'unclear' || reading.wants.length === 0) && reading.ops.length === 0 && !message.includes('?') && !asksAdvice(message) && !MAYBE.test(message) ? placeSaid(message, env) : null;
     if (to) return await moveTopic(env, message, to, undefined) ?? talkBack(env, reading, asked);
     if (kind === 'unclear' || (onTopic && reading.wants.length + reading.ops.length + reading.dropped === 0)) return talkBack(env, reading, asked, onTopic && !message.includes('?') && !asksAdvice(message) ? message : undefined);
+
+    // "Put Studying there instead of Reading?" "Reading can wait", "not instead of reading": an answer, and no order about Reading
+    const gives = topic?.state === 'asked yes or no' && topic.kind === 'move' ? await givesWay(env) : null;
+    const [sole] = reading.wants;
+    if (gives && reading.wants.length === 1 && !reading.ops.length && sole.block?.id === gives && !/\b(?:move|put|shift|push|re-?schedule|swap)\b/i.test(message)) {
+        const refuses = /\b(?:no|nah|nope|not|don['’]?t|keep|need|want|important|nahi|mat)\b/i.test(message);
+        const answer = refuses ? (/\b(?:instead|something else|other)\b/i.test(message) ? shortFor('another time') : shortFor('no')) : sole.do === 'remove' ? shortFor('yes') : shortFor('no');
+        const outcome = await answerTopic(env, answer!, message);
+        if (outcome) return outcome;
+    }
+    // "The class one": a word that neither of the two has. What the AI makes of it is a guess, and then the first one is likelier
+    if (topic?.state === 'asked which one' && isGuess(message, blocks) && reading.wants.length === 1 && !reading.ops.length && topic.candidates?.includes(sole.block?.id)) {
+        const outcome = await answerWhich(env, 0);
+        if (outcome) return outcome;
+    }
 
     // Without a name it is about what they were talking about, whichever block the AI took
     const [first] = reading.wants;
@@ -427,7 +442,7 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
             continue;
         }
         // "My friend comes around 8" asks for nothing
-        if (want.do !== 'swap' && want.do !== 'replace' && namedIn(own, [block]).length === 0 && !(want.do === 'done' ? /\b(?:done|did|finish\w*|complete\w*|tick\w*|mark\w*|ho gaya|kar liya|already|\w+ied)\b/i : ASKS[want.do]).test(own)) {
+        if (want.do !== 'swap' && want.do !== 'replace' && namedIn(own, [block]).length === 0 && !(want.do === 'done' ? /\b(?:done|did|finish\w*|complete\w*|tick\w*|mark\w*|ho gay[ai]|kar li(?:ya)?|khatam|already|\w+ied)\b/i : ASKS[want.do]).test(own)) {
             notes.push('Do you want me to change something, or were you just telling me?');
             continue;
         }
@@ -505,6 +520,7 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
     return notes.length > 0 ? { ...outcome, content: `${outcome.content} ${[...new Set(notes)].join(' ')}` } : outcome;
 }
 
+const isGuess = (message: string, blocks: any[]) => unknownWords(message, blocks).length > 0 && namedIn(message, blocks).length === 0;
 /** "I might skip it", "today was so long": nothing is asked there */
 const MAYBE = /\b(?:might|maybe|not sure|idk if|don['’]?t know if|was|were)\b/i;
 /** "And tomorrow too" */
@@ -513,7 +529,12 @@ const MORE = /\b(?:and|too|also|as well|again|both|plus|twice|more|bhi)\b/i;
 function placeSaid(message: string, env: CoachEnv): Destination | null {
     const { days, other } = daysRefused(message);
     const refuses = days.length > 0 || other;
-    return parseDestination(refuses ? withoutRefusals(message) : message, env, true) ?? (refuses ? {} : null);
+    const text = refuses ? withoutRefusals(message) : message;
+    const read = parseDestination(text, env, true);
+    if (read) return read;
+    // "At night pls"
+    const [part] = partsSaid(text), date = daysSaid(text, env).flatMap(d => d.dates.find(x => x >= env.today) ?? [])[0];
+    return part || date ? { ...(part ? { part } : {}), ...(date ? { date: date === env.today ? env.calendarDate : date } : {}) } : refuses ? {} : null;
 }
 /** "Yes" and "no" need no name. With another block in the message the others are not about the topic. */
 const leavesFor = (reply: string, message: string, blocks: any[]) => (reply === 'yes'
