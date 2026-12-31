@@ -1613,3 +1613,38 @@ One of the 30 calls got no answer from Google (503). The sentences of the last t
 - "Take guitar off today, next one can be longer" takes it off. I read that as wanted.
 - "Could I cancel gym today and do it tomorrow instead" moves it without an AI now. A test expected no change there.
 - While I worked, a new test file of mine overwrote the older `coach-second-look.test.ts`. I noticed it from the number of tests and restored it from git before the first commit.
+
+## 41. The new logo, everywhere
+
+Prompt 111, 1 January 2027, 02:40 to 03:05.
+
+### What changed
+
+- **The logo stands on the page**, without a ball, tile or square: loading, sign-in, error pages, the menu open and closed (28 px), the bar on a phone (22 px), the offline page, the page when the styles did not load, and the footer of the front page. Its colours are in one place in `globals.css` and change at once with the mode. The two pages that work without that file have their own copy, and a test compares them with the kit.
+- **The page when the styles did not load** follows the mode now. It was always dark.
+- **On the front page** it is in the dark ball, in every mode. On the way into the app the ball fades and the mark grows to its own size.
+- **The browser tab** and the picture for the iPhone's home screen follow the mode, also "System". New pictures for Android, notifications and shared links.
+
+### What the icon on the home screen can do
+
+| Where | What happens |
+|---|---|
+| Browser tab | changes at once with the mode |
+| iPhone | takes the picture of the mode that is on when the app is added, and keeps it |
+| Android | always the light tile. With "themed icons" on, the phone colours it for light and dark itself |
+
+An iPhone that has the app already shows the old icon until the app is removed from the home screen and added again, after this is published.
+
+### Decided on the way
+
+- In light mode the mark keeps its light colours until the dark front page is gone, and then turns to the darker ones within a quarter of a second. On the dark sky the dark blue would hardly be seen.
+- `favicon.ico` moved from `src/app` to `public`, same address. Next.js would otherwise put it in every page beside the icons that follow the mode.
+- `icon-192.png` and `icon-512.png` with the old logo are still in `public/icons`. Nothing in the app uses them, but a phone with the old version may ask for them. They can go some weeks after publishing.
+
+### Tested
+
+- `npm test`: 4684 passed, 0 failed. `tsc --noEmit`: clean. Production build in a copy: ok, and no old star or `/logo.png` in it.
+- In the browser at 1280 and 390, light, dark and "System": 42 checks ok. All icon addresses answer without being signed in, with the right size and type.
+- The way in, picture by picture: to the sign-in, to Home, opening the app, from the end of the front page, and with reduced motion. One logo at a time, right colours from the first picture. The ball of the front page and the one that takes over are in the same place to a tenth of a pixel; drawn on a phone the mark differs by half a pixel.
+- Found on the way: with reduced motion the ball was there twice for a few pictures, and a first version of mine broke the page for missing styles. Both fixed.
+- Not tested: a real iPhone or Android phone, Safari and Firefox.
