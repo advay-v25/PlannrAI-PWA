@@ -111,7 +111,7 @@ describe('1. "No, studying at 8", with Studying at 8 on Friday as well', () => {
         const db = setup();
         await say(db, 'I missed plannrai earlier today, reschedule it');
         // It is at 17:00 tomorrow already, and going there again would be no answer
-        expect((await say(db, 'no, plannrai at 5')).text).toBe("PlannrAI's already at 17:00 tomorrow. When should it be?");
+        expect((await say(db, 'no, plannrai at 5')).text).toBe("PlannrAI's already at 17:00 tomorrow.");
         expect(at(db, 'plan')).toBe(`${THU} 17:00-18:00`);
     });
     it('"after 5" is not "at 5", and the length they gave stays', async () => {
@@ -323,7 +323,8 @@ describe('5. the reserve understands a little more', () => {
     beforeEach(noon);
     const did = async (text: string, blocks = DAY) => { const db = setup(blocks); const res = await say(db, text); return { db, res }; };
 
-    it.each([['reschedule studing tmrw', 'study', 'Studying'], ['i cant do gym tomorrow', 'gym', 'Gym'], ['kal ka gym shift kar do', 'gym', 'Gym']])('%s', async (text, id, title) => {
+    it.each([['reschedule studing tmrw', 'study', 'Studying'], ['i cant do gym tomorrow', 'gym', 'Gym'], ['kal ka gym shift kar do', 'gym', 'Gym'],
+        ['i cant do gym tomorrow because my cousin comes', 'gym', 'Gym'], ['reschedule gym on friday', 'gym', 'Gym']])('%s', async (text, id, title) => {
         const { db, res } = await did(text);
         expect(res.text).toMatch(new RegExp(`^Moved ${title} to `));
         expect(res.undo).toBeTruthy();
@@ -341,7 +342,7 @@ describe('5. the reserve understands a little more', () => {
             if (blocks.length > 3) expect(at(db, 'gym0')).toBe(`${WED} 18:00-19:00`);
         }
     });
-    it.each(['i cant do gym and studying tomorrow', "don't reschedule gym", 'should i make gym 90 min', 'reschedule pottery', 'gym was tough today', 'maybe shift gym', 'cancel gym or studying', 'i cant do gym tomorrow because my cousin comes', 'make gym nicer', 'reschedule gym on friday'])('leaves "%s" alone', async text => {
+    it.each(["don't reschedule gym", 'should i make gym 90 min', 'reschedule pottery', 'gym was tough today', 'maybe shift gym', 'cancel gym or studying', 'make gym nicer'])('leaves "%s" alone', async text => {
         const { db, res } = await did(text);
         expect(db.tables.schedule_blocks).toEqual(DAY);
         expect(res.text).not.toMatch(/^(?:Moved|Done)/);
@@ -393,7 +394,7 @@ describe('Prompt 105', () => {
             const db = setup([block('gym', 'Gym', WED, '15:00-16:00'), block('guitar', 'Guitar', WED, '16:45-17:30', { is_locked: true }), ...READING]);
             await say(db, 'move reading to 9pm');
             expect(at(db, 'read')).toBe(`${WED} 21:00-22:00`);
-            expect((await say(db, 'move gym to 4:45')).text).toMatch(/^Guitar's at 16:45\. .* want that\?$/);
+            expect((await say(db, 'move gym to 4:45')).text).toMatch(/^Guitar's at 16:45, so I put Gym at 17:45\.$/);
             if (ai) answers(db, [{ do: 'move', id: 'guitar', to: null }]);
             const before = all(db);
             await say(db, text);

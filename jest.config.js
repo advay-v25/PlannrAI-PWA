@@ -10,6 +10,7 @@ module.exports = {
   transform: {
     ...tsJestTransformCfg,
   },
+  setupFilesAfterEnv: ["<rootDir>/src/test-utils/never-asks-when.ts"],
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
   },

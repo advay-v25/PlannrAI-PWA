@@ -61,7 +61,6 @@ export function asAnswer({ means, state }: Example, it: string, today: string): 
     if (/^not \w+$/.test(means)) return { kind: 'change', reply: means };
     if (means === 'chat' || means === 'question') return { kind: means, say: SAID };
     if (means === 'thanks') return { kind: 'chat', say: SAID };
-    if (means === 'ask, change nothing') return { kind: 'unclear', say: '<a short question>' };
     if (means === 'cancel that') return change({ do: 'remove', id: it });
     if (means === 'make that shorter') return change({ do: 'move', id: it, to: { length: 30 } });
     const that = means.match(/^move that to (.+)$/);

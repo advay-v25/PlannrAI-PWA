@@ -176,7 +176,7 @@ describe('where it is already', () => {
     it.each(['no, at 15:00', 'saturday', 'saturday afternoon', 'not sunday', '3pm'])('"%s": she says so and asks one thing', async text => {
         const { db } = await start(null);
         const res = await say(db, text);
-        expect(res.text).toBe("PlannrAI's already at 15:00 on Saturday. When should it be?");
+        expect(res.text).toBe("PlannrAI's already at 15:00 on Saturday.");
         expect(plan(db)).toBe(`${SAT} 15:00-16:00`);
         await say(db, '6pm');
         expect(plan(db)).toBe(`${SAT} 18:00-19:00`);
@@ -184,7 +184,7 @@ describe('where it is already', () => {
     it('a request of its own for the same time', async () => {
         const { db } = await start(null);
         const res = await say(db, 'move plannrai to 3pm');
-        expect(res.text).toBe("PlannrAI's already at 15:00 on Saturday. When should it be?");
+        expect(res.text).toBe("PlannrAI's already at 15:00 on Saturday.");
     });
 });
 
@@ -277,7 +277,7 @@ describe('the button under older answers', () => {
             expect(await withButton(db)).toEqual([res.text]);
         }
         const stale = await tap(db, first, 'Another time');
-        expect(stale.text).toBe('That has changed since then. When do you want it?');
+        expect(stale.text).toMatch(/^Moved PlannrAI to \d\d:\d\d on \w+\.$/);
         const last = await say(db, 'no, saturday');
         expect(await withButton(db)).toEqual([last.text]);
         await back(db, last.undo);

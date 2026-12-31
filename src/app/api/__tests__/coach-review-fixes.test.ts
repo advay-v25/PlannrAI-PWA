@@ -125,10 +125,10 @@ describe('2: cancelling never reaches into the past', () => {
 describe('3: naming something is not asking for it', () => {
     it.each<[string, any, string]>([
         ['gym was tough today', { type: 'delete_block', block_id: 'Gym' }, "I'd take Gym off your calendar. Should I?"],
-        ['gym was tough today', { type: 'move_block', block_id: 'Gym', new_date: TODAY, new_start: '17:00', new_end: '18:00' }, "I'd move Gym to 15:00 today. Should I?"],
+        ['gym was tough today', { type: 'move_block', block_id: 'Gym', new_date: TODAY, new_start: '17:00', new_end: '18:00' }, "Noted. Your calendar stays as it is. If you want it moved, say so and I'll find the time."],
         ['cancel reading', { type: 'delete_goal', goal_id: 'reading' }, "I'd delete your Reading goal. Should I?"],
         ['what a week', { type: 'update_settings', data: { wake_time: '05:00' } }, "I'd change your settings. Should I?"],
-        ['I am done for now', { type: 'update_block', block_id: 'Gym', changes: { status: 'done' } }, 'Which one do you mean?'],
+        ['I am done for now', { type: 'update_block', block_id: 'Gym', changes: { status: 'done' } }, 'Which block do you mean?'],
     ])('"%s"', async (line, op, said) => {
         const db = setup([block('Gym', '14:00', '15:00')]);
         const before = structuredClone(db.tables.schedule_blocks);
@@ -263,7 +263,7 @@ describe('14: making something longer', () => {
     it('pushes nothing: says what is there, and where it would fit', async () => {
         const db = setup([block('Gym', '14:00', '15:00'), block('Reading', '15:00', '16:00')]);
         model(db, does({ type: 'update_block', block_id: 'Gym', changes: { end_time: '15:30' } }));
-        expect(text(await talk(db, 'make gym 90 minutes'))).toBe("Reading's at 15:00. An hour and a half fits at 13:15 today, want that?");
+        expect(text(await talk(db, 'make gym 90 minutes'))).toBe("Reading's at 15:00, so I put Gym at 13:15.");
         expect(at(db, 'Reading')).toBe(`${TODAY} 15:00-16:00`);
     });
 });

@@ -133,13 +133,13 @@ describe('8b: what they say right after it', () => {
         expect(pending(db)).toBeNull();
     });
 
-    it('"no" after a move asks what then, and both answers work', async () => {
+    it('"no" after a move is for another place, and "put it back" goes back', async () => {
         const db = setup();
-        expect(text(await talk(db, 'move gym', 'no'))).toBe('Another time, or should I put it back?');
+        await talk(db, 'move gym');
         expect(where(db, 'Gym')).toBe(`${TODAY} 15:00`);
-        await talk(db, 'another time');
+        expect(text(await talk(db, 'no'))).toBe('Moved Gym to 13:00.');
         expect(where(db, 'Gym')).toBe(`${TODAY} 13:00`);
-        await talk(db, 'no', 'put it back');
+        await talk(db, 'put it back');
         expect(where(db, 'Gym')).toBe(`${TODAY} 14:00`);
     });
 
@@ -231,7 +231,7 @@ describe('the model is held to the same rules', () => {
         const db = setup();
         model(db, does({ type: 'delete_block', block_id: 'Reading' }));
         const res = await talk(db, 'I need some room for a friend');
-        expect(text(res)).toBe('Do you want me to change something, or were you just telling me?');
+        expect(text(res)).toBe("Noted. Your calendar stays as it is. If you want it moved, say so and I'll find the time.");
         expect(where(db, 'Reading')).toBeTruthy();
     });
 

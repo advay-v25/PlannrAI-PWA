@@ -9,19 +9,20 @@ import {
     afterOps, brokenRule, daysFor, findInstead, findOpen, findPlace, loadWeek, untilSunday, type Asked, type Range, type Search, type Spot, type Week,
     minutesIn,
 } from './core-rules';
-import { DAY_PARTS, type Destination } from './destination';
+import { DAY_PARTS, partOf, type Destination } from './destination';
 import { EARLIER, LATER, turnedDown, type Elsewhere } from './elsewhere';
 import { roomyFirst, whatIsAt, type Room } from './free-time';
 import { importanceLabel, importanceOf } from '@/lib/goals/importance';
 import { decideNextStep, type Question } from './next-step';
 import { proposeOtherwise } from './no-place';
+import { notThen } from './not-then';
 import type { CoachRequest } from './pending';
 import { describeImmutableBlock, describeWhichBlock } from './response-generator';
 import { mayMeanNew, names, secondOne } from './second-one';
 import { suggestImprovement } from './suggestions';
 import { undoCoachChange } from './undo';
 import { asksForLater } from './understand';
-import { capital, dayName, hhmm, howLong, lengthOf, minutesOf, nameIs, timeAndDay, whenLabel } from './wording';
+import { capital, dayName, describeApplied, hhmm, howLong, lengthOf, minutesOf, nameIs, timeAndDay, whenLabel } from './wording';
 import { daysSaid, partsSaid } from './which';
 
 /**
@@ -30,9 +31,19 @@ import { daysSaid, partsSaid } from './which';
  */
 
 type Step =
-    | { kind: 'do'; ops: any[]; asked: Asked; block?: any; /** The words could also mean a new one */ orNew?: boolean; another?: Another }
+    | {
+        kind: 'do'; ops: any[]; asked: Asked; block?: any; /** The words could also mean a new one */ orNew?: boolean; another?: Another;
+        /** Said instead of "Moved Gym to 18:45.": "Dinner's at 18:00, so I put Gym at 18:45." */
+        words?: string;
+        /** Only the reason, for when several things are done at once */
+        why?: string;
+        /** A new block at a place she found: "Another time" goes on from there */
+        found?: Spot;
+    }
     | { kind: 'ask'; content: string; question: Question; options?: any[]; request: CoachRequest | null }
-    | { kind: 'say'; content: string };
+    | { kind: 'say'; content: string }
+    /** Nothing to do: it is there already. "Another time" is under it. */
+    | { kind: 'there'; content: string; block: any; another: Another };
 
 /** What "Another time" needs to go on where it was. Kept with its button. */
 export interface Another {
@@ -47,6 +58,8 @@ export interface Another {
 }
 
 const LOOK_AHEAD = 14;
+/** A place this close to the time they asked for is taken at once. Further away it is offered. */
+const CLOSE_BY = 60;
 const nameOf = (b: any): string => (b?.title || b?.context || 'that').trim();
 const at = (date: string, start: number, minutes: number) => ({ new_date: date, new_start: toHHMM(start), new_end: toHHMM(Math.min(start + minutes, 1439)) });
 const moveOp = (block: any, date: string, start: number, minutes: number) => ({ type: 'move_block', block_id: block.id, title: nameOf(block), ...at(date, start, minutes) });
@@ -109,7 +122,7 @@ export async function carryOut(env: CoachEnv, wanted: CoachRequest[], asked: Que
     const told = requests.filter(r => r.block_id && (r.kind === 'cancel' || (r.kind === 'move' && r.destination?.times))).map(r => r.block_id!);
     let tried = await inTurn(env, week, requests, blocks, asked, told);
     if (tried.left.length > 0) tried = await inTurn(env, week, requests, blocks, asked, []);
-    const { may, left } = tried;
+    const { may, left, whys } = tried;
     const ops = [...tried.ops, ...more];
     const open = left.find((s): s is Extract<Step, { kind: 'ask' }> => s.kind === 'ask');
     const rest = left.map(s => s.content).join(' ');
@@ -118,7 +131,9 @@ export async function carryOut(env: CoachEnv, wanted: CoachRequest[], asked: Que
     }
     if (check) return first(`${left.length ? `${rest} ` : ''}${check(ops)}`, ops, may);
     const outcome = await act(env, ops, { asked: may });
-    if (outcome.mode !== 'executed' || left.length === 0) return outcome;
+    if (outcome.mode !== 'executed') return outcome;
+    if (whys.length > 0) outcome.content = `${outcome.content} ${whys.join(' ')}`;
+    if (left.length === 0) return outcome;
     return {
         ...outcome, content: `${outcome.content} ${rest}`, options: open?.options ?? null,
         pending: open ? { request: open.request, asked: [...asked, open.question] } : null,
@@ -128,7 +143,7 @@ export async function carryOut(env: CoachEnv, wanted: CoachRequest[], asked: Que
 async function inTurn(env: CoachEnv, week: Week, requests: CoachRequest[], blocks: any[], asked: Question[], lifted: string[]) {
     let rows = week.calendar.blocks;
     const waiting = new Set(lifted);
-    const ops: any[] = [], left: Array<Exclude<Step, { kind: 'do' }>> = [];
+    const ops: any[] = [], left: Array<Exclude<Step, { kind: 'do' }>> = [], whys: string[] = [];
     const may: Required<Pick<Asked, 'blocks' | 'dates'>> & Asked = { blocks: [], dates: [] };
     for (const request of requests) {
         const now: Week = { ...week, calendar: { ...week.calendar, blocks: rows.filter(b => b.id === request.block_id || !waiting.has(b.id)) } };
@@ -136,13 +151,14 @@ async function inTurn(env: CoachEnv, week: Week, requests: CoachRequest[], block
         if (request.block_id) waiting.delete(request.block_id);
         if (step.kind !== 'do') { left.push(step); continue; }
         ops.push(...step.ops);
+        if (step.why) whys.push(step.why);
         rows = afterOps(rows, normalizePatchForService({ operations: step.ops }).ops);
         may.blocks.push(...(step.asked.blocks || []));
         may.dates.push(...(step.asked.dates || []));
         may.time ||= step.asked.time;
         may.length ||= step.asked.length;
     }
-    return { ops, may, left };
+    return { ops, may, left, whys };
 }
 
 async function finish(env: CoachEnv, step: Step, asked: Question[], quiet = false): Promise<Outcome> {
@@ -150,8 +166,16 @@ async function finish(env: CoachEnv, step: Step, asked: Question[], quiet = fals
     if (step.kind === 'ask') {
         return { content: step.content, options: step.options, mode: step.options?.length ? 'propose' : 'ask', pending: { request: step.request, asked: [...asked, step.question] } };
     }
+    if (step.kind === 'there') return { ...say(step.content), options: [anotherButton(step.another)] };
     const outcome = await act(env, step.ops, { asked: step.asked });
-    if (outcome.mode !== 'executed' || !step.block) return outcome;
+    if (outcome.mode !== 'executed') return outcome;
+    if (step.words) outcome.content = outcome.content.replace(describeApplied(outcome.applied!.changes, env.today), step.words);
+    const made = step.found && outcome.applied!.changes.find(c => c.kind === 'added')?.block_id;
+    if (made) {
+        const { date, start } = step.found!;
+        return { ...outcome, options: [anotherButton({ request: { kind: 'move', text: '', block_id: made, may_mean_new: false }, not: [rangeOfSpot(step.found!)], spot: { date, start } })] };
+    }
+    if (!step.block) return outcome;
     const options = (step.orNew ? secondOne(step.block, outcome.applied!.changes) : null) ?? (step.another ? [anotherButton(step.another)] : null);
     const suggestion = quiet ? null : await suggestImprovement(env, step.block, outcome.applied!.changes);
     return {
@@ -249,14 +273,14 @@ async function aimOf(env: CoachEnv, week: Week, wanted: Destination, minutes: nu
     return { exact: false, date, from: 0, until: 1440, around: block ? minutesOf(block.start_time) : Math.max(600, past(env, date)) };
 }
 
-/** What they cannot do: "I'll miss studying tomorrow morning" keeps the morning free of it, "can't today" the day. */
+/** What they cannot do: "I'll miss studying tomorrow morning" keeps the morning free of it, "missing it today" the day. */
 function offLimits(text: string, block: any, env: CoachEnv): Range[] {
-    return splitClauses(text).flatMap(({ text: part }) => {
-        const cannot = /\b(?:can['’]?t|cannot|won['’]?t|not|no time|busy|unable)\b/i.test(part);
-        if (!cannot && !/\bmiss\b/i.test(part)) return [];
-        const [of] = partsSaid(part);
-        if (of) return [{ date: block.date, start: DAY_PARTS[of][0], end: DAY_PARTS[of][1] }];
-        return cannot && daysSaid(part, env).some(d => d.dates.includes(block.date)) ? [{ date: block.date, start: 0, end: 1440 }] : [];
+    const refused = notThen(text);
+    return (refused.length > 0 ? refused : splitClauses(text).map(c => c.text).filter(part => /\b(?:not|busy)\b/i.test(part))).flatMap(part => {
+        const [of] = partsSaid(part), theDay = daysSaid(part, env).some(d => d.dates.includes(block.date));
+        // "Not happening tonight": this afternoon is not what they mean either
+        if (of && !(theDay && /\b(?:tonight|today|aaj)\b/i.test(part))) return [{ date: block.date, start: DAY_PARTS[of][0], end: DAY_PARTS[of][1] }];
+        return theDay ? [{ date: block.date, start: 0, end: 1440 }] : [];
     });
 }
 
@@ -282,7 +306,7 @@ async function move(env: CoachEnv, week: Week, request: CoachRequest, block: any
         if ('missing' in aim) why = `I can't find ${aim.missing.replace(/^(?:after|before) /, '')} that day.`;
         else if (aim.exact) {
             const { date, start } = aim;
-            if (ahead && minutes === own && date === block.date && start === minutesOf(block.start_time)) return { kind: 'ask', content: alreadyThere(env, name, block.date, block.start_time), question: 'when', request: plain(request, block) };
+            if (ahead && minutes === own && date === block.date && start === minutesOf(block.start_time)) return isThere(env, request, block, not);
             const said: Asked = { ...named, time: true, dates: [date] };
             const inTheWay = whatIsAt(week.calendar, date, start, start + minutes, [block.id]);
             const gone = start < past(env, date);
@@ -290,6 +314,9 @@ async function move(env: CoachEnv, week: Week, request: CoachRequest, block: any
             why = gone ? `${toHHMM(start)} has already gone.` : inTheWay ? `${nameIs(nameOf(inTheWay))} at ${date === env.today ? hhmm(inTheWay.start_time) : timeAndDay(date, inTheWay.start_time, env.today)}.`
                 : `${toHHMM(start)} is too late for ${howLong(minutes)}.`;
             const near = findOpen(week, block, minutes, { days: [date], around: start, not: request.not });
+            if (near && Math.abs(near.start - start) <= CLOSE_BY && !(ahead && near.date === block.date && near.start === minutesOf(block.start_time))) {
+                return { ...moved(env, request, block, near, { ...named, dates: [date] }, not, orNew), why, words: soPut(env, why, name, near, date) };
+            }
             if (near) {
                 return {
                     kind: 'ask', content: `${why} ${toHHMM(near.start)} is free, want that?`, question: 'taken', request: { ...request, block_id: block.id, may_mean_new: orNew },
@@ -298,6 +325,9 @@ async function move(env: CoachEnv, week: Week, request: CoachRequest, block: any
             }
             search.days = [...new Set([...untilSunday(date), ...search.days])];
         } else {
+            // "Move it to tomorrow", and that is where it is
+            if (ahead && !request.not?.length && !request.minutes && aim.date === block.date && Object.keys(destination).every(k => k === 'date' || k === 'part')
+                && (!destination.part || partOf(block.start_time) === destination.part) && !LATER.test(text) && !EARLIER.test(text) && !offLimits(text, block, env).length) return isThere(env, request, block, not);
             // "Later on Saturday", with it on Saturday already
             const way = ahead && aim.date === block.date && Object.keys(destination).join() === 'date' ? (LATER.test(text) ? 'later' : EARLIER.test(text) ? 'earlier' : null) : null;
             const now = minutesOf(block.start_time);
@@ -336,12 +366,25 @@ const comesOff = (week: Week, block: any) => {
     return `${nameOf(block)} is ${importanceLabel(importanceOf(goal)).toLowerCase()} and comes off.`;
 };
 /** Said instead of moving it to where it is. */
-export const alreadyThere = (env: CoachEnv, name: string, date: string, start: string) => `${nameIs(name.trim())} already at ${timeAndDay(date, start, env.today)}. When should it be?`;
+const isThere = (env: CoachEnv, request: CoachRequest, block: any, not: Range[]): Step => ({
+    kind: 'there', block, content: `${nameIs(nameOf(block))} already at ${timeAndDay(block.date, block.start_time, env.today)}.`,
+    another: { request: plain(request, block), not: [...not.filter(r => r.date !== block.date || r.start !== minutesOf(block.start_time)), rangeOf(block)], spot: { date: block.date, start: minutesOf(block.start_time) } },
+});
+/** The same, with "Another time" as it was under the change that put it there. */
+export async function alreadyThere(env: CoachEnv, blockId: string, option?: any, token: string | null = null): Promise<Outcome> {
+    const [block] = await blocksOf(env, [{ kind: 'move', text: '', block_id: blockId }]);
+    if (!block) return say("I can't find that on your calendar any more.");
+    const outcome = await finish(env, isThere(env, { kind: 'move', text: '', block_id: blockId, may_mean_new: false }, block, []), []);
+    return option?.another ? { ...outcome, options: [{ ...option, offered: undefined, another: { ...option.another, ...(token ? { token } : {}) } }] } : outcome;
+}
+/** "Dinner's at 18:00, so I put Gym at 18:45." */
+const soPut = (env: CoachEnv, why: string, name: string, spot: Spot, date: string) =>
+    `${why.replace(/\.$/, '')}, so I put ${name} at ${date === env.today ? toHHMM(spot.start) : timeAndDay(spot.date, toHHMM(spot.start), env.today)}.`;
 const rangeOfSpot = (spot: Spot): Range => ({ date: spot.date, start: spot.start, end: spot.start + spot.minutes });
 /** The request without the place, which had no room. */
 const plain = (request: CoachRequest, block: any): CoachRequest => ({ ...request, block_id: block.id, candidates: undefined, destination: null });
 
-function moved(env: CoachEnv, request: CoachRequest, block: any, spot: Spot, asked: Asked, not: Range[], orNew: boolean): Step {
+function moved(env: CoachEnv, request: CoachRequest, block: any, spot: Spot, asked: Asked, not: Range[], orNew: boolean): Extract<Step, { kind: 'do' }> {
     const { date, start_time, end_time, status } = block;
     return {
         kind: 'do', ops: [moveOp(block, spot.date, spot.start, spot.minutes)], asked, block, orNew,
@@ -369,6 +412,9 @@ function resize(env: CoachEnv, week: Week, block: any, minutes: number, asked: A
     }
     const spot = findOpen(week, block, minutes, { days: daysFor(block, week.now) });
     if (!spot) return { kind: 'say', content: `${why} There's no room for ${howLong(minutes)} of ${name} this week.` };
+    if (spot.date === block.date && Math.abs(spot.start - start) <= CLOSE_BY) {
+        return { ...moved(env, { kind: 'move', text: '', block_id: block.id, minutes, may_mean_new: false }, block, spot, asked, [rangeOf(block)], false), why, words: soPut(env, why, name, spot, block.date) };
+    }
     return {
         kind: 'ask', content: `${why} ${capital(howLong(minutes))} ${minutes >= 60 && minutes < 120 ? 'fits' : 'fit'} at ${timeAndDay(spot.date, toHHMM(spot.start), env.today)}, want that?`, question: 'taken', request: null,
         options: [timeButton(env, spot, [moveOp(block, spot.date, spot.start, minutes)], asked)],
@@ -396,6 +442,12 @@ async function add(env: CoachEnv, week: Week, request: CoachRequest): Promise<St
     }];
     const there = (date: string, start: number) => week.calendar.blocks.find(b => b.date === date && minutesOf(b.start_time) === start
         && toWords(nameOf(b)).join(' ') === toWords(title).join(' ') && !['missed', 'skipped', 'cancelled'].includes(b.status));
+    const isSame = (b: any) => toWords(nameOf(b)).join(' ') === toWords(title).join(' ') || (!!fresh.goal_id && b.goal_id === fresh.goal_id);
+    /** At a place she found, with "Another time" under it. */
+    const placed = (spot: Spot, asked: Asked): Step => ({
+        kind: 'do', ops: create(spot.date, spot.start), asked, found: spot,
+        ...(request.absent ? { words: `${title} wasn't on ${request.absent}, so I put it in at ${timeAndDay(spot.date, toHHMM(spot.start), env.today)}.` } : {}),
+    });
     // "My friend is coming over tonight", "around 8": that message alone does not say what gets a place
     const what = names(title, request.text.split('\n').at(-1)!) ? null : visitOf(title);
     const free = (at: string) => (what ? `${what} fits at ${at}, want that?` : `${at} is free, want that?`);
@@ -414,6 +466,9 @@ async function add(env: CoachEnv, week: Week, request: CoachRequest): Promise<St
                 : `${toHHMM(start)} is too late for ${howLong(minutes)}.`;
             around = start;
             const near = findOpen(week, fresh, minutes, { days: [date], around });
+            if (near && Math.abs(near.start - start) <= CLOSE_BY) {
+                return { kind: 'do', ops: create(date, near.start), asked: { dates: [date] }, why, words: soPut(env, why, title, near, date), found: near };
+            }
             if (near) {
                 return {
                     kind: 'ask', content: `${why} ${free(toHHMM(near.start))}`, question: 'taken', request,
@@ -423,15 +478,17 @@ async function add(env: CoachEnv, week: Week, request: CoachRequest): Promise<St
             days = untilSunday(date);
         } else {
             const spot = findOpen(week, fresh, minutes, { days: [aim.date], from: aim.from, until: aim.until, around: aim.around, room: aim.room });
-            if (spot) return { kind: 'do', ops: create(spot.date, spot.start), asked: { dates: [aim.date] } };
+            if (spot) return placed(spot, { dates: [aim.date] });
             why = `There's no room for ${title} ${destination.near ? `${destination.near.side} ${destination.near.name}` : onDay(env, aim.date)}.`;
             days = untilSunday(aim.date);
             around = Math.max(aim.around, 0);
         }
     }
-    const spot = findOpen(week, fresh, minutes, { days, around });
+    // A day that has one already comes after the days that have none
+    const has = (date: string) => week.calendar.blocks.some(b => b.date === date && isSame(b) && !['missed', 'skipped', 'cancelled'].includes(b.status));
+    const spot = findOpen(week, fresh, minutes, { days: request.absent ? days.filter(d => !has(d)) : days, around, not: request.not });
     if (!spot) return { kind: 'say', content: `${why || `There's no room for ${title} this week.`} ${why ? 'The rest of that week is full too, so I' : 'I'} haven't added it.` };
-    if (!why) return { kind: 'do', ops: create(spot.date, spot.start), asked: {} };
+    if (!why || request.absent) return placed(spot, {});
     return {
         kind: 'ask', content: `${why} ${free(`${toHHMM(spot.start)} ${onDay(env, spot.date)}`)}`, question: 'when', request,
         options: [timeButton(env, spot, create(spot.date, spot.start), { dates: [spot.date] })],
@@ -586,8 +643,7 @@ async function placeAs(env: CoachEnv, week: Week, before: Another, block: any, r
     const all = daysFor(block, week.now);
     if (how.notOn) {
         if (!how.notOn.includes(spot.date)) {
-            const { date, start_time } = row;
-            return finish(env, { kind: 'ask', content: alreadyThere(env, name, date, start_time), question: 'when', request: plain({ ...before.request, not: before.not }, block) }, []);
+            return finish(env, isThere(env, { ...before.request, not: before.not }, row, before.not), []);
         }
         const not = [...before.not, ...how.notOn.map(date => ({ date, start: 0, end: 1440 }))];
         const state: Another = { ...before, not, request: { ...before.request, destination: null } };

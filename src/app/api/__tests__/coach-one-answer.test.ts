@@ -162,8 +162,8 @@ describe('what the user wrote counts for more than what the model made of it', (
         await send(db, 'yes');
         expect(at(db, 'Chemistry')).toHaveLength(1);
         ai(db, { ops: [add('History', TODAY, '17:15', '18:15')] });
-        expect(text(await send(db, 'i need to study history, 17:15 maybe'))).toMatch(/^Gym's at 17:00\. 18:15 is free, want that\?/);
-        expect(at(db, 'History')).toEqual([]);
+        expect(text(await send(db, 'i need to study history, 17:15 maybe'))).toMatch(/^Gym's at 17:00, so I put History at 18:15\./);
+        expect(at(db, 'History')).toEqual([`${TODAY} 18:15-19:15`]);
     });
 
     it('"i meant friday" about what was just added, when the model moves it by itself', async () => {
@@ -263,7 +263,7 @@ describe('what the user wrote counts for more than what the model made of it', (
         await send(db, 'add study group today at 2pm');
         const { id } = db.tables.schedule_blocks.at(-1);
         ai(db, { ops: [{ type: 'delete_block', block_id: id }], say: 'Done.' });
-        expect(JSON.stringify(await send(db, 'my friend comes around 8'))).toContain('were you just telling me?');
+        expect(JSON.stringify(await send(db, 'my friend comes around 8'))).toContain('Your calendar stays as it is.');
         expect(at(db, 'Study group')).toEqual([`${TODAY} 14:00-15:00`]);
     });
 

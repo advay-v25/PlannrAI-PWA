@@ -98,7 +98,7 @@ it('Prompt 94: a block nobody mentioned is not copied, and not moved', async () 
                 { type: 'move_block', block_id: 'Dinner', new_date: FRIDAY, new_start: '19:30', new_end: '20:15' },
                 { type: 'create_block', data: { title: 'Gym', date: FRIDAY, start_time: '17:00', end_time: '18:00' } },
             ] }, db));
-    expect(text(await talk(db, 'I want another gym on Friday, 6 or so'))).toBe("Dinner's at 18:30 on Friday. 17:15 is free, want that?");
+    expect(text(await talk(db, 'I want another gym on Friday, 6 or so'))).toBe("Dinner's at 18:30 on Friday, so I put Gym at 17:15 on Friday.");
     expect(places(db, 'Dinner')).toEqual([`${FRIDAY} 18:30-19:15`]);
     await talk(db, 'yes');
     expect(places(db, 'Gym')).toEqual([`${FRIDAY} 17:15-18:15`]);
@@ -168,15 +168,13 @@ describe('the button', () => {
         expect(text(await talk(db, 'put reading at 1pm'))).toBe("Lunch's at 13:00. 14:15 is free, want that?");
     });
 
-    it('is also there after the question about a taken time', async () => {
+    it('is also there when the time they asked for was taken', async () => {
         const db = setup([block('Reading', '17:00', '17:45'), block('Dentist', '09:00', '10:00', { date: FRIDAY, goal_id: null })]);
         const { message_id, response } = await talk(db, 'put reading on Friday at 9am');
-        expect(text({ response })).toBe("Dentist's at 09:00 on Friday. 08:00 is free, want that?");
-        expect(places(db)).toEqual([`${TODAY} 17:00-17:45`]);
-        const { reply } = await tap(db, message_id, response.proposed_options[0].id);
-        expect(reply.content).toMatch(/^Moved Reading to 08:00 on Friday/);
-        expect(reply.options.map((o: any) => o.title)).toEqual([SECOND]);
-        await tap(db, reply.id);
+        expect(text({ response })).toBe("Dentist's at 09:00 on Friday, so I put Reading at 08:00 on Friday.");
+        expect(places(db)).toEqual([`${FRIDAY} 08:00-08:45`]);
+        expect(response.proposed_options.map((o: any) => o.title)).toEqual([SECOND]);
+        await tap(db, message_id);
         expect(places(db)).toHaveLength(2);
     });
 });

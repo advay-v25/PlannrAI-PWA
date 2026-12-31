@@ -1,9 +1,11 @@
 import type { CoachEnv, Outcome } from './act';
+import { byHerself, staysAsItIs } from './by-herself';
 import { isImmutableTarget } from './block-resolver';
 import { statedLength } from './busy-window';
 import { findDates, parseDestination } from './destination';
 import { blocksIn } from './facts';
-import { held, judge } from './judge';
+import { held } from './held';
+import { judge } from './judge';
 import { readByRules } from './requests';
 import { topicOf } from './topic';
 import { asksAdvice } from './understand';
@@ -59,5 +61,8 @@ export async function handleWithoutAI(env: CoachEnv, message: string, history: A
     const byRules = await readByRules(env, message, history);
     if (byRules) return byRules;
     const reading = readPlainly(message, blocksIn(await env.context()), env, topicOf(env.conversation)?.blocks);
-    return reading && judge(env, reading, [], { message, text: message, about: history.slice(-2).map(m => m.content).join('\n'), agreed: null }, null);
+    const about = history.slice(-2).map(m => m.content).join('\n');
+    const own = await byHerself(env, message, about, true);
+    if (own?.absent || (own && !reading)) return own.outcome();
+    return reading ? judge(env, reading, [], { message, text: message, about, agreed: null }, null) : staysAsItIs(env, message);
 }
