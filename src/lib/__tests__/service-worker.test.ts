@@ -71,11 +71,11 @@ it('a public page is stored, but not one that failed or was sent on', async () =
 });
 
 it('files of a version come from the store, a fixed name is refreshed for the next time', async () => {
-    for (const url of ['/_next/static/a.js', '/earth.png']) sw.store.set(SITE + url, { body: 'old' });
+    for (const url of ['/_next/static/a.js', '/some-picture.png']) sw.store.set(SITE + url, { body: 'old' });
     expect((await sw.get('/_next/static/a.js')).body).toBe('old');
     expect(sw.network).not.toHaveBeenCalled();
-    expect((await sw.get('/earth.png')).body).toBe('old');
-    expect((await sw.get('/earth.png')).body).toContain('new');
+    expect((await sw.get('/some-picture.png')).body).toBe('old');
+    expect((await sw.get('/some-picture.png')).body).toContain('new');
 });
 
 it('without internet: what is stored, our own page, or an error', async () => {
@@ -88,7 +88,7 @@ it('without internet: what is stored, our own page, or an error', async () => {
 
 it('signing out leaves only what is always there', async () => {
     await sw.open('/legal/terms');
-    await sw.get('/earth.png');
+    await sw.get('/some-picture.png');
     await sw.send('message', { data: { type: 'signed-out' } });
     expect(sw.stored()).toEqual(BASICS);
 });
