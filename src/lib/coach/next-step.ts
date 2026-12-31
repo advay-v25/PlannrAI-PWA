@@ -13,7 +13,9 @@
 export type Question = 'which' | 'when' | 'taken' | 'confirm' | 'open';
 
 /** Per request. A new request in the same chat starts from zero. */
-export const MAX_QUESTIONS = 2;
+export const MAX_QUESTIONS = 1;
+/** For something new, such as a goal, the model may need two things that nobody can guess. */
+const MAX_OPEN_QUESTIONS = 2;
 
 export interface Situation {
     /** Is it clear which block or task is meant? */
@@ -39,7 +41,7 @@ export type NextStep =
 export function decideNextStep(situation: Situation, asked: readonly Question[] = []): NextStep {
     const question = openQuestion(situation);
     if (!question) return { step: 'act', guess: false };
-    if (asked.length < MAX_QUESTIONS && (question === 'open' || !asked.includes(question))) return { step: 'ask', question };
+    if (asked.length < (situation.modelAsks ? MAX_OPEN_QUESTIONS : MAX_QUESTIONS) && (question === 'open' || !asked.includes(question))) return { step: 'ask', question };
     return situation.destructive || situation.unasked
         ? { step: 'stop', missing: question }
         : { step: 'act', guess: true };

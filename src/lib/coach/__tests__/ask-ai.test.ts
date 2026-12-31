@@ -41,7 +41,7 @@ describe('the size', () => {
     it('an ordinary week is about 2,000 tokens to send', () => {
         const ordinary = week().filter(b => ['Breakfast', 'Lunch', 'Dinner', 'Maths exam practice', 'Gym', 'Reading'].includes(b.title));
         const { systemPrompt, prompt } = requestFor('move gym to tomorrow at 6', [], context(ordinary));
-        expect(tokensIn([systemPrompt, prompt].join('\n'))).toBeLessThan(3000);
+        expect(tokensIn([systemPrompt, prompt].join('\n'))).toBeLessThan(2500);
     });
 
     it('today and tomorrow are whole, each day is there once, and what is dropped is the furthest away', () => {

@@ -2,6 +2,7 @@ import { callAI } from '@/lib/ai/unified-client';
 import { shiftDate } from './block-resolver';
 import type { CoachContext } from './context-builder';
 import { buildFacts, weekdayOf, type Named, type Names } from './facts';
+import { exampleLines } from './examples';
 import { hhmm } from './wording';
 
 /**
@@ -40,6 +41,8 @@ export interface Reading {
     wants: Want[];
     /** Everything that is not a block: tasks, goals, settings. In the terms of the patch service. */
     ops: any[];
+    /** One of the few things an answer to her can mean: "another day", "you pick" (casual.ts) */
+    reply?: string;
     /** It answers what the coach asked last, so it is still about the same request. */
     answers: boolean;
     /** What named something that does not exist, or made no sense. */
@@ -83,15 +86,17 @@ WHICH ONE. The wrong block is the worst mistake.
 - "it", "that": first what they name in the same message, then what the last messages were about.
 - "no, yoga at 8" after you took a block of another name: the same request as before, now for the yoga that is at 8. That 8 is not a new time.
 - Nothing has that name: {"do":"move","id":null,"name":"yoga"}. Never take something else.
-- They may write Hinglish: kal is tomorrow, or yesterday for what is over. "kal ka gym shift kar do" is moving tomorrow's gym.
+- They text in slang and Hinglish: kal is tomorrow, or yesterday for what is over. "kal ka gym shift kar do" is moving tomorrow's gym.
+
+AN ANSWER TO YOU. If the facts end with what you are talking about, and they only answer that: {"kind":"change","reply":"another day"}, no wants.
+reply: yes, no (leave it), another day (not the one you said), not friday, another time, later, earlier, you pick, undo, first, second, both.
+A day, a time or "after dinner" is where it goes: a move of that one.
 
 TALK AND QUESTIONS. No wants. Answer in say from the facts below. Never make up a block, a time or a fact: if it isn't there, say you don't know. Never say you changed something, or that you will. Something is only done when the facts say done; "now" is still going on.
 A feeling is not an order: react to what they said, without reading out their day or a pep talk. "Should I?": pick one and say why, and back them when they have decided. About a day, name the few things that matter, not meals and routines.
 ${HOW_TO_WRITE}
 
 "should i skip yoga" {"kind":"chat","say":"I'd go. If you're tired do half, that still counts."}
-"is it going to rain" {"kind":"question","say":"I can't see the weather, only your calendar."}
-"i'll miss yoga tomorrow, reschedule it" {"kind":"change","wants":[{"do":"move","id":"b3","to":null}]}
 "yoga to friday and skip painting" {"kind":"change","wants":[{"do":"move","id":"b3","to":{"day":"2027-01-01"}},{"do":"remove","id":"b9"}]}`;
 }
 
@@ -101,10 +106,11 @@ type Turn = { role: 'user' | 'assistant'; content: string };
 
 /** Everything that is sent, so a test can measure it. */
 export function requestFor(message: string, history: Turn[], ctx: CoachContext, repair?: string) {
-    const { text, names } = buildFacts(ctx, message);
+    const { text, names, topic } = buildFacts(ctx, message);
+    const examples = `More examples:\n${exampleLines(message, ctx, names)}`;
     return {
         names,
-        systemPrompt: `${instructions(ctx)}\n\nFacts from the app, not from the user:\n\n${text}${repair ? `\n\n${repair}` : ''}`,
+        systemPrompt: `${instructions(ctx)}\n\nFacts from the app, not from the user:\n\n${text}\n\n${examples}${topic.length ? `\n\n${topic.join('\n')}` : ''}${repair ? `\n\n${repair}` : ''}`,
         messages: history.slice(-HISTORY_MESSAGES).map(({ role, content }) => ({
             role, content: content.length > LONGEST_OLD_MESSAGE ? `${content.slice(0, LONGEST_OLD_MESSAGE)}…` : content,
         })),
@@ -119,7 +125,7 @@ export async function askAI(message: string, history: Turn[], ctx: CoachContext,
     const answer = await callAI({
         ...request, purpose: 'read', temperature: 0.2, maxTokens: ANSWER_TOKENS, requireJSON: true, deadline: ctx.deadline,
         // One that says something we have no use for is an answer too: the next service would say the same
-        accept: data => { const r = readReading(data, names, ctx, message); return !!r.say || r.ops.length > 0 || r.wants.length > 0 || r.dropped > 0; },
+        accept: data => { const r = readReading(data, names, ctx, message); return !!r.say || !!r.reply || r.ops.length > 0 || r.wants.length > 0 || r.dropped > 0; },
     });
     if (!answer.success) {
         // What the user wrote stays out of the log
@@ -168,11 +174,12 @@ export function readReading(data: any, names: Names, ctx: CoachContext, message:
         else dropped++;
     }
     const kinds: Kind[] = ['chat', 'question', 'change', 'unclear'];
-    const some = wants.length > 0 || ops.length > 0;
+    const some = wants.length > 0 || ops.length > 0 || !!answer.reply;
     return {
         kind: kinds.includes(answer.kind) ? answer.kind : some ? 'change' : 'chat',
         say: onlyWords(answer.say, names, message),
         wants: asOne(wants), ops, answers: answer.answers === true, dropped,
+        ...(typeof answer.reply === 'string' && answer.reply.trim() ? { reply: answer.reply.trim().toLowerCase().slice(0, 40) } : {}),
         shortFor: id => [...names].find(([, n]) => n.id === id)?.[0] ?? 'another one',
     };
 }
@@ -254,7 +261,9 @@ function toWant(raw: any, names: Names, ctx: CoachContext): Want | null {
     if (!target) {
         // A short name that is not there is made up. A word is what they called it
         const called = [raw.name, raw.id].find(v => typeof v === 'string' && v.trim() && !/^[bgtc]?\d+$/i.test(v.trim()) && v !== 'null');
-        return called ? { do: what as Want['do'], missing: called.trim().slice(0, 60), to } : null;
+        if (called) return { do: what as Want['do'], missing: called.trim().slice(0, 60), to };
+        // No block at all: then it is the one they are talking about
+        return ctx.topic?.blocks.length && ['move', 'remove', 'done'].includes(what) ? { do: what as Want['do'], to } : null;
     }
     const other = named(raw.with, names);
     if (what === 'swap' && other?.kind !== 'block') return null;

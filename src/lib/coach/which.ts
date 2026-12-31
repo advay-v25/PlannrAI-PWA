@@ -18,6 +18,9 @@ const SHORT: Array<[RegExp, string | ((...m: string[]) => string)]> = [
     [/\b(?:tmr+w?|tmw|2mr+w?|tom+or+ow|tommorr?ow|tomm?orow)\b/gi, 'tomorrow'], [/\b(?:tdy|2day)\b/gi, 'today'], [/\b(?:tonite|2nite|2night)\b/gi, 'tonight'],
     [/\bmon\b/gi, 'monday'], [/\btues?\b/gi, 'tuesday'], [/\bweds?\b/gi, 'wednesday'], [/\bthu(?:rs?)?\b/gi, 'thursday'],
     [/\bfri\b/gi, 'friday'], [/\bsat\b(?!\s+(?:down|next|on|in|with|at the))/gi, 'saturday'], [/\bsun\b(?<!\bthe sun)/gi, 'sunday'],
+    [/\b(?:padh?ai|padhna|padhne)\b/gi, 'studying'],
+    [/\bsom(?:a|)?[vw]aa?r\b/gi, 'monday'], [/\bmangal[vw]aa?r\b/gi, 'tuesday'], [/\bbudh[vw]aa?r\b/gi, 'wednesday'], [/\b(?:guru|veer|bruhaspati)[vw]aa?r\b/gi, 'thursday'],
+    [/\bshukra?[vw]aa?r\b/gi, 'friday'], [/\bshani[vw]aa?r\b/gi, 'saturday'], [/\b(?:ravi|it)[vw]aa?r\b/gi, 'sunday'],
     [new RegExp(`\\bhalf past ${NUMBER}\\b`, 'gi'), (_, h) => `${digits(h)}:30`],
     [new RegExp(`\\bquarter past ${NUMBER}\\b`, 'gi'), (_, h) => `${digits(h)}:15`],
     [new RegExp(`\\bquarter to ${NUMBER}\\b`, 'gi'), (_, h) => `${digits(h) - 1 || 12}:45`],
@@ -46,6 +49,8 @@ function oneOff(a: string, b: string): boolean {
 export function sameWord(said: string, title: string): boolean {
     const [a, b] = [said, title].map(w => w.replace(/['’]s$/, ''));
     if (a === b) return true;
+    // "studied" for Studying
+    if (/ied$/.test(a) && a.length > 5 && b === a.replace(/ied$/, 'ying')) return true;
     const [short, long] = a.length < b.length ? [a, b] : [b, a];
     if (short.length >= 4 && long.startsWith(short) && long.length - short.length <= 3) return true;
     return short.length >= 5 && oneOff(a, b);
@@ -102,7 +107,7 @@ export function daysSaid(text: string, clock: Clock): DaySaid[] {
 }
 
 const PART_WORDS: Array<[RegExp, DayPart]> = [
-    [/\b(?:morning|subah)\b/i, 'morning'], [/\b(?:afternoon|dopahar)\b/i, 'afternoon'], [/\b(?:evening|tonight|night|shaam|raat)\b/i, 'evening'],
+    [/\b(?:morning|subah|first thing|(?:after|when|once) i(?:['’]?ve)? w[ao]ke(?:n)?(?: up)?)\b/i, 'morning'], [/\b(?:afternoon|dopahar)\b/i, 'afternoon'], [/\b(?:evening|tonight|night|shaam|raat)\b/i, 'evening'],
 ];
 export const partsSaid = (text: string): DayPart[] => PART_WORDS.filter(([word]) => word.test(text)).map(([, part]) => part);
 
@@ -116,6 +121,8 @@ export interface Look {
     about?: string;
     /** The message this one corrects: its day counts when this one names none */
     before?: string;
+    /** What the chat is about: that comes before the messages before */
+    topic?: string[];
     /** What was changed last, for when two of the same name fit equally well */
     recent?: string[];
 }
@@ -131,12 +138,13 @@ const PLAIN = new Set(`a about actually after again all also am an and another a
     swap switch take thanks that that's the them then there these they thing things think this those time times to today tomorrow tonight too until till up us use wait want wanna was we well what whatever when where which will with won't wont work would yes yeah yesterday you your
     block blocks calendar drop earlier everything first free half nice nicer play plan postponed replace rest second start than
     morning afternoon evening night monday tuesday wednesday thursday friday saturday sunday am pm noon o'clock bit
+    lol lmao haha sry srry ngl tbh rn ig idk imo btw bro bruh dude man yo hmm uh um ugh pls plz kinda sorta gonna gotta wanna
     mera meri mere apna apni baje kal aaj parso ka ki ke ko kar karo kardo do de dena dedo hai hain ho mein me se par pe usko use isko ise ye yeh wo woh uska iska hata hatao hatado baad pehle subah shaam raat dopahar nahi mat bhi wala wali aur bhai yaar`.split(/\s+/));
 
 /** Anything in the text that could be a name, and that no block has. */
 export const unknownWords = (text: string, blocks: any[]): string[] => {
     const known = blocks.flatMap(b => toWords(titleOf(b)));
-    return toWords(text).filter(w => w.length > 1 && !/^\d/.test(w) && !PLAIN.has(w) && !known.some(k => sameWord(w, k)));
+    return toWords(text).filter(w => w.length > 1 && !/^\d/.test(w) && !PLAIN.has(w.replace(/['’]s$/, '')) && !PLAIN.has(w) && !known.some(k => sameWord(w, k)));
 };
 
 /** Only the parts of the message that are about this block. "Move gym to 6 and cancel tomorrow's reading" has two. */
@@ -165,6 +173,9 @@ function likeliest(same: any[], text: string, goes: Goes, look: Look): { fits: a
     if (inPart.length > 0) fits = inPart;
 
     const over = (b: any) => hasEnded(b, clock);
+    // The missed one they are talking about, and not tomorrow's of the same name
+    const topic = days.length === 0 && times.length === 0 && inPart.length === 0 ? fits.filter(b => look.topic?.includes(b.id) && (kind === 'move' || !over(b))) : [];
+    if (topic.length === 1) return { fits: topic, elsewhere: false };
     const ahead = fits.filter(b => !over(b) && isOpen(b));
     const behind = fits.filter(b => over(b) || !isOpen(b));
     if (kind === 'done') {
@@ -247,6 +258,8 @@ export function pointsAt(text: string, goes: Goes, look: Look, /** The one that 
         const ahead = fits.filter(b => !hasEnded(b, clock));
         if (fits.length > 0) return { fits: ahead.length > 0 ? ahead : fits, how: 'place', named };
     }
+    const topic = look.topic?.length ? own.filter(b => look.topic!.includes(b.id) && !isImmutableTarget(b)) : [];
+    if (topic.length > 0 && !leavesTopic(text, look.blocks)) return { fits: topic, how: 'context', named };
     const before = look.about ? namedIn(look.about, own) : [];
     if (before.length > 0) {
         const same = guess && before.some(b => sameTitle(b, guess)) ? before.filter(b => sameTitle(b, guess)) : before;
@@ -261,6 +274,11 @@ export function pointsAt(text: string, goes: Goes, look: Look, /** The one that 
     }
     return { fits: [], how: 'nothing', named };
 }
+
+/** "The other one", "the one on Saturday", "move saturday to sunday": that is not what they were talking about. "That one" is. */
+const ANOTHER_ONE = new RegExp(String.raw`\b(?:the )?(?:other|dusr[aei]|doosr[aei]) (?:one|wal[aei])\b|\bthe (?:${DAY_WORDS}|yesterday|morning|afternoon|evening) one\b|\bthe one (?:on|at|after|before|in|from|(?:${DAY_WORDS}|yesterday))\b|\b(?:move|cancel|skip|shift|push|drop|delete|remove|reschedule|put) (?:the one )?(?:on )?(?:${DAY_WORDS}|yesterday)(?:['’]?s (?!to\b)|(?= to\b))`, 'i');
+/** Does it name something, or point somewhere else? */
+export const leavesTopic = (text: string, blocks: any[]): boolean => namedIn(text, blocks).length > 0 || ANOTHER_ONE.test(text);
 
 export type Verdict =
     | { ok: true }

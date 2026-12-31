@@ -1388,3 +1388,75 @@ Prompt 106, 31 December 2026, in the afternoon. No call to a real AI service.
 
 - After Undo, asking for the same day again gives another time than the one that was undone, because that one counts as turned down.
 - Without an AI, "a bit later" only works right after the move, not after another message in between.
+
+## 37. What the chat is about, and casual language
+
+Prompt 107, 31 December 2026, in the afternoon.
+
+### What changed
+
+- **The topic** (`src/lib/coach/topic.ts`) is kept with the day's chat: which block it is about, what she offered or did last, what was turned down, what she asked last. An answer without a name is about that block, also when the AI names another one or none. It ends with another block, "forget it" or a new day, and it is still there after a reload.
+- **Short answers** (`casual.ts`, `about-topic.ts`): "no, another day", "sat works", "6?", "later", "idk you pick" are done at once, with Undo. At most one question about a request. Taking something off, or putting it instead of another block, still needs a yes.
+- **Examples for the AI** (`examples.ts`, `casual-examples.json`): the six most alike go with each message. An ordinary message stays under 2,500 tokens, and there is no extra call.
+- **Her answers** have the day and the time in them: "Moved Studying to 16:15 on Saturday."
+- "I've got X at that time" is a no to that time, whatever the AI makes of it.
+
+### Exam: 101 messages she had not seen
+
+The code reads 47 of them by itself, all right. The other 54 went to the AI. "First try" is the first answer to each, before any repair that it led to.
+
+| Said after | To the AI | Right, first try |
+|---|---|---|
+| an offer | 15 | 11 |
+| "Which day?" | 3 | 3 |
+| a move | 9 | 7 |
+| a yes-or-no question | 3 | 1 |
+| "Which one?" | 2 | 1 |
+| another question | 5 | 5 |
+| nothing | 17 | 14 |
+| **all** | **54** | **42** |
+
+- The first 34 had 24 right, less than nine of ten, so I repaired. The next 20, new to her, had 18 right. That is the number to go by: about nine of ten.
+- After the last repair, those two and ten others were asked again on another service: 12 of 12.
+- The older wrong ones are right now, checked on the saved answers. They led to the repairs, so they are no longer a fair test.
+- **Wrong blocks: 2 before the repair, 0 since.** They were "push it a lil" (no AI answered) and "not instead of reading".
+
+Wrong at first, word for word:
+
+| He writes | She did |
+|---|---|
+| post dinner | moved it to 17:15 today |
+| at night pls | took the time she had offered |
+| push it a lil | moved another day's Studying |
+| ive got football at that time bro | put it exactly there |
+| not instead of reading | moved Reading |
+| sure reading can go | offered to take Reading off, as a new question |
+| the class one | took Maths homework |
+| sry missed studying | asked when |
+| studying aint happening today | offered to take it off |
+| padhai ho gayi | asked back |
+| sorry i thought it was a diff one, change it back | moved it to 20:00 |
+| that clashes with tuition | "Do you want me to change something, or were you just telling me?" |
+
+Counted as right, but not good, both from the small Groq model: "legend" after a move got "What do you mean by legend?", and "whats the plan today" got "Which part of today do you want to focus on?". Google listed the day.
+
+Calls: 79 of 80. Google 19, large Groq model 16, small Groq model 35, Nvidia 9, all without an answer. I stopped with the large Groq model at 49 of 100 left.
+
+**Google's free day ran out at about 13:10**, and I had made 137 of its 500 calls today, most of them in the night. It was back by 13:33. In between the other services answered in the app.
+
+### Tests
+
+- `npm test`: 2581 passed, 0 failed. `tsc --noEmit`: clean. Production build in a copy: ok.
+- New: his chat word for word and the 16 short answers with five kinds of AI answers, longer chats with a reload, two topics after each other, and 60 random weeks with six short answers in a row.
+- Old exam on saved answers: 121 of 123 messages and 19 of 19 conversations, the same as before this prompt. "read-week" and "fix" were wrong before too. Two conversations have no saved answer.
+- In the browser at 1280 and 390, without an AI: 16 checks, all ok. Pictures `107-….png` in `prompt-queue/reference/check/`.
+- Two old tests expect something else now: "Take Gym at 14:00 today off?" instead of "can't tell which one", and the day in "Moved Gym to 20:00 today."
+- I found no line in `107-casual.jsonl` wrong. I added 58 of my own, 20 of them for the exam, and left out five examples: four that are also in the exam, and "tmrw", the same as "tmrw?".
+
+### When Donna misreads something
+
+1. Add a line to `src/lib/coach/casual-examples.json`: `{"state": "offered", "said": "what was written", "means": "another time"}`. Copy `state` and `means` from a line that is alike.
+2. Say the same thing in other words, and add that to `src/exam/casual-exam.json` in the same form. Never put the same sentence in both.
+3. Run `npm test`. It checks that no exam line is among the examples, and that every example ends up right.
+4. Run `npm run coach-exam -- --only=casual --casual=code --again`. It is free, and the last lines say which ones need the AI.
+5. Ask the AI about the new one only: `npm run coach-exam -- --only=casual-102 --most=<today's calls plus 1>`. The number is its place in the exam file.

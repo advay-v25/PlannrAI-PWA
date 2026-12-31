@@ -5,6 +5,7 @@ import { findDates, parseDestination } from './destination';
 import { blocksIn } from './facts';
 import { held, judge } from './judge';
 import { readByRules } from './requests';
+import { topicOf } from './topic';
 import { asksAdvice } from './understand';
 import type { Reading, Want } from './ask-ai';
 import { inFull, namedIn, pointsAt, sameTitle, unknownWords, type Clock, type Look } from './which';
@@ -22,7 +23,7 @@ const SIZES = /\b(?:make|wants?|needs?|extend|set)\b/i;
 /** A question, a "not", or more than one thing at a time: the code cannot tell what is meant. */
 const TOO_MUCH = /\?|^\W*(?:what|when|why|how|who|where|which|is|are|did|do|does|should|would|could|if)\b|\b(?:don['’]?t|do not|not|never|nahi|mat|maybe|might|if|unless|or|all|both|every\w*|each|rest|week|instead|except|goals?|always)\b/i;
 
-export function readPlainly(message: string, blocks: any[], clock: Clock): Reading | null {
+export function readPlainly(message: string, blocks: any[], clock: Clock, topic?: string[]): Reading | null {
     const text = inFull(message).trim();
     if (TOO_MUCH.test(text) || asksAdvice(text) || text.split(/\s+/).length > 15 || findDates(text, clock.today).some(d => !d.date)) return null;
     // Every word has to be one that is known
@@ -38,7 +39,7 @@ export function readPlainly(message: string, blocks: any[], clock: Clock): Readi
     const kindsOfBlock = named.filter((b, i) => named.findIndex(o => sameTitle(o, b)) === i);
     if (kindsOfBlock.length !== (kind === 'swap' ? 2 : 1)) return null;
 
-    const look: Look = { blocks, clock, kind: kind === 'swap' ? 'swap' : kind === 'remove' ? 'cancel' : 'move' };
+    const look: Look = { blocks, clock, kind: kind === 'swap' ? 'swap' : kind === 'remove' ? 'cancel' : 'move', topic };
     const to = kind === 'size' ? { length: minutes! } : null;
     const picks = kindsOfBlock.map(one => {
         if (isImmutableTarget(one)) return one;
@@ -57,6 +58,6 @@ export function readPlainly(message: string, blocks: any[], clock: Clock): Readi
 export async function handleWithoutAI(env: CoachEnv, message: string, history: Array<{ role: string; content: string }>): Promise<Outcome | null> {
     const byRules = await readByRules(env, message, history);
     if (byRules) return byRules;
-    const reading = readPlainly(message, blocksIn(await env.context()), env);
+    const reading = readPlainly(message, blocksIn(await env.context()), env, topicOf(env.conversation)?.blocks);
     return reading && judge(env, reading, [], { message, text: message, about: history.slice(-2).map(m => m.content).join('\n'), agreed: null }, null);
 }

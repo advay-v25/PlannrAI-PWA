@@ -4,7 +4,7 @@ import { saveCoachMessage, type AppliedRecord, type SavedMessage } from './messa
 import { describeUndone } from './wording';
 
 export type UndoResult =
-    | { ok: true; say: string; reply: SavedMessage | null; messageId: string | null }
+    | { ok: true; say: string; reply: SavedMessage | null; messageId: string | null; conversationId?: string; /** The blocks it was about */ about: string[] }
     | { ok: false; say: string; conflict: boolean };
 
 /** Undoes one coach change and marks the message that made it, so its Undo does not come back. */
@@ -32,7 +32,7 @@ export async function undoCoachChange(
     const say = result.partial
         ? "I could only undo part of that. Have a look at your calendar."
         : describeUndone(applied?.changes || [], today);
-    if (!message) return { ok: true, say, reply: null, messageId: null };
+    if (!message) return { ok: true, say, reply: null, messageId: null, about: [] };
 
     const { error } = await supabase
         .from('coach_messages')
@@ -46,7 +46,7 @@ export async function undoCoachChange(
             conversation_id: message.conversation_id, user_id: userId, role: 'assistant', content: say, mode: 'acknowledge',
         })
         : null;
-    return { ok: true, say, reply, messageId: message.id };
+    return { ok: true, say, reply, messageId: message.id, conversationId: message.conversation_id, about: (applied?.changes || []).flatMap(c => (c.block_id && c.kind !== 'added' ? [c.block_id] : [])) };
 }
 
 /** The undo tokens of today's chat, newest change first, leaving out what was undone already. */

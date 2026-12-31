@@ -2,11 +2,12 @@ import { NextResponse } from 'next/server';
 import { applyCoachPatch } from '@/lib/coach/apply-patch';
 import { getCoachDay } from '@/lib/coach/day-conversation';
 import { claimOption, recordChoice, releaseOption, saveCoachMessage, touchConversation } from '@/lib/coach/messages';
-import { answeredByTap, askedAgain, saveMetadata } from '@/lib/coach/pending';
+import { answeredByTap, askedAgain } from '@/lib/coach/pending';
 import { whyNot, type CoachEnv } from '@/lib/coach/act';
 import { buildCoachContext } from '@/lib/coach/context-builder';
 import { takeAnother } from '@/lib/coach/requests';
 import { checkOffer, withOfferState } from '@/lib/coach/offers';
+import { saveTopic, topicFrom } from '@/lib/coach/topic';
 import { secondOne } from '@/lib/coach/second-one';
 import { secureApiRoute } from '@/lib/security/api-protection';
 import { nowInTimezone } from '@/lib/timezone';
@@ -57,7 +58,7 @@ export const POST = secureApiRoute(
                     conversation_id: message.conversation_id, user_id: user.id, role: 'assistant', content: outcome.content, mode: outcome.mode, options,
                     applied: outcome.applied ? { ...outcome.applied, choice: option.title } : null,
                 });
-                await saveMetadata(supabase, user.id, env.conversation, { pending: outcome.pending && { ...outcome.pending, message_id: options ? reply?.id ?? null : null } });
+                await saveTopic(supabase, user.id, env.conversation, { ...outcome, options }, reply?.id ?? null, { pending: outcome.pending && { ...outcome.pending, message_id: options ? reply?.id ?? null : null } });
                 await touchConversation(supabase, user.id, message.conversation_id);
                 return NextResponse.json({ success: true, undo_token: outcome.applied?.undo_token ?? null, undone_token: outcome.undoneToken ?? null, reply });
             }
@@ -72,6 +73,7 @@ export const POST = secureApiRoute(
                     content: offer.say, mode: options ? 'propose' : 'acknowledge', options,
                 });
                 await askedAgain(supabase, user.id, message, options ? reply?.id ?? null : null);
+                if (options) await topicFrom(supabase, user.id, message.conversation_id, { content: offer.say, mode: 'propose', options, pending: null }, reply?.id ?? null);
                 return NextResponse.json({ success: false, reason: 'taken', error: offer.say, reply });
             }
 
@@ -95,6 +97,7 @@ export const POST = secureApiRoute(
                 undoToken: result.undoToken, changes: result.changes, today: now.day, note: result.note,
             });
             await answeredByTap(supabase, user.id, message);
+            await topicFrom(supabase, user.id, message.conversation_id, { content: reply?.content ?? '', mode: 'executed', applied: { undo_token: result.undoToken, changes: result.changes }, pending: null }, reply?.id ?? null);
             return NextResponse.json({
                 success: true,
                 partial: result.errors.length > 0,

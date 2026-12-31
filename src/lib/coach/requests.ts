@@ -1,5 +1,7 @@
+import { answerTopic, answerWhich, readAboutTopic } from './about-topic';
 import { act, HALF, say, type CoachEnv, type Outcome } from './act';
 import { findNamedBlocks, hasEnded, isImmutableTarget, resolveComingDay, resolveTargetBlock, resolveTargetDay, shiftDate, toWords } from './block-resolver';
+import { readWhich } from './casual';
 import { advance, alreadyThere, ANOTHER_TIME, anotherTime, type Another } from './carry-out';
 import { splitClauses } from './clauses';
 import { loadWeek, minutesIn } from './core-rules';
@@ -12,6 +14,7 @@ import { pendingOf, type CoachRequest, type Pending } from './pending';
 import { secondOne, type FirstOne } from './second-one';
 import { describeImmutableBlock } from './response-generator';
 import { takeSuggestion } from './suggestions';
+import { topicOf, undone as backTo } from './topic';
 import { undoableChanges, undoCoachChange } from './undo';
 import { asksAdvice, goodbye, isThanks, lengthSaid, mergeDestination, NEXT_BLOCK, readAnswer, readRequest, readTakeBack, unread, withoutName, type ReadRequest } from './understand';
 import { toHHMM } from '@/lib/calendar/travel';
@@ -26,8 +29,21 @@ const SECOND_ONE = /^(?:no[,.]?\s+|i meant\s+|please\s+)*(?:add|make|put in|i wa
 
 /** What comes before the AI: an answer to what she asked last, undo, thanks and good night. Null when it is none of these. */
 export async function handleAnswers(env: CoachEnv, typed: string, /** "Should I skip gym?" was the question */ agreed = false): Promise<Outcome | null> {
-    const message = await unaddressed(env, typed);
+    let message = await unaddressed(env, typed);
     const pending = pendingOf(env.conversation);
+
+    // "sat works", "nah another day": about what they were talking about
+    const short = agreed ? null : await readAboutTopic(env, message);
+    if (short) {
+        const outcome = await answerTopic(env, short, message);
+        if (outcome) return outcome;
+        if (['yes', 'no', 'thanks', 'undo'].includes(short.means)) message = short.text;
+    }
+
+    const could = pending?.request?.candidates && !pending.request.block_id ? await readBlocks(env, pending.request.candidates) : [];
+    const which = could.length > 1 && could.length === pending!.request!.candidates!.length ? readWhich(message, could.map(b => b.start_time)) : null;
+    const chosen = which !== null && await answerWhich(env, which);
+    if (chosen) return chosen;
 
     if (ANOTHER_TIME.test(message.trim())) {
         const last = await lastReply(env);
@@ -85,14 +101,14 @@ export async function handleAnswers(env: CoachEnv, typed: string, /** "Should I 
 
 interface Place { state: Another; token: string | null; title: string; change: ChangeRecord | null; option: any | null }
 /** Where she just put a block, or offered to. Null when her last message was about something else. */
-async function placeNow(env: CoachEnv, pending: Pending | null): Promise<Place | null> {
-    const last = await lastReply(env);
+export async function placeNow(env: CoachEnv, pending: Pending | null, /** Her message, and the block it is about. Without them the last one */ of?: LastReply, about?: string): Promise<Place | null> {
+    const last = of ?? await lastReply(env);
     if (!last || last.selected_option_id || last.patch_applied?.undone) return null;
     const option = last.options?.find(o => o.another) ?? null;
     const [only, more] = last.patch_applied?.changes ?? [];
     const change = only && !more && only.kind === 'moved' && only.block_id && only.from && only.to ? only : null;
-    const id = option?.another.request.block_id ?? change?.block_id ?? (pending?.request?.kind === 'move' ? pending.request.block_id : undefined);
-    if (!id) return null;
+    const id = option?.another.request.block_id ?? change?.block_id ?? (pending?.request?.kind === 'move' ? pending.request.block_id : undefined) ?? about;
+    if (!id || (about && about !== id)) return null;
     const [block] = await readBlocks(env, [id]);
     if (!block) return null;
     const title = (block.title || block.context || '').trim();
@@ -110,12 +126,13 @@ async function placeNow(env: CoachEnv, pending: Pending | null): Promise<Place |
     if (option) return { state: option.another, token, title, change: null, option };
     const offers = (last.options || []).filter(o => o.ledger?.ops?.length);
     const [target] = offers.length === 1 ? targetsOf(offers[0]).filter(t => t.id === id) : [];
-    return target ? { state: { request: pending!.request!, not: pending!.request!.not ?? [], spot: { date: target.date, start: minutesOf(target.start) } }, token: null, title, change: null, option } : null;
+    const request: CoachRequest = pending?.request && pending.request.block_id === id ? pending.request : { kind: 'move', text: '', block_id: id, may_mean_new: false };
+    return target ? { state: { request, not: request.not ?? [], spot: { date: target.date, start: minutesOf(target.start) } }, token: null, title, change: null, option } : null;
 }
 
 /** "Moved Gym to 15:00 on Saturday." "17:00", "no, later on Saturday", "not Saturday", "no, after dinner": the same block, to there. */
-async function toElsewhere(env: CoachEnv, message: string, pending: Pending | null): Promise<Outcome | null> {
-    const place = await placeNow(env, pending);
+export async function toElsewhere(env: CoachEnv, message: string, pending: Pending | null, of?: LastReply, about?: string): Promise<Outcome | null> {
+    const place = await placeNow(env, pending, of, about);
     if (!place) return null;
     const { state, token, title, change, option } = place;
     const { spot, request } = state;
@@ -256,7 +273,7 @@ async function readAndStart(env: CoachEnv, message: string, pending: Pending | n
     // "What I have right after gym": that is not gym
     if (request && BESIDE.test(message)) {
         const blocks = await blocksOn(env, Array.from({ length: 8 }, (_, i) => shiftDate(env.today, i)));
-        const { fits, how } = pointsAt(message, { date: request.destination?.date }, { blocks, clock: env, kind: request.kind as Look['kind'] });
+        const { fits, how } = pointsAt(message, { date: request.destination?.date }, { blocks, clock: env, kind: request.kind as Look['kind'], topic: topicOf(env.conversation)?.blocks });
         if (how === 'place') {
             const { object: _, refersBack: __, orAdd: ___, clause: ____, reasons: _____, ...rest } = request;
             return fits.length === 1 ? advance(env, { ...rest, text: message, block_id: fits[0].id }, []) : null;
@@ -283,8 +300,8 @@ async function pointedOut(env: CoachEnv, message: string, history: Array<{ role:
     const blocks = await blocksOn(env, Array.from({ length: 11 }, (_, i) => shiftDate(env.today, i - 3)));
     if (corrected !== null) {
         const before = kindOf(last!);
-        if (!before || namedIn(corrected, blocks).length === 0) return null;
-        const look: Look = { blocks, clock: env, kind: before, before: inFull(last!) };
+        if (!before || namedIn(corrected, blocks).length === 0 || unknownWords(corrected, blocks).length > 0) return null;
+        const look: Look = { blocks, clock: env, kind: before, before: inFull(last!), topic: topicOf(env.conversation)?.blocks };
         const { fits, elsewhere } = pointsAt(corrected, {}, look);
         if (elsewhere || fits.length === 0) return null;
         const undone = await putBackWrongOne(env, fits.map(b => b.id));
@@ -296,7 +313,7 @@ async function pointedOut(env: CoachEnv, message: string, history: Array<{ role:
     if (asks.some((r, i) => i !== it && r && r.kind !== 'move')) return null;
     const rest = parts.filter((_, i) => i !== it).join(', ');
     const about = history.slice(-2).map(m => m.content).join('\n');
-    const look: Look = { blocks, clock: env, kind: read.kind as Look['kind'], about };
+    const look: Look = { blocks, clock: env, kind: read.kind as Look['kind'], about, topic: topicOf(env.conversation)?.blocks };
     const { fits, how } = pointsAt(rest, {}, look);
     if (how === 'nothing' || fits.length === 0 || (how === 'context' && rest)) return null;
     const { object: _, refersBack: __, orAdd: ___, clause: ____, reasons: _____, ...request } = read;
@@ -347,6 +364,14 @@ export async function lastReply(env: CoachEnv): Promise<LastReply | undefined> {
     return data?.[0];
 }
 
+export async function replyById(env: CoachEnv, id: string): Promise<LastReply | undefined> {
+    const { data, error } = await env.supabase
+        .from('coach_messages').select('id, created_at, content, patch_applied, options, selected_option_id')
+        .eq('id', id).eq('user_id', env.userId).maybeSingle();
+    if (error) throw new Error(`Could not read the message: ${error.message}`);
+    return (data as LastReply | null) ?? undefined;
+}
+
 /** Was Donna's last message a change that still stands? Only then does "cancel that" mean it. */
 async function justChanged(env: CoachEnv): Promise<{ changes?: ChangeRecord[]; undo_token: string | null } | null> {
     const applied = (await lastReply(env))?.patch_applied;
@@ -368,7 +393,7 @@ async function undoLatest(env: CoachEnv, message: string): Promise<Outcome> {
     if (!named && words.some(w => !UNDO_WORDS.has(w))) return say("I can't find that among today's changes, so I haven't undone anything.");
     const change = named ?? changes[0];
     const result = await undoCoachChange(env.supabase, env.userId, change.undo_token!, env.today, false);
-    return { ...say(result.say), ...(result.ok ? { undoneToken: change.undo_token! } : {}) };
+    return { ...say(result.say), ...(result.ok ? { undoneToken: change.undo_token!, ...(result.about.length > 0 ? { topic: backTo(result.about) } : {}) } : {}) };
 }
 
 // ── Answers ─────────────────────────────────────────────────────────────────
@@ -415,6 +440,9 @@ async function handleAnswer(env: CoachEnv, pending: Pending, message: string): P
             return advance(env, { ...request, ...known, destination }, asked);
         }
         case 'destination':
+            // "Before that would be better" has no name after "before" that anybody knows
+            if (answer.destination.near && !['breakfast', 'lunch', 'dinner'].includes(answer.destination.near.name)
+                && namedIn(answer.destination.near.name, await blocksOn(env, Array.from({ length: 8 }, (_, i) => shiftDate(env.today, i)))).length === 0) return null;
             return request && ['move', 'add'].includes(request.kind)
                 ? advance(env, {
                     ...request, destination: mergeDestination(request.destination, answer.destination),
@@ -436,7 +464,7 @@ async function handleAnswer(env: CoachEnv, pending: Pending, message: string): P
 }
 
 /** An option picked in words. The same checks as a tap. */
-async function chooseOption(env: CoachEnv, offer: any, option: any, pending: Pending): Promise<Outcome> {
+export async function chooseOption(env: CoachEnv, offer: any, option: any, pending: Pending): Promise<Outcome> {
     const check = await checkOffer(env.supabase, env.userId, offer, option, { today: env.today, date: env.calendarDate, time: env.time });
     if (check.ok) {
         // Claimed first: a tap at the same moment would do it twice
@@ -471,7 +499,8 @@ async function startRequest(env: CoachEnv, read: ReadRequest, pending: Pending |
 
     if (refersBack) {
         // Nothing is named here: `pointedOut` looked for that
-        const id = pending?.request?.block_id ?? await lastChangedBlock(env);
+        const about = topicOf(env.conversation)?.blocks ?? [];
+        const id = pending?.request?.block_id ?? (about.length === 1 ? about[0] : await lastChangedBlock(env));
         return id && understood(await readBlocks(env, [id])) ? advance(env, { ...request, block_id: id }, []) : null;
     }
 

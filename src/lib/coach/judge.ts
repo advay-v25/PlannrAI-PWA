@@ -7,7 +7,10 @@ import { findTimes, parseDestination, type DayPart, type Destination } from './d
 import { blocksIn } from './facts';
 import { decideNextStep, type Question } from './next-step';
 import type { CoachRequest } from './pending';
-import { kindOf, lastReply, putBackWrongOne } from './requests';
+import { handleAnswers, kindOf, lastReply, putBackWrongOne } from './requests';
+import { answerTopic, answerWhich, givesWay, moveTopic } from './about-topic';
+import { clashes, daysRefused, readShort, shortFor, withoutRefusals } from './casual';
+import { topicOf } from './topic';
 import { asksAdvice, lengthSaid, readRequest } from './understand';
 import { undoCoachChange } from './undo';
 import { asksForNew, mayMeanNew, names } from './second-one';
@@ -15,7 +18,7 @@ import { statedLength } from './busy-window';
 import { dayName, hhmm, lengthOf, listNames, minutesOf, nameIs, timeAndDay } from './wording';
 import { toHHMM } from '@/lib/calendar/travel';
 import type { Reading, Want, Where } from './ask-ai';
-import { daysSaid, fixedOne, inFull, isMeant, namedIn, partsSaid, pointsAt, sameTitle, unknownWords, type Goes, type Look } from './which';
+import { daysSaid, fixedOne, inFull, isMeant, leavesTopic, namedIn, partsSaid, pointsAt, sameTitle, unknownWords, type Goes, type Look } from './which';
 import { describeImmutableBlock } from './response-generator';
 
 /**
@@ -40,7 +43,7 @@ const TO_REPAIR = /\b(?:day|today|schedule|calendar|afternoon|evening|everything
 const COMMON = new Set([...STOPWORDS, 'morning', 'afternoon', 'evening', 'night', 'session', 'daily', 'weekly', 'and', 'your', 'you', 'time']);
 /** Naming something is not asking for it to change: "gym was tough" asks for nothing. */
 const ASKS = {
-    move: /\b(?:mov(?:e|ed|ing)|re-?schedul\w*|shift\w*|push\w*|put|postpon\w*|delay\w*|bring|swap|switch|change|start|make|miss(?:ed|ing)?|can['’]?t|cannot|won['’]?t|could ?n['’]?t|not able|needs? to|has to|should|later|earlier|sooner|instead|rather|better|shorter|longer|shorten|extend|until|till|do|fit|find|another|other|new|kar\w*|badal\w*|baad|pehle)\b/i,
+    move: /\b(?:mov(?:e|ed|ing)|re-?schedul\w*|shift\w*|push\w*|put|postpon\w*|delay\w*|bring|swap|switch|change|start|make|miss(?:ed|ing)?|can['’]?t|cannot|won['’]?t|could ?n['’]?t|not able|not (?:gonna|going to)|gotta|needs? to|has to|should|later|earlier|sooner|instead|rather|better|shorter|longer|shorten|extend|until|till|do|fit|find|another|other|new|kar\w*|badal\w*|baad|pehle)\b/i,
     remove: /\b(?:cancel\w*|delete|remove|drop|skip\w*|scrap|clear|get rid|take\b.*\b(?:off|out)|replace|swap|instead|free up|call off|ditch|off|no|not|won['’]?t|can['’]?t|(?:don['’]?t|do not|no longer) need|any ?more|hata\w*|nahi|mat|chhod\w*|chod\w*)\b/i,
     add: /\b(?:add|schedule|put|book|plan|block|create|set|make|find|fit|need|want|remind|pencil|start|include|squeeze|give me|new|split|do|have|got|break|daal\w*|rakh\w*|meeting|at \d)\b/i,
 };
@@ -108,7 +111,11 @@ export function describePlan(ops: any[], ctx: Pick<CoachContext, 'schedule' | 'g
     return `I'd ${listNames(parts.length ? parts : ['change a few things'])}. Should I?`;
 }
 
-const CANNOT = /\b(?:(?:won['’]?t|can['’]?t|cannot|not able to|not going to) (?:make|do|be|get|go|come|attend)|i['’]?(?:ll| will) miss)\b/i;
+const CANNOT = /\b(?:(?:won['’]?t|can['’]?t|cannot|not able to|not going to) (?:make|do|be|get|go|come|attend)|i['’]?(?:ll| will) miss|(?:ai ?n['’]?t|is ?n['’]?t|not) (?:happening|gonna happen|going to happen))\b/i;
+/** "Padhai ho gayi" */
+const DID = /\b(?:done|finished|completed|did it|ho gay[ai]|kar li(?:ya)?|khatam)\b/i;
+/** Not "put it back to 6" or "push it back" */
+const BACK = /\b(?:change|put|switch|take|move) (?:it|that|this) back\b(?!\s+(?:to|by|an?|\d))|\bundo\b/i;
 const TAKE_OFF = /\b(?:cancel\w*|delete|remove|drop|skip\w*|scrap|clear|get rid|off|ditch|any ?more|no longer|this week)\b/i;
 const KEEP = /\b(?:keep|leave)\b|\b(?:don['’]?t|do not)\s+(?:cancel|remove|skip|delete|drop|take)\b/i;
 const CLAIMS_DONE = /^(?:done|moved|added|cancel+ed|deleted|removed|rescheduled|scheduled)\b|\bI(?:'ve|’ve| have| just)? (?:moved|added|cancel+ed|deleted|removed|rescheduled|scheduled|marked)\b/i;
@@ -123,7 +130,7 @@ const REFUSES = /\b(?:miss|can['’]?t|cannot|won['’]?t|not able|no time)\b/i;
 const CORRECTS = /^\W*(?:(?:actually|oh|oops|ah|hm+)\W+)*(?:no|nope|wait|sorry|not that)\b|\bi mean?t?\b/i;
 const LONGER = /\b(?:longer|extend\w*|extra|more|add)\b/i;
 const SHORTER = /\b(?:shorter|shorten|less|cut|reduce|trim|remove|off)\b/i;
-const VAGUE = /\b(?:bit|little|slightly|thoda)\b/i;
+const VAGUE = /\b(?:bit|little|lil|slightly|thod[aie])\b/i;
 /** "The last half hour of gym", "I did 30 minutes of it": a part, not the whole of it. */
 const isPart = (text: string) => statedLength(text) !== null || /\b(?:half|part|some|most) of\b/i.test(text);
 
@@ -196,7 +203,8 @@ export function held(to: Where | null, block: any | null, text: string, env: Pic
         const day = said.dates.includes(to!.day!) && to!.day! >= env.today ? to!.day! : said.dates[0];
         const date = day === env.today ? env.calendarDate : day;
         // "tomorrow's gym" is where it is now
-        if (!block || date !== block.date || isDestinationAt(open, said.index)) dest.date = date;
+        const whose = !!block && /^['’]?s\s/.test(open.slice(said.index + said.word.length)) && namedIn(open.slice(said.index + said.word.length + 2, said.index + said.word.length + 40), [block]).length > 0;
+        if (!whose && (!block || date !== block.date || isDestinationAt(open, said.index))) dest.date = date;
     } else if (own?.date && days.some(d => isDestinationAt(open, d.index) && d.dates.includes(own.date!))) dest.date = own.date;
 
     const times = findTimes(open);
@@ -225,13 +233,15 @@ export function held(to: Where | null, block: any | null, text: string, env: Pic
     if (part && !dest.times) dest.part = part;
     const side = to?.after ? 'after' : to?.before ? 'before' : null;
     let besideId: string | undefined;
-    if (side && !dest.times && /\b(?:after|before|baad|pehle|pahle)\b/i.test(open)) {
+    if (side && !dest.times && /\b(?:after|before|once|baad|pehle|pahle)\b/i.test(open) || (side && !dest.times && names((side === 'after' ? to!.after : to!.before)!, open))) {
         besideId = side === 'after' ? to!.afterId : to!.beforeId;
         dest.near = { side, name: (side === 'after' ? to!.after : to!.before)!.toLowerCase(), ...(besideId ? { id: besideId } : {}) };
     } else if (own?.near && !dest.times) dest.near = own.near;
     if (block && !dest.times && !dest.near && !lengthOnly) {
         if (own?.shift !== undefined) dest.shift = own.shift;
         else if (VAGUE.test(open) && /\b(?:earlier|sooner|later)\b/i.test(open)) dest.shift = /\blater\b/i.test(open) ? 30 : -30;
+        // "Push it a bit"
+        else if (VAGUE.test(open) && to?.later) dest.shift = to.later > 0 ? 30 : -30;
         // Later on its own is for the search in carry-out.ts, which may take another day
         else if (/\b(?:earlier|sooner)\b/i.test(open) && !/\bearlier (?:today|this|on)\b/i.test(open) && !dest.date && !dest.part) Object.assign(dest, { times: [hhmm(block.start_time)], bound: 'before', date: block.date });
     }
@@ -265,10 +275,59 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
     const ctx = await env.context();
     const { kind, say: plain } = reading;
     const message = inFull(said.message), text = said.agreed ? inFull(said.agreed) : inFull(said.text);
-    const talk = kind === 'chat' || kind === 'question';
-    if (talk || kind === 'unclear') return talkBack(env, reading, asked);
-
     const blocks = blocksIn(ctx);
+    const topic = topicOf(env.conversation);
+    const onTopic = !!topic && topic.blocks.length > 0 && !leavesTopic(message, blocks) && !reading.wants.some(w => w.missing && names(w.missing, message));
+    // "Another day", "you pick": the AI says which of the few answers it is, and the code does the rest
+    const which = reading.reply ? ['first', 'second', 'both'].indexOf(reading.reply) : -1;
+    // "The class one": a word that neither of them has is a guess of the AI, and then the first one is likelier
+    const guessed = which >= 0 && which < 2 && isGuess(message, blocks);
+    const chosen = which >= 0 ? await answerWhich(env, which === 2 ? 'both' : guessed ? 0 : which) : null;
+    if (chosen) return chosen;
+    // "I've got my piano lesson then": no yes, whatever the AI makes of it, and nothing about the lesson
+    if (topic?.blocks.length && ['offered', 'asked yes or no', 'moved'].includes(topic.state) && clashes(message) && !/\b(?:mov(?:e|ing)|put|shift|push|swap|skip|cancel)\b/i.test(message) && !placeSaid(message, env)) {
+        const outcome = await answerTopic(env, shortFor('another time')!, message);
+        if (outcome) return outcome;
+    }
+    const short = topic && reading.reply && !reading.wants.length && !reading.ops.length && !leavesFor(reading.reply, message, blocks) ? shortFor(reading.reply) : null;
+    if (short) {
+        const outcome = await answerTopic(env, short, message) ?? (short.means === 'undo' ? await handleAnswers(env, 'undo') : short.means === 'thanks' ? say('Any time.') : null);
+        if (outcome) return outcome;
+    }
+    const talk = kind === 'chat' || kind === 'question';
+    if (talk) return talkBack(env, reading, asked);
+    const to = onTopic && (kind === 'unclear' || reading.wants.length === 0) && reading.ops.length === 0 && !message.includes('?') && !asksAdvice(message) && !MAYBE.test(message) ? placeSaid(message, env) : null;
+    if (to) return await moveTopic(env, message, to, undefined) ?? talkBack(env, reading, asked);
+    if (kind === 'unclear' || (onTopic && reading.wants.length + reading.ops.length + reading.dropped === 0)) return talkBack(env, reading, asked, onTopic && !message.includes('?') && !asksAdvice(message) ? message : undefined);
+
+    // "Put Studying there instead of Reading?" "Reading can wait", "not instead of reading": an answer, and no order about Reading
+    const gives = topic?.state === 'asked yes or no' && topic.kind === 'move' ? await givesWay(env) : null;
+    const [sole] = reading.wants;
+    // "Sorry, I thought it was another one, change it back"
+    if (onTopic && topic.state === 'moved' && reading.wants.length > 0 && BACK.test(message)) return await handleAnswers(env, 'undo') ?? talkBack(env, reading, asked);
+    const about = gives ? namedIn(message, blocks) : [];
+    if (gives && reading.wants.length > 0 && !reading.ops.length && (about.length > 0 ? about.some(b => b.id === gives) && about.every(b => sameTitle(b, about[0])) : sole.block?.id === gives) && !/\b(?:move|put|shift|push|re-?schedule|swap)\b/i.test(message)) {
+        const refuses = /\b(?:no|nah|nope|not|don['’]?t|keep|need|want|important|nahi|mat)\b/i.test(message);
+        const answer = refuses ? (/\b(?:instead|something else|other)\b/i.test(message) ? shortFor('another time') : shortFor('no')) : reading.wants.some(w => (w.do === 'remove' && w.block?.id === gives) || (w.do === 'move' && topic!.blocks.includes(w.block?.id))) ? shortFor('yes') : shortFor('no');
+        const outcome = await answerTopic(env, answer!, message);
+        if (outcome) return outcome;
+    }
+    // "The class one": a word that neither of the two has. What the AI makes of it is a guess, and then the first one is likelier
+    if (topic?.state === 'asked which one' && isGuess(message, blocks) && reading.wants.length === 1 && !reading.ops.length && topic.candidates?.includes(sole.block?.id)) {
+        const outcome = await answerWhich(env, 0);
+        if (outcome) return outcome;
+    }
+
+    // Without a name it is about what they were talking about, whichever block the AI took
+    const [first] = reading.wants;
+    if (onTopic && first && reading.ops.length === 0 && reading.wants.every(w => ['move', 'add'].includes(w.do) && (w.do === 'move' || (!asksForNew(message) && !MORE.test(message) && !names(w.title ?? '', message))))
+        && readShort(message, 'offered', env.today)?.means !== 'yes') {
+        const row = blocks.find(b => b.id === topic.blocks[0]) ?? null;
+        const read = held(first.to, row, message, env, CORRECTS.test(message));
+        const outcome = !read.destination && !read.minutes && !placeSaid(message, env) && topic.state !== 'offered' && topic.state !== 'asked which day' && !ASKS.move.test(message)
+            ? say('Do you want me to change something, or were you just telling me?', 'ask') : await moveTopic(env, message, daysRefused(message).days.length > 0 ? placeSaid(message, env) : read.destination ?? (read.minutes ? null : placeSaid(message, env)), read.minutes);
+        if (outcome) return outcome;
+    }
     const last = await lastReply(env);
     const changed = last?.patch_applied?.undo_token && !last.patch_applied.undone ? last.patch_applied.changes || [] : [];
     const corrects = CORRECTS.test(message);
@@ -284,14 +343,16 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
     let unsure = asksAdvice(text), open: CoachRequest | null = null;
     const several = reading.wants.length > 1;
     const titleOf = (w: Want): string => w.block?.title || w.block?.context || w.title || '';
-    for (const read of reading.wants) {
+    const wants = onTopic ? aboutTopic(reading.wants, topic.blocks.flatMap(id => blocks.find(b => b.id === id) ?? []), message) : reading.wants;
+    for (const read of wants) {
         const title = titleOf(read);
         const own = partFor(text, title, reading.wants.filter(w => w !== read && titleOf(w) !== title).map(titleOf));
         // "I won't make it to the project": it needs another time, and nobody said that it can go
-        let want: Want = read.do === 'remove' && read.block && CANNOT.test(own) && !TAKE_OFF.test(own) ? { ...read, do: 'move', to: null } : read;
+        let want: Want = read.do === 'remove' && read.block && CANNOT.test(own) && !TAKE_OFF.test(own) ? { ...read, do: 'move', to: null }
+            : read.do === 'remove' && read.block && DID.test(own) && !TAKE_OFF.test(own) ? { ...read, do: 'done' } : read;
         // "I missed gym, reschedule it", read as a new gym: it is the one that is there
         if (want.do === 'add' && !asksForNew(own) && /\b(?:re-?schedul\w*|mov(?:e|ing)|postpone|shift)\b/i.test(own)) {
-            const { fits, how } = pointsAt(own, {}, { blocks, clock: env, kind: 'move' });
+            const { fits, how } = pointsAt(own, {}, { blocks, clock: env, kind: 'move', topic: topic?.blocks });
             if (how === 'name' && fits.length === 1 && names(title, fits[0].title || fits[0].context || '')) {
                 if (reading.wants.some(w => w !== read && w.block?.id === fits[0].id)) continue;
                 want = { ...want, do: 'move', block: fits[0], title: undefined };
@@ -319,7 +380,7 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
         }
         const verb = KIND[want.do as keyof typeof KIND];
         if (want.missing || !want.block) {
-            const look: Look = { blocks, clock: env, kind: verb };
+            const look: Look = { blocks, clock: env, kind: verb, topic: topic?.blocks };
             const fixed = want.missing ? fixedOne(own, {}, look, want.missing) ?? (ctx.commitments || []).filter(c => namedIn(want.missing!, [c]).length > 0).map(c => ({ ...c, block_type: 'anchor' }))[0] : null;
             if (fixed) { notes.push(describeImmutableBlock(fixed, undefined, verb)); continue; }
             // A second thing that they never wrote about
@@ -346,7 +407,7 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
             kind: verb, text: own, destination, minutes, ...(want.with ? { with_id: otherOne(want, own, blocks, env).id } : {}), ...(want.title ? { title: want.title } : {}),
             may_mean_new: want.do === 'move' && mayMeanNew(own, title),
         };
-        const look: Look = { blocks, clock: env, kind: verb, about: inFull(`${said.about}\n${text}`), recent: changed.flatMap(c => c.block_id ?? []) };
+        const look: Look = { blocks, clock: env, kind: verb, about: inFull(`${said.about}\n${text}`), recent: changed.flatMap(c => c.block_id ?? []), topic: topic?.blocks };
         // Lunch, sleep, college: she can only say that it stays
         const stuck = want.do === 'swap' || want.do === 'replace'
             ? [block, want.do === 'swap' ? want.with : null].find(b => b && isImmutableTarget(b) && namedIn(text, [b]).length > 0)
@@ -386,7 +447,7 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
             // "Gym was tough today"
             // "No, studying at 8", when the last one she moved was wrong: that asks for the same again
             const sameAgain = corrects && changed.some(c => c.kind === 'moved');
-            if (want.do === 'move' && !destination && !minutes && !sameAgain && !ASKS.move.test(text)) unsure = true;
+            if (want.do === 'move' && !destination && !minutes && !sameAgain && !ASKS.move.test(text) && !CANNOT.test(own)) unsure = true;
             // "Add another gym" is never about the one that is there
             if (want.do === 'move' && asksForNew(own) && destination && names(title, own)) {
                 requests.push({ kind: 'add', text: own, title, destination, minutes: minutes ?? lengthOf(block.start_time, block.end_time), details: { block_type: block.block_type, goal_id: block.goal_id, pillar: block.pillar } });
@@ -394,7 +455,7 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
             continue;
         }
         // "My friend comes around 8" asks for nothing
-        if (want.do !== 'swap' && want.do !== 'replace' && namedIn(own, [block]).length === 0 && !(want.do === 'done' ? /\b(?:done|did|finish\w*|complete\w*|tick\w*|mark\w*|ho gaya|kar liya)\b/i : ASKS[want.do]).test(own)) {
+        if (want.do !== 'swap' && want.do !== 'replace' && namedIn(own, [block]).length === 0 && !(want.do === 'done' ? /\b(?:done|did|finish\w*|complete\w*|tick\w*|mark\w*|ho gay[ai]|kar li(?:ya)?|khatam|already|\w+ied)\b/i : ASKS[want.do]).test(own)) {
             notes.push('Do you want me to change something, or were you just telling me?');
             continue;
         }
@@ -472,6 +533,37 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
     return notes.length > 0 ? { ...outcome, content: `${outcome.content} ${[...new Set(notes)].join(' ')}` } : outcome;
 }
 
+const isGuess = (message: string, blocks: any[]) => unknownWords(message, blocks).length > 0 && namedIn(message, blocks).length === 0;
+/** "I might skip it", "today was so long": nothing is asked there */
+const MAYBE = /\b(?:might|maybe|not sure|idk if|don['’]?t know if|was|were)\b/i;
+/** "And tomorrow too" */
+const MORE = /\b(?:and|too|also|as well|again|both|plus|twice|more|bhi)\b/i;
+/** Where they said it goes, without a word like "to". Empty when they only say where not. */
+function placeSaid(message: string, env: CoachEnv): Destination | null {
+    const { days, other } = daysRefused(message);
+    const refuses = days.length > 0 || other;
+    const text = refuses ? withoutRefusals(message) : message;
+    const read = parseDestination(text, env, true);
+    if (read) return read;
+    // "At night pls"
+    const [part] = partsSaid(text), date = daysSaid(text, env).flatMap(d => d.dates.find(x => x >= env.today) ?? [])[0];
+    return part || date ? { ...(part ? { part } : {}), ...(date ? { date: date === env.today ? env.calendarDate : date } : {}) } : refuses ? {} : null;
+}
+/** "Yes" and "no" need no name. With another block in the message the others are not about the topic. */
+const leavesFor = (reply: string, message: string, blocks: any[]) => (reply === 'yes'
+    ? /^\W*(?:no|nah|nope|don['’]?t)\b/i.test(message) : reply !== 'no' && leavesTopic(message, blocks));
+/** "Skip it", and the AI took another block or none. */
+function aboutTopic(wants: Want[], rows: any[], message: string): Want[] {
+    if (rows.length === 0) return wants;
+    let done = false;
+    return wants.flatMap(want => {
+        if (!['remove', 'done', 'move'].includes(want.do) || (want.missing && names(want.missing, message))) return [want];
+        if (done) return [];
+        done = true;
+        return rows.map(block => ({ ...want, missing: undefined, block }));
+    });
+}
+
 /** "Am I free tomorrow evening?" "Put a movie there at 8": tomorrow, when the AI says so too, or when "there" can only be that day. */
 function dayTalkedAbout(to: Where | null, text: string, about: string, env: CoachEnv): string | null {
     if (daysSaid(text, env).length > 0) return null;
@@ -523,7 +615,7 @@ function asAddition(want: Want, text: string, message: string, env: CoachEnv, bl
 }
 
 /** Nothing on the calendar changes. */
-async function talkBack(env: CoachEnv, { kind, say: plain, ops: all, wants }: Reading, asked: Question[]): Promise<Outcome> {
+async function talkBack(env: CoachEnv, { kind, say: plain, ops: all, wants }: Reading, asked: Question[], /** What they wrote, when it can only be about the topic */ answer?: string): Promise<Outcome> {
     const talk = kind !== 'change' && kind !== 'unclear';
     const ops = talk ? all.filter(fitsTalk) : [];
     if (ops.length > 0) {
@@ -536,9 +628,14 @@ async function talkBack(env: CoachEnv, { kind, say: plain, ops: all, wants }: Re
         return say("I haven't changed anything yet. Tell me what to move and when, and I'll do it.");
     }
     if (plain.endsWith('?') && !talk) {
+        // She asked for the day already, and one answer is enough: the first place that fits, and there is Undo
+        const settled = answer && topicOf(env.conversation)?.state === 'asked which day' ? await moveTopic(env, answer, null, undefined) : null;
+        if (settled) return settled;
         const next = decideNextStep({ target: 'clear', destination: 'given', slot: 'not_needed', unasked: false, destructive: false, modelAsks: true }, asked);
         if (next.step !== 'ask') return say("I can't tell what you want changed, so I've left everything as it is.");
-        return { content: plain, mode: 'ask', pending: { request: null, asked: [...asked, 'open'] } };
+        const about = topicOf(env.conversation);
+        const request: CoachRequest | null = about?.blocks.length === 1 ? { kind: about.kind === 'cancel' ? 'cancel' : 'move', text: '', block_id: about.blocks[0], may_mean_new: false } : null;
+        return { content: plain, mode: 'ask', pending: { request, asked: [...asked, 'open'] } };
     }
     return say(plain, plain.endsWith('?') ? 'ask' : 'acknowledge');
 }
