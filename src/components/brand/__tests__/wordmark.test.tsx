@@ -16,6 +16,6 @@ it('is the heading of the first HTML, with the ball under it, and the page does 
     const html = renderToString(<LandingPage />);
     expect(html.match(/<h1/g)).toHaveLength(1);
     expect(html).toMatch(/<h1 data-part[^>]*><span class="sr-only">PlannrAI<\/span><svg/);
-    expect(html).toContain('logo-core w-full h-full is-ball star-core');
+    expect(html).toMatch(/class="logo-core is-ball star-core /);
     expect(html).toMatch(/^<div class="front-page dark /);
 });

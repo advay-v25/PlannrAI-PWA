@@ -1648,3 +1648,17 @@ An iPhone that has the app already shows the old icon until the app is removed f
 - The way in, picture by picture: to the sign-in, to Home, opening the app, from the end of the front page, and with reduced motion. One logo at a time, right colours from the first picture. The ball of the front page and the one that takes over are in the same place to a tenth of a pixel; drawn on a phone the mark differs by half a pixel.
 - Found on the way: with reduced motion the ball was there twice for a few pictures, and a first version of mine broke the page for missing styles. Both fixed.
 - Not tested: a real iPhone or Android phone, Safari and Firefox.
+
+## 42. The front page as in Aarav's picture
+
+Prompt 112, 1 January 2027, 03:05 to 03:25.
+
+- **The title** is his own lettering, drawn in the page, so no font has to load. Screen readers and search engines still read "PlannrAI".
+- **The ball, the texts and the button** are where they are in the picture. At 1600 by 834 everything named in the prompt is within 6 px; the ball is 4 px further right than in the picture, because it is exactly in the middle of the page. `112-side-by-side.png` has one half of each.
+- **The orbits and the icons on them stay as they were.** In the picture the orbits have other sizes. The prompt says to keep the ones that are there.
+- **The same in every mode:** dark, light and "System", whole page, compared point by point with the movement stopped, no difference at all. The space behind the page and the scroll bar were light in light mode before.
+- **From the home screen of an iPhone** the title keeps clear of the clock.
+
+Tested: seven sizes from 320 by 568 to 1600 by 834, light and dark, without overlap, cut or sideways scrolling. The way in and back in both modes and with reduced motion: no flash, the page comes back as it was, the opening plays once per visit. Pictures per second as before: 60 on the phone size, 19 to 20 at 1280 in my test browser, which has no graphics card. The largest text appears after 1.6 s and 1.8 s, as before. `npm test`: 4686 passed. `tsc --noEmit`: clean. Production build: ok.
+
+My first commit of this had one failing test, because the test expected a wrong class name. The test is corrected in the commit of this report; the page did not change.
