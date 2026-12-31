@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { nowInTimezone } from '@/lib/timezone';
 import { getCoachDay, getOrCreateDayConversation } from '@/lib/coach/day-conversation';
 import { saveCoachMessage, touchConversation } from '@/lib/coach/messages';
-import { pendingOf, saveMetadata } from '@/lib/coach/pending';
+import { pendingOf, type CoachRequest } from '@/lib/coach/pending';
+import { saveTopic } from '@/lib/coach/topic';
 import { withOfferState } from '@/lib/coach/offers';
 import { hasEnded } from '@/lib/coach/block-resolver';
 import { findOpen, isFixed, loadWeek, rankOf, untilSunday, type Asked } from '@/lib/coach/core-rules';
@@ -57,11 +58,11 @@ export const POST = secureApiRoute(
                 mode: options ? 'propose' : 'acknowledge', options,
             });
             // So "yes" and "the second one" work here too
-            if (options || pendingOf(conversation)) {
-                await saveMetadata(supabase, user.id, conversation, {
-                    pending: options && reply ? { request: null, asked: ['open'], message_id: reply.id } : null,
-                });
-            }
+            const about: string[] = ops.map(op => op.block_id).filter(Boolean);
+            const request: CoachRequest | null = about.length === 1
+                ? { kind: ops[0].type === 'delete_block' ? 'cancel' : 'move', text: '', block_id: about[0], may_mean_new: false } : null;
+            await saveTopic(supabase, user.id, conversation, { content, mode: options ? 'propose' : 'acknowledge', options, pending: null }, reply?.id ?? null,
+                options || pendingOf(conversation) ? { pending: options && reply ? { request, asked: ['open'], message_id: reply.id } : null } : {});
             await touchConversation(supabase, user.id, conversation.id);
             return NextResponse.json({
                 success: true, summary: content, ops, conversation_id: conversation.id, day: coachDay.day, messages: [userMessage, reply].filter(Boolean),

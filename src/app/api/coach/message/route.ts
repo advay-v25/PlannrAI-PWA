@@ -10,7 +10,9 @@ import { changedBlocks, findReply, replyIdOf, saveCoachMessage, stillExists, tak
 import { withOfferState } from '@/lib/coach/offers';
 import { judge } from '@/lib/coach/judge';
 import { NO_AI, NO_AI_INTENT, withoutAI } from '@/lib/coach/no-ai';
-import { pendingOf, saveMetadata } from '@/lib/coach/pending';
+import { pendingOf } from '@/lib/coach/pending';
+import { saveTopic, topicNamed, topicOf } from '@/lib/coach/topic';
+import { blocksIn } from '@/lib/coach/facts';
 import { handleAnswers } from '@/lib/coach/requests';
 import { handleWithoutAI } from '@/lib/coach/reserve';
 import { inFull } from '@/lib/coach/which';
@@ -178,11 +180,10 @@ async function reply(context: SecureApiContext, body: any): Promise<NextResponse
             const unreachable = intent === NO_AI_INTENT;
             // A question about the options leaves them open: "is tomorrow better?" So does an answer no AI could read.
             const stillOpen = !outcome.pending && !outcome.applied && !!pendingOf(conversation) && (unreachable || asksAboutOption(message));
-            if (!stillOpen && (outcome.pending || pendingOf(conversation))) {
-                await saveMetadata(supabase, user.id, conversation, {
-                    pending: outcome.pending && { ...outcome.pending, message_id: options ? saved?.id ?? null : null },
-                });
-            }
+            const topic = topicOf(conversation), talked = !unreachable && !outcome.applied && !outcome.pending && ['question', 'chat'].includes(intent);
+            const about = talked ? topicNamed(topic, message, outcome.content, blocksIn(await env.context()), env) : undefined;
+            await saveTopic(supabase, user.id, conversation, { ...outcome, options, ...(about !== undefined ? { topic: about } : {}) }, saved?.id ?? null,
+                !stillOpen && (outcome.pending || pendingOf(conversation)) ? { pending: outcome.pending && { ...outcome.pending, message_id: options ? saved?.id ?? null : null } } : {});
             await touchConversation(supabase, user.id, conversationId);
             const latency = Date.now() - startTime;
             console.log(`[Coach] Message processed in ${latency}ms`);
@@ -219,6 +220,7 @@ async function reply(context: SecureApiContext, body: any): Promise<NextResponse
         const ctx = await env.context();
         ctx.changes_today = await getChangesToday(supabase, user.id, conversationId);
         ctx.deadline = deadline;
+        ctx.topic = topicOf(conversation);
         const before = pendingOf(conversation);
 
         // What the calendar says by itself needs no AI: "what's left", "what's tomorrow like", "what's on my list"

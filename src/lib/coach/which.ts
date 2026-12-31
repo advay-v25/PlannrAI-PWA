@@ -18,6 +18,8 @@ const SHORT: Array<[RegExp, string | ((...m: string[]) => string)]> = [
     [/\b(?:tmr+w?|tmw|2mr+w?|tom+or+ow|tommorr?ow|tomm?orow)\b/gi, 'tomorrow'], [/\b(?:tdy|2day)\b/gi, 'today'], [/\b(?:tonite|2nite|2night)\b/gi, 'tonight'],
     [/\bmon\b/gi, 'monday'], [/\btues?\b/gi, 'tuesday'], [/\bweds?\b/gi, 'wednesday'], [/\bthu(?:rs?)?\b/gi, 'thursday'],
     [/\bfri\b/gi, 'friday'], [/\bsat\b(?!\s+(?:down|next|on|in|with|at the))/gi, 'saturday'], [/\bsun\b(?<!\bthe sun)/gi, 'sunday'],
+    [/\bsom(?:a|)?[vw]aa?r\b/gi, 'monday'], [/\bmangal[vw]aa?r\b/gi, 'tuesday'], [/\bbudh[vw]aa?r\b/gi, 'wednesday'], [/\b(?:guru|veer|bruhaspati)[vw]aa?r\b/gi, 'thursday'],
+    [/\bshukra?[vw]aa?r\b/gi, 'friday'], [/\bshani[vw]aa?r\b/gi, 'saturday'], [/\b(?:ravi|it)[vw]aa?r\b/gi, 'sunday'],
     [new RegExp(`\\bhalf past ${NUMBER}\\b`, 'gi'), (_, h) => `${digits(h)}:30`],
     [new RegExp(`\\bquarter past ${NUMBER}\\b`, 'gi'), (_, h) => `${digits(h)}:15`],
     [new RegExp(`\\bquarter to ${NUMBER}\\b`, 'gi'), (_, h) => `${digits(h) - 1 || 12}:45`],
@@ -116,6 +118,8 @@ export interface Look {
     about?: string;
     /** The message this one corrects: its day counts when this one names none */
     before?: string;
+    /** What the chat is about: that comes before the messages before */
+    topic?: string[];
     /** What was changed last, for when two of the same name fit equally well */
     recent?: string[];
 }
@@ -165,6 +169,9 @@ function likeliest(same: any[], text: string, goes: Goes, look: Look): { fits: a
     if (inPart.length > 0) fits = inPart;
 
     const over = (b: any) => hasEnded(b, clock);
+    // The missed one they are talking about, and not tomorrow's of the same name
+    const topic = days.length === 0 && times.length === 0 && inPart.length === 0 ? fits.filter(b => look.topic?.includes(b.id) && (kind === 'move' || !over(b))) : [];
+    if (topic.length === 1) return { fits: topic, elsewhere: false };
     const ahead = fits.filter(b => !over(b) && isOpen(b));
     const behind = fits.filter(b => over(b) || !isOpen(b));
     if (kind === 'done') {
@@ -247,6 +254,8 @@ export function pointsAt(text: string, goes: Goes, look: Look, /** The one that 
         const ahead = fits.filter(b => !hasEnded(b, clock));
         if (fits.length > 0) return { fits: ahead.length > 0 ? ahead : fits, how: 'place', named };
     }
+    const topic = look.topic?.length ? own.filter(b => look.topic!.includes(b.id) && !isImmutableTarget(b)) : [];
+    if (topic.length > 0 && !leavesTopic(text, look.blocks)) return { fits: topic, how: 'context', named };
     const before = look.about ? namedIn(look.about, own) : [];
     if (before.length > 0) {
         const same = guess && before.some(b => sameTitle(b, guess)) ? before.filter(b => sameTitle(b, guess)) : before;
@@ -261,6 +270,11 @@ export function pointsAt(text: string, goes: Goes, look: Look, /** The one that 
     }
     return { fits: [], how: 'nothing', named };
 }
+
+/** "The other one", "the one on Saturday", "move saturday to sunday": that is not what they were talking about. "That one" is. */
+const ANOTHER_ONE = new RegExp(String.raw`\b(?:the )?(?:other|dusr[aei]|doosr[aei]) (?:one|wal[aei])\b|\bthe (?:${DAY_WORDS}|yesterday|morning|afternoon|evening) one\b|\bthe one (?:on|at|after|before|in|from|(?:${DAY_WORDS}|yesterday))\b|\b(?:move|cancel|skip|shift|push|drop|delete|remove|reschedule|put) (?:the one )?(?:on )?(?:${DAY_WORDS}|yesterday)(?:['’]?s (?!to\b)|(?= to\b))`, 'i');
+/** Does it name something, or point somewhere else? */
+export const leavesTopic = (text: string, blocks: any[]): boolean => namedIn(text, blocks).length > 0 || ANOTHER_ONE.test(text);
 
 export type Verdict =
     | { ok: true }

@@ -3,6 +3,7 @@ import { DAY_WORDS, toWords } from './block-resolver';
 import type { Range } from './core-rules';
 import { findDates, findTimes, parseDestination, type DayPart } from './destination';
 import { targetsOf } from './offers';
+import { ruledOut } from './topic';
 import { asksAdvice } from './understand';
 import { minutesOf } from './wording';
 import { daysSaid, inFull, partsSaid, sameWord, type Clock } from './which';
@@ -98,6 +99,6 @@ export async function turnedDown(env: CoachEnv, blockId: string, named?: string)
         const offered = offers.length === 1 ? targetsOf(offers[0]).filter(t => t.id === blockId).map(t => range(t.date, t.start, t.end)) : [];
         return [...went, ...offered, ...(button?.request?.block_id === blockId ? button.not || [] : [])];
     });
-    const once = new Map(all.map(r => [`${r.date} ${r.start} ${r.end}`, r]));
+    const once = new Map([...all, ...ruledOut(env.conversation, blockId)].map(r => [`${r.date} ${r.start} ${r.end}`, r]));
     return [...once.values()].filter(r => r.date !== named || r.end - r.start < WIDE);
 }

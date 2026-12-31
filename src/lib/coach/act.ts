@@ -5,6 +5,7 @@ import type { Asked, Broken } from './core-rules';
 import type { DayConversation } from './day-conversation';
 import type { AppliedRecord, ReplyMode } from './messages';
 import type { Pending } from './pending';
+import type { Topic } from './topic';
 import { describeApplied, hhmm, listNames, nameIs, othersDone } from './wording';
 
 export interface CoachEnv {
@@ -36,6 +37,8 @@ export interface Outcome {
     pending: Omit<Pending, 'message_id'> | null;
     /** A message whose change was just undone */
     undoneToken?: string;
+    /** What it is about from now on, when that cannot be read from the rest. Null: nothing any more. */
+    topic?: Topic | null;
 }
 
 export const say = (content: string, mode: ReplyMode = 'acknowledge'): Outcome => ({ content, mode, pending: null });

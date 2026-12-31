@@ -2,6 +2,7 @@ import { isImmutableTarget, shiftDate } from './block-resolver';
 import type { CoachContext } from './context-builder';
 import { findTimes, parseDestination } from './destination';
 import { untilSunday } from './core-rules';
+import { topicLines } from './topic';
 import { daysSaid, inFull } from './which';
 import { hhmm, lengthOf, minutesOf } from './wording';
 import { getCommitmentTravel, toHHMM } from '@/lib/calendar/travel';
@@ -38,7 +39,7 @@ export const commitmentsOn = (ctx: Partial<Pick<CoachContext, 'commitments'>>, d
 const titleOf = (b: any): string => b.title || String(b.context || '').replace(/^\[LOCKED\/IMMUTABLE\]\s*/, '') || 'Untitled';
 const endOf = (b: any) => minutesOf(b.start_time) + (lengthOf(b.start_time, b.end_time) || 1440);
 
-export function buildFacts(ctx: CoachContext, message = ''): { text: string; names: Names } {
+export function buildFacts(ctx: CoachContext, message = ''): { text: string; names: Names; /** What the chat is about, for the end */ topic: string[] } {
     const { current, user } = ctx;
     const clockDate = current.calendar_date ?? current.date;
     const now = minutesOf(current.time);
@@ -103,7 +104,8 @@ export function buildFacts(ctx: CoachContext, message = ''): { text: string; nam
     // Two days back, without what is there every day. "How much did I read this week" needs all of the week
     const monday = shiftDate(untilSunday(today).at(-1)!, -6), twoBack = shiftDate(today, -2);
     const since = /\bweek\b/i.test(message) && monday < twoBack ? monday : twoBack;
-    const back = blocks.filter(b => b.date < today && b.date >= since && !isImmutableTarget(b));
+    const about = [...(ctx.topic?.blocks ?? []), ...(ctx.topic?.candidates ?? [])];
+    const back = blocks.filter(b => b.date < today && (b.date >= since || about.includes(b.id)) && !isImmutableTarget(b));
     if (back.length) near.unshift(['Earlier', ...back.map(b => `${weekdayOf(b.date)} ${b.date} ${line(b)}`)].join('\n'));
 
     const lists: string[] = [];
@@ -139,7 +141,13 @@ export function buildFacts(ctx: CoachContext, message = ''): { text: string; nam
         used += tokensIn(text);
         later.push(text);
     }
-    return { text: [always.join('\n'), ...near, ...later, ...lists].join('\n\n'), names };
+    // One that is too far away for the list has a name all the same when they are talking about it
+    const short = (id: string) => {
+        const known = [...names].find(([, n]) => n.id === id)?.[0], row = known ? null : blocks.find(b => b.id === id);
+        return known ?? (row && name('b', 'block', row, titleOf(row))) ?? undefined;
+    };
+    const topic = ctx.topic ? topicLines(ctx.topic, blocks, short, today) : [];
+    return { text: [always.join('\n'), ...near, ...later, ...lists].join('\n\n'), names, topic };
 }
 
 /** "Am I free at 5?" is worked out here: the model misreads the calendar often enough to matter. */

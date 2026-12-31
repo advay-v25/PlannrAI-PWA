@@ -60,7 +60,7 @@ export async function askedAgain(supabase: SupabaseClient, userId: string, messa
         .from('coach_conversations').select('id, metadata').eq('id', message.conversation_id).eq('user_id', userId).maybeSingle();
     if (!data || (!newId && data.metadata?.pending?.message_id !== message.id)) return;
     await saveMetadata(supabase, userId, { ...data, metadata: data.metadata ?? {} } as DayConversation, {
-        pending: newId && { request: null, asked: [asked], message_id: newId },
+        pending: newId && { request: data.metadata?.pending?.message_id === message.id ? data.metadata.pending.request ?? null : null, asked: [asked], message_id: newId },
     });
 }
 

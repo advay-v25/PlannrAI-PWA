@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { secureApiRoute } from '@/lib/security/api-protection';
 import { getCoachDay } from '@/lib/coach/day-conversation';
+import { topicUndone } from '@/lib/coach/topic';
 import { undoCoachChange } from '@/lib/coach/undo';
 
 export const POST = secureApiRoute(
@@ -17,6 +18,7 @@ export const POST = secureApiRoute(
             if (!result.ok) {
                 return NextResponse.json({ success: false, error: result.say }, { status: result.conflict ? 409 : 500 });
             }
+            if (result.reply && result.about.length > 0) await topicUndone(supabase, user.id, result.conversationId!, result.about);
             return NextResponse.json({ success: true, message: result.say, reply: result.reply });
         } catch (error) {
             console.error('[Coach Undo] Error:', error);

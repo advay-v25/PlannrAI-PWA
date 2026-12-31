@@ -173,6 +173,12 @@ async function work(env: CoachEnv, week: Week, request: CoachRequest, blocks: an
             unasked: false, destructive: true,
         }, asked);
         if (next.step === 'ask') return { kind: 'ask', content: describeWhichBlock(candidates, env.today), question: next.question, request };
+        // Asked once already: the likeliest one, and she says which. There is Undo, and taking off is asked first.
+        const [likely] = [...candidates].sort((a, b) => Number(hasEnded(a, env)) - Number(hasEnded(b, env)) || `${a.date} ${a.start_time}`.localeCompare(`${b.date} ${b.start_time}`));
+        if (likely && request.kind === 'move' && !isImmutableTarget(likely)) return work(env, week, { ...request, block_id: likely.id, candidates: undefined }, blocks, asked);
+        if (likely && request.kind === 'cancel' && !isImmutableTarget(likely)) {
+            return { kind: 'ask', content: `Take ${nameOf(likely)} at ${timeAndDay(likely.date, likely.start_time, env.today)} off?`, question: 'confirm', options: [doIt([removeOp(likely)], { blocks: [likely.id] })], request: { ...request, block_id: likely.id, candidates: undefined } };
+        }
         return { kind: 'say', content: "I still can't tell which one you mean, so I haven't changed anything." };
     }
     if (isImmutableTarget(block)) return { kind: 'say', content: describeImmutableBlock(block, undefined, request.kind) };
@@ -604,6 +610,11 @@ async function placeAs(env: CoachEnv, week: Week, before: Another, block: any, r
     const days = [...(how.way === 'later' ? untilSunday(date).slice(1) : []), ...all].filter(d => d !== date);
     const other = days.length > 0 ? findOpen(week, block, minutes, { days, not: before.not }) : null;
     if (!other) return finish(env, await proposeOtherwise(env, week, { ...before.request, not: before.not }, block, minutes, before.not, why), []);
+    // Nothing was done yet, and they want it later: the next place, and she says that it is another day
+    if (!before.was && !how.date && !how.part) {
+        const outcome = await put(env, { ...before, request: plain(before.request, block) }, block, row, other, minutes, token);
+        return outcome.mode === 'executed' ? { ...outcome, content: `${why} ${outcome.content}` } : outcome;
+    }
     const not = [...before.not, rangeOfSpot(other)], place = { date: other.date, start: other.start };
     return finish(env, {
         kind: 'ask', question: 'when', request: plain({ ...before.request, not }, block), content: `${why} ${whenLabel(other.date, toHHMM(other.start), env.today)} is free, want that?`,

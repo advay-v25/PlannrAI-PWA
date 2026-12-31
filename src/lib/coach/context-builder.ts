@@ -1,3 +1,4 @@
+import type { Topic } from './topic';
 import { DEFAULT_TIMEZONE } from '@/lib/timezone';
 import { shiftDate } from '@/lib/coach/block-resolver';
 import { getCoachName } from '@/lib/coach/coach-name';
@@ -85,6 +86,8 @@ export interface CoachContext {
 
     /** What Donna already changed in today's chat, and where those blocks are now. */
     changes_today?: string[];
+    /** What the chat is about (topic.ts), so that the AI knows it as well */
+    topic?: Topic | null;
 
     current: {
         /** The user's LOGICAL day — still "yesterday" at 01:20 if they have not ended it. */
