@@ -1569,6 +1569,47 @@ In plain talk the AI may still ask a friendly question ("what's making it rough?
 
 ### Known and left
 
-- When a place on an offer was taken in the meantime, she still offers the next one ("… is at 17:00 now. 17:45 is free, want that?"). That is the safety check of the button, and I did not change it.
+- When a place on an offer was taken in the meantime, she still offers the next one. Changed in section 40.
 - "Can't do gym today", with gym only on another day: she says where it is and that there is none today. She does not add one.
 - "My whole day got messed up can you fix it" can still get the AI's own question "What happened?". It was like that before.
+
+## 40. A second look at Donna
+
+Prompt 110, 31 December 2026, 23:31 to 00:05 on 1 January 2027.
+
+### What changed
+
+- **Later is not deleting.** "Skipping sitesmith tonight, put it some other time" moves it to another day, whatever the AI answers and also without one. This is checked at the one place where blocks come off (`carryOut`). A removal only goes through when nothing else in the message points at another day or at doing it again. Reasons ("i have an exam tomorrow") and more days to skip ("and tomorrow") don't count.
+- **The next message counts too.** After "skip sitesmith tonight", "put it some other time" brings it back and moves it. "Do it tomorrow instead" as the answer to "Which Guitar?" used to delete tomorrow's one; the random weeks found that.
+- **A question of the AI about a time shows that it read a change.** If the message names one thing and is not plain talk, she moves it, not on the day that was refused.
+- **When she can't tell:** "I've left SiteSmith where it is." with the button "Move it". The sentence that said what to type is gone.
+- **Talk stays talk:** "sitesmith has a new logo" and the others change nothing. Several patterns are gone or narrower. A to-do is no longer made out of "guitar needs new strings".
+- **A button whose place was taken** takes the nearest free one within an hour and says why. The core rules are still checked before anything changes.
+- **Weekly review:** 5.8 px before each priority mark and 6 px after it. In the daily review the marks are in a column of their own, so there was nothing to fix.
+
+Sections 1 to 3 are in one commit, because they are decided in the same place.
+
+### Tested
+
+- `npm test`: 4675 passed, 0 failed. `tsc --noEmit`: clean. Production build in a copy: ok. In the browser at 1280 and 390: 26 checks ok.
+- 30 new changes and 30 new talk messages, each with six kinds of answers. 400 more random weeks in which something is put off and the AI always deletes: nothing lost, no wrong block.
+- Old exam on saved answers: 121 of 123 and 19 of 19, as before, with no wrong change.
+
+### How often she is right with words she has not seen
+
+| Messages, each set new when it was asked | Right |
+|---|---|
+| Real AI, 30 of 30 calls (8 to Google), before any repair | 24 of 29: changes 10 of 14, talk 14 of 15 |
+| Made-up AI that asks "when?", after the first repair | changes 7 of 15, talk 11 of 15 |
+| The same, after the second repair | changes 14 of 20, talk 9 of 10 |
+| Made-up AI that always deletes, "not now but later", before the last repair | 4 of 10 kept |
+| The same with ten other sentences, after it | 9 of 10 kept, and 6 of 6 real cancellations still came off |
+
+One of the 30 calls got no answer from Google (503). The sentences of the last three sets were chosen to be hard. After the repairs there were no calls left, so the real AI has not been measured with the final code.
+
+### Known and left
+
+- With unusual wording she still misses changes, mostly by leaving the block with "Move it" under it. Sometimes plain talk moves a block when the AI asks for a time ("new year new gym"). Undo is under it.
+- "Take guitar off today, next one can be longer" takes it off. I read that as wanted.
+- "Could I cancel gym today and do it tomorrow instead" moves it without an AI now. A test expected no change there.
+- While I worked, a new test file of mine overwrote the older `coach-second-look.test.ts`. I noticed it from the number of tests and restored it from git before the first commit.
