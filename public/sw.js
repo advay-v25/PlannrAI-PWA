@@ -2,7 +2,7 @@
 // Handles caching for offline PWA support AND Web Push notifications
 
 // A new name throws the old store away on every phone
-const CACHE_NAME = 'plannrai-offline-cache-v7';
+const CACHE_NAME = 'plannrai-offline-cache-v8';
 
 const OFFLINE_PAGE = '/offline.html';
 

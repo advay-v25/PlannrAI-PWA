@@ -13,10 +13,10 @@ try {
 } catch (e) {}
 </script>
 <style>
-:root { color-scheme: dark; --ground: #050508; --text: #fff; --mark: #b7a1f4; --mark-block: #5b86ee; --glow: .34; }
-@media (prefers-color-scheme: light) { :root { color-scheme: light; --ground: #faf8f6; --text: #171717; --mark: #7559b8; --mark-block: #27489a; --glow: .16; } }
-:root.dark { color-scheme: dark; --ground: #050508; --text: #fff; --mark: #b7a1f4; --mark-block: #5b86ee; --glow: .34; }
-:root.light { color-scheme: light; --ground: #faf8f6; --text: #171717; --mark: #7559b8; --mark-block: #27489a; --glow: .16; }
+:root { color-scheme: dark; --ground: #050508; --text: #fff; --mark: #b7a1f4; --mark-block: #5b86ee; --glow: .34; --fill: #f9561a; }
+@media (prefers-color-scheme: light) { :root { color-scheme: light; --ground: #faf8f6; --text: #171717; --mark: #7559b8; --mark-block: #27489a; --glow: .16; --fill: #d63d05; } }
+:root.dark { color-scheme: dark; --ground: #050508; --text: #fff; --mark: #b7a1f4; --mark-block: #5b86ee; --glow: .34; --fill: #f9561a; }
+:root.light { color-scheme: light; --ground: #faf8f6; --text: #171717; --mark: #7559b8; --mark-block: #27489a; --glow: .16; --fill: #d63d05; }
 html, body { height: 100%; margin: 0; }
 body {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 32px;
@@ -28,7 +28,7 @@ body {
 .halo { inset: -70%; border-radius: 50%; opacity: var(--glow); background: radial-gradient(circle closest-side, rgb(139, 92, 246), rgba(139, 92, 246, .44) 45%, rgba(139, 92, 246, .14) 72%, transparent); }
 .logo svg { left: 15.33%; top: 10%; height: 80%; fill: var(--mark); }
 h1 { position: relative; max-width: 24rem; margin: 0; font-size: 20px; line-height: 1.4; font-weight: 600; text-wrap: balance; }
-a { position: relative; display: flex; align-items: center; min-height: 44px; padding: 0 24px; border-radius: 999px; background: #f9561a; color: #fff; font-weight: 600; text-decoration: none; }
+a { position: relative; display: flex; align-items: center; min-height: 44px; padding: 0 24px; border-radius: 999px; background: var(--fill); color: #fff; font-weight: 600; text-decoration: none; }
 a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 </style>
 </head>

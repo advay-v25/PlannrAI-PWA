@@ -807,7 +807,7 @@ export function WeekGrid({ date, blocks, onBlockMove, onBlockSelect, onCellClick
                                         style={{ top: nowTop - 6, left: -size.hours }}
                                     >
                                         {/* In a theme it is on a colour of its own, and stays with the hours when the week goes sideways */}
-                                        <div style={{ width: size.hours }} className="text-[10px] text-orange-600 dark:text-orange-400 font-bold text-right pr-2 shrink-0 drop-shadow-[0_0_8px_rgba(251,146,60,0.8)] themed:sticky themed:left-0 themed:z-50 themed:text-[var(--cal-now)] themed:drop-shadow-none">
+                                        <div style={{ width: size.hours }} className="text-[10px] text-orange-700 dark:text-orange-400 font-bold text-right pr-2 shrink-0 drop-shadow-[0_0_8px_rgba(251,146,60,0.8)] themed:sticky themed:left-0 themed:z-50 themed:text-[var(--cal-now)] themed:drop-shadow-none">
                                             <span className="themed:px-1 themed:py-0.5 themed:rounded themed:bg-[var(--color-bg-primary)]">{format(new Date(), 'HH:mm')}</span>
                                         </div>
                                         <div className="flex-1 relative themed:z-30 flex items-center">

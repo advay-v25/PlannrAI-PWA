@@ -190,7 +190,7 @@ export function PlanWeekModal({ onClose, onApply, planWeek, context, defaultAllo
                                 {genError && (
                                     <div
                                         role="alert"
-                                        className="text-xs px-3 py-2.5 rounded-lg bg-red-500/10 text-red-300 border border-red-500/20 flex flex-col gap-2"
+                                        className="text-xs px-3 py-2.5 rounded-lg bg-red-500/10 text-red-900 dark:text-red-300 border border-red-500/20 flex flex-col gap-2"
                                     >
                                         <div className="flex gap-2 items-start">
                                             <AlertTriangle className="w-4 h-4 shrink-0 mt-px" />

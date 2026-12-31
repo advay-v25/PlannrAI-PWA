@@ -95,7 +95,8 @@ export function GoalStrategyWizard({ goal, isOpen, onClose, onStrategyApplied }:
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 max-md:p-3.5 bg-black/80 backdrop-blur-md">
-            <GlassCard className="w-full max-w-lg min-h-[500px] max-md:min-h-0 max-md:max-h-[calc(100dvh_-_28px)] short:min-h-0 short:max-h-[calc(100dvh_-_28px)] max-md:p-3.5 flex flex-col" padding="lg">
+            {/* Solid in light mode: the dark behind it would come through the glass and swallow the words */}
+            <GlassCard className="bg-[var(--color-bg-primary)] dark:bg-[var(--glass-bg)] w-full max-w-lg min-h-[500px] max-md:min-h-0 max-md:max-h-[calc(100dvh_-_28px)] short:min-h-0 short:max-h-[calc(100dvh_-_28px)] max-md:p-3.5 flex flex-col" padding="lg">
 
                 {/* Header */}
                 <div className="flex justify-between items-center mb-6 max-md:mb-3">
@@ -236,7 +237,7 @@ function Strategy({ strategy, isGenerating, onAgain, onDone }: { strategy: GoalS
                     ))}
                 </div>
                 {strategy.routine.notes && (
-                    <div className="flex gap-2 text-xs text-amber-300 bg-amber-500/10 p-3 rounded-lg border border-amber-500/20">
+                    <div className="flex gap-2 text-xs text-amber-900 dark:text-amber-300 bg-amber-500/10 p-3 rounded-lg border border-amber-500/20">
                         <AlertCircle className="w-4 h-4 shrink-0" />
                         {strategy.routine.notes}
                     </div>
@@ -251,7 +252,7 @@ function Strategy({ strategy, isGenerating, onAgain, onDone }: { strategy: GoalS
                 <div className="space-y-2 text-sm">
                     {strategy.milestones.map((m: string, i: number) => (
                         <div key={i} className="flex items-center gap-3 bg-[var(--glass-bg)] dark:bg-white/5 p-3 rounded-lg border border-[var(--glass-border)] dark:border-white/5">
-                            <div className="w-6 h-6 rounded-full bg-[var(--color-primary)]/20 text-[var(--color-primary)] flex items-center justify-center text-xs font-bold">{i + 1}</div>
+                            <div className="w-6 h-6 rounded-full bg-[var(--color-primary)]/20 text-orange-900 dark:text-[var(--color-primary)] flex items-center justify-center text-xs font-bold">{i + 1}</div>
                             <span className="text-[var(--text-primary)] dark:text-white/80">{m}</span>
                         </div>
                     ))}

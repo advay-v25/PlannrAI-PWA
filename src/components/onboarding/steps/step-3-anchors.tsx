@@ -145,7 +145,7 @@ export function Step3Anchors() {
                                 className="p-6 max-md:p-3.5 rounded-2xl bg-[var(--glass-bg-active)] border border-[var(--glass-border)] hover:bg-[var(--glass-bg)] hover:scale-[1.03] hover:border-[var(--glass-border)] text-left transition-all duration-300 group shadow-inner"
                             >
                                 <div className="font-bold text-lg text-[var(--text-primary)] tracking-wide group-hover:text-[var(--color-primary)] transition-colors drop-shadow-md">{t.title}</div>
-                                <div className="text-xs text-[var(--text-primary)]/50 mt-2 font-mono tracking-wider flex items-center gap-1.5 opacity-80">
+                                <div className="text-xs text-[var(--text-primary)]/50 mt-2 font-mono tracking-wider flex items-center gap-1.5">
                                     <Clock className="w-3 h-3" /> {t.start_time} - {t.end_time}
                                 </div>
                             </button>

@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import { Brain, Dumbbell, Wrench } from 'lucide-react';
 import { GlassCard } from '@/components/ui/glass-card';
+import { pillarWordsOf } from '@/components/goals/priority-blocks';
 
 interface PillarBalanceProps {
     blocks: any[];
@@ -11,9 +12,9 @@ interface PillarBalanceProps {
 // Use the same CSS custom properties as Goals/Calendar so pillar colors
 // are consistent across the whole app (single source of truth in globals.css).
 const PILLAR_CONFIG = {
-    mind: { label: 'Mind', icon: Brain, color: 'var(--color-mind)', glow: 'var(--color-mind-glow)', target: 60 },
-    body: { label: 'Body', icon: Dumbbell, color: 'var(--color-body)', glow: 'var(--color-body-glow)', target: 60 },
-    craft: { label: 'Craft', icon: Wrench, color: 'var(--color-craft)', glow: 'var(--color-craft-glow)', target: 180 },
+    mind: { label: 'Mind', icon: Brain, color: 'var(--color-mind)', onBar: 'text-white', glow: 'var(--color-mind-glow)', target: 60 },
+    body: { label: 'Body', icon: Dumbbell, color: 'var(--color-body)', onBar: 'text-black/80', glow: 'var(--color-body-glow)', target: 60 },
+    craft: { label: 'Craft', icon: Wrench, color: 'var(--color-craft)', onBar: 'text-black/80', glow: 'var(--color-craft-glow)', target: 180 },
 };
 
 export function PillarBalance({ blocks }: PillarBalanceProps) {
@@ -61,7 +62,7 @@ export function PillarBalance({ blocks }: PillarBalanceProps) {
                                     <span className="text-xs font-medium text-[var(--text-secondary)]">{p.label}</span>
                                 </div>
                                 <span className="max-md:order-last max-md:w-[70px] max-md:shrink-0 max-md:text-right text-[10px] font-mono font-bold text-[var(--text-secondary)]">
-                                    <span style={{ color: p.color }}>{p.minutes}</span> / {p.target}m
+                                    <span style={{ color: pillarWordsOf(p.key) }}>{p.minutes}</span> / {p.target}m
                                 </span>
                             </div>
                             <div className="h-5 max-md:h-4 max-md:flex-1 bg-black/40 rounded-lg overflow-hidden relative border border-white/5">
@@ -74,7 +75,7 @@ export function PillarBalance({ blocks }: PillarBalanceProps) {
                                     }}
                                 >
                                     {p.pct > 0 && (
-                                        <span className="text-[10px] font-bold text-black/70 pr-2">{p.pct}%</span>
+                                        <span className={`text-[10px] font-bold pr-2 ${p.onBar}`}>{p.pct}%</span>
                                     )}
                                 </div>
                             </div>

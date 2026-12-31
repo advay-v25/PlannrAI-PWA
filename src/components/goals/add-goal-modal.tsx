@@ -176,7 +176,7 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
                                     <button
                                         key={p.id}
                                         onClick={() => setCategory(p.id as GoalCategory)}
-                                        className={`flex-1 p-3 max-md:p-2 rounded-xl flex flex-col max-md:flex-row max-md:justify-center items-center gap-2 transition-all ${category === p.id ? 'bg-[var(--color-primary)]/10 ring-1 ring-[var(--color-primary)]/20 shadow-md text-[var(--color-primary)] dark:bg-white/10 dark:ring-white/20 dark:text-white' : 'bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]'}`}
+                                        className={`flex-1 p-3 max-md:p-2 rounded-xl flex flex-col max-md:flex-row max-md:justify-center items-center gap-2 transition-all ${category === p.id ? 'bg-[var(--color-primary)]/10 ring-1 ring-[var(--color-primary)]/20 shadow-md text-orange-900 dark:bg-white/10 dark:ring-white/20 dark:text-white' : 'bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]'}`}
                                     >
                                         <p.icon className="w-5 h-5" style={category === p.id ? { color: p.color } : undefined} />
                                         <span className="text-[10px] font-semibold tracking-wide uppercase">{p.label}</span>

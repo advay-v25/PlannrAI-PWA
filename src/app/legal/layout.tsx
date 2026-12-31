@@ -25,7 +25,8 @@ export default function LegalLayout({ children }: { children: React.ReactNode })
 
       {/* Content Container */}
       <main className="relative max-w-3xl mx-auto px-4 py-16">
-        <div className="p-6 sm:p-12 rounded-2xl bg-[#111111]/80 backdrop-blur-xl border border-[var(--glass-border)] shadow-2xl text-[var(--text-muted)]">
+        {/* Dark in both modes, and so are the colours in it */}
+        <div className="dark p-6 sm:p-12 rounded-2xl bg-[#111111] dark:bg-[#111111] backdrop-blur-xl border border-[var(--glass-border)] shadow-2xl text-[var(--text-secondary)]">
           {children}
         </div>
       </main>
