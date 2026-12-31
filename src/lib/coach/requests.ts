@@ -6,7 +6,7 @@ import { loadWeek, minutesIn } from './core-rules';
 import { DAY_PARTS, findTimes, partOf } from './destination';
 import { readElsewhere } from './elsewhere';
 import { whatIsAt } from './free-time';
-import { claimOption, releaseOption, type AppliedRecord } from './messages';
+import { changedBlocks, claimOption, releaseOption, type AppliedRecord } from './messages';
 import { checkOffer, targetsOf } from './offers';
 import { pendingOf, type CoachRequest, type Pending } from './pending';
 import { secondOne, type FirstOne } from './second-one';
@@ -219,10 +219,21 @@ async function putAt(env: CoachEnv, last: { undo_token: string | null }, change:
     return { ...outcome, undoneToken, content: outcome.mode === 'executed' || over ? outcome.content : `${back} ${outcome.content}`.trim() };
 }
 
+async function changedSince(env: CoachEnv, at: string, blockId: string): Promise<boolean> {
+    const { data, error } = await env.supabase.from('coach_messages').select('patch_applied')
+        .eq('conversation_id', env.conversation.id).eq('user_id', env.userId).eq('role', 'assistant').gt('created_at', at);
+    if (error) throw new Error(`Could not read the newer answers: ${error.message}`);
+    return (data || []).some(m => changedBlocks(m.patch_applied).includes(blockId));
+}
+
 /** The button "Another time", tapped or written. */
 export async function takeAnother(env: CoachEnv, message: LastReply, option: any, words = ''): Promise<Outcome> {
     const check = await checkOffer(env.supabase, env.userId, message, option, { today: env.today, date: env.calendarDate, time: env.time });
     if (!check.ok) return say(check.say);
+    // The button of an older answer, in another window
+    if (message.patch_applied?.undone || await changedSince(env, message.created_at, option.another.request.block_id)) {
+        return { content: 'That has changed since then. When do you want it?', mode: 'ask', pending: { request: { kind: 'move', text: '', block_id: option.another.request.block_id, may_mean_new: false }, asked: ['when'] } };
+    }
     if (!(await claimOption(env.supabase, env.userId, message.id, option.id))) return say("You've already picked one of those.");
     try {
         return await anotherTime(env, option.another, words, message.patch_applied?.undone ? null : message.patch_applied?.undo_token ?? option.another.token ?? null);

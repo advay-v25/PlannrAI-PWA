@@ -25,6 +25,8 @@ export interface CoachMessage {
   isApplying?: boolean;
   selected_option_id?: string;
   undoToken?: string | null;
+  /** The blocks it changed. */
+  changed?: string[];
   /** On Donna's reply to a tapped option: what that option said. */
   choice?: string | null;
   /** A user message that never got a reply. Shown with "Try again". */
@@ -113,6 +115,7 @@ const fromServer = (m: any): CoachMessage => ({
   options: m.options || undefined,
   selected_option_id: m.selected_option_id || undefined,
   undoToken: m.undo_token ?? null,
+  changed: m.changed,
   choice: m.choice ?? null,
   unreachable: m.unreachable || undefined,
   timestamp: new Date(m.created_at).getTime(),
@@ -515,6 +518,7 @@ export const useCoach = create<CoachState>()(
               thinking: reply.thinking,
               contextUsed: reply.context_used,
               undoToken: res.undo_token,
+              changed: res.changed_blocks,
               timestamp: Date.now(),
             });
             set({ conversationId: res.conversation_id, day: res.day, today: res.day });

@@ -6,7 +6,7 @@ import { agreedAdvice, asksAboutOption } from '@/lib/coach/understand';
 import { say, type CoachEnv, type Outcome } from '@/lib/coach/act';
 import { getChangesToday } from '@/lib/coach/changes-today';
 import { getCoachDay, getOrCreateDayConversation } from '@/lib/coach/day-conversation';
-import { findReply, replyIdOf, saveCoachMessage, stillExists, takeBackReply, touchConversation } from '@/lib/coach/messages';
+import { changedBlocks, findReply, replyIdOf, saveCoachMessage, stillExists, takeBackReply, touchConversation } from '@/lib/coach/messages';
 import { withOfferState } from '@/lib/coach/offers';
 import { judge } from '@/lib/coach/judge';
 import { NO_AI, NO_AI_INTENT, withoutAI } from '@/lib/coach/no-ai';
@@ -192,6 +192,7 @@ async function reply(context: SecureApiContext, body: any): Promise<NextResponse
                 day: today,
                 message_id: saved?.id ?? null,
                 undo_token: outcome.applied?.undo_token ?? null,
+                changed_blocks: changedBlocks(outcome.applied),
                 changed: !!outcome.applied || !!outcome.undoneToken,
                 undone_token: outcome.undoneToken ?? null,
                 unreachable,

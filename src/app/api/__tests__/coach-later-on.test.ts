@@ -8,6 +8,8 @@ jest.mock('@/lib/ai/unified-client', () => ({ callAI: (...a: any[]) => callAI(..
 import { POST as message } from '../coach/message/route';
 import { POST as apply } from '../coach/apply/route';
 import { POST as undo } from '../coach/undo/route';
+import { GET as history } from '../coach/history/route';
+import { oldButtons } from '@/lib/coach/old-buttons';
 
 const TUE = '2026-12-29', WED = '2026-12-30', THU = '2026-12-31', FRI = '2027-01-01', SAT = '2027-01-02', SUN = '2027-01-03', MON = '2027-01-04';
 const block = (id: string, title: string, date: string, at: string, extra: any = {}) => ({
@@ -259,4 +261,36 @@ it('in random weeks: later is later, earlier is earlier, and nothing is on top o
     }
     expect(moved).toBeGreaterThan(20);
     expect(asked).toBeGreaterThan(5);
+});
+
+describe('the button under older answers', () => {
+    const withButton = async (db: any) => {
+        const res: any = await (history as any)({ supabase: db, user: { id: 'u1' }, request: { nextUrl: { searchParams: new URLSearchParams() } } });
+        const messages = res.messages.map((m: any) => ({ ...m, undoToken: m.undo_token }));
+        const old = oldButtons(messages);
+        return messages.filter((m: any) => m.options?.some((o: any) => o.another) && !m.selected_option_id && !old.has(m.id)).map((m: any) => m.content);
+    };
+    it('after a reload only the newest answer has it, and none once that is undone', async () => {
+        const { db, first } = await start(null);
+        for (const text of ['no, later on saturday', 'no, sunday', 'a bit later']) {
+            const res = await say(db, text);
+            expect(await withButton(db)).toEqual([res.text]);
+        }
+        const stale = await tap(db, first, 'Another time');
+        expect(stale.text).toBe('That has changed since then. When do you want it?');
+        const last = await say(db, 'no, saturday');
+        expect(await withButton(db)).toEqual([last.text]);
+        await back(db, last.undo);
+        expect(await withButton(db)).toEqual([]);
+    });
+    it('gone as well after a time they gave themselves', async () => {
+        const { db } = await start(null);
+        await say(db, 'move plannrai to sunday at 11am');
+        expect(await withButton(db)).toEqual([]);
+    });
+    it('another block changes nothing about it', async () => {
+        const { db, first } = await start(null);
+        await say(db, 'cancel gym on friday');
+        expect(await withButton(db)).toEqual([first.text]);
+    });
 });

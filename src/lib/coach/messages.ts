@@ -24,7 +24,10 @@ export interface SavedMessage {
     undo_token?: string | null;
     /** See AppliedRecord.choice */
     choice?: string | null;
+    /** The blocks it changed, so that the buttons of older answers about them can go */
+    changed?: string[];
 }
+export const changedBlocks = (applied?: AppliedRecord | null): string[] => [...new Set((applied?.changes || []).flatMap(c => c.block_id ?? []))];
 
 let lastSavedAt = 0;
 /** Two messages saved in the same millisecond would have no order. */
@@ -64,7 +67,7 @@ export async function saveCoachMessage(supabase: SupabaseClient, row: {
     }
     return {
         id: data.id, role: row.role, content: row.content, created_at,
-        options: row.options ?? null, undo_token: applied?.undo_token ?? null, choice: applied?.choice ?? null,
+        options: row.options ?? null, undo_token: applied?.undo_token ?? null, choice: applied?.choice ?? null, changed: changedBlocks(applied),
     };
 }
 
@@ -165,6 +168,7 @@ export async function findReply(supabase: SupabaseClient, userId: string, messag
         message_id: reply.id as string,
         unreachable: reply.intent === NO_AI_INTENT,
         undo_token: (reply.patch_applied?.undone ? null : reply.patch_applied?.undo_token ?? null) as string | null,
+        changed_blocks: changedBlocks(reply.patch_applied),
         response: {
             dialogue_response: reply.content,
             execution_mode: reply.options ? 'PROPOSE_OPTIONS' : 'AUTO_EXECUTE',

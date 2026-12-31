@@ -1,5 +1,6 @@
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { findDayConversation, getCoachDay } from '@/lib/coach/day-conversation';
+import { changedBlocks } from '@/lib/coach/messages';
 import { NO_AI_INTENT } from '@/lib/coach/no-ai';
 import { z } from 'zod';
 
@@ -61,6 +62,7 @@ export const GET = secureApiRoute(async (context) => {
             ...message,
             unreachable: intent === NO_AI_INTENT,
             choice: patch_applied?.choice ?? null,
+            changed: changedBlocks(patch_applied),
             undo_token: patch_applied?.undone ? null : patch_applied?.undo_token ?? null,
         })),
     });

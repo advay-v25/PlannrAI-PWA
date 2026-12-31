@@ -8,6 +8,7 @@ import { Handoff, LoadProblem, skeletonLook } from '@/components/ui/handoff';
 import type { CoachMessage, QuickAction } from '@/hooks/use-coach';
 import { useCoachName } from '@/hooks/use-coach-name';
 import { chatThemeVars, type ChatTheme } from '@/lib/chat-themes';
+import { oldButtons } from '@/lib/coach/old-buttons';
 import { chatDay, QUICK_ACTION_LABELS } from '@/lib/coach/wording';
 import type { LoadPhase } from '@/lib/loading';
 import type { quickPromptsAs } from '@/lib/quick-prompts';
@@ -128,6 +129,7 @@ export function ChatView({
     const roomForThemes = showThemes && 'max-md:hidden';
     const startsNew = (i: number) => i === 0 || entries[i].at - entries[i - 1].at >= HOUR;
     const plain = theme.background === 'none';
+    const old = oldButtons(entries.flatMap(e => e.message ?? []));
     const chatList = (
         <Handoff
             isLoading={isLoadingChats}
@@ -228,7 +230,7 @@ export function ChatView({
                             {isThere && entries.map((entry, i) => {
                                 const { message, from } = entry;
                                 const last = i === entries.length - 1 || entries[i + 1].from !== from || startsNew(i + 1);
-                                const options = message?.role === 'assistant' && !message.selected_option_id
+                                const options = message?.role === 'assistant' && !message.selected_option_id && !old.has(message.id)
                                     // The offer to have both goes with the move it is about
                                     ? (message.options || []).filter(o => !o.second || (message.undoToken && !isPast && now - entry.at <= HOUR)) : [];
                                 // With a second one added, the Undo under that answer is the one to use
