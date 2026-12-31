@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { User, Sparkles, ChevronLeft, ChevronRight } from 'lucide-react';
-import Image from 'next/image';
+import { LogoMark } from '@/components/brand/logo-core';
 import { cn } from '@/lib/utils';
 import { useUserStore } from '@/stores';
 import { createClient } from '@/lib/supabase/client';
@@ -121,7 +121,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                                 exit={{ opacity: 0, x: -10 }}
                                 className="flex items-center gap-2 flex-shrink-0"
                             >
-                                <Image src="/logo.png" alt="PlannrAI" width={28} height={28} className="rounded-lg shrink-0" />
+                                <LogoMark className="h-7" />
                                 <span className="font-bold text-lg tracking-tight bg-gradient-to-r from-[var(--text-primary)] to-[var(--text-secondary)] bg-clip-text text-transparent">
                                     PlannrAI
                                 </span>
@@ -131,9 +131,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                                 initial={{ opacity: 0 }}
                                 animate={{ opacity: 1 }}
                                 exit={{ opacity: 0 }}
-                                className="flex-shrink-0"
+                                className="w-8 flex justify-center flex-shrink-0"
                             >
-                                <Image src="/logo.png" alt="PlannrAI" width={28} height={28} className="rounded-lg shrink-0" />
+                                <LogoMark label="PlannrAI" className="h-7" />
                             </motion.div>
                         )}
                     </AnimatePresence>

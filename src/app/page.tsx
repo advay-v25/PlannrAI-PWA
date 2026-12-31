@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Sparkles, Compass, ArrowRight, Shield, Heart, Brain, Target, Calendar, BarChart3, Zap } from 'lucide-react';
 import { SciFiEarthBackground } from '@/components/ui/SciFiEarthBackground';
 import { OrbitalScheduleEngine } from '@/components/ui/orbital-schedule-engine';
+import { LogoMark } from '@/components/brand/logo-core';
 import { GetStarted } from '@/components/brand/get-started';
 import { TAGLINE } from '@/lib/site';
 
@@ -214,7 +215,7 @@ export default function LandingPage() {
         <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="flex flex-col items-center md:items-start gap-2">
             <div className="flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-orange-400" />
+              <LogoMark className="h-5" />
               <span className="font-bold tracking-wide text-white">PlannrAI</span>
             </div>
             <p className="text-sm text-[var(--text-muted)]">

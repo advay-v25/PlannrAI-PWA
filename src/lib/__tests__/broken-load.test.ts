@@ -46,7 +46,7 @@ describe('one small failure on the way in (Prompt 95 §1)', () => {
 
     it('a file of the app that did not come is noticed from the first HTML on, a picture is not', () => {
         const t = tab(), m = t.open('/');
-        t.page().fail('/logo.png');
+        t.page().fail('/earth.png');
         expect(m.hasMissed()).toBe(false);
         t.page().fail('/_next/static/chunks/app/app/layout-1.js');
         expect(m.hasMissed()).toBe(true);

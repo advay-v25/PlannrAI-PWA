@@ -499,21 +499,48 @@ body::before {
   .heartbeat-window:nth-of-type(2) { display: none; }
 }
 
-/* PlannrAI's logo: src/components/brand/logo-core.tsx. As large as its box, with a glow that goes past it. */
-.logo-core { position: relative; }
+/*
+ * PlannrAI's logo: src/components/brand/logo-core.tsx. Its two pairs of colours. The first one would nearly disappear on
+ * a dark page. `plainLogo` in src/lib/broken-load.ts and public/offline.html have them too, for when this file is not there.
+ */
+:root { --mark: #7559b8; --mark-block: #27489a; }
+.dark, .logo-core.is-ball { --mark: #b7a1f4; --mark-block: #5b86ee; }
+.logo-mark { display: block; aspect-ratio: 286 / 330; flex-shrink: 0; overflow: visible; }
+.logo-mark-main { fill: var(--mark); }
+.logo-mark-block { fill: var(--mark-block); }
+/* In a box: 80% of its height, in the middle, with a light that goes past it */
+.logo-core { position: relative; container-type: size; }
 .logo-core > * { position: absolute; }
+/* It makes way for the one that travels from one picture to the next, also with the rule for less motion at the end of this file */
+.logo-core, .logo-core * { transition: none !important; }
+.logo-core > .logo-mark { height: 80%; top: 10%; left: 15.33%; }
 .logo-halo {
+  --glow: 139, 92, 246;
   inset: var(--halo, -114%);
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side, rgba(var(--glow), 0.16), rgba(var(--glow), 0.07) 45%, rgba(var(--glow), 0.02) 72%, transparent);
+}
+.dark .logo-halo { background: radial-gradient(circle closest-side, rgba(var(--glow), 0.34), rgba(var(--glow), 0.15) 45%, rgba(var(--glow), 0.05) 72%, transparent); }
+/* The ball of the front page, dark in every mode. The mark on it is smaller, and a little to the right of the middle. */
+.logo-ball { inset: 0; }
+.logo-ball > * { position: absolute; }
+.logo-ball-glow {
+  inset: -114%;
   border-radius: 50%;
   background: radial-gradient(circle closest-side, rgba(139, 92, 246, 0.6) 28%, rgba(88, 28, 135, 0.28) 48%, rgba(88, 28, 135, 0.1) 68%, transparent);
 }
-.logo-orb {
+.logo-ball > svg {
   inset: 0;
+  width: 100%;
+  height: 100%;
   border-radius: 50%;
-  background: radial-gradient(circle at 40% 38%, #7c3aed, #4c1d95 52%, #2e1065);
-  box-shadow: inset 0 0 14px rgba(255, 255, 255, 0.28);
+  background: radial-gradient(90% 90% at 34% 28%, #3b2a72, #221748 55%, #120d2b);
+  box-shadow: 0 0 16cqw 2.4cqw rgba(140, 110, 235, 0.4);
 }
-.logo-core > svg { left: 28%; top: 28%; width: 44%; height: 44%; }
+.logo-layer .logo-ball { opacity: 0; }
+.logo-core.is-ball > .logo-mark { transform: var(--on-ball); }
+/* From 80% of the box to 59.6%, and 2.4% of the box to the right */
+:root { --on-ball: translateX(3.49%) scale(0.7452); }
 
 /* The logo that stays while one page makes way for another: src/lib/logo-journey.ts */
 .logo-layer { --logo: 140px; position: fixed; inset: 0; z-index: 9000; overflow: hidden; }

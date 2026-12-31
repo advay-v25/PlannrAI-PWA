@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useLayoutEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import Image from 'next/image';
+import { LogoMark } from '@/components/brand/logo-core';
 import { Still } from '@/components/ui/handoff';
 import { cn } from '@/lib/utils';
 
@@ -93,7 +93,7 @@ export function PhoneBar({ hasMenu, hasOwnTitle, backdrop, children }: PhoneBarP
                 {hasMenu && <span className="w-[38px] shrink-0" />}
                 {hasOwnTitle ? <div ref={setTitle} className="h-[38px] min-w-0 flex items-center gap-2" /> : (
                     <>
-                        <Image src="/logo.png" alt="" width={24} height={24} className="rounded-md shrink-0" />
+                        <LogoMark className="h-[22px]" />
                         <span className={cn("font-bold text-[15px] leading-[38px] tracking-tight text-[var(--text-primary)]", look && "max-[359.9px]:hidden")}>PlannrAI</span>
                     </>
                 )}

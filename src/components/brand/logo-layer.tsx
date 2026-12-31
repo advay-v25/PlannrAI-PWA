@@ -41,7 +41,7 @@ export function LogoLayer() {
         <div ref={root} data-state={isOpening ? 'waiting' : 'idle'} className={isOpening ? 'logo-layer is-breathing' : 'logo-layer'} suppressHydrationWarning>
             <div className="logo-ground" />
             <div className="logo-body">
-                <div className="logo-breath"><LogoCore /></div>
+                <div className="logo-breath"><LogoCore kind="both" /></div>
                 <div aria-hidden="true" className="logo-ring" />
             </div>
             {/* Something is going on: a light that circles the logo. Beside the logo and not in it, so that it never travels. */}
