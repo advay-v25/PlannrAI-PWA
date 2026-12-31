@@ -103,7 +103,8 @@ export default function OnboardingPage() {
     };
 
     return (
-        <div className="setup phone-sizes min-h-visible relative flex flex-col items-center justify-center p-4 overflow-hidden bg-[var(--color-bg-primary)] text-[var(--text-primary)] font-sans selection:bg-[var(--color-mind)]/20 selection:text-[var(--text-primary)]">
+        // Clipped and not only hidden: the lights behind it are wider than a phone, and a tap could push the page sideways
+        <div className="setup phone-sizes min-h-visible relative flex flex-col items-center justify-center p-4 overflow-hidden supports-[overflow:clip]:overflow-clip bg-[var(--color-bg-primary)] text-[var(--text-primary)] font-sans selection:bg-[var(--color-mind)]/20 selection:text-[var(--text-primary)]">
 
             {/* Premium Subtle Ambient Background */}
             <div className="absolute inset-0 hidden dark:block bg-[radial-gradient(ellipse_at_top,rgba(15,10,35,0.8)_0%,rgba(2,1,6,1)_100%)] pointer-events-none transition-colors duration-500" />

@@ -141,7 +141,7 @@ export function BlockInspector({ block, onClose, onAction }: BlockInspectorProps
             <div className={cn(
                 "px-5 py-4 flex items-start justify-between",
                 pillarStyle?.bg,
-                pillarStyle?.border,
+                pillarStyle?.border ?? 'border-[var(--glass-border)]',
                 pillarStyle?.edge,
                 "border-b-[1.5px]"
             )}>

@@ -915,6 +915,7 @@ function MindspaceCard({ todo, updateTodo, deleteTodo }: any) {
                         <div
                             {...attributes}
                             {...listeners}
+                            aria-label="Drag to reorder"
                             className="mt-0.5 max-md:relative max-md:touch-none max-md:after:absolute max-md:after:-inset-3.5 cursor-grab active:cursor-grabbing text-[var(--text-tertiary)] dark:text-white/20 max-md:dark:text-white/50 hover:text-[var(--text-secondary)] dark:hover:text-white/60 transition-colors"
                             onClick={(e) => e.stopPropagation()}
                         >
