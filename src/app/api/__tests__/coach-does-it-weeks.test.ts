@@ -47,3 +47,29 @@ it.each(Array.from({ length: 400 }, (_, i) => i + 1))('week %i', async seed => {
     }
     if (kind === 'talk') expect([text, rows(db)]).toEqual([text, before]);
 });
+
+/** Prompt 110: it should happen at another time, in the same message or in the next one. An AI that takes everything off. */
+const LATER = ['skip X today, put it some other time', 'skipping X tonight and do it whenever', 'cancel X today, another day pls', 'drop X today but do it tomorrow'];
+const NEXT = ['put it some other time', 'do it tomorrow instead', 'actually do it another day'];
+it.each(Array.from({ length: 400 }, (_, i) => i + 1))('later is not deleting, week %i', async seed => {
+    const { db, now, random, block } = askFor(seed, ([undefined, 5, 10, 15] as const)[seed % 4]);
+    const pick = <T,>(list: readonly T[]) => list[Math.floor(random() * list.length)];
+    jest.useFakeTimers({ now: new Date(`${now.date}T${now.time}:00+05:30`), doNotFake: ['nextTick', 'setImmediate', 'setTimeout'] });
+    const of = (id: string) => rows(db).find((b: any) => b.id === id);
+    const removes = async (r: any) => {
+        const short = r.purpose === 'read' && r.systemPrompt.split('\n').find((l: string) => /^b\d+ /.test(l) && l.includes(` ${block.title}`))?.match(/^b\d+/)?.[0];
+        return short && seed % 5 !== 0 ? { success: true, data: { kind: 'change', wants: [{ do: 'remove', id: short }], say: '' } } : { success: false };
+    };
+    callAI.mockImplementation(removes);
+    const before = rows(db), two = seed % 2 === 0;
+    const lines = two ? [`skip ${block.title.toLowerCase()} today`, pick(NEXT)] : [pick(LATER).replace('X', block.title.toLowerCase())];
+    let said = '';
+    for (const line of lines) {
+        const res = await (await (message as any)({ supabase: db, user: { id: 'u1' } }, { message: line })).json();
+        said = `${line}: ${res.response.dialogue_response}`;
+        jest.setSystemTime(Date.now() + 5000);
+    }
+    // Everything that was there is still there, and nobody else's block moved
+    expect([seed, said, before.filter((b: any) => !of(b.id))]).toEqual([seed, said, []]);
+    expect([seed, said, before.filter((b: any) => b.title !== block.title && JSON.stringify(of(b.id)) !== JSON.stringify(b))]).toEqual([seed, said, []]);
+});

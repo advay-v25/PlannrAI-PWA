@@ -14,12 +14,13 @@ export const REFUSES = new RegExp([
     String.raw`\bnot (?:today|tonight|tomorrow)\b`, String.raw`\b(?:have to|has to|gotta|gonna|going to|need to) pass on\b`, String.raw`\bmood (?:nahi|nahin|nhi|no)\b`, String.raw`\bdon['’]?t have (?:any |the |enough )?(?:time|energy)\b`,
     // "nahi hoga", "nahi ho payega", "nahi kar paunga". What did not happen, "nahi hua", is over
     String.raw`\b(?:nahi|nahin|nhi|nai|no) (?:ho|hoga|hogi|kar|kr|karna|ja)\b(?! (?:pay[ai]|paa?yi|gay[ai])\b)`, String.raw`\b(?:nahi|nahin|nhi|nai) (?:ho|kar)\w*(?: pa\w*g[ai]\w*| sak\w*)\b`,
+    String.raw`\bpossible (?:nahi|nahin|nhi|nai)\b`, String.raw`\boff the table\b`, String.raw`\bwrite[- ]?off\b`,
     String.raw`\b(?:miss ho|reh|rah) ja(?:y|e)\w*\b`,
 ].join('|'), 'i');
 
 const DAY = String.raw`(?:day after tomorrow|${DAY_WORDS}|kal|parso)`;
 /** Where something else begins without a comma: "cant do gym today | move it to sat", "cant today | sat instead". */
-const TURNS = new RegExp(String.raw`(?<!\b(?:can['’]?t|cannot|won['’]?t|don['’]?t|not|to|gonna|able|please|pls|just)\s)\b(?=(?:(?:just |please |pls |(?:need|want|have|got) to |gotta |can (?:we|you|u|i) |let['’]?s )?(?:move|put|shift|push|re-?schedule|re-?sched|postpone|switch|make it|do it|find|fit)\b|(?:to |on )?${DAY}(?: (?:morning|afternoon|evening|night))? (?:instead|kar(?:unga|ungi|enge|lunga|lungi|te)|works|is (?:better|fine|free|good)|would)\b))`, 'i');
+const TURNS = new RegExp(String.raw`(?<!\b(?:can['’]?t|cannot|won['’]?t|don['’]?t|not|to|gonna|able|please|pls|just)\s)\b(?=(?:(?:just |please |pls |(?:need|want|have|got) to |gotta |can (?:we|you|u|i) |let['’]?s )?(?:move|put|shift|push|re-?schedule|re-?sched|postpone|switch|make it|do it|find|fit)\b|(?:to |on )?${DAY}(?: (?:morning|afternoon|evening|night))? (?:instead|\w+(?:unga|ungi|enge)|karte|works|is (?:better|fine|free|good)|would)\b))`, 'i');
 
 const pieces = (text: string): string[] => splitClauses(text).flatMap(c => c.text.split(TURNS)).map(p => p.trim()).filter(Boolean);
 
@@ -41,19 +42,23 @@ function refusing(text: string): (part: string) => boolean {
 export const isLimit = (text: string, index: number): boolean => /\b(?:to|till|until|before|by|after|except|but)\s+$/i.test(text.slice(0, index));
 
 /** Taking it off, or leaving it out */
-const SKIPS = /\b(?:skip\w*|cancel\w*|drop\w*|remov\w*|delet\w*|ditch\w*|scrap\w*|bail\w*|off|leave (?:it )?out|pass on)\b/i;
-const SOME_TIME = String.raw`(?:some|any|an|a|on)? ?(?:other|another|different) (?:time|day|date|slot|evening|night|morning|afternoon)|some ?(?:time|day|where)(?: else)?|when(?:ever|\s+i\b)|later|baad|soon`;
+const SKIPS = /\b(?:skip\w*|cancel\w*|drop\w*|remov\w*|delet\w*|ditch\w*|scrap\w*|scratch|bail\w*|bin|omit|axe|rehne d[oe]|off|leave (?:\S+ ){0,3}?out|pass on)\b/i;
+const SOME_TIME = String.raw`(?:some|any|an|a|on)? ?(?:other|another|different|new) (?:time|day|date|slot|evening|night|morning|afternoon)|some ?(?:time|day|where)(?: else)?|when(?:ever|\s+i\b)|later|baad|soon`;
 const OTHER_TIME = String.raw`(?:${SOME_TIME}|next week|(?:on |at |over |this |the )*weekend|(?:on |at |by |after |before |around )*(?:${DAY}|\d{1,2}(?::\d\d)?(?: ?[ap]m)?)|after \w+|this week)`;
-const DOES = String.raw`(?:do|doing|put|putting|move|moving|shift|push|fit|squeeze|place|stick|slot|give me|make|re-?schedule|resched|have|find|get|continue|finish|try|kar\w*)`;
+const DOES = String.raw`(?:do|doing|put|putting|move|moving|shift|push|fit|squeeze|place|stick|slot|give(?: me)?|make|re-?schedule|resched|have|find|get|continue|finish|try|redo|keep|start|hit|kar\w*)`;
 const PUTS_IT = [
     // "put it some other time", "do it whenever", "give me it tomorrow"
     new RegExp(String.raw`\b${DOES}\b (?:it|that|this|one|them)(?: \w+){0,2}? ?\b${OTHER_TIME}\b`, 'i'),
+    // "I'd rather go tomorrow", "want to do it on sunday"
+    new RegExp(String.raw`\b(?:rather|prefer|want|wanna|better|happy to|i['’]?ll|let['’]?s)\b(?: \S+){0,4}? ${OTHER_TIME}\b`, 'i'),
+    // "kal dekhenge"
+    new RegExp(String.raw`\b${DAY} \w+(?:unga|ungi|enge)\b`, 'i'),
     // "it can go tomorrow"
     new RegExp(String.raw`\b(?:it|that) (?:can |could |should |has to |needs to )?(?:go|be|happen) (?:on |to |in )?${OTHER_TIME}`, 'i'),
     // "do tomorrow instead"
     new RegExp(String.raw`\b${DOES} (?:on |at |to |for |in )?${OTHER_TIME}(?: (?:instead|then|please|pls))?$`, 'i'),
     // "some other time pls", "tomorrow instead". Only "tomorrow" is a second day to take it off
-    new RegExp(String.raw`^(?:(?:maybe|or|just|rather|actually|no|ok|okay|wait|but|then|for|to|on) )*(?:(?:${SOME_TIME})(?: (?:please|pls|then|yaar|bro|instead|works))*|${OTHER_TIME} (?:instead|works|is (?:better|fine|good)|better)(?: (?:please|pls|then|yaar|bro))*)$`, 'i'),
+    new RegExp(String.raw`^(?:(?:maybe|or|just|rather|actually|no|ok|okay|wait|but|then|for|to|on) )*(?:(?:${SOME_TIME})(?: (?:please|pls|then|yaar|bro|instead|works))*|${OTHER_TIME} (?:instead|works|is (?:better|fine|good|free)|better)(?: for (?:it|that|me|this))?(?: (?:please|pls|then|yaar|bro))*)$`, 'i'),
     /\b(?:re-?schedul\w*|resched|make up for it|make it up|catch up on it|find (?:it )?(?:another|a new|some) (?:time|day|place|slot))\b/i,
     new RegExp(String.raw`\b(?:still|later) (?:wanna|want to|gotta|need to|have to) (?:do|fit|get|make)\b|\b(?:wanna|want to|gonna|i['’]?ll) (?:still )?(?:do|finish) (?:it|that)\b.*\b${OTHER_TIME}\b`, 'i'),
 ];
@@ -75,8 +80,12 @@ export function isPutOff(text: string, namesAnother: (part: string) => boolean =
         || parts.some(p => { const at = p.search(/\b(?:do|put|move|shift|push|make) (?:it|that)\b/i); return at > 0 && SKIPS.test(p.slice(0, at)) && !namesAnother(p.slice(at)) && putsItLater(p.slice(at)); });
 }
 
+/** For what an AI wants to take off: is it to happen at another time, whichever words they have for that? */
+export const wantsLater = (text: string, namesAnother?: (part: string) => boolean): boolean =>
+    isPutOff(text, namesAnother) || (!SKIPS.test(text) && pieces(text).some(p => !REFUSES.test(p) && !namesAnother?.(p) && putsItLater(p)));
+
 /** With these the day is where it may stay, or where it goes: "move tonight's gym", "fit it in today", "later today" */
-const GOES_ON = /\b(?:mov\w*|re-?sched\w*|shift\w*|push\w*|postpon\w*|delay\w*|chang\w*|swap|switch|put|fit|squeeze|find|do|doing|plan|add|bring|missed|later|earlier|sooner|after|before|around|at \d+|instead|baad|pehle|kar(?:unga|ungi|enge|lunga|lungi|te))\b/i;
+const GOES_ON = /\b(?:mov\w*|re-?sched\w*|shift\w*|push\w*|postpon\w*|delay\w*|chang\w*|swap|switch|put|fit|squeeze|find|do|doing|plan|add|bring|missed|later|earlier|sooner|after|before|around|at \d+|instead|baad|pehle|\w+(?:unga|ungi|enge)|karte)\b/i;
 /** The day it is on, named as the day on which something is wrong: "gotta bail on gym tonight", "gym got messed up today". */
 export const refusesItsDay = (text: string, isItsDay: (part: string) => boolean): boolean =>
     pieces(text).some(p => isNotThen(p, isItsDay));

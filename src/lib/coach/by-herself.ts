@@ -34,7 +34,7 @@ const MOVES = String.raw`(?:move|shift|push|postpone|delay|reschedule|resched|sl
 /** The name of the block is an X here, and so is "it". */
 const DEEDS: Array<[Deed, RegExp[]]> = [
     ['missed', [
-        String.raw`\b(?:missed|forgot|forgot about|forgot to do|didn't (?:even )?(?:do|get to|make|make it to|finish|manage|go to|have time for)|couldn't (?:do|get to|make|make it to|finish|manage|go to)|never (?:did|got to)) ${MY}X\b`,
+        String.raw`\b(?:missed|forgot(?: all)?(?: about)?|forgot to do|didn't (?:even )?(?:do|get to|make|make it to|finish|manage|go to|have time for)|couldn't (?:do|get to|make|make it to|finish|manage|go to)|never (?:did|got to)) ${MY}X\b`,
         String.raw`\bX ${FEW}(?:no|nahi) (?:hua|hui|kiya|ki|(?:ho|kar|kr) pa(?:y|ay)[ai])\b`, String.raw`\bX (?:\w+ )?(?:miss ho|reh|rah|chhoot|choot) (?:gay[ai]|gaa?)\b`,
     ].map(p => new RegExp(p))],
     ['away', [
@@ -74,22 +74,27 @@ const UNDECIDED = /\b(?:might|maybe|perhaps|not sure|don't know (?:if|whether|ab
 const NOT_THAT = /\b(?:can't|won't|don't|not|never|shouldn't|didn't|no need to|not gonna|not going to)(?: (?:\w+ )?)(?:miss|missing|skip|skipping|cancel\w*|move|moving|shift|push|postpone|drop|forget|touch|wait|change|reschedule|believe|stand|even|tell|complain)\b/;
 /** It names it, and says nothing about when: what it has or needs, what it should become, or something that is only from it, about it or like it. */
 const NOT_ABOUT_WHEN = new RegExp([
-    String.raw`\bX ${FEW}(?:has|have|had|got|gets|needs|need|wants|gives|made|makes)(?: me)? (?:a|an|the|my|its|some|more|so|\d+)\b(?!.*\b(?:time|times|day|slot|spot|place|home|hour|gap|break from)\b)`,
+    // "Gym got new machines", not "gym got rained out", "gym needs to wait", "gym needs a new home"
+    String.raw`\bX ${FEW}(?:has|have|had|got|gets|needs|need|wants|gives|made|makes)(?: me)? (?!to\b|\w+(?:ed|en)\b|\S+ (?:up|out|off|down|over)\b)(?!.*\b(?:time|times|day|slot|spot|place|home|hour|gap|later|earlier|elsewhere|another|break from)\b)\w`,
+    // "My gym buddy"
+    String.raw`\bX (?:budd(?:y|ies)|friends?|teacher|coach|trainer|partner|bag|shoes|clothes|streak)\b(?!.*\bX\b)`,
     String.raw`\bX (?:should|could|will|would|can|might|must) (?!(?:\S+ ){0,3}?(?:somewhere|another|other|later|earlier|elsewhere|instead|moved?|on|at|to|before|after|${DAY})\b)`,
-    String.raw`\b(?<!(?:rid|out) )(?:from|about|of|like|than) ${MY}X\b`, String.raw`\bX ${FEW}on (?:my|the|your) (?!calendar|plan|schedule|weekend)\w+`,
+    String.raw`\b(?<!(?:rid|out|forgot|forgot all) )(?:from|about|of|like|than) ${MY}X\b`, String.raw`\bX ${FEW}on (?:my|the|your) (?!calendar|plan|schedule|weekend)\w+`,
 ].join('|'));
 /** Telling her how it went, how it is, or what they did: no request, whatever the AI makes of it. */
 const TELLS = new RegExp([
-    String.raw`\bX (?:(?!,|and\b|but\b)\S+ ){0,3}(?:is|was|are|were|be|been|feels?|felt|looks?|looked|sounds?|seems?|seemed|went|goes|makes|made|helps|helped|gives|gave|taught|means|matters|rocks|sucks|slaps)\b`,
+    String.raw`\bX (?:(?!,|and\b|but\b|i\b)\S+ ){0,6}(?:is|was|are|were|be|been|feels?|felt|looks?|looked|sounds?|seems?|seemed|goes|made|helped|gave|taught|went (?:\w+ )?(?:well|great|good|fine|ok|okay|bad|badly|amazing|awesome|perfect\w*|smooth\w*|better|terribl\w*|awful|horribl\w*))\b`,
+    // "Gym smells weird", "gym helps": what it does
+    String.raw`\bX (?:(?:in|on|at|really|just|always|still|later|\w+ly) (?:\w+ )?)*(?!needs|has|his|this|is|was|always|sometimes|us|ours|yours|sess|class|plus|pls|as|its|instead)\w{2,}[^s\W]s\b`,
     String.raw`\b(?:love|loved|loving|like|liked|hate|hated|enjoy\w*|proud|excited|happy|glad|obsessed|nervous|scared|stoked|hyped|worr\w*|remember|dreamt|dreamed|thank\w*|miss)\b`,
-    String.raw`\b(?:i|we|i've|we've)(?: (?:just|finally|already|really|also))? (?!missed|skipped|forgot|slept|overslept|needed|wanted|moved|double|promised|planned|booked|scheduled|agreed|need)(?:\w{2,}ed|did|made|had|got|told|built|spent|went|won|sent|wrote|started|began|learnt|met|saw|showed|gave) `,
+    String.raw`\b(?:i|we|i've|we've)(?: (?:just|finally|already|really|also))? (?!missed|skipped|forgot|slept|overslept|needed|wanted|moved|double|promised|planned|booked|scheduled|agreed|need)(?:\w{2,}ed|did|made|had|got|told|built|spent|went|won|sent|wrote|started|began|learnt|met|saw|showed|gave|understand|know) `,
     String.raw`\b(?:i'm|i am) (?!busy|out|away|sick|ill|tired|gonna|going|not|late|free|stuck|travel\w*|exhausted|leaving|in\b)`,
     // "gym bahut hard tha"
-    String.raw`\bX .*(?:\bth[aie]\b|(?<!\b(?:karn[aie]|jan[aie]|den[aie]|rakhn[aie]|rah[aie]|daaln[aie]) )\bhai\b)`,
+    String.raw`\bX .*(?:\bth[ai]\b|\bthe(?= \.|$)|\b(?:maza|mazaa) \w+|\b(?:aay|lag|mil)[aie]\b(?! hai)|(?<!\b(?:karn[aie]|jan[aie]|den[aie]|rakhn[aie]|rah[aie]|daaln[aie]) )\bhai\b)`,
     String.raw`\b\w+s me\b`, String.raw`\b(?:lol|lmao|haha\w*)\b`,
 ].join('|'));
 /** In the way, spoilt, too late: then it is about when after all */
-const SPOILT = /\b(?:clash\w*|overlap\w*|conflict\w*|collid\w*|in the way|too (?:late|early)|bad time|messed up|ruined|cancelled|(?:be|been|get|is|was) (?:moved|shifted|postponed)|re-?schedul\w*|impossible|no go|off|somewhere else|another (?:time|day)|not (?:happening|possible|working)|during|same time|not|isn't|wasn't|didn't|can't|won't|doesn't|ain't|no|later|earlier)\b/;
+const SPOILT = /\b(?:clash\w*|overlap\w*|conflict\w*|collid\w*|in the way|too (?:late|early)|bad time|a problem|messed up|ruined|cancelled|(?:be|been|get|is|was) (?:moved|shifted|postponed)|re-?schedul\w*|impossible|no go|off|somewhere else|another (?:time|day)|not (?:happening|possible|working)|during|same time|on top of|in the middle of|not|nahi|isn't|wasn't|didn't|can't|won't|doesn't|ain't|no|later(?! in\b)|earlier)\b/;
 /** Is something asked at all? Only for when the AI saw a change and the message does not say which. */
 export function onlyTells(typed: string, titles: string[]): boolean {
     const plain = inPlainWords(typed).replace(/\bain?'?t\b/g, "ain't"), text = titles.length > 0 ? withX(plain, titles) : words(plain);
@@ -97,8 +102,8 @@ export function onlyTells(typed: string, titles: string[]): boolean {
     if (STAYS.test(text) || UNDECIDED.test(text) || NOT_THAT.test(text) || SOMEBODY_ELSE.test(text) || HABIT.test(text) || NOT_ABOUT_WHEN.test(text)) return true;
     return TELLS.test(text) && !SPOILT.test(text);
 }
-const STAYS = /\b(?:keep|leave|stays?|staying)\b/;
-const HABIT = /\b(?:always|usually|often|sometimes|never|every time)\b/;
+const STAYS = /\b(?:keep|leave(?! X out)|stays?|staying)\b/;
+const HABIT = /\b(?:always|usually|often|sometimes|never(?! (?:got|did|made|had|happened|started|went))|every time)\b/;
 /** "Missing gym so much" */
 const LONGING = /\b(?:so much|so bad|badly|already|lately|the old|those days|vibes)\b|\blol\b|\bhaha\b/;
 /** "My friend can't make it to gym" */
@@ -153,7 +158,7 @@ export function readDeed(typed: string, titles: string[]): Deed | null {
     if (/\b(?:cancel|skip|drop|delete|remove) it\b|\btake it off\b/.test(text)) found.add('remove');
     if (found.has('done')) return found.size === 1 ? 'done' : null;
     // "Skipping gym today, put it some other time"
-    if (found.has('remove') && isPutOff(text)) return 'away';
+    if (isPutOff(text) && !found.has('done')) return 'away';
     if (found.has('remove')) return found.has('move') || (PERMISSION.test(text) && typed.includes('?')) || /\d|\b(?:not|but|half|part|and|then|onto|into|until|till|for now)\b/.test(text) ? null : 'remove';
     // "Couldn't do gym, find another time": it is moved, and it was missed
     return (['missed', 'away', 'missing', 'move'] as const).find(d => found.has(d)) ?? null;
@@ -220,7 +225,7 @@ export async function byHerself(env: CoachEnv, typed: string, before: string, { 
         if (deed === 'away') open = withoutItsDay(message, isItsDay);
     }
     if (!deed || findDates(message, env.today).some(d => !d.date)) return null;
-    if (alone && (deed === 'remove' || deed === 'done' || /\b(?:earlier|sooner|later)\b/i.test(message) || findTimes(message).length > 0 || statedLength(message)
+    if (alone && (deed === 'remove' || deed === 'done' || (/\b(?:earlier|sooner|later)\b/i.test(message) && !isPutOff(message)) || findTimes(message).length > 0 || statedLength(message)
         || unknownWords(splitClauses(message.replace(/\b(?:cuz|coz|bc)\b/gi, 'because')).filter(c => !c.reason || namedIn(c.text, found.titles.map(title => ({ title }))).length > 0).map(c => c.text).join(' '),
             [...blocks, ...found.titles.map(title => ({ title }))]).length > 0)) return null;
 

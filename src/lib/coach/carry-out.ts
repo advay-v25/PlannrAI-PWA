@@ -16,7 +16,8 @@ import { importanceLabel, importanceOf } from '@/lib/goals/importance';
 import { decideNextStep, type Question } from './next-step';
 import { proposeOtherwise } from './no-place';
 import { CLOSE_BY } from './offers';
-import { isPutOff, notThen, skipsItsDay } from './not-then';
+import { held } from './held';
+import { notThen, skipsItsDay, wantsLater } from './not-then';
 import type { CoachRequest } from './pending';
 import { describeImmutableBlock, describeWhichBlock } from './response-generator';
 import { mayMeanNew, names, secondOne } from './second-one';
@@ -112,11 +113,11 @@ interface Besides {
 }
 
 export async function carryOut(env: CoachEnv, wanted: CoachRequest[], asked: Question[] = [], { more = [], check }: Besides = {}): Promise<Outcome> {
-    const off = await blocksOf(env, wanted.filter(r => r.kind === 'cancel' && isPutOff(r.text)));
+    const off = await blocksOf(env, wanted.filter(r => r.kind === 'cancel' && wantsLater(r.text)));
     // Whoever read it as taking it off: nothing comes off that they want at another time
     const meant = wanted.map((r): CoachRequest => {
         const block = r.kind === 'cancel' && off.find(b => b.id === r.block_id || r.candidates?.includes(b.id));
-        return block && isPutOff(r.text, part => namesOther(part, block, off)) ? { ...r, kind: 'move', may_mean_new: false } : r;
+        return block && wantsLater(r.text, part => namesOther(part, block, off)) ? { ...r, kind: 'move', destination: held(null, block, r.text, env).destination, may_mean_new: false } : r;
     });
     const requests = await Promise.all(meant.map(async r => (r.kind === 'move' && r.block_id
         ? { ...r, not: [...(r.not || []), ...await turnedDown(env, r.block_id, r.destination?.date)] } : r)));

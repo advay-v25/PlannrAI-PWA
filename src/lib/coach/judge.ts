@@ -9,7 +9,7 @@ import { findTimes, parseDestination, type Destination } from './destination';
 import { blocksIn } from './facts';
 import { CORRECTS, held, isPart, partFor } from './held';
 import { decideNextStep, type Question } from './next-step';
-import { isPutOff, REFUSES } from './not-then';
+import { isPutOff, REFUSES, wantsLater } from './not-then';
 import type { CoachRequest } from './pending';
 import { handleAnswers, kindOf, lastReply, putBackWrongOne } from './requests';
 import { answerTopic, answerWhich, givesWay, moveTopic } from './about-topic';
@@ -239,10 +239,10 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
         const title = titleOf(read);
         const own = partFor(text, title, reading.wants.filter(w => w !== read && titleOf(w) !== title).map(titleOf));
         // "I won't make it to the project": it needs another time, and nobody said that it can go
-        let want: Want = read.do === 'remove' && read.block && isPutOff(own) ? { ...read, do: 'move', to: null }
+        let want: Want = read.do === 'remove' && read.block && wantsLater(own) ? { ...read, do: 'move', to: null }
             // "I did gym", read as moving it
             : read.do === 'move' && !read.to && herself?.deed === 'done' ? { ...read, do: 'done' }
-            : read.do === 'remove' && read.block && REFUSES.test(own) && !/\bnot (?:gonna |going to )?go(?:ing)?\b(?! to\b)/i.test(own) && !TAKE_OFF.test(own) ? { ...read, do: 'move', to: null }
+            : read.do === 'remove' && read.block && REFUSES.test(own) && !/\bnot (?:gonna |going to )?go(?:ing)?\b(?! to\b)/i.test(own) && !TAKE_OFF.test(own.replace(/\boff the table\b|\bwrite[- ]?off\b/gi, '')) ? { ...read, do: 'move', to: null }
             : read.do === 'remove' && read.block && DID.test(own) && !TAKE_OFF.test(own) ? { ...read, do: 'done' } : read;
         // "I missed gym, reschedule it", read as a new gym: it is the one that is there
         if (want.do === 'add' && !asksForNew(own) && (/\b(?:re-?schedul\w*|mov(?:e|ing)|postpone|shift)\b/i.test(own) || REFUSES.test(own))) {
@@ -290,7 +290,7 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
         }
         let block = want.block!;
         // "Keep the one on Saturday though"
-        const keeps = KEEP.test(message) && !/\b(?:cancel|remove|skip|delete|drop|mov(?:e|ing)|re-?schedul\w*|shift|put|push|swap)\b/i.test(message.replace(KEEP, ''));
+        const keeps = KEEP.test(message) && !isPutOff(message) && !/\b(?:cancel|remove|skip|delete|drop|mov(?:e|ing)|re-?schedul\w*|shift|put|push|swap)\b/i.test(message.replace(KEEP, ''));
         // "Don't move guitar"
         const not = want.do === 'move' && splitClauses(message).some(c => /\b(?:don['’]?t|do not|not)\s+(?:move|re-?schedule|shift|touch|change|push)\b/i.test(c.text) && namedIn(c.text, [block]).length > 0);
         if (not || keeps && (want.do === 'remove' || (want.do === 'move' && findTimes(message).length === 0 && namedIn(message, [block]).length > 0))) {
@@ -379,6 +379,9 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
             && (ctx.commitments || []).find(c => c.id === op.anchor_id);
         if (weekly) notes.push(describeImmutableBlock({ ...weekly, block_type: 'anchor' }, undefined, 'cancel'));
         // "Today, after dinner" for chemistry: a goal of that name as well is the AI's own idea
+        // "Guitar needs new strings" asks for nothing on the list
+        const titles = typeOf(op) === 'create_todo' && !/\b(?:list|remind|add|to-?do|task|note|forget|remember|buy|get|(?:need|have|got) to|gotta|must|should)\b/i.test(text) ? namesSomething(text, ctx) : [];
+        if (titles.length > 0 && onlyTells(text, titles)) { talked = true; return false; }
         return !weekly && !(typeOf(op) === 'create_goal' && reading.wants.length > 0 && !/\bgoals?\b/i.test(text));
     });
     // "Add dentist friday at 5", read as a task: on the list the 5 would be lost

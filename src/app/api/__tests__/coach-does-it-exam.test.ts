@@ -33,7 +33,8 @@ const asks = () => callAI.mockImplementation(async (r: any) => (r.purpose === 'r
 const moves = (title: string, date: string) => callAI.mockImplementation(async (r: any) => (r.purpose === 'read' ? { success: true, data: { kind: 'change', wants: [{ do: 'move', id: short(r.systemPrompt, title, date), to: null }], say: '' } } : { success: false }));
 const TODAY = '2026-12-24', TOMORROW = '2026-12-25';
 
-const orders = DOES_IT.filter(q => q.does), talk = DOES_IT.filter(q => !q.does);
+// The ones of Prompt 110 have a file of their own
+const orders = DOES_IT.filter(q => q.kind.startsWith('does-it')), talk = DOES_IT.filter(q => q.kind === 'just-talk');
 it.each(orders.filter(q => q.kind === 'does-it').map(q => [q.say, q.does![0]] as const))('the AI asks when: "%s" is done', async (text, does) => {
     asks();
     expect((await say(text)).changes).toEqual([expect.stringMatching(does)]);

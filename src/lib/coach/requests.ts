@@ -4,7 +4,7 @@ import { findNamedBlocks, hasEnded, isImmutableTarget, resolveComingDay, resolve
 import { inPlainWords, readWhich } from './casual';
 import { advance, alreadyThere, ANOTHER_TIME, anotherTime, carryOut, type Another } from './carry-out';
 import { held } from './held';
-import { putsItLater } from './not-then';
+import { putsItLater, wantsLater } from './not-then';
 import { splitClauses } from './clauses';
 import { loadWeek, minutesIn } from './core-rules';
 import { DAY_PARTS, findTimes, partOf } from './destination';
@@ -35,6 +35,13 @@ export async function handleAnswers(env: CoachEnv, typed: string, /** "Should I 
     const pending = pendingOf(env.conversation);
     const later = agreed ? null : await laterAfterAll(env, inFull(message));
     if (later) return later;
+    // "Which Gym should come off?" "Do it tomorrow instead": then none of them does
+    if (pending?.request?.kind === 'cancel' && !agreed && wantsLater(inFull(message))) {
+        const rows = await readBlocks(env, pending.request.block_id ? [pending.request.block_id] : pending.request.candidates ?? []);
+        const said = daysSaid(inFull(message), env).flatMap(d => d.dates), there = rows.find(b => said.includes(b.date));
+        if (rows.length === 1 && !there) return carryOut(env, [{ kind: 'move', text: inFull(message), block_id: rows[0].id, destination: held(null, rows[0], inFull(message), env).destination, may_mean_new: false, not: [{ date: rows[0].date, start: 0, end: 1440 }] }]);
+        if (rows.length > 0) return say(there ? `${nameIs((there.title || there.context).trim())} at ${timeAndDay(there.date, there.start_time, env.today)} already, so nothing changes.` : 'OK, nothing comes off your calendar.');
+    }
 
     // "sat works", "nah another day": about what they were talking about
     const short = agreed ? null : await readAboutTopic(env, message);

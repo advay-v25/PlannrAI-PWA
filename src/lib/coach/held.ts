@@ -5,7 +5,7 @@ import { untilSunday } from './core-rules';
 import { statedLength } from './busy-window';
 import { splitClauses } from './clauses';
 import { findTimes, isClose, parseDestination, type DayPart, type Destination } from './destination';
-import { isLimit, withoutNotThen } from './not-then';
+import { isLimit, isPutOff, withoutNotThen } from './not-then';
 import { names } from './second-one';
 import { lengthSaid } from './understand';
 import { daysSaid, namedIn, partsSaid, type Goes } from './which';
@@ -105,7 +105,7 @@ export function held(to: Where | null, block: any | null, text: string, env: Pic
     }
 
     // "Can't do gym today, tomorrow instead", "kal karunga"
-    if (block && !dest.date && rest && rest !== text && days.length === 1 && /\b(?:instead|kar(?:unga|ungi|enge|lunga|lungi))\b/i.test(open)) {
+    if (block && !dest.date && rest && rest !== text && days.length === 1 && (isPutOff(text) || /\b(?:instead|\w+(?:unga|ungi|enge)|works|(?:is|would be) (?:better|fine|good|free))\b/i.test(open))) {
         const day = days[0].dates.find(d => d >= env.today);
         if (day) dest.date = day === env.today ? env.calendarDate : day;
     }
