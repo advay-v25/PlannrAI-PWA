@@ -1,5 +1,6 @@
 'use client';
 
+import { showIcons } from '@/lib/look-icons';
 import { wipeFrom } from '@/lib/wipe';
 import React, { createContext, useCallback, useContext, useEffect, useState, useMemo, useSyncExternalStore } from 'react';
 
@@ -64,6 +65,7 @@ export function ThemeProvider({
     } else {
       root.setAttribute(attribute, look);
     }
+    showIcons(look);
   }, [attribute]);
 
   // Not a layout effect: the first render is always dark, and would be seen on loading
