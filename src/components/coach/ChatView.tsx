@@ -249,7 +249,7 @@ export function ChatView({
                                             />
                                         )}
                                         {canUndo && (
-                                            <button onClick={() => handleUndo(entry.key)} disabled={isTyping} className={`chat-note ${LINK} mt-1`}>Undo</button>
+                                            <button onClick={() => handleUndo(entry.key)} disabled={isTyping} className={`chat-note ${LINK} ${options.some(o => o.another) ? 'mt-2' : 'mt-1'}`}>Undo</button>
                                         )}
                                         {message?.failed && (
                                             <p className="chat-note mt-1 ml-auto">

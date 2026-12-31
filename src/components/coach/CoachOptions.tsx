@@ -12,7 +12,14 @@ interface CoachOptionsProps {
 
 const SOLID = 'min-h-10 px-4 rounded-full text-sm font-semibold bg-[var(--color-primary-soft)] text-white border border-[var(--bubble-line)] disabled:bg-[var(--chat-surface)] disabled:text-[var(--text-tertiary)]';
 
-const PLAIN = 'min-h-10 px-4 rounded-full text-sm text-[var(--text-primary)] bg-[var(--chat-surface)] border border-[var(--bubble-line)] disabled:text-[var(--text-tertiary)]';
+/** A clock with a turning arrow */
+const AnotherTimeIcon = () => (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+        <path d="M21 3v5h-5" />
+        <path d="M12 7.5V12l3 2" />
+    </svg>
+);
 
 /** Removes or shortens a block, so one tap is not enough. */
 const needsSecondTap = (o: ProposedOption) => !!(o.replaces || o.shortened);
@@ -56,7 +63,10 @@ export function CoachOptions({ options, disabled, expired, onChoose }: CoachOpti
             <div className="mt-2">
                 <div className="flex flex-wrap gap-2">
                     {options.map(o => (
-                        <button key={o.id} onClick={() => onChoose(o)} disabled={off} className={o.another ? PLAIN : SOLID}>{o.title}</button>
+                        <button key={o.id} onClick={() => onChoose(o)} disabled={off} className={o.another ? 'chat-button' : 'chat-button is-yes'}>
+                            {!!o.another && <AnotherTimeIcon />}
+                            {o.title}
+                        </button>
                     ))}
                 </div>
                 {note}
