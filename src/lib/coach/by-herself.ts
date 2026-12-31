@@ -1,7 +1,7 @@
 import { say, type CoachEnv, type Outcome } from './act';
 import { moveTopic } from './about-topic';
 import { hasEnded, isDestinationAt, isImmutableTarget, toWords } from './block-resolver';
-import { carryOut } from './carry-out';
+import { carryOut, moveIt } from './carry-out';
 import { inPlainWords } from './casual';
 import type { CoachContext } from './context-builder';
 import { statedLength } from './busy-window';
@@ -9,7 +9,7 @@ import { splitClauses } from './clauses';
 import { findDates, findTimes, parseDestination } from './destination';
 import { blocksIn } from './facts';
 import { held } from './held';
-import { notThen, withoutNotThen } from './not-then';
+import { isPutOff, notThen, refusesItsDay, withoutItsDay, withoutNotThen } from './not-then';
 import type { CoachRequest } from './pending';
 import { describeImmutableBlock } from './response-generator';
 import { topicOf, type Topic } from './topic';
@@ -35,18 +35,16 @@ const MOVES = String.raw`(?:move|shift|push|postpone|delay|reschedule|resched|sl
 const DEEDS: Array<[Deed, RegExp[]]> = [
     ['missed', [
         String.raw`\b(?:missed|forgot|forgot about|forgot to do|didn't (?:even )?(?:do|get to|make|make it to|finish|manage|go to|have time for)|couldn't (?:do|get to|make|make it to|finish|manage|go to)|never (?:did|got to)) ${MY}X\b`,
-        String.raw`\b(?:slept through|slept past|overslept) ${MY}X\b`,
         String.raw`\bX ${FEW}(?:no|nahi) (?:hua|hui|kiya|ki|(?:ho|kar|kr) pa(?:y|ay)[ai])\b`, String.raw`\bX (?:\w+ )?(?:miss ho|reh|rah|chhoot|choot) (?:gay[ai]|gaa?)\b`,
     ].map(p => new RegExp(p))],
     ['away', [
         String.raw`\b(?:can't|can not|cannot|won't|not able to|unable to)(?: (?:even|really|be able to|possibly))* (?:do|make|make it to|make it for|get to|get around to|go to|go for|go|come to|attend|finish|fit|fit in|manage|be at|be doing|start|work on|have time for) ${MY}X\b`,
         String.raw`\bX ${FEW}(?:can't|won't|isn't|ain't|aint|is not|not)(?: (?:gonna|going to|be))* (?:happen|happening|work out|possible|doable)\b`,
-        String.raw`\bX ${FEW}(?:doesn't|won't|isn't|ain't|not)(?: (?:gonna|going to|be|get|getting|really))* (?:done|work|working|fit)\b`, String.raw`\bX ${FEW}no[- ]go\b`,
+        String.raw`\bX ${FEW}(?:doesn't|won't|isn't|ain't|not)(?: (?:gonna|going to|be|get|getting|really))* (?:done|work|working|fit)\b`,
         String.raw`\b(?:can't|won't|isn't|ain't|aint|not) (?:gonna |going to )?(?:happening|happen) ${FEW}X\b`,
         String.raw`\bnot (?:gonna |going to |be )*(?:do|doing|make|making|make it to|making it to|get to|getting to|attend|attending|go to|going to|go for|going for|manage) ${MY}X\b`,
         String.raw`\b(?:no|don't have|won't have)(?: (?:any|the|enough|much))? (?:time|energy)(?: ${DAY})?(?: left)? (?:for|to do|to make) ${MY}X\b`, String.raw`\bX ${FEW}no time\b`,
-        String.raw`\btoo (?:busy|tired|sick|ill|exhausted|drained|sore|sleepy) ${FEW}(?:for|to do|to go to) ${MY}X\b`, String.raw`\bno way ${FEW}(?:make|making|do|doing|get|getting) (?:it )?(?:to )?${MY}X\b`,
-        String.raw`\b(?:have to|gotta|gonna|going to|need to) pass on ${MY}X\b`, String.raw`\bnot (?:today|tonight|tomorrow) for ${MY}X\b`,
+        String.raw`\btoo (?:busy|tired|sick|ill|exhausted|drained|sore|sleepy) ${FEW}(?:for|to do|to go to) ${MY}X\b`,
         String.raw`\b(?:i'll|i will|gonna|going to|have to|gotta|will|imma) (?:\w+ )?miss (?:out on )?${MY}X\b`, String.raw`\bmiss ${MY}X (?:on )?${DAY}\b`,
         String.raw`\bX ${FEW}(?:no|nahi|nhi) (?:hoga|hogi|karna|(?:ho|kar|kr|ja) ?(?:pa\w*g[ai]\w*|sak\w*|rah\w*)?)(?! pa(?:y|ay)[ai]\b)`,
         String.raw`\bno (?:ho|kar|kr) ?(?:pa\w*g[ai]\w*|sak\w*) X\b`, String.raw`\bX (?:\w+ )?(?:miss ho|reh|rah) ja(?:y|e)\w*\b`,
@@ -57,17 +55,15 @@ const DEEDS: Array<[Deed, RegExp[]]> = [
         String.raw`\bX (?:\w+ )?(?:cancel|skip|hata) ?(?:kar|kr|do|de|ho)\w*\b`, String.raw`^no X ${DAY}\b`, String.raw`\bX(?: is|'s)? off ${DAY}\b`,
     ].map(p => new RegExp(p))],
     ['done', [
-        String.raw`^${FEW}(?:finished|completed|done with|wrapped up) ${MY}X\b`, String.raw`\bX (?:is |'s )?(?:all )?done\b`, String.raw`\bX (?:ho gay[ai]|kar li(?:y[ae])?)\b`,
+        String.raw`^${FEW}(?:finished|completed|done with|wrapped up) ${MY}X\b`, String.raw`^(?:(?:ok|okay|yes|hey|so|and|just|already|i|i've|actually) )*did ${MY}X(?: (?:today|already|earlier|yesterday|this morning))?(?: \.)?$`, String.raw`\bX (?:is |'s )?(?:all )?done\b`, String.raw`\bX (?:ho gay[ai]|kar li(?:y[ae])?)\b`,
     ].map(p => new RegExp(p))],
     ['move', [
-        String.raw`\b${MOVES} ${FEW}X\b`, String.raw`\bX ${FEW}(?:move|shift|postpone|reschedule|badal|aage|daal|dal|rakh) ?(?:kar|kr|de|do|ho)\w*\b`,
+        String.raw`\b${MOVES} (?!on\b)${FEW}X\b`, String.raw`\bX ${FEW}(?:move|shift|postpone|reschedule|badal|aage|daal|dal|rakh) ?(?:kar|kr|de|do|ho)\w*\b`,
         String.raw`\b(?:put|bring|switch|do|have|make|schedule|plan) ${MY}X (?=.*(?:\b${DAY}\b|\blater\b|\bearlier\b|\bsomewhere\b|\bsome ?time\b|\banother\b|\binstead\b|\d|\bafter\b|\bbefore\b))`,
-        String.raw`\b(?:find|make|get|give|need|got) ${FEW}(?:time|times|space|slot|spot|room|place|gap|hour|window|day|home) ${FEW}X\b`,
+        String.raw`\b(?:find|make|get|give|need) ${FEW}(?:time|times|space|slot|spot|room|place|gap|hour|window|day|home) ${FEW}X\b`,
         String.raw`\b(?:fit|squeeze|slot|sneak) ${FEW}X\b`, String.raw`\b(?:new|another|different|other|better) (?:time|day|slot|spot|place) ${FEW}X\b`,
-        String.raw`\bX ${FEW}(?:needs?|has|gotta|must|should|got|have)(?: to)? (?:go|be|be moved|move|moved|get moved|a new|a different|a better|another|somewhere|some other|some time|a slot|a place|a spot)\b`,
-        String.raw`\bX (?:to )?(?:somewhere|some ?time|some other|another|a different) ?(?:else|time|day|slot|place)?\b`, String.raw`\bX (?:to |on |for )?${DAY}(?: (?:morning|afternoon|evening))? (?:instead|please|then)\b`,
-        String.raw`\b(?:can|could|let) X (?:go|be|be moved|move|happen) (?:to |on |at )?${DAY}\b`,
-        String.raw`\b(?:during|same time as|clash\w* with|overlap\w* with|conflict\w* with) ${MY}X\b(?=.*\b(?:sort|fix|figure|handle|change)\b)`,
+        String.raw`\bX ${FEW}(?:needs?|has|gotta|must|should|got|have)(?: to)? (?:(?:go |be )?(?:somewhere|some other|some time|elsewhere)|(?:go |be )?(?:to |on )?${DAY}|be moved|move|moved|get moved|go to another|(?:a |an )?(?:new|different|better|other|another)? ?(?:time|day|slot|place|spot|home))\b`,
+        String.raw`\bX (?:to |on |at |for )?(?:somewhere|some ?time|some other|another|a different) ?(?:else|time|day|slot|place)?\b`, String.raw`\bX (?:to |on |for )?${DAY}(?: (?:morning|afternoon|evening))? (?:instead|please|then)\b`,
         String.raw`\bX ${FEW}(?:ke liye|ko) ${FEW}(?:time|jagah|slot)\b`,
     ].map(p => new RegExp(p))],
 ];
@@ -76,6 +72,33 @@ const DEEDS: Array<[Deed, RegExp[]]> = [
 const UNDECIDED = /\b(?:might|maybe|perhaps|not sure|don't know (?:if|whether|about)|thinking (?:of|about)|wish|hope|hopefully|wonder\w*|(?:could|should|would)(?:'ve| have)|used to|remember when|imagine|unless|if|except|supposed to be (?:fun|easy)|tempted|feel(?:s|ing)? like|shayad)\b/;
 /** "Don't move gym", "can't skip gym" */
 const NOT_THAT = /\b(?:can't|won't|don't|not|never|shouldn't|didn't|no need to|not gonna|not going to)(?: (?:\w+ )?)(?:miss|missing|skip|skipping|cancel\w*|move|moving|shift|push|postpone|drop|forget|touch|wait|change|reschedule|believe|stand|even|tell|complain)\b/;
+/** It names it, and says nothing about when: what it has or needs, what it should become, or something that is only from it, about it or like it. */
+const NOT_ABOUT_WHEN = new RegExp([
+    String.raw`\bX ${FEW}(?:has|have|had|got|gets|needs|need|wants|gives|made|makes)(?: me)? (?:a|an|the|my|its|some|more|so|\d+)\b(?!.*\b(?:time|times|day|slot|spot|place|home|hour|gap|break from)\b)`,
+    String.raw`\bX (?:should|could|will|would|can|might|must) (?!(?:\S+ ){0,3}?(?:somewhere|another|other|later|earlier|elsewhere|instead|moved?|on|at|to|before|after|${DAY})\b)`,
+    String.raw`\b(?<!(?:rid|out) )(?:from|about|of|like|than) ${MY}X\b`, String.raw`\bX ${FEW}on (?:my|the|your) (?!calendar|plan|schedule|weekend)\w+`,
+].join('|'));
+/** Telling her how it went, how it is, or what they did: no request, whatever the AI makes of it. */
+const TELLS = new RegExp([
+    String.raw`\bX (?:(?!,|and\b|but\b)\S+ ){0,3}(?:is|was|are|were|be|been|feels?|felt|looks?|looked|sounds?|seems?|seemed|went|goes|makes|made|helps|helped|gives|gave|taught|means|matters|rocks|sucks|slaps)\b`,
+    String.raw`\b(?:love|loved|loving|like|liked|hate|hated|enjoy\w*|proud|excited|happy|glad|obsessed|nervous|scared|stoked|hyped|worr\w*|remember|dreamt|dreamed|thank\w*|miss)\b`,
+    String.raw`\b(?:i|we|i've|we've)(?: (?:just|finally|already|really|also))? (?!missed|skipped|forgot|slept|overslept|needed|wanted|moved|double|promised|planned|booked|scheduled|agreed|need)(?:\w{2,}ed|did|made|had|got|told|built|spent|went|won|sent|wrote|started|began|learnt|met|saw|showed|gave) `,
+    String.raw`\b(?:i'm|i am) (?!busy|out|away|sick|ill|tired|gonna|going|not|late|free|stuck|travel\w*|exhausted|leaving|in\b)`,
+    // "gym bahut hard tha"
+    String.raw`\bX .*(?:\bth[aie]\b|(?<!\b(?:karn[aie]|jan[aie]|den[aie]|rakhn[aie]|rah[aie]|daaln[aie]) )\bhai\b)`,
+    String.raw`\b\w+s me\b`, String.raw`\b(?:lol|lmao|haha\w*)\b`,
+].join('|'));
+/** In the way, spoilt, too late: then it is about when after all */
+const SPOILT = /\b(?:clash\w*|overlap\w*|conflict\w*|collid\w*|in the way|too (?:late|early)|bad time|messed up|ruined|cancelled|(?:be|been|get|is|was) (?:moved|shifted|postponed)|re-?schedul\w*|impossible|no go|off|somewhere else|another (?:time|day)|not (?:happening|possible|working)|during|same time|not|isn't|wasn't|didn't|can't|won't|doesn't|ain't|no|later|earlier)\b/;
+/** Is something asked at all? Only for when the AI saw a change and the message does not say which. */
+export function onlyTells(typed: string, titles: string[]): boolean {
+    const plain = inPlainWords(typed).replace(/\bain?'?t\b/g, "ain't"), text = titles.length > 0 ? withX(plain, titles) : words(plain);
+    if (asksAdvice(typed) || (ASKS.test(text) && !POLITELY.test(text)) || (typed.includes('?') && !POLITELY.test(text))) return true;
+    if (STAYS.test(text) || UNDECIDED.test(text) || NOT_THAT.test(text) || SOMEBODY_ELSE.test(text) || HABIT.test(text) || NOT_ABOUT_WHEN.test(text)) return true;
+    return TELLS.test(text) && !SPOILT.test(text);
+}
+const STAYS = /\b(?:keep|leave|stays?|staying)\b/;
+const HABIT = /\b(?:always|usually|often|sometimes|never|every time)\b/;
 /** "Missing gym so much" */
 const LONGING = /\b(?:so much|so bad|badly|already|lately|the old|those days|vibes)\b|\blol\b|\bhaha\b/;
 /** "My friend can't make it to gym" */
@@ -120,6 +143,7 @@ export function readDeed(typed: string, titles: string[]): Deed | null {
     }
     if (asksAdvice(typed) || UNDECIDED.test(text) || NOT_THAT.test(text) || SOMEBODY_ELSE.test(text) || (ASKS.test(text) && !POLITELY.test(text))) return null;
     if (typed.includes('?') && !POLITELY.test(text)) return null;
+    if (NOT_ABOUT_WHEN.test(text)) return null;
     // One or the other, a part of it, or not that one: more than the code can tell
     if (/\b(?:or|instead of|rather than|all|every\w*|each|both|goals?)\b/.test(text)) return null;
     const found = new Set(DEEDS.filter(([, patterns]) => patterns.some(p => p.test(text))).map(([deed]) => deed));
@@ -128,8 +152,8 @@ export function readDeed(typed: string, titles: string[]): Deed | null {
     if (/\b(?:move|shift|push|put|reschedule|do) it\b/.test(text) && [...found].some(d => d !== 'remove' && d !== 'done')) found.add('move');
     if (/\b(?:cancel|skip|drop|delete|remove) it\b|\btake it off\b/.test(text)) found.add('remove');
     if (found.has('done')) return found.size === 1 ? 'done' : null;
-    // "Skipping gym today but i still wanna do it this week"
-    if (found.has('remove') && /\b(?:still|but)\b.*\b(?:want|wanna|need|gotta|have) (?:to )?(?:do|fit|get|make)\b/.test(text)) return 'away';
+    // "Skipping gym today, put it some other time"
+    if (found.has('remove') && isPutOff(text)) return 'away';
     if (found.has('remove')) return found.has('move') || (PERMISSION.test(text) && typed.includes('?')) || /\d|\b(?:not|but|half|part|and|then|onto|into|until|till|for now)\b/.test(text) ? null : 'remove';
     // "Couldn't do gym, find another time": it is moved, and it was missed
     return (['missed', 'away', 'missing', 'move'] as const).find(d => found.has(d)) ?? null;
@@ -175,14 +199,26 @@ export interface ByHerself {
     /** It is not on the calendar on that day: nothing the AI took instead is right */
     absent: boolean;
     deed: Deed;
+    /** Only the AI's question says that something is asked */
+    asked?: boolean;
+    /** The one block that it is about */
+    only?: string;
 }
 
 /** Null when nothing is asked for, or when nobody can know what it is about. */
-export async function byHerself(env: CoachEnv, typed: string, before: string, /** No AI read it: only what is clear to the last word, and nothing is taken off */ alone = false): Promise<ByHerself | null> {
+export async function byHerself(env: CoachEnv, typed: string, before: string, { alone, change }: { /** No AI read it: only what is clear to the last word, and nothing is taken off */ alone?: boolean; /** The AI asked for a time, so it saw a change */ change?: boolean } = {}): Promise<ByHerself | null> {
     const ctx = await env.context();
     const message = inFull(typed), blocks = blocksIn(ctx), topic = topicOf(env.conversation);
     let found = about(message, blocks, ctx);
-    const deed = readDeed(typed, found.titles);
+    let deed = readDeed(typed, found.titles), open = message;
+    const asked = !deed;
+    // It names one thing, and the AI asked where that goes: then it goes somewhere
+    if (!deed && change && found.titles.length > 0 && found.titles.every(t => sameTitle({ title: t }, { title: found.titles[0] })) && !onlyTells(typed, found.titles)) {
+        const isItsDay = (part: string) => daysSaid(part, env).some(d => found.rows.some(b => d.dates.includes(b.date)) && !isDestinationAt(part, d.index));
+        deed = refusesItsDay(message, isItsDay) ? 'away' : 'move';
+        // Then "tonight" is no place either
+        if (deed === 'away') open = withoutItsDay(message, isItsDay);
+    }
     if (!deed || findDates(message, env.today).some(d => !d.date)) return null;
     if (alone && (deed === 'remove' || deed === 'done' || /\b(?:earlier|sooner|later)\b/i.test(message) || findTimes(message).length > 0 || statedLength(message)
         || unknownWords(splitClauses(message.replace(/\b(?:cuz|coz|bc)\b/gi, 'because')).filter(c => !c.reason || namedIn(c.text, found.titles.map(title => ({ title }))).length > 0).map(c => c.text).join(' '),
@@ -206,14 +242,14 @@ export async function byHerself(env: CoachEnv, typed: string, before: string, /*
         // The name of a goal and the block of that goal are one thing
         if (!found.rows.some(b => sameTitle(b, one)) && found.titles.length > 1 && goal && found.rows.some(b => b.goal_id === goal.id)) continue;
         const rows = found.rows.filter(b => sameTitle(b, one) || (goal && b.goal_id === goal.id && !found.rows.some(o => sameTitle(o, one))));
-        const verdict = forOne(env, { deed, message, where, title, goal, todo: found.todo, rows, blocks, topic });
+        const verdict = forOne(env, { deed, message, open, where, title, goal, todo: found.todo, rows, blocks, topic });
         if ('note' in verdict) notes.push(verdict.note);
         else requests.push(verdict.request);
         absent ||= verdict.absent;
     }
     if (requests.length === 0 && notes.length === 0) return null;
     return {
-        absent, deed,
+        absent, deed, asked, only: requests.length === 1 && notes.length === 0 ? requests[0].block_id : undefined,
         outcome: async () => {
             if (requests.length === 0) return say(notes.join(' '));
             const outcome = await carryOut(env, requests, []);
@@ -223,10 +259,10 @@ export async function byHerself(env: CoachEnv, typed: string, before: string, /*
 }
 
 type Verdict = { absent: boolean } & ({ request: CoachRequest } | { note: string });
-function forOne(env: CoachEnv, { deed, message, where, title, goal, todo, rows, blocks, topic }: {
-    deed: Deed; message: string; where: string; title: string; goal?: any; todo?: any; rows: any[]; blocks: any[]; topic: Topic | null;
+function forOne(env: CoachEnv, { deed, message, open, where, title, goal, todo, rows, blocks, topic }: {
+    deed: Deed; message: string; /** The part of it that can say where it goes */ open: string; where: string; title: string; goal?: any; todo?: any; rows: any[]; blocks: any[]; topic: Topic | null;
 }): Verdict {
-    const to = placeIn(message, env), refused = notThen(message).join(', ');
+    const to = placeIn(open, env), refused = notThen(message).join(', ');
     // "Missing X today", "missed X yesterday", "cancel X tomorrow": that day says which one. "Fit X in tomorrow" says where it goes
     const isDay = (dates: string[]) => rows.some(b => dates.includes(b.date));
     const theirs = (d: { index: number; word: string }) => OWNED.test(where.slice(d.index + d.word.length));
@@ -248,7 +284,7 @@ function forOne(env: CoachEnv, { deed, message, where, title, goal, todo, rows, 
     if (!elsewhere && real.length === 0 && fits.length > 0) return { absent: false, note: `${nameIs(title)} done already.` };
     if (!elsewhere && real.length > 0) {
         const kind = deed === 'remove' ? 'cancel' as const : deed === 'done' ? 'done' as const : 'move' as const;
-        const { destination, minutes } = kind === 'move' ? held(to, real[0], message, env) : { destination: null, minutes: undefined };
+        const { destination, minutes } = kind === 'move' && open ? held(to, real[0], open, env) : { destination: null, minutes: undefined };
         // "I can't do gym and reading tomorrow": the day is for both
         const off = (deed === 'away' || deed === 'missing') && whichOne.length > 0 && (partsSaid(message).length === 0 || /\btonight\b/i.test(message))
             ? whichOne.flatMap(d => d.dates).map(date => ({ date, start: 0, end: 1440 })) : [];
@@ -291,4 +327,18 @@ export async function staysAsItIs(env: CoachEnv, message: string): Promise<Outco
     const fixed = fixedOne(text, {}, { blocks, clock: env, kind: 'move' });
     const deed = fixed && readDeed(message, [nameOf(fixed)]);
     return deed && deed !== 'done' && deed !== 'missed' ? say(describeImmutableBlock(fixed, undefined, deed === 'remove' ? 'cancel' : 'move')) : null;
+}
+
+/**
+ * Nothing was asked, or she cannot tell what: it stays, and one tap moves it. Null when no block of
+ * theirs is named, or when it could be several things.
+ */
+export async function leaveIt(env: CoachEnv, message: string, content?: string): Promise<Outcome | null> {
+    const ctx = await env.context(), text = inFull(message);
+    const { rows, titles } = about(text, blocksIn(ctx), ctx);
+    if (rows.length === 0 || titles.length === 0 || !rows.every(b => sameTitle(b, rows[0]))) return null;
+    const said = daysSaid(text, env).flatMap(d => d.dates), open = rows.filter(b => (b.status || 'planned') === 'planned' && !hasEnded(b, env));
+    const [block] = [...(open.some(b => said.includes(b.date)) ? open.filter(b => said.includes(b.date)) : open)].sort((a, b) => `${a.date} ${a.start_time}`.localeCompare(`${b.date} ${b.start_time}`));
+    if (!block) return null;
+    return { ...say(content ?? `I've left ${nameOf(block)} where it is.`), options: [moveIt(block, refusesItsDay(text, part => daysSaid(part, env).some(d => d.dates.includes(block.date))))] };
 }

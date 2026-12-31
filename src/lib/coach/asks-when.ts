@@ -16,4 +16,10 @@ export const withoutWhen = (text: string, /** Talk may mention a day in a questi
     const all = sentences(text), kept = all.filter(s => !isAboutWhen(s) && (talk || !offersPlaces(s)));
     return kept.length === all.length ? text : kept.join(' ');
 };
+/**
+ * It asks where something goes, so it read a change: "When would you like to fit it in?" Not "how long
+ * did it take?", which is about what is over.
+ */
+export const asksForPlace = (text: string): boolean => sentences(text).some(s => !/\b(?:did|was|were|been|went)\b/i.test(s)
+    && (isAboutWhen(s) || (offersPlaces(s) && /\b(?:move|put|shift|fit|push|re-?schedule|do) (?:it|that|this)\b|\bor\b/i.test(s))));
 export const asksBack = (text: string): boolean => sentences(text).some(s => s.endsWith('?')) || asksWhen(text);

@@ -231,7 +231,7 @@ describe('the model is held to the same rules', () => {
         const db = setup();
         model(db, does({ type: 'delete_block', block_id: 'Reading' }));
         const res = await talk(db, 'I need some room for a friend');
-        expect(text(res)).toBe("Noted. Your calendar stays as it is. If you want it moved, say so and I'll find the time.");
+        expect(text(res)).toBe("Noted. Your calendar stays as it is.");
         expect(where(db, 'Reading')).toBeTruthy();
     });
 

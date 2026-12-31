@@ -60,6 +60,8 @@ function read({ content, options, applied, pending }: Pick<Outcome, 'content' | 
     // Nothing was done, because it is there already
     const there = applied ? null : (options || []).find(o => o.another)?.another;
     if (there?.request?.block_id) {
+        // "I've left Gym where it is." [Move it]
+        if (options!.some(o => o.move)) return { kind: 'move', blocks: [there.request.block_id], state: 'question', last: [] };
         const { spot } = there;
         return { kind: 'move', blocks: [there.request.block_id], state: 'moved', last: [{ id: there.request.block_id, date: spot.date, start: spot.start, end: Math.min(spot.start + (there.request.minutes ?? 60), 1440) }] };
     }

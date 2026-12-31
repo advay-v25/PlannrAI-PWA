@@ -2,7 +2,7 @@ import { resolveDaySettings, type Meal } from '@/lib/calendar/day-settings';
 import { toHHMM } from '@/lib/calendar/travel';
 import { act, say, type CoachEnv, type Outcome } from './act';
 import { normalizePatchForService } from './apply-patch';
-import { hasEnded, isImmutableTarget, shiftDate, toWords } from './block-resolver';
+import { hasEnded, isDestinationAt, isImmutableTarget, shiftDate, toWords } from './block-resolver';
 import { getBusyWindows } from './busy-window';
 import { splitClauses } from './clauses';
 import {
@@ -15,7 +15,7 @@ import { roomyFirst, whatIsAt, type Room } from './free-time';
 import { importanceLabel, importanceOf } from '@/lib/goals/importance';
 import { decideNextStep, type Question } from './next-step';
 import { proposeOtherwise } from './no-place';
-import { notThen } from './not-then';
+import { isPutOff, notThen, skipsItsDay } from './not-then';
 import type { CoachRequest } from './pending';
 import { describeImmutableBlock, describeWhichBlock } from './response-generator';
 import { mayMeanNew, names, secondOne } from './second-one';
@@ -23,7 +23,7 @@ import { suggestImprovement } from './suggestions';
 import { undoCoachChange } from './undo';
 import { asksForLater } from './understand';
 import { capital, dayName, describeApplied, hhmm, howLong, lengthOf, minutesOf, nameIs, timeAndDay, whenLabel } from './wording';
-import { daysSaid, partsSaid } from './which';
+import { daysSaid, namedIn, partsSaid, sameTitle } from './which';
 
 /**
  * Does what was asked, one thing after the other, each on the calendar as the one before left it.
@@ -69,6 +69,11 @@ const rangeOf = (b: any): Range => ({ date: b.date, start: minutesOf(b.start_tim
 const onDay = (env: CoachEnv, date: string) => dayName(date, env.today).replace(/^(?=[A-Z])/, 'on ');
 const doIt = (ops: any[], asked: Asked, title = 'Do it') => ({ id: 'opt_1', title, impact: '', plan: true, recommended: true, ledger: { ops, asked } });
 const anotherButton = (another: Another) => ({ id: 'another', title: 'Another time', impact: '', another, ledger: { ops: [] } });
+/** Under "I've left Gym where it is.": the same as "Another time", with nothing done yet. */
+export const moveIt = (block: any, /** They said that it can't be on its day */ notThatDay: boolean) => ({
+    id: 'move', title: 'Move it', impact: '', move: true, ledger: { ops: [] },
+    another: { request: { kind: 'move', text: '', block_id: block.id, may_mean_new: false }, not: [notThatDay ? { date: block.date, start: 0, end: 1440 } : rangeOf(block)], spot: { date: block.date, start: minutesOf(block.start_time) } } as Another,
+});
 const timeButton = (env: CoachEnv, spot: { date: string; start: number }, ops: any[], asked: Asked) => {
     const title = whenLabel(spot.date, toHHMM(spot.start), env.today);
     return { id: 'opt_1', title, impact: title, recommended: true, ledger: { ops, asked } };
@@ -98,6 +103,8 @@ export async function advance(env: CoachEnv, request: CoachRequest, asked: Quest
     return carryOut(env, [request], asked);
 }
 
+const namesOther = (part: string, block: any, all: any[]) => namedIn(part, all).some(b => !sameTitle(b, block));
+
 interface Besides {
     /** Goals, tasks and the like, done together with it */
     more?: any[];
@@ -106,7 +113,13 @@ interface Besides {
 }
 
 export async function carryOut(env: CoachEnv, wanted: CoachRequest[], asked: Question[] = [], { more = [], check }: Besides = {}): Promise<Outcome> {
-    const requests = await Promise.all(wanted.map(async r => (r.kind === 'move' && r.block_id
+    const off = await blocksOf(env, wanted.filter(r => r.kind === 'cancel' && isPutOff(r.text)));
+    // Whoever read it as taking it off: nothing comes off that they want at another time
+    const meant = wanted.map((r): CoachRequest => {
+        const block = r.kind === 'cancel' && off.find(b => b.id === r.block_id || r.candidates?.includes(b.id));
+        return block && isPutOff(r.text, part => namesOther(part, block, off)) ? { ...r, kind: 'move', may_mean_new: false } : r;
+    });
+    const requests = await Promise.all(meant.map(async r => (r.kind === 'move' && r.block_id
         ? { ...r, not: [...(r.not || []), ...await turnedDown(env, r.block_id, r.destination?.date)] } : r)));
     const blocks = await blocksOf(env, requests);
     if (lost(requests, blocks) && requests.length === 1) return say("I can't find that on your calendar any more.");
@@ -277,6 +290,8 @@ async function aimOf(env: CoachEnv, week: Week, wanted: Destination, minutes: nu
 /** What they cannot do: "I'll miss studying tomorrow morning" keeps the morning free of it, "missing it today" the day. */
 function offLimits(text: string, block: any, env: CoachEnv): Range[] {
     const refused = notThen(text);
+    const isItsDay = (part: string) => daysSaid(part, env).some(d => d.dates.includes(block.date) && !isDestinationAt(part, d.index));
+    if (skipsItsDay(text, isItsDay)) return [{ date: block.date, start: 0, end: 1440 }];
     if (/\b(?:another|(?:a |some )(?:different|other)) day\b/i.test(text)
         || (block.date === env.today && /\bnot (?:today|tonight)\b/i.test(text))) return [{ date: block.date, start: 0, end: 1440 }];
     return (refused.length > 0 ? refused : splitClauses(text).map(c => c.text).filter(part => /\b(?:not|busy|(?:be|am|i['’]?m) (?:out|away|gone))\b/i.test(part))).flatMap(part => {

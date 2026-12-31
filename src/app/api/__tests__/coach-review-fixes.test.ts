@@ -125,7 +125,7 @@ describe('2: cancelling never reaches into the past', () => {
 describe('3: naming something is not asking for it', () => {
     it.each<[string, any, string]>([
         ['gym was tough today', { type: 'delete_block', block_id: 'Gym' }, "I'd take Gym off your calendar. Should I?"],
-        ['gym was tough today', { type: 'move_block', block_id: 'Gym', new_date: TODAY, new_start: '17:00', new_end: '18:00' }, "Noted. Your calendar stays as it is. If you want it moved, say so and I'll find the time."],
+        ['gym was tough today', { type: 'move_block', block_id: 'Gym', new_date: TODAY, new_start: '17:00', new_end: '18:00' }, "Noted. Your calendar stays as it is."],
         ['cancel reading', { type: 'delete_goal', goal_id: 'reading' }, "I'd delete your Reading goal. Should I?"],
         ['what a week', { type: 'update_settings', data: { wake_time: '05:00' } }, "I'd change your settings. Should I?"],
         ['I am done for now', { type: 'update_block', block_id: 'Gym', changes: { status: 'done' } }, 'Which block do you mean?'],

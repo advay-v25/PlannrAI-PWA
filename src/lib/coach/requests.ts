@@ -2,7 +2,9 @@ import { answerTopic, answerWhich, ENDS, readAboutTopic } from './about-topic';
 import { act, HALF, say, type CoachEnv, type Outcome } from './act';
 import { findNamedBlocks, hasEnded, isImmutableTarget, resolveComingDay, resolveTargetBlock, resolveTargetDay, shiftDate, toWords } from './block-resolver';
 import { inPlainWords, readWhich } from './casual';
-import { advance, alreadyThere, ANOTHER_TIME, anotherTime, type Another } from './carry-out';
+import { advance, alreadyThere, ANOTHER_TIME, anotherTime, carryOut, type Another } from './carry-out';
+import { held } from './held';
+import { putsItLater } from './not-then';
 import { splitClauses } from './clauses';
 import { loadWeek, minutesIn } from './core-rules';
 import { DAY_PARTS, findTimes, partOf } from './destination';
@@ -31,6 +33,8 @@ const SECOND_ONE = /^(?:no[,.]?\s+|i meant\s+|please\s+)*(?:add|make|put in|i wa
 export async function handleAnswers(env: CoachEnv, typed: string, /** "Should I skip gym?" was the question */ agreed = false): Promise<Outcome | null> {
     let message = await unaddressed(env, typed);
     const pending = pendingOf(env.conversation);
+    const later = agreed ? null : await laterAfterAll(env, inFull(message));
+    if (later) return later;
 
     // "sat works", "nah another day": about what they were talking about
     const short = agreed ? null : await readAboutTopic(env, message);
@@ -391,6 +395,27 @@ export async function replyById(env: CoachEnv, id: string): Promise<LastReply | 
 }
 
 /** Was Donna's last message a change that still stands? Only then does "cancel that" mean it. */
+/** "Skip gym tonight." "Put it some other time": it was only not then, so it comes back and goes to another day. */
+async function laterAfterAll(env: CoachEnv, message: string): Promise<Outcome | null> {
+    if (asksAdvice(message)) return null;
+    const last = await justChanged(env), off = last?.changes ?? [];
+    if (!last || off.length === 0 || !off.every(c => c.kind === 'removed' && c.block_id)) return null;
+    // "Fit gym in tomorrow" is about it as well, "put reading tomorrow" is not
+    const own = off.flatMap(c => toWords(c.title ?? '')), plain = message.split(/\s+/).map(w => (own.includes(w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')) ? 'it' : w)).join(' ');
+    if (!putsItLater(plain)) return null;
+    const blocks = await blocksOn(env, Array.from({ length: 8 }, (_, i) => shiftDate(env.today, i)));
+    if (namedIn(plain, blocks).length > 0) return null;
+    const undone = await undoCoachChange(env.supabase, env.userId, last.undo_token!, env.today, false);
+    if (!undone.ok) return null;
+    const rows = await readBlocks(env, off.map(c => c.block_id!));
+    const outcome = await carryOut(env, rows.map((b): CoachRequest => {
+        const { destination, minutes } = held(null, b, message, env);
+        const sameDay = !!destination?.times || !!destination?.part || !!destination?.date;
+        return { kind: 'move', text: message, block_id: b.id, destination, minutes, may_mean_new: false, ...(sameDay ? {} : { not: [{ date: b.date, start: 0, end: 1440 }] }) };
+    }));
+    return { ...outcome, undoneToken: last.undo_token! };
+}
+
 async function justChanged(env: CoachEnv): Promise<{ changes?: ChangeRecord[]; undo_token: string | null } | null> {
     const applied = (await lastReply(env))?.patch_applied;
     return applied?.undo_token && !applied.undone ? applied : null;
