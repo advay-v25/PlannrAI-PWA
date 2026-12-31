@@ -269,6 +269,8 @@ export function chatThemeVars({ color, background, dim = DEFAULT_DIM }: ChatThem
         '--chat-note': labelled ? them : 'transparent',
         '--chat-note-line': labelled ? line : 'transparent',
         '--chat-note-text': plain ? 'var(--text-tertiary)' : background === 'solid' ? onSolid : themText,
+        // The same over the bubbles, always on --chat-surface
+        '--chat-when-text': plain ? 'var(--text-secondary)' : themText,
         '--chat-note-error': background === 'solid' ? onSolid : dark ? '#fca5a5' : '#b91c1c',
     };
 }

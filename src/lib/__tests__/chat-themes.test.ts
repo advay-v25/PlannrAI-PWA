@@ -2,7 +2,7 @@
 import { CHAT_BACKGROUNDS, CHAT_THEMES, chatThemeVars, cleanChatTheme, contrast, DEFAULT_CHAT_THEME, getChatTheme, type ChatMode } from '../chat-themes';
 
 /** What globals.css has where the theme leaves it alone. */
-const PAGE = { dark: { them: '#1c1c22', page: '#050508' }, light: { them: '#ebe7e2', page: '#faf8f6' } };
+const PAGE = { dark: { them: '#1c1c22', page: '#050508', text: '#d4d4d8' }, light: { them: '#ebe7e2', page: '#faf8f6', text: '#3f3f46' } };
 
 it('measures contrast as WCAG does', () => {
     expect(contrast('#000000', '#ffffff')).toBeCloseTo(21);
@@ -23,6 +23,9 @@ it.each(looks)('$color, $background, $mode is readable', ({ color, background, m
     expect(contrast(vars['--bubble-me'], vars['--bubble-me-text'])).toBeGreaterThanOrEqual(4.5);
     expect(contrast(them, vars['--bubble-them-text'])).toBeGreaterThanOrEqual(4.5);
     expect(contrast(background === 'none' ? PAGE[mode].page : them, vars['--chat-icon'])).toBeGreaterThanOrEqual(3);
+    // When the messages at the top were sent lies over everything, so it is always filled
+    expect(vars['--chat-surface']).toBe(background === 'none' ? 'var(--color-bg-primary)' : them);
+    expect(background === 'none' ? contrast(PAGE[mode].page, PAGE[mode].text) : contrast(them, vars['--chat-when-text'])).toBeGreaterThanOrEqual(4.5);
     if (background === 'solid') {
         expect(contrast(vars['--chat-background'], vars['--chat-note-text'])).toBeGreaterThanOrEqual(4.5);
         expect(contrast(vars['--chat-background'], vars['--chat-note-error'])).toBeGreaterThanOrEqual(4.5);
