@@ -659,7 +659,14 @@ body::before {
   .menu-preview-in { animation-duration: 160ms !important; }
 }
 
-/* The front page. The sky is 128px larger than the screen and drifts to and fro on it, at 4px a second. */
+/* The front page looks the same in every mode, also where the page behind it shows: pulled down, at its end, and the scroll bar */
+html:has(.front-page) { color-scheme: dark; }
+/* Only here: with one on <html> too, this one would lie over the sky */
+html body:has(.front-page) { background: #020106; }
+html:has(.front-page)::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.1); }
+html:has(.front-page)::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.2); }
+
+/* The sky of the front page is 128px larger than the screen and drifts to and fro on it, at 4px a second. */
 .space-drift { animation: space-drift 30s linear infinite alternate; }
 @keyframes space-drift { to { transform: translate3d(128px, 128px, 0); } }
 @keyframes orbit {
