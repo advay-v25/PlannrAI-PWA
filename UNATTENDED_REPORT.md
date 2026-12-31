@@ -1548,7 +1548,7 @@ In plain talk the AI may still ask a friendly question ("what's making it rough?
 - `npm test`: 3758 passed, 0 failed. `tsc --noEmit`: clean. Production build in a copy: ok.
 - **His chat** in four set-ups with 13 kinds of AI answers, and about 75 other sentences.
 - **The rule over everything:** after every test, all answers of Donna are checked for a question about when (`never-asks-when.ts`). Also 400 random weeks, and 274 saved answers of real AIs, each on four messages: 0 such questions.
-- **Wrong blocks:** 0 in the random weeks and in the old exam. The old exam has 121 of 123 messages and 19 of 19 conversations right, as before; seven of its questions expect the new behaviour now.
+- **Wrong blocks:** 0 in the random weeks and in the old exam. The old exam has 121 of 123 messages and 19 of 19 conversations right, as before; five of its questions expect the new behaviour now.
 - **In the browser** at 1280 and 390, with an AI that always asks back: 36 checks ok.
 
 ### Real AI: 40 of 40 calls, 10 of them to Google
@@ -1557,7 +1557,7 @@ In plain talk the AI may still ask a friendly question ("what's making it rough?
 - **The AI asked back 0 times.** What went wrong was how the code read its answers.
 - First try: 12 of 20 changes and 14 of 17 talk messages right. Three talk messages changed something ("my brother cant make it to guitar today", "gym tomorrow scares me", "the project with riya stresses me out"). After the repair all 37 are right, on the same saved answers. No new sentences were left to check that with, so expect some new wordings to go wrong still.
 - Three of the 20 talk messages were never sent to a real AI, because the calls had run out.
-- **With an AI that only asks back,** the code alone got 4 of 20 wordings right that it had not seen, and 7 of 20 after the repair. For the others it mostly says "I've left Gym as it is. Say "move Gym" and I'll find the time."
+- **With an AI that only asks back,** the code alone got 4 of 20 wordings right that it had not seen, and 8 of 20 after the repair. For the others it mostly says "I've left Gym as it is. Say "move Gym" and I'll find the time."
 
 ### Expectations in the tests that changed on purpose
 
