@@ -64,7 +64,7 @@ it('lists the moves in plain words, with one button for all of them', async () =
         goals: [{ id: 'read', pillar: 'mind', importance: 'low' }],
         blocks: [block('Reading', 'read', '10:00', '11:00'), block('Essay', 'read', '11:00', '12:00')],
     });
-    expect(summary).toBe('You missed Reading and Essay today. I\'d move Reading to 13:00 today and Essay to 14:00 today.');
+    expect(summary).toBe('You missed Reading and Essay today. I\'d move Reading to 13:00 today and Essay to 14:15 today.');
     expect(messages[0]).toMatchObject({ role: 'user', content: "I'm behind" });
     expect(messages[1].options).toEqual([expect.objectContaining({ title: 'Do it', plan: true })]);
 });
@@ -93,7 +93,7 @@ describe('one clear proposal, on any day', () => {
             block('Novel', 'read', '17:00', '18:00'), block('Sketching', 'art', '18:00', '19:00'),
         ] });
         expect(ops.map((o: any) => o.title)).toEqual(['Novel', 'Reading', 'Sketching']);
-        expect(summary).toBe("I'd move Novel to 17:00 tomorrow, Reading to 15:00 tomorrow and Sketching to 18:00 tomorrow. Exam and Painting stay. Shall I?");
+        expect(summary).toBe("I'd move Novel to 17:00 tomorrow, Reading to 15:00 tomorrow and Sketching to 18:15 tomorrow. Exam and Painting stay. Shall I?");
     });
     it('too much, and the week is full: nothing goes by itself, she asks about the least important one', async () => {
         const { summary, ops, messages } = await run('reduce_today_load', { goals, blocks: [block('Exam', 'exam', '14:00', '15:00'), block('Reading', 'read', '15:00', '16:00'), ...full] });

@@ -9,12 +9,13 @@ import type { CoachMessage, QuickAction } from '@/hooks/use-coach';
 import { useCoachName } from '@/hooks/use-coach-name';
 import { chatThemeVars, type ChatTheme } from '@/lib/chat-themes';
 import { oldButtons } from '@/lib/coach/old-buttons';
-import { chatDay, QUICK_ACTION_LABELS } from '@/lib/coach/wording';
+import { QUICK_ACTION_LABELS } from '@/lib/coach/wording';
 import type { LoadPhase } from '@/lib/loading';
 import type { quickPromptsAs } from '@/lib/quick-prompts';
 import { cn } from '@/lib/utils';
 import type { ProactiveSuggestion, ProposedOption } from '@/types/coach-v4';
 import { ChatList, type PastChat } from './ChatList';
+import { ChatWhen, localDate, whenSaid } from './ChatWhen';
 import { CoachBackdrop, CoachBar } from './CoachFrame';
 import { CoachMessageBubble, DonnaAvatar, DonnaRow, TypingBubble } from './CoachMessageBubble';
 import { CoachOptions } from './CoachOptions';
@@ -28,8 +29,6 @@ export const MAX_LENGTH = 1000;
 const LINK = 'underline underline-offset-2 disabled:no-underline';
 const ICON_BUTTON = 'w-11 h-11 max-md:w-9.5 max-md:h-9.5 max-md:relative max-md:after:absolute max-md:after:-inset-[3px] shrink-0 flex items-center justify-center rounded-full text-[var(--text-secondary)] hover:text-[var(--text-primary)]';
 
-const localDate = (at: number) => new Date(at).toLocaleDateString('en-CA');
-const clock = (at: number) => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 
 export interface Entry {
     key: string;
@@ -201,6 +200,8 @@ export function ChatView({
                         </div>
                     )}
 
+                    <ChatWhen key={conversationId ?? 'today'} thread={thread} today={calendarToday} isThere={isThere && entries.length > 0} count={entries.length} className={isBehindChats || undefined} />
+
                     <div ref={thread} onScroll={onScroll} tabIndex={-1} className={cn('outline-none! shadow-none! flex-1 min-h-0 overflow-y-auto overscroll-contain [overflow-anchor:none]',
                         // No bubble is cut by the bar. Over the space above the first one, which is therefore never faded itself
                         'max-md:[mask-image:linear-gradient(transparent,#000_12px)]', isBehindChats)}>
@@ -273,10 +274,11 @@ export function ChatView({
                                 );
 
                                 return (
-                                    <div key={entry.key} className={startsNew(i) ? '' : entries[i - 1].from === from ? 'mt-0.5' : 'mt-3'}>
+                                    <div key={entry.key} data-at={entry.at} className={startsNew(i) ? '' : entries[i - 1].from === from ? 'mt-0.5' : 'mt-3'}>
                                         {startsNew(i) && entry.at > 0 && (
-                                            <p className="chat-note mx-auto my-3">
-                                                {chatDay(localDate(entry.at), calendarToday)} {clock(entry.at)}
+                                            // The first one of a day stands out from those that only say a later time
+                                            <p data-note className={cn('chat-note mx-auto my-3', (i === 0 || localDate(entries[i - 1].at) !== localDate(entry.at)) && 'font-semibold')}>
+                                                {whenSaid(entry.at, calendarToday)}
                                             </p>
                                         )}
                                         {from === 'user' ? <>{bubble}{below}</> : (

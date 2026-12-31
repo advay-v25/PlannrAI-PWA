@@ -22,7 +22,7 @@ import { blocksIn } from './facts';
 
 const WHOLE_DAY = (date: string): Range => ({ date, start: 0, end: 1440 });
 const removes = (option: any) => option.ledger.ops.some((op: any) => /^delete_/.test(op.type || op.op));
-const ENDS = /\b(?:forget|never ?mind|drop it)\b/;
+export const ENDS = /\b(?:forget|never ?mind|drop it)\b/;
 
 /** The whole message is one of the short answers, and it is clear what they are about. */
 export async function readAboutTopic(env: CoachEnv, message: string): Promise<Short | null> {
@@ -60,7 +60,8 @@ async function answer(env: CoachEnv, short: Short, typed: string): Promise<Outco
 
     if (short.means === 'yes') return offers.length > 0 ? choose() : null;
     if (short.means === 'no') {
-        if (topic.state === 'moved') return null;
+        // "Leave it", "i'm good": it stays where she put it. A plain no is for another place
+        if (topic.state === 'moved') return /\b(?:leave|good|fine|later|pass|need|bother|worry)\b/.test(inPlainWords(typed)) ? say('OK, it stays there.') : null;
         return { ...say(topic.kind === 'move' && topic.state === 'asked which day' ? 'OK, leaving it where it is.' : 'OK, leaving it.'), topic: ENDS.test(inPlainWords(typed)) ? null : { ...topic, state: 'question' } };
     }
     if (short.means === 'thanks') return topic.state === 'moved' ? say(short.text === 'ok' ? 'Great.' : 'Any time.') : null;

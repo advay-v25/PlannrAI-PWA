@@ -1,3 +1,4 @@
+import { bufferTo } from '@/lib/calendar/buffer';
 import { ScheduleBlock } from '@/types/database';
 import { addMinutes, parseISO, areIntervalsOverlapping, format, isBefore, isAfter, startOfDay, endOfDay, differenceInMinutes } from 'date-fns';
 
@@ -71,7 +72,7 @@ export class ConflictService {
         };
     }
 
-    static solve(currentSchedule: ScheduleBlock[], proposal: { id?: string, start: Date, end: Date, title?: string, priority?: number, is_fixed?: boolean }): ConflictVerdict {
+    static solve(currentSchedule: ScheduleBlock[], proposal: { id?: string, start: Date, end: Date, title?: string, priority?: number, is_fixed?: boolean }, buffer = 0): ConflictVerdict {
         // 1. Filter out self
         const others = currentSchedule.filter(b => b.id !== proposal.id);
 
@@ -95,7 +96,7 @@ export class ConflictService {
         const options: ResolutionOption[] = [];
 
         // Strategy 1: Minimal Move (Find next gap)
-        const nextGap = this.findNextGap(proposal, others);
+        const nextGap = this.findNextGap(proposal, others, buffer);
         if (nextGap) {
             options.push({
                 id: 'minimal-move',
@@ -171,7 +172,12 @@ export class ConflictService {
         };
     }
 
-    public static findNextGap(proposal: { start: Date, end: Date }, schedule: ScheduleBlock[]) {
+    /** The next opening, one with the buffer on both sides before one without. */
+    public static findNextGap(proposal: { start: Date, end: Date }, schedule: ScheduleBlock[], buffer = 0) {
+        return (buffer ? this.nextGap(proposal, schedule, buffer) : null) ?? this.nextGap(proposal, schedule, 0);
+    }
+
+    private static nextGap(proposal: { start: Date, end: Date }, schedule: ScheduleBlock[], buffer: number) {
         const duration = differenceInMinutes(proposal.end, proposal.start);
         const dayStart = startOfDay(proposal.start);
         const dayEnd = endOfDay(proposal.start);
@@ -179,8 +185,8 @@ export class ConflictService {
         const blocks = schedule
             .filter(b => b.date === format(proposal.start, 'yyyy-MM-dd'))
             .map(b => ({
-                start: parseISO(`${b.date}T${b.start_time}`),
-                end: parseISO(`${b.date}T${b.end_time}`)
+                start: addMinutes(parseISO(`${b.date}T${b.start_time}`), -bufferTo(b.block_type, buffer)),
+                end: addMinutes(parseISO(`${b.date}T${b.end_time}`), bufferTo(b.block_type, buffer))
             }))
             .sort((a, b) => a.start.getTime() - b.start.getTime());
 

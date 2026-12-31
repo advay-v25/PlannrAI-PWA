@@ -2,7 +2,7 @@
  * `npm run coach-exam`: messages of an invented student to the real coach route, with the real AI and a made-up calendar.
  *
  *   npm run coach-exam                      what was not asked yet
- *   npm run coach-exam -- --only=move       one kind, one id, "singles" or "talks"
+ *   npm run coach-exam -- --only=move       one kind, one id, "singles" or "talks" ("does-it", "just-talk": Prompt 109)
  *   npm run coach-exam -- --without=gemini  as if that service were off
  *   npm run coach-exam -- --again           also what was asked before (or --again=wrong)
  *   npm run coach-exam -- --wait=10         seconds between two calls of the AI (6)

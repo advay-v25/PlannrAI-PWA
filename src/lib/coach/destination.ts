@@ -10,7 +10,7 @@ export interface Destination {
     bound?: 'at' | 'after' | 'before';
     part?: DayPart;
     /** "after dinner", "before gym" */
-    near?: { side: 'after' | 'before'; name: string; /** When it is known which block that is */ id?: string };
+    near?: { side: 'after' | 'before'; name: string; /** When it is known which block that is */ id?: string; /** "Right after gym" */ close?: boolean };
     /** Minutes from where it is now: "an hour later", "30 min earlier" */
     shift?: number;
 }
@@ -142,6 +142,9 @@ function findShift(text: string): number | undefined {
     return Math.round(earlier ? -amount : amount);
 }
 
+/** "Right after gym": with nothing in between. */
+export const isClose = (text: string): boolean => /\b(?:right|straight|directly|immediately|just) (?:after|before)\b/i.test(text);
+
 /**
  * Reads the destination out of a message. With `everything`, any day or time in
  * it is one: the message only answers "when?", or adds something new. Otherwise
@@ -178,7 +181,7 @@ export function parseDestination(text: string, clock: Clock, everything = false)
     if (!time) {
         const near = text.match(/\b(after|before)\s+(?:my\s+|the\s+)?([a-z][\p{L}\p{N} ]*?)(?=\s+(?:today|tonight|tomorrow|on|please)\b|[.,!?]|$)/iu);
         if (near && !new RegExp(`^(?:${DAY_WORDS}|that|this|then|it|all)$`, 'i').test(near[2])) {
-            dest.near = { side: near[1].toLowerCase() as 'after' | 'before', name: near[2].trim().toLowerCase() };
+            dest.near = { side: near[1].toLowerCase() as 'after' | 'before', name: near[2].trim().toLowerCase(), ...(isClose(text) ? { close: true } : {}) };
         }
         dest.shift = findShift(text);
         if (dest.shift === undefined) delete dest.shift;

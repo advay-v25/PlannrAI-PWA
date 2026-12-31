@@ -1,21 +1,23 @@
 'use client';
 
+import { keepTogether } from '@/lib/keep-together';
 import { BusyLabel } from '@/components/ui/busy-label';
 import { AnalyzingWeek } from '@/components/weekly-review/analyzing-week';
-import { Handoff, LoadProblem, skeletonLook, useLoad } from '@/components/ui/handoff';
+import { Handoff, LoadProblem, useLoad } from '@/components/ui/handoff';
 import { Blank } from '@/components/ui/skeleton';
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { useRouter } from 'next/navigation';
 import { apiClient } from '@/lib/api-client';
 import { toast } from 'sonner';
-import { ArrowRight, ArrowLeft, Brain, Zap, Target, Star, AlertTriangle, MessageCircle, X, CheckCircle2, Circle, ArrowDownRight, ChevronLeft, ChevronRight, RefreshCw, CalendarX, Shuffle } from 'lucide-react';
+import { ArrowRight, ArrowLeft, Brain, Zap, Target, Star, AlertTriangle, MessageCircle, CheckCircle2, Circle, ArrowDownRight, RefreshCw, CalendarX, Shuffle } from 'lucide-react';
 import ProductivityProfile, { type ProfileAnalysis } from '@/components/weekly-review/productivity-profile';
 import { DayChain, type ChainResponse } from '@/components/weekly-review/day-chain';
 import { NameWithPriority } from '@/components/goals/priority-blocks';
 import { ConfirmChangesModal } from '@/components/weekly-review/confirm-changes-modal';
 import { DayByDay } from '@/components/daily-review/day-by-day';
-import { ReviewTabs } from '@/components/daily-review/review-tabs';
+import { ReviewFrame } from '@/components/weekly-review/review-frame';
+import { ReviewParts } from '@/components/weekly-review/review-parts';
+import { Steady } from '@/components/weekly-review/steady';
 import { ReviewStatePanel, type ServerRefusal } from '@/components/weekly-review/review-state-panel';
 import {
     REVIEW_WEEK_NOT_REVIEWABLE,
@@ -98,7 +100,7 @@ const formatMins = (m: number) => {
     const h = Math.floor(v / 60);
     const rem = v % 60;
     if (h === 0) return `${rem}m`;
-    return rem === 0 ? `${h}h` : `${h}h ${rem}m`;
+    return rem === 0 ? `${h}h` : `${h}h\u00a0${rem}m`;
 };
 
 /** Deterministic half of the page. Comes from a route that cannot fail. */
@@ -230,17 +232,17 @@ function SummaryCard({ summary, completed, skipped }: { summary?: string | null;
                 <h2 className="text-xl font-bold">Week in Review</h2>
             </div>
             <p className="text-[var(--text-primary)] leading-relaxed max-md:leading-normal text-sm md:text-base">
-                {summary}
+                {summary && keepTogether(summary)}
             </p>
 
             <div className="mt-6 max-md:mt-2.5 flex gap-4 text-sm font-medium">
                 <div className="flex items-center gap-2">
                     <div className="w-2 h-2 rounded-full bg-emerald-500" />
-                    <span>{Math.round(completed / 60)}h Completed</span>
+                    <span className="whitespace-nowrap">{Math.round(completed / 60)}h Completed</span>
                 </div>
                 <div className="flex items-center gap-2">
                     <div className="w-2 h-2 rounded-full bg-red-500" />
-                    <span>{Math.round(skipped / 60)}h Skipped</span>
+                    <span className="whitespace-nowrap">{Math.round(skipped / 60)}h Skipped</span>
                 </div>
             </div>
         </div>
@@ -271,7 +273,13 @@ export default function WeeklyReviewPage() {
     // Deterministic data — drives the whole page and its loading state.
     const [stats, setStats] = useState<StatsResponse | null>(null);
     const [statsLoading, setStatsLoading] = useState(true);
-    const { phase: statsPhase, restart } = useLoad(statsLoading, false, weekStart || '');
+    /** The week that `stats` is about, or that could not be loaded. */
+    const [loadedWeek, setLoadedWeek] = useState<string | null>(null);
+    /** The first one goes on from the wait for the server's Monday. Another one is something new. */
+    const [firstWeek, setFirstWeek] = useState<string | null>(null);
+    const isNewWeek = !weekStart || loadedWeek !== weekStart;
+    const isLoading = statsLoading || isNewWeek;
+    const { phase: statsPhase, restart } = useLoad(isLoading, false, weekStart && weekStart !== firstWeek ? weekStart : '');
 
     // AI narrative — drives exactly one optional card, with its own state.
     const [ai, setAi] = useState<AiResponse | null>(null);
@@ -302,30 +310,12 @@ export default function WeeklyReviewPage() {
     // §5: a full week generation can take ~30s. After a few seconds, say what
     // is actually happening so the wait doesn't read as a hang.
     const [isPlanning, setIsPlanning] = useState(false);
-    const [loadingMessage, setLoadingMessage] = useState('Gathering your weekly data...');
 
     // UI State
     const [view, setView] = useState<'report' | 'semi-auto' | 'done'>('report');
 
     // Semi-auto state
     const [approvedChanges, setApprovedChanges] = useState<Set<string>>(new Set());
-
-    useEffect(() => {
-        if (!statsLoading) return;
-        const messages = [
-            'Gathering your weekly data...',
-            'Analyzing completion rates...',
-            'Identifying key struggles...',
-            'Generating performance insights...',
-            'Finalizing your weekly review...'
-        ];
-        let i = 0;
-        const interval = setInterval(() => {
-            i = (i + 1) % messages.length;
-            setLoadingMessage(messages[i]);
-        }, 2500);
-        return () => clearInterval(interval);
-    }, [statsLoading]);
 
     /**
      * The AI summary. Isolated from the dashboard on purpose: this can fail, be
@@ -446,6 +436,7 @@ export default function WeeklyReviewPage() {
             console.error('[WeeklyReview] Status fetch failed:', statusRes.reason);
             setWeekInfo(null);
         }
+        setLoadedWeek(start);
         setStatsLoading(false);
 
         // Prompt 54 §5: the gate in front of the in-flight guard, cooldown and
@@ -476,6 +467,7 @@ export default function WeeklyReviewPage() {
                 // picker stops at last week; a `?week=` at or past this Monday
                 // is clamped to this Monday, which renders the closed state.
                 const wanted = deepLink && deepLink > status.window.this_monday ? status.window.this_monday : deepLink;
+                setFirstWeek(wanted || status.window.last_monday);
                 setWeekStart(wanted || status.window.last_monday);
             } catch (err) {
                 // The page must still load (§3). Fall back to the deep link or
@@ -484,6 +476,7 @@ export default function WeeklyReviewPage() {
                 console.error('[WeeklyReview] Status fetch failed on load:', err);
                 if (cancelled) return;
                 const guess = shift(mondayOfIso(format(new Date(), 'yyyy-MM-dd')), -7);
+                setFirstWeek(deepLink || guess);
                 setWeekStart(deepLink || guess);
             }
         })();
@@ -510,6 +503,12 @@ export default function WeeklyReviewPage() {
      * three execution buttons — hangs off this one boolean.
      */
     const reviewOpen = weekInfo?.ai_allowed === true && !serverRefusal;
+
+    /** Another week begins with its numbers, whatever was open of this one. */
+    const pickWeek = (week: string) => {
+        setView('report');
+        setWeekStart(week);
+    };
 
     /** The deterministic proposals. Never sourced from the AI. */
     const proposals: ProposedChange[] = stats?.proposed_goal_changes || [];
@@ -699,135 +698,39 @@ export default function WeeklyReviewPage() {
         router.push('/app');
     };
 
+    /** What is on the screen. Null: not known yet, so what is there stays for the moment. */
+    const part = statsPhase === 'shown' || statsPhase === 'late' ? 'loading'
+        : statsPhase === 'quiet' || isNewWeek ? null
+        : view === 'done' ? 'done'
+        : !stats ? 'failed'
+        : view === 'semi-auto' && reviewOpen && hasProposals ? 'semi-auto'
+        : (stats.profile?.data_points ?? 0) > 0 ? `report ${weekStart}`
+        // §3a: the current week is in progress. With or without data, it is never "no data"
+        : reviewWindow && (weekInfo?.is_current_week || weekInfo?.is_future_week) ? 'current-empty'
+        : `empty ${weekStart}`;
+
     return (
-        <div className="w-full min-h-full relative overflow-x-hidden max-md:overflow-x-clip">
-            {/* SVG organic ribbon flows — purple palette */}
-            <div
-              aria-hidden
-              className="page-ribbons"
-              style={{
-                position: 'fixed',
-                inset: 0,
-                zIndex: -1,
-                pointerEvents: 'none',
-                overflow: 'hidden',
-              }}
-            >
-                <div style={{
-                  position: 'absolute', top: 0, left: 0, right: 0, height: '1px',
-                  background: 'linear-gradient(to right, transparent, hsla(270,82%,62%,0.55) 40%, hsla(290,80%,65%,0.42) 65%, transparent)',
-                }} />
-                {/* On a light page the beam is lighter: text runs over it from white into purple, and no colour is readable on both */}
-                <svg
-                  className="opacity-50 dark:opacity-100"
-                  style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
-                  viewBox="0 0 1440 900"
-                  preserveAspectRatio="xMidYMid slice"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                >
-                  <defs>
-                    <linearGradient id="review-r1" x1="1440" y1="-100" x2="0" y2="900" gradientUnits="userSpaceOnUse">
-                      <stop offset="0%" stopColor="hsla(270,82%,62%,0.42)" />
-                      <stop offset="40%" stopColor="hsla(275,78%,44%,0.22)" />
-                      <stop offset="100%" stopColor="hsla(280,65%,18%,0)" />
-                    </linearGradient>
-                    <linearGradient id="review-r2" x1="1440" y1="200" x2="200" y2="900" gradientUnits="userSpaceOnUse">
-                      <stop offset="0%" stopColor="hsla(290,75%,58%,0.24)" />
-                      <stop offset="55%" stopColor="hsla(270,78%,50%,0.12)" />
-                      <stop offset="100%" stopColor="transparent" />
-                    </linearGradient>
-                    <linearGradient id="review-r3" x1="1" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="hsla(270,82%,56%,0.20)" />
-                      <stop offset="100%" stopColor="transparent" />
-                    </linearGradient>
-                    <filter id="review-shadow" x="-60%" y="-60%" width="220%" height="220%">
-                      <feGaussianBlur stdDeviation="30" />
-                    </filter>
-                    <filter id="review-glow" x="-60%" y="-60%" width="220%" height="220%">
-                      <feGaussianBlur stdDeviation="10" />
-                    </filter>
-                  </defs>
-
-                  <path d="M 1600 -200 C 1300 20 1050 200 820 390 C 590 580 370 720 0 890 L 0 2000 L 1600 2000 Z" fill="url(#review-r1)" />
-                  <path d="M 1430 -60 C 1130 170 890 350 670 530 C 450 710 240 830 -80 2000" className="opacity-15 dark:opacity-100" stroke="hsla(270,60%,5%,0.55)" strokeWidth="100" fill="none" filter="url(#review-shadow)" />
-                  <path d="M 1430 -60 C 1130 170 890 350 670 530 C 450 710 240 830 -80 2000" stroke="hsla(270,90%,78%,0.55)" strokeWidth="1.5" fill="none" />
-                  <path d="M 1430 -60 C 1130 170 890 350 670 530 C 450 710 240 830 -80 2000" stroke="hsla(270,88%,65%,0.28)" strokeWidth="38" fill="none" filter="url(#review-glow)" />
-
-                  <path d="M 1600 160 C 1300 360 1050 510 820 660 C 590 810 370 890 0 980 L 0 2000 L 1600 2000 Z" fill="url(#review-r2)" />
-                  <path d="M 1430 220 C 1130 420 890 570 670 710 C 450 850 240 930 -80 2000" stroke="hsla(280,88%,70%,0.32)" strokeWidth="1.5" fill="none" />
-                  <path d="M 1430 220 C 1130 420 890 570 670 710 C 450 850 240 930 -80 2000" stroke="hsla(270,88%,62%,0.18)" strokeWidth="32" fill="none" filter="url(#review-glow)" />
-                  <path d="M 1600 -350 C 1500 -180 1350 -70 1200 40 C 1050 150 950 230 820 340 L 1600 340 Z" fill="url(#review-r3)" />
-                </svg>
-            </div>
-
-            {/* Content scrolls over the stationary background in its own
-                stacking context. */}
-            <div className="relative z-0 max-w-3xl mx-auto px-3.5 pt-2 pb-3.5 md:p-6 md:pb-20 flex flex-col h-full">
-            <ReviewTabs active="week" />
-            <header className="mb-8 max-md:mb-2.5 flex items-start max-md:items-center justify-between gap-4">
-                <div>
-                    <h1 className="text-2xl max-md:text-[22px] max-md:leading-7 font-bold tracking-tight">AI Weekly Review</h1>
-                    <p className="text-sm max-md:text-xs text-[var(--text-tertiary)]">
-                        {reviewWindow && !reviewWindow.is_open
-                            ? 'A Monday ritual — past weeks are read-only until then'
-                            : 'Reflect and recalibrate with PlannrAI'}
-                    </p>
-                </div>
-                <div className="flex items-center gap-2">
-                    {/* Week switcher — without it there is no way to reach a
-                        week that actually has data. */}
-                    <div className="flex items-center gap-1 max-md:gap-0 rounded-xl bg-[var(--glass-bg)] border border-[var(--glass-border)] p-1 max-md:absolute max-md:top-2 max-md:right-3.5 max-md:h-[42px] max-md:p-0">
-                        <button
-                            onClick={() => setWeekStart(w => (w ? shift(w, -7) : w))}
-                            disabled={statsLoading || !weekStart}
-                            aria-label="Previous week"
-                            className="p-1.5 max-md:p-0 max-md:w-11 max-md:h-full max-md:flex max-md:items-center max-md:justify-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--glass-bg-hover)] disabled:opacity-40 transition-colors"
-                        >
-                            <ChevronLeft className="w-4 h-4" />
-                        </button>
-                        <span aria-hidden={!weekStart} className={`px-1 text-xs font-medium tabular-nums text-[var(--text-secondary)] whitespace-nowrap ${weekStart || statsPhase === 'late' ? '' : skeletonLook(statsPhase === 'quiet' ? 'quiet' : 'shown', true)}`}>
-                            {weekStart ? `${prettyDate(weekStart)} – ${prettyDate(weekEnd)}` : statsPhase === 'late' ? '…' : '21 Dec – 27 Dec'}
-                        </span>
-                        {/* §3a: the picker stops at LAST week. The current week
-                            is in progress and its review is not due; it is
-                            reachable by deep link only, where it renders the
-                            closed state rather than a half-populated dashboard. */}
-                        <button
-                            onClick={() => setWeekStart(w => (w ? shift(w, 7) : w))}
-                            disabled={
-                                statsLoading ||
-                                !weekStart ||
-                                !reviewWindow ||
-                                weekStart >= reviewWindow.last_monday
-                            }
-                            aria-label="Next week"
-                            className="p-1.5 max-md:p-0 max-md:w-11 max-md:h-full max-md:flex max-md:items-center max-md:justify-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--glass-bg-hover)] disabled:opacity-40 transition-colors"
-                        >
-                            <ChevronRight className="w-4 h-4" />
-                        </button>
-                    </div>
-                    <button
-                        onClick={exitReview}
-                        className="p-2 max-md:px-3 rounded-xl bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] border border-[var(--glass-border)] text-[var(--text-secondary)] transition-colors flex items-center gap-2 max-md:gap-1.5 text-sm font-medium"
-                    >
-                        <X className="w-4 h-4" /> Exit
-                    </button>
-                </div>
-            </header>
-
-            <div className="flex-1 flex flex-col items-center">
-                <AnimatePresence mode="wait">
-                    {statsLoading && (
-                        <AnalyzingWeek key="loading" message={loadingMessage}>
+        <>
+        <ReviewFrame
+            phase={statsPhase}
+            week={weekStart ? `${prettyDate(weekStart)} – ${prettyDate(weekEnd)}` : undefined}
+            state={reviewWindow ? (reviewWindow.is_open ? 'open' : 'closed') : isLoading ? undefined : 'open'}
+            onPrevious={isLoading || !weekStart ? undefined : () => pickWeek(shift(weekStart, -7))}
+            // The picker stops at LAST week (§3a). The current one is in progress and its review is not due; it is
+            // reachable by deep link only, where it renders the closed state
+            onNext={isLoading || !weekStart || !reviewWindow || weekStart >= reviewWindow.last_monday ? undefined : () => pickWeek(shift(weekStart, 7))}
+        >
+            <ReviewParts part={part}>
+                    {part === 'loading' && (
+                        <AnalyzingWeek>
                             {statsPhase === 'late' && (
                                 <LoadProblem text="Loading your week takes longer than usual." onRetry={() => { if (!weekStart) return window.location.reload(); restart(); void loadWeek(weekStart); }} className="w-full" />
                             )}
                         </AnalyzingWeek>
                     )}
 
-                    {!statsLoading && !stats && view === 'report' && (
-                        <LoadProblem key="failed" text="Couldn't load this week." onRetry={weekStart ? () => void loadWeek(weekStart) : undefined} />
+                    {part === 'failed' && (
+                        <LoadProblem text="Couldn't load this week." onRetry={weekStart ? () => { restart(); void loadWeek(weekStart); } : undefined} />
                     )}
 
                     {/* EMPTY WEEK — the default week is last week, which on a
@@ -837,24 +740,24 @@ export default function WeeklyReviewPage() {
                         has data yet, what renders where the review would be is
                         the closed-state message — never "no data", never a
                         half-populated dashboard with actions. */}
-                    {!statsLoading && reviewWindow && weekInfo && (weekInfo.is_current_week || weekInfo.is_future_week) && stats && (stats.profile?.data_points ?? 0) === 0 && view === 'report' && (
-                        <motion.div key="current-empty" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="w-full space-y-6">
+                    {part === 'current-empty' && reviewWindow && (
+                        <div className="w-full space-y-6">
                             <ReviewStatePanel window={reviewWindow} week={weekInfo} refusal={serverRefusal} hasStats={false} />
                             {weekStart !== reviewWindow.last_monday && (
                                 <div className="flex justify-center">
                                     <button
-                                        onClick={() => setWeekStart(reviewWindow.last_monday)}
+                                        onClick={() => pickWeek(reviewWindow.last_monday)}
                                         className="px-5 py-2.5 rounded-xl bg-[var(--color-primary-fill)] text-white text-sm font-bold hover:brightness-90 dark:hover:brightness-110 transition-all"
                                     >
                                         View last week instead
                                     </button>
                                 </div>
                             )}
-                        </motion.div>
+                        </div>
                     )}
 
-                    {!statsLoading && !(reviewWindow && weekInfo && (weekInfo.is_current_week || weekInfo.is_future_week)) && stats && (stats.profile?.data_points ?? 0) === 0 && view === 'report' && (
-                        <motion.div key="empty" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="w-full flex flex-col items-center justify-center text-center py-16 md:py-24 space-y-4 max-md:py-10 max-md:space-y-2.5">
+                    {part?.startsWith('empty') && (
+                        <div className="w-full flex flex-col items-center justify-center text-center py-16 md:py-24 space-y-4 max-md:py-10 max-md:space-y-2.5">
                             <div className="w-16 h-16 rounded-full bg-[var(--glass-bg)] border border-[var(--glass-border)] flex items-center justify-center">
                                 <CalendarX className="w-7 h-7 text-[var(--text-tertiary)]" />
                             </div>
@@ -865,17 +768,17 @@ export default function WeeklyReviewPage() {
                             </p>
                             {reviewWindow && weekStart !== reviewWindow.last_monday && (
                                 <button
-                                    onClick={() => setWeekStart(reviewWindow.last_monday)}
+                                    onClick={() => pickWeek(reviewWindow.last_monday)}
                                     className="mt-2 px-5 py-2.5 rounded-xl bg-[var(--color-primary-fill)] text-white text-sm font-bold hover:brightness-90 dark:hover:brightness-110 transition-all"
                                 >
                                     View last week instead
                                 </button>
                             )}
-                        </motion.div>
+                        </div>
                     )}
 
-                    {!statsLoading && stats && (stats.profile?.data_points ?? 0) > 0 && view === 'report' && (
-                        <motion.div key="report" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: -20 }} className="w-full space-y-8 max-md:space-y-2.5">
+                    {part?.startsWith('report') && stats && (
+                        <div className="w-full space-y-8 max-md:space-y-2.5">
 
                             {/* 1. Real numbers first — these come from a route
                                 that cannot fail, so they render immediately
@@ -907,7 +810,7 @@ export default function WeeklyReviewPage() {
                                     </p>
                                 </div>
                             ) : (
-                                <Handoff isLoading={aiLoading && !ai} what="the summary" skeleton={<SummarySkeleton />}>
+                                <Steady><Handoff isLoading={aiLoading && !ai} what="the summary" skeleton={<SummarySkeleton />}>
                                     {() => ai?.available ? (
                                         <SummaryCard summary={ai.summary} completed={stats.metrics?.completedMinutes || 0} skipped={stats.metrics?.skippedMinutes || 0} />
                             ) : (
@@ -964,7 +867,7 @@ export default function WeeklyReviewPage() {
                                     </button>
                                 </div>
                                     )}
-                                </Handoff>
+                                </Handoff></Steady>
                             )}
 
                             {/* Wins & Struggles.
@@ -975,7 +878,7 @@ export default function WeeklyReviewPage() {
                                 even though every fact was already in the stats
                                 payload. Neither card may ever render as an
                                 empty box with a heading. */}
-                            {!statsLoading && (
+                            <Steady>
                                 <div className="grid md:grid-cols-2 gap-4 max-md:gap-2.5">
                                     <div
                                         style={{ background: 'var(--color-bg-primary)' }}
@@ -985,21 +888,24 @@ export default function WeeklyReviewPage() {
                                             <Star className="w-5 h-5 text-emerald-600 dark:text-emerald-500" />
                                             <h3 className="font-bold text-emerald-700 dark:text-emerald-500">Wins</h3>
                                         </div>
-                                        {winsToShow.length > 0 ? (
-                                            <ul className="space-y-2">
-                                                {winsToShow.map((win, i) => (
-                                                    <li key={i} className="text-sm text-[var(--text-secondary)] flex items-start gap-2">
-                                                        <span className="text-emerald-600 dark:text-emerald-500 mt-0.5">•</span> {win}
-                                                    </li>
-                                                ))}
-                                            </ul>
-                                        ) : (
-                                            <p className="text-sm text-[var(--text-tertiary)]">
-                                                Nothing was marked done this week, so there is nothing to
-                                                celebrate yet. Mark blocks as you finish them and this fills
-                                                itself in.
-                                            </p>
-                                        )}
+                                        {/* By itself too: on a phone the struggles are under it */}
+                                        <Steady>
+                                            {winsToShow.length > 0 ? (
+                                                <ul className="space-y-2">
+                                                    {winsToShow.map((win, i) => (
+                                                        <li key={i} className="text-sm text-[var(--text-secondary)] flex items-start gap-2">
+                                                            <span className="text-emerald-600 dark:text-emerald-500 mt-0.5">•</span> {keepTogether(win)}
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            ) : (
+                                                <p className="text-sm text-[var(--text-tertiary)]">
+                                                    Nothing was marked done this week, so there is nothing to
+                                                    celebrate yet. Mark blocks as you finish them and this fills
+                                                    itself in.
+                                                </p>
+                                            )}
+                                        </Steady>
                                     </div>
                                     <div
                                         style={{ background: 'var(--color-bg-primary)' }}
@@ -1013,7 +919,7 @@ export default function WeeklyReviewPage() {
                                             <ul className="space-y-2">
                                                 {ai!.struggles.map((strug, i) => (
                                                     <li key={i} className="text-sm text-[var(--text-secondary)] flex items-start gap-2">
-                                                        <span className="text-red-600 dark:text-red-500 mt-0.5">•</span> {strug}
+                                                        <span className="text-red-600 dark:text-red-500 mt-0.5">•</span> {keepTogether(strug)}
                                                     </li>
                                                 ))}
                                             </ul>
@@ -1037,7 +943,7 @@ export default function WeeklyReviewPage() {
                                         )}
                                     </div>
                                 </div>
-                            )}
+                            </Steady>
 
                             {/* §4: a shortfall the scheduler could not place is a
                                 NOTICE. It has no checkbox and no Apply — the
@@ -1110,7 +1016,8 @@ export default function WeeklyReviewPage() {
 
                                     <button
                                         onClick={() => handleExecute('semi-auto')}
-                                        disabled={isExecuting || !canAct}
+                                        // Without a change to choose there is nothing behind it
+                                        disabled={isExecuting || !hasProposals}
                                         title={!canAct ? `Only ${missedText} — your goals matched your week.` : undefined}
                                         className="flex flex-col items-start p-5 max-md:px-3.5 max-md:py-2.5 rounded-2xl bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] border border-[var(--glass-border)] transition-all text-left disabled:opacity-50 disabled:cursor-not-allowed"
                                     >
@@ -1139,11 +1046,11 @@ export default function WeeklyReviewPage() {
                                 </div>
                             </div>
                             )}
-                        </motion.div>
+                        </div>
                     )}
 
-                    {!statsLoading && reviewOpen && hasProposals && view === 'semi-auto' && (
-                        <motion.div key="semi-auto" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="w-full space-y-6 max-md:space-y-2.5">
+                    {part === 'semi-auto' && (
+                        <div className="w-full space-y-6 max-md:space-y-2.5">
                             <div className="flex items-center gap-4 max-md:gap-3 mb-6 max-md:mb-2.5">
                                 <button aria-label="Back" onClick={() => setView('report')} className="p-2 bg-[var(--glass-bg)] rounded-xl border border-[var(--glass-border)] text-[var(--text-secondary)] hover:text-white transition-colors">
                                     <ArrowLeft className="w-4 h-4" />
@@ -1197,13 +1104,13 @@ export default function WeeklyReviewPage() {
                                                         {st.givesUpHours
                                                             ? <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                                                             : <Shuffle className="w-3.5 h-3.5 shrink-0" />}
-                                                        {change.headline}
+                                                        {keepTogether(change.headline)}
                                                     </p>
 
                                                     <div className="flex items-center gap-3 text-sm font-medium my-3 p-3 max-md:my-2 max-md:p-2.5 max-md:gap-2 bg-[var(--glass-bg)] border border-[var(--glass-border)] rounded-xl flex-wrap">
-                                                        <span className="text-[var(--text-tertiary)] line-through">{change.old_value}</span>
+                                                        <span className="text-[var(--text-tertiary)] line-through">{keepTogether(change.old_value)}</span>
                                                         <ArrowRight className={`w-4 h-4 ${st.accent}`} />
-                                                        <span className="text-[var(--text-primary)]">{change.new_value}</span>
+                                                        <span className="text-[var(--text-primary)]">{keepTogether(change.new_value)}</span>
                                                     </div>
 
                                                     {typeof oldWeekly === 'number' && typeof newWeekly === 'number' && (
@@ -1223,7 +1130,7 @@ export default function WeeklyReviewPage() {
 
                                                     <p className="text-sm text-[var(--text-secondary)] italic">
                                                         <ArrowDownRight className="inline w-3 h-3 mr-1 text-[var(--text-tertiary)]" />
-                                                        {change.rationale}
+                                                        {keepTogether(change.rationale)}
                                                     </p>
                                                     {/* The evidence, stated plainly. A user should
                                                         be able to see why they are being asked to
@@ -1254,11 +1161,11 @@ export default function WeeklyReviewPage() {
                                     <BusyLabel isBusy={isExecuting} busy="Applying…"><Target className="w-5 h-5" /> Apply {approvedChanges.size} {approvedChanges.size === 1 ? 'Change' : 'Changes'}</BusyLabel>
                                 </button>
                             </div>
-                        </motion.div>
+                        </div>
                     )}
 
-                    {!statsLoading && view === 'done' && (
-                        <motion.div key="done" initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="flex flex-col items-center justify-center py-10 md:py-20 text-center space-y-6">
+                    {part === 'done' && (
+                        <div className="flex flex-col items-center justify-center py-10 md:py-20 text-center space-y-6">
                             <div className="w-20 h-20 rounded-full bg-emerald-500/10 flex items-center justify-center">
                                 <CheckCircle2 className="w-10 h-10 text-emerald-500" />
                             </div>
@@ -1270,11 +1177,10 @@ export default function WeeklyReviewPage() {
                             >
                                 Back to Dashboard
                             </button>
-                        </motion.div>
+                        </div>
                     )}
-                </AnimatePresence>
-            </div>
-            </div>
+            </ReviewParts>
+        </ReviewFrame>
 
             {/* Nothing is written until this is confirmed. */}
             <ConfirmChangesModal
@@ -1297,6 +1203,6 @@ export default function WeeklyReviewPage() {
                     else handleExecute('semi-auto', p.changes);
                 }}
             />
-        </div>
+        </>
     );
 }

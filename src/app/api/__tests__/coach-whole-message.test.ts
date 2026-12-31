@@ -63,7 +63,7 @@ describe('not all of it understood: nothing changes, and the model gets the whol
     it.each([
         // the table
         'remove the last 30 minutes of gym', 'drop reading to 30 minutes', 'skip the first half of reading',
-        'skip gym tomorrow not today', 'could I cancel gym today and do it tomorrow instead', 'cancel gym today? or should I keep it',
+        'skip gym tomorrow not today', 'cancel gym today? or should I keep it',
         'cancel gym and reading today', 'I finished gym today and reading', 'move gym today to 5pm and reading to 6pm',
         'move gym today to 17:30 and shorten it to 30 min', 'I finished half of reading', 'I did 30 minutes of gym today',
         'schedule is too full', 'Schedule looks packed today',
@@ -182,6 +182,12 @@ describe('with the model', () => {
         model(db, does({ type: 'delete_block', block_id: 'Gym' }, { type: 'delete_block', block_id: 'Reading' }));
         await talk(db, 'cancel gym and reading today');
         expect(db.tables.schedule_blocks).toEqual([]);
+    });
+
+    it('moves it to tomorrow without an AI as well, and nothing comes off', async () => {
+        const db = setup();
+        await talk(db, 'could I cancel gym today and do it tomorrow instead');
+        expect(at(db, 'Gym')).toMatch(new RegExp(`^${TOMORROW} `));
     });
 
     it('moves it to tomorrow', async () => {

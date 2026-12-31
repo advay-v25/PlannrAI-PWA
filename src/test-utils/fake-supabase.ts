@@ -25,6 +25,9 @@ function violation(table: string, row: Row, tables: Record<string, Row[]>): stri
     return null;
 }
 
+/** Everything Donna answered in this test; never-asks-when.ts looks at it after each one. */
+export const said: string[] = [];
+
 export function fakeSupabase(tables: Record<string, Row[]>, columns: Record<string, string[]> = {}) {
     let nextId = 1;
 
@@ -59,6 +62,7 @@ export function fakeSupabase(tables: Record<string, Row[]>, columns: Record<stri
                     if (existing) return Object.assign(existing, r);
                     const row = { id: `new-${nextId++}`, ...r };
                     rows.push(row);
+                    if (table === 'coach_messages' && r.role === 'assistant' && typeof r.content === 'string') said.push(r.content);
                     return row;
                 });
             } else if (action === 'delete') {

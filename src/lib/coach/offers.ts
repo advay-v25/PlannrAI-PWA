@@ -1,8 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadCalendarDays, nearestFree, whatIsAt } from './free-time';
-import { hhmm, lengthOf, minutesOf, whenLabel } from './wording';
+import { hhmm, lengthOf, minutesOf, timeAndDay, whenLabel } from './wording';
 import { toHHMM } from '@/lib/calendar/travel';
 
+/** A place this close to the time they asked for is taken at once. Further away it is offered. */
+export const CLOSE_BY = 60;
 /** Options are offered against the calendar as it was. This is long enough to decide, short enough to stay true. */
 export const OFFER_LIFETIME_MS = 60 * 60 * 1000;
 
@@ -65,7 +67,7 @@ export type OfferCheck =
     | { ok: true }
     | { ok: false; reason: 'used' | 'expired' | 'changed'; say: string }
     /** Someone else has the time now. `option` is the nearest one, when there is one. */
-    | { ok: false; reason: 'taken'; say: string; option: any | null };
+    | { ok: false; reason: 'taken'; say: string; option: any | null; /** It is within an hour: taken at once, with these words */ soPut?: string };
 
 /** Is what Donna offered still true? */
 export async function checkOffer(
@@ -130,7 +132,11 @@ export async function checkOffer(
     const newEnd = toHHMM(free + end - start);
     const moved = opsOf(option).map(op => (targetOf(op) ? retime(op, newStart, newEnd) : op));
     const title = whenLabel(t.date, newStart, now.today);
+    const [op] = opsOf(option), name = offered.blocks.find(b => b.id === t.id)?.title ?? op.title ?? op.data?.title;
+    const isWhereItIs = offered.blocks.some(b => b.id === t.id && b.date === t.date && hhmm(b.start_time) === newStart);
+    const near = opsOf(option).length === 1 && name && !isWhereItIs && Math.abs(free - start) <= CLOSE_BY;
     return {
+        ...(near ? { soPut: `${taken}, so I put ${name.trim()} at ${t.date === now.today ? newStart : timeAndDay(t.date, newStart, now.today)}.` } : {}),
         ok: false, reason: 'taken',
         say: `${taken}. ${newStart} is free, want that?`,
         option: { ...option, id: 'opt_1', title, description: undefined, recommended: true, ledger: { ...option.ledger, ops: moved } },

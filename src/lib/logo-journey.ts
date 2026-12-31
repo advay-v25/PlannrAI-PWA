@@ -16,7 +16,8 @@ export const LATE_MS = 8000;
 /** Asked for inside the app and not there after this long: perhaps it never comes. */
 export const STUCK_MS = 4000;
 
-export interface Problem { text: string; onRetry?: () => void }
+/** `isOver`: nothing is on its way any more. */
+export interface Problem { text: string; onRetry?: () => void; isOver?: boolean }
 
 /**
  * idle: no logo over the page. leaving: a page goes into it. waiting: it is alone on the screen. landing: a page comes out.
@@ -36,8 +37,8 @@ export const journeyPhase = () => useJourney.getState().phase;
 export const isUnderWay = () => journeyPhase() !== 'idle';
 export const showProblem = (problem: Problem | null) => set({ problem });
 
-/** The parts of the layer: the plain ground behind the logo, and the logo, once to travel, once to breathe and once to pulse. */
-interface Layer { root: HTMLElement; ground: HTMLElement; body: HTMLElement; breath: HTMLElement; ring: HTMLElement }
+/** The parts of the layer: the plain ground behind the logo, the light around it, and the logo, once to travel, once to breathe and once to pulse. */
+interface Layer { root: HTMLElement; ground: HTMLElement; track: HTMLElement; body: HTMLElement; breath: HTMLElement; ring: HTMLElement }
 let layer: Layer | null = null;
 let flight: Flight | null = null;
 let fading: Animation[] = [];
@@ -76,7 +77,7 @@ export const isFirstTime = () => !wasInside;
 export function setLayer(root: HTMLElement | null) {
     if (!root) { layer = null; return; }
     const part = (name: string) => root.querySelector<HTMLElement>(`.logo-${name}`)!;
-    layer = { root, ground: part('ground'), body: part('body'), breath: part('breath'), ring: part('ring') };
+    layer = { root, ground: part('ground'), track: part('track'), body: part('body'), breath: part('breath'), ring: part('ring') };
     if (document.documentElement.classList.contains('from-logo')) {
         if (journeyPhase() === 'waiting') {
             root.dataset.state = 'waiting';
@@ -161,6 +162,14 @@ function stopBreathing() {
     const at = getComputedStyle(layer.breath).transform;
     layer.root.classList.remove('is-breathing');
     if (at !== 'none') layer.breath.animate([{ transform: at }, { transform: 'none' }], { duration: 160, easing: 'ease-out' });
+}
+
+/** The light around the logo goes, before anything comes out of it. Not there yet, it does not come any more. */
+async function stopCircling() {
+    if (!layer) return;
+    const at = getComputedStyle(layer.track).opacity;
+    const gone = layer.track.animate([{ opacity: at }, { opacity: 0 }], { duration: Number(at) > 0 ? 150 : 1, fill: 'forwards', easing: 'ease-out' });
+    await Promise.race([gone.finished.catch(() => {}), wait(200)]);
 }
 
 export interface Leaving {
@@ -303,7 +312,7 @@ export async function landFrom(getParts: () => HTMLElement[], to?: () => HTMLEle
     const mine = journey;
     arrived();
     // Only an app that was opened by itself: from a page the logo has been there long enough
-    if (began === 0) await wait(Math.max(0, LEAST_MS - performance.now()));
+    await Promise.all([stopCircling(), began === 0 && wait(Math.max(0, LEAST_MS - performance.now()))]);
     await nextPicture();
     if (mine !== journey || journeyPhase() !== 'waiting' || !layer) return;
     if (document.hidden) return resetJourney();
@@ -338,6 +347,7 @@ export async function landFrom(getParts: () => HTMLElement[], to?: () => HTMLEle
 /** Before the page is loaded anew. Its first HTML has the logo in the same place, at the start of a breath. */
 export async function holdStill() {
     keepLogo();
+    void stopCircling();
     stopBreathing();
     await wait(170);
 }

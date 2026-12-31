@@ -4,6 +4,7 @@ import { askAI, HISTORY_MESSAGES } from '@/lib/coach/ask-ai';
 import { secureApiRoute, SecureApiContext } from '@/lib/security/api-protection';
 import { agreedAdvice, asksAboutOption } from '@/lib/coach/understand';
 import { say, type CoachEnv, type Outcome } from '@/lib/coach/act';
+import { asksBack } from '@/lib/coach/asks-when';
 import { getChangesToday } from '@/lib/coach/changes-today';
 import { getCoachDay, getOrCreateDayConversation } from '@/lib/coach/day-conversation';
 import { changedBlocks, findReply, replyIdOf, saveCoachMessage, stillExists, takeBackReply, touchConversation } from '@/lib/coach/messages';
@@ -180,8 +181,9 @@ async function reply(context: SecureApiContext, body: any): Promise<NextResponse
             const unreachable = intent === NO_AI_INTENT;
             // A question about the options leaves them open: "is tomorrow better?" So does an answer no AI could read.
             const stillOpen = !outcome.pending && !outcome.applied && !!pendingOf(conversation) && (unreachable || asksAboutOption(message));
-            const topic = topicOf(conversation), talked = !unreachable && !outcome.applied && !outcome.pending && ['question', 'chat'].includes(intent);
-            const about = talked ? topicNamed(topic, message, outcome.content, blocksIn(await env.context()), env) : undefined;
+            const topic = topicOf(conversation), talked = !outcome.applied && !outcome.undoneToken && !outcome.pending?.request && !options && outcome.topic === undefined;
+            // Every answer about one block or goal says what "it" is from now on, also when she could do nothing with it
+            const about = talked ? topicNamed(topic, message, unreachable ? '' : outcome.content, blocksIn(await env.context()), env, (await env.context()).goals) : undefined;
             await saveTopic(supabase, user.id, conversation, { ...outcome, options, ...(about !== undefined ? { topic: about } : {}) }, saved?.id ?? null,
                 !stillOpen && (outcome.pending || pendingOf(conversation)) ? { pending: outcome.pending && { ...outcome.pending, message_id: options ? saved?.id ?? null : null } } : {});
             await touchConversation(supabase, user.id, conversationId);
@@ -240,14 +242,14 @@ async function reply(context: SecureApiContext, body: any): Promise<NextResponse
             if (plain) return respond(plain, 'request');
         }
         // "Sry missed studying": it asks when, and the code knows what to do with that
-        if (reading.kind === 'unclear' && !reading.wants.length && !reading.ops.length && !pendingOf(conversation)) {
+        if ((reading.kind === 'unclear' || asksBack(reading.say)) && !reading.reply && !reading.wants.length && !reading.ops.length && !pendingOf(conversation)) {
             const plain = await handleWithoutAI(env, message, conversationHistory);
             if (plain) return respond(plain, 'request');
         }
 
         // A question asked earlier counts, unless this is about something else
-        const asksBack = conversationHistory.at(-1)?.role === 'assistant' && conversationHistory.at(-1)!.content.trim().endsWith('?');
-        const answers = reading.answers || ((asksBack || !!before?.asked.includes('open')) && !NEW_REQUEST.test(message) && message.trim().split(/\s+/).length <= 6);
+        const askedBack = conversationHistory.at(-1)?.role === 'assistant' && conversationHistory.at(-1)!.content.trim().endsWith('?');
+        const answers = reading.answers || ((askedBack || !!before?.asked.includes('open')) && !NEW_REQUEST.test(message) && message.trim().split(/\s+/).length <= 6);
         const asked = answers && before && !before.suggestion ? before.asked : [];
         /** The user's own words about this request: only what is in them counts as asked for. */
         const said = saidAbout(message, conversationHistory, answers, asked.length);

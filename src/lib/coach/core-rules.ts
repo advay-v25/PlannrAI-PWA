@@ -4,14 +4,15 @@ import { isLocked } from '@/lib/calendar/locked';
 import { RELEASED_STATUSES } from '@/lib/calendar/released';
 import { importanceRank, type HasImportance } from '@/lib/goals/importance';
 import { isImmutableTarget, shiftDate, toWords } from './block-resolver';
-import { loadCalendarDays, nearestFree, whatIsAt, type CalendarDays } from './free-time';
+import { keepsBuffer, loadCalendarDays, nearestFree, roomyFirst, whatIsAt, type CalendarDays, type Room } from './free-time';
 import { hhmm, lengthOf, minutesOf } from './wording';
 
 /**
  * The rules for everything the coach does to the calendar.
  *
  * Where a block goes when nobody said where: open space first, on its own day and then the next
- * ones until Sunday, as close to its usual time as it can be. Then the place of a block with a
+ * ones until Sunday, as close to its usual time as it can be. A place that keeps the buffer from
+ * Settings on both sides comes before one that does not. Then the place of a block with a
  * lower priority, the same day first. `findPlace` looks for it, and `brokenRule` is the gate:
  * it compares the calendar before and after, and nothing that breaks a rule is written or offered.
  */
@@ -63,7 +64,8 @@ export function mayGiveWay(week: Week, out: any, into: { id?: string; goal_id?: 
 
 // ── Finding the place ───────────────────────────────────────────────────────
 
-export interface Range { date: string; start: number; end: number }
+/** `holds`: something is on then, as with a block, and not only a place that is not wanted. */
+export interface Range { date: string; start: number; end: number; holds?: boolean }
 export interface Spot {
     date: string; start: number; minutes: number;
     /** The block of a lower priority that comes off for it */
@@ -80,6 +82,8 @@ export interface Search {
     not?: Range[];
     /** Only later than this */
     after?: { date: string; start: number };
+    /** One round only: roomy places, or "right after gym", where the buffer does not count. Both rounds when left out. */
+    room?: Room;
 }
 type Movable = { id?: string; title?: string | null; context?: string | null; goal_id?: string | null; block_type?: string | null; date?: string; start_time?: string; end_time?: string; status?: string | null };
 
@@ -90,36 +94,38 @@ const isSport = (week: Week, b: Movable): boolean => {
 /** The first quarter of an hour that is still to come. */
 const notBefore = (now: Now, date: string) => (date < now.date ? 1441 : date === now.date ? Math.floor(minutesOf(now.time) / 15) * 15 + 15 : 0);
 
-function openOn(week: Week, block: Movable, minutes: number, date: string, search: Search, ignore: string[] = [], keepOff: Array<{ start: number; end: number }> = []): number | null {
+function openOn(week: Week, block: Movable, minutes: number, date: string, search: Search, ignore: string[] = [], keepOff: Array<{ start: number; end: number }> = [], room: Room = search.room ?? 'any'): number | null {
     const { calendar, now } = week;
     if (search.after && date < search.after.date) return null;
     const from = Math.max(search.from ?? 0, notBefore(now, date), search.after?.date === date ? search.after.start + 1 : 0);
     return nearestFree(calendar, date, minutes, search.around ?? minutesOf(block.start_time || '10:00'), {
-        ignore: [...(block.id ? [block.id] : []), ...ignore], notBefore: from, endBy: search.until,
+        ignore: [...(block.id ? [block.id] : []), ...ignore], notBefore: from, endBy: search.until, room,
         keepOff: [...(search.not || []).filter(r => r.date === date), ...keepOff],
     });
 }
 
-/** Rule 1: open space, the first day first. A day with other sport comes last for sport, as that is planned too. */
+/** Rule 1: open space, the first day first, and on all of them with the buffer before anything without it. A day with other sport comes last for sport, as that is planned too. */
 export function findOpen(week: Week, block: Movable, minutes: number, search: Search): Spot | null {
     const sportOn = (date: string) => (!isSport(week, block) || date === block.date ? [] : week.calendar.blocks
         .filter(b => b.date === date && b.id !== block.id && !isReleased(b) && isSport(week, b)));
-    const first = (days: string[], apart = false) => {
+    const first = (days: string[], room: Room, apart = false) => {
         for (const date of days) {
             const keepOff = apart ? aroundBody(sportOn(date).map(b => ({ start: minutesOf(b.start_time), end: endOf(b) }))) : [];
-            const start = openOn(week, block, minutes, date, search, [], keepOff);
+            const start = openOn(week, block, minutes, date, search, [], keepOff, room);
             if (start !== null) return { date, start, minutes };
         }
         return null;
     };
     const quiet = search.days.filter(date => sportOn(date).length === 0);
     const other = search.days.filter(date => !quiet.includes(date));
-    return first(quiet) ?? first(other, true) ?? first(other);
+    const look = (room: Room) => first(quiet, room) ?? first(other, room, true) ?? first(other, room);
+    return search.room ? look(search.room) : roomyFirst(look);
 }
 
 /** Rules 2 and 3: instead of one block with a lower priority. The free time next to it counts. */
 export function findInstead(week: Week, block: Movable, minutes: number, search: Search): Spot | null {
     const usual = search.around ?? minutesOf(block.start_time || '10:00');
+    const roomy = (s: Spot) => Number(keepsBuffer(week.calendar, s.date, s.start, s.start + minutes, [s.instead.id, ...(block.id ? [block.id] : [])]));
     for (const date of search.days) {
         const spots = week.calendar.blocks
             .filter(b => b.date === date && mayGiveWay(week, b, block))
@@ -128,8 +134,8 @@ export function findInstead(week: Week, block: Movable, minutes: number, search:
                 const inIts = start !== null && start < endOf(b) && start + minutes > minutesOf(b.start_time);
                 return inIts ? [{ date, start, minutes, instead: b }] : [];
             })
-            // The least important goes first, then the one closest to the usual time
-            .sort((a, b) => rankOf(week, b.instead) - rankOf(week, a.instead) || Math.abs(a.start - usual) - Math.abs(b.start - usual));
+            // The least important goes first, then where the buffer is kept, then the one closest to the usual time
+            .sort((a, b) => rankOf(week, b.instead) - rankOf(week, a.instead) || roomy(b) - roomy(a) || Math.abs(a.start - usual) - Math.abs(b.start - usual));
         if (spots.length > 0) return spots[0];
     }
     return null;

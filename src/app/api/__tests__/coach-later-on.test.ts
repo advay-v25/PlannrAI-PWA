@@ -89,7 +89,7 @@ describe.each(SECOND)('%s', (_, second) => {
         ['no, plannrai later on saturday', `${SAT} 16:00-17:00`], ['later that day', `${SAT} 16:00-17:00`],
         ['no, earlier on saturday', `${SAT} 14:00-15:00`], ['no, earlier', `${SAT} 14:00-15:00`],
         ['a bit later', `${SAT} 15:30-16:30`], ['no, a little earlier', `${SAT} 14:30-15:30`], ['an hour later', `${SAT} 16:00-17:00`], ['no, 2 hours earlier', `${SAT} 13:00-14:00`],
-        ['no, after dinner', `${SAT} 19:30-20:30`], ['no, saturday evening', new RegExp(`^${SAT} (?:1[7-9]|2)`)], ['no, evening', new RegExp(`^${SAT} (?:1[7-9]|2)`)],
+        ['no, after dinner', `${SAT} 19:45-20:45`], ['no, saturday evening', new RegExp(`^${SAT} (?:1[7-9]|2)`)], ['no, evening', new RegExp(`^${SAT} (?:1[7-9]|2)`)],
         ['not saturday', new RegExp(`^${SUN}`)], ["saturday doesn't work", new RegExp(`^${SUN}`)], ["no, can't do saturday", new RegExp(`^${SUN}`)],
         ['no, sunday', new RegExp(`^${SUN}`)], ['no, later', `${SAT} 16:00-17:00`], ['no, saturday', new RegExp(`^${SAT} (?!15:00)`)],
     ] as Array<[string, string | RegExp]>)('"%s"', async (text, to) => {
@@ -113,7 +113,7 @@ describe.each(SECOND)('%s', (_, second) => {
         expect([now, `${SAT} 15:00-16:00`]).not.toContain(plan(db));
         if (/later/.test(text)) { expect(plan(db)).toMatch(SAT); expect(plan(db) > now).toBe(true); }
         if (/earlier/.test(text)) { expect(plan(db)).toMatch(SAT); expect(plan(db) < now).toBe(true); }
-        if (/dinner/.test(text)) expect(plan(db)).toBe(`${SAT} 19:30-20:30`);
+        if (/dinner/.test(text)) expect(plan(db)).toBe(`${SAT} 19:45-20:45`);
         expect(plan(db).startsWith(SAT)).toBe(text !== 'not saturday');
         expect(await back(db, res.undo)).toBe(`${FRI} 15:00-16:00`);
     });
@@ -142,7 +142,7 @@ describe.each(SECOND)('%s', (_, second) => {
     });
 
     describe('nothing later that day', () => {
-        const FULL = () => [...WEEK(), block('long', 'Reading', SAT, '16:00-22:30')];
+        const FULL = () => [...WEEK(), block('long', 'Reading', SAT, '16:10-22:30')];
         const ASKS = "Nothing's free later on Saturday. Sunday at 15:00 is free, want that?";
         it.each(['no, later on saturday', 'a bit later', 'later on saturday'])('"%s" is asked, and it stays where it is', async text => {
             const { db } = await start(second, FULL());
@@ -176,7 +176,7 @@ describe('where it is already', () => {
     it.each(['no, at 15:00', 'saturday', 'saturday afternoon', 'not sunday', '3pm'])('"%s": she says so and asks one thing', async text => {
         const { db } = await start(null);
         const res = await say(db, text);
-        expect(res.text).toBe("PlannrAI's already at 15:00 on Saturday. When should it be?");
+        expect(res.text).toBe("PlannrAI's already at 15:00 on Saturday.");
         expect(plan(db)).toBe(`${SAT} 15:00-16:00`);
         await say(db, '6pm');
         expect(plan(db)).toBe(`${SAT} 18:00-19:00`);
@@ -184,12 +184,12 @@ describe('where it is already', () => {
     it('a request of its own for the same time', async () => {
         const { db } = await start(null);
         const res = await say(db, 'move plannrai to 3pm');
-        expect(res.text).toBe("PlannrAI's already at 15:00 on Saturday. When should it be?");
+        expect(res.text).toBe("PlannrAI's already at 15:00 on Saturday.");
     });
 });
 
 it('after a time they gave themselves it counts from there', async () => {
-    for (const [text, to] of [['no, later on saturday', '12:00-13:00'], ['a bit later', '11:30-12:30'], ['no, after dinner', '19:30-20:30']]) {
+    for (const [text, to] of [['no, later on saturday', '12:00-13:00'], ['a bit later', '11:30-12:30'], ['no, after dinner', '19:45-20:45']]) {
         const db = setup(WEEK());
         nobody();
         await say(db, 'move plannrai to saturday at 11am');
@@ -277,7 +277,7 @@ describe('the button under older answers', () => {
             expect(await withButton(db)).toEqual([res.text]);
         }
         const stale = await tap(db, first, 'Another time');
-        expect(stale.text).toBe('That has changed since then. When do you want it?');
+        expect(stale.text).toMatch(/^Moved PlannrAI to \d\d:\d\d on \w+\.$/);
         const last = await say(db, 'no, saturday');
         expect(await withButton(db)).toEqual([last.text]);
         await back(db, last.undo);

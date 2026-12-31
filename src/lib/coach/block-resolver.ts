@@ -64,12 +64,14 @@ interface TimeMention {
 // "move gym TO 5pm" / "after 5pm" says where a block should go, not which block it is.
 // Days and times can follow each other either way round: "to tomorrow at 9am", "to 19:00 today".
 const DESTINATION_BEFORE = new RegExp(
-    '\\b(?:to|into|onto|until|till|after|before|by|(?<!\\b(?:had|have|got|planned|scheduled|booked|set|was|is)\\s)for)\\s+' +
+    '\\b(?:to|ko|into|onto|until|till|after|before|by|(?<!\\b(?:had|have|got|planned|scheduled|booked|set|was|is)\\s)for)\\s+' +
     '(?:(?:about|around|at|on|in|the|early|late|this|next|today|tonight|tomorrow|morning|afternoon|evening|noon|[a-z]+day' +
     '|\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm)?|\\d{1,2}(?:st|nd|rd|th)|\\d{1,2}/\\d{1,2}|of|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*),?\\s+)*$', 'i');
 
 /** Does what starts at `index` say where something should go? */
-export const isDestinationAt = (message: string, index: number) => DESTINATION_BEFORE.test(message.slice(0, index));
+/** "kal pe daal do" has it behind the day */
+const DESTINATION_BEHIND = /^\S+ (?:pe|par) (?:daal|dal|rakh|kar|shift|move)\b/i;
+export const isDestinationAt = (message: string, index: number) => DESTINATION_BEFORE.test(message.slice(0, index)) || /\brather (?:do|have|make)\b[^,.!?]*$/i.test(message.slice(0, index)) || DESTINATION_BEHIND.test(message.slice(index));
 
 /** Words for a day, as a regex alternation. */
 export const DAY_WORDS =

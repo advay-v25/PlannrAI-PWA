@@ -66,14 +66,27 @@ it('also when the new plan is empty', async () => {
 
 it('an odd time that is still free stays exactly as it is', async () => {
     const db = setup([moved('Reading', TUE, '09:10', '09:50')]);
-    await plan(db, [busy(TUE, '09:50', '22:30')]);
+    await plan(db, [busy(TUE, '10:00', '22:30')]);
     expect(calendar(db)).toContain('Reading 22 09:10-09:50');
+});
+
+it('too close to something now: a place with the buffer, the same day and an hour away at most', async () => {
+    const run = async (from: string) => {
+        const db = setup([moved('Reading', TUE, '09:10', '09:50')]);
+        await plan(db, [busy(TUE, from, '22:30')]);
+        return calendar(db)[0];
+    };
+    expect(await run('09:50')).toBe('Reading 22 09:00-09:40');
+    // 07:30 would be more than an hour away
+    const db = setup([moved('Reading', TUE, '09:00', '10:00')]);
+    await plan(db, [busy(TUE, '08:45', '09:00'), busy(TUE, '10:00', '22:30')]);
+    expect(calendar(db)).toContain('Reading 22 09:00-10:00');
 });
 
 it('its time is taken: the closest free time that day', async () => {
     const db = setup([moved('Reading', TUE, '09:00', '10:00')]);
     const result = await plan(db, [draft('Work', TUE, '08:30', '10:30', { block_type: 'flex' })]);
-    expect(calendar(db)).toEqual(['Reading 22 10:30-11:30', 'Work 22 08:30-10:30']);
+    expect(calendar(db)).toEqual(['Reading 22 10:45-11:45', 'Work 22 08:30-10:30']);
     expect(result.skipped).toEqual([]);
     expect(db.tables.schedule_blocks[0]).toMatchObject({ goal_id: 'read', meta: { rescheduled_from: LAST_SUN, energy: 'high' } });
 });
@@ -81,7 +94,7 @@ it('its time is taken: the closest free time that day', async () => {
 it('the whole day is full: another day of the week, at full length', async () => {
     const db = setup([moved('Reading', TUE, '09:00', '10:00')], `${MON}T07:00`);
     await plan(db, [busy(MON), busy(TUE, '07:30', '22:00'), busy(WED, '08:30', '12:00')]);
-    expect(calendar(db)).toContain('Reading 23 07:30-08:30');
+    expect(calendar(db)).toContain('Reading 23 12:15-13:15');
 });
 
 it('only a shorter time is left', async () => {
@@ -123,7 +136,7 @@ it.each(['done', 'partial', 'skipped', 'cancelled'])('%s: cleared or kept as bef
 it('two after the same time: the most important one gets it', async () => {
     const db = setup([moved('Reading', TUE, '09:00', '10:00'), moved('Assignments', TUE, '09:00', '10:00')]);
     await plan(db);
-    expect(calendar(db)).toEqual(['Assignments 22 09:00-10:00', 'Reading 22 10:00-11:00']);
+    expect(calendar(db)).toEqual(['Assignments 22 09:00-10:00', 'Reading 22 10:15-11:15']);
 });
 
 describe('today', () => {
@@ -137,7 +150,7 @@ describe('today', () => {
     it('is not cleared: earlier today is left alone, and what is still to come makes way for the plan', async () => {
         const db = setup(today(), at);
         await plan(db, [draft('Work', MON, '16:00', '17:00', { block_type: 'flex' })]);
-        expect(calendar(db)).toEqual(['Assignments 21 17:00-18:00', 'Reading 21 09:00-10:00', 'Work 21 16:00-17:00']);
+        expect(calendar(db)).toEqual(['Assignments 21 17:15-18:15', 'Reading 21 09:00-10:00', 'Work 21 16:00-17:00']);
     });
     it('one that is running keeps its time', async () => {
         const db = setup([moved('Reading', MON, '11:50', '12:50', { status: 'in_progress', actual_start_time: '11:50' })], at);

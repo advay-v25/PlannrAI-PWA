@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { resolveDaySettings } from '@/lib/calendar/context-builder';
-import { getCommitmentTravel, occupiedRanges } from '@/lib/calendar/travel';
+import { getCommitmentTravel, isAnchorBlock, occupiedRanges } from '@/lib/calendar/travel';
+import { shortOf, type Beside } from '@/lib/calendar/buffer';
 import { bodyLimitOf, type BodyLimit } from '@/lib/calendar/body-limit';
 import { minutesOf } from './wording';
 
@@ -17,6 +18,8 @@ export interface CalendarDays {
     sleepStart: string;
     /** Sport blocks a day may have. One when it does not say. */
     bodyLimit?: BodyLimit;
+    /** The minutes between two blocks, from Settings. */
+    buffer?: number;
 }
 
 /** The blocks on these dates, with commitments projected onto them, plus the user's own hours. */
@@ -25,7 +28,7 @@ export async function loadCalendarDays(supabase: SupabaseClient, userId: string,
         supabase.from('schedule_blocks').select('*').eq('user_id', userId).in('date', dates),
         supabase.from('commitments').select('*').eq('user_id', userId).eq('is_active', true),
         supabase.from('profiles').select('sleep_start, sleep_end, morning_routine_mins, wind_down_mins, bio_data').eq('id', userId).maybeSingle(),
-        supabase.from('profile_preferences').select('wake_time, sleep_start, morning_routine_min, wind_down_min').eq('user_id', userId).maybeSingle(),
+        supabase.from('profile_preferences').select('wake_time, sleep_start, morning_routine_min, wind_down_min, buffer_min').eq('user_id', userId).maybeSingle(),
     ]);
     if (blocks.error) throw new Error(`Could not read the calendar: ${blocks.error.message}`);
     // With made-up hours a block could end up in the night, or be said to fit nowhere
@@ -48,10 +51,12 @@ export async function loadCalendarDays(supabase: SupabaseClient, userId: string,
             });
     });
 
+    const settingsOfDay = resolveDaySettings(profile.data || {}, prefs.data || {});
     return {
         blocks: [...(blocks.data || []), ...projected],
         bodyLimit: bodyLimitOf(profile.data?.bio_data),
-        ...dayHours(resolveDaySettings(profile.data || {}, prefs.data || {})),
+        buffer: settingsOfDay.default_buffer_duration,
+        ...dayHours(settingsOfDay),
     };
 }
 
@@ -83,17 +88,36 @@ export function whatIsAt(calendar: CalendarDays, date: string, start: number, en
     return busyOn(calendar, date, ignore).find(b => b.start < end && b.end > start)?.block ?? null;
 }
 
-/** The free start closest to `around` that day, on a quarter hour, between the morning routine and the wind-down. The later one wins a tie. */
+/** What the buffer is kept to. A place that is only not wanted, without a block and without `holds`, is not in it. */
+const besides = (busy: Array<{ start: number; end: number; block?: any; holds?: boolean }>): Beside[] => busy.filter(b => b.block || b.holds)
+    .map(b => ({ start: b.start, end: b.end, type: b.block && isAnchorBlock(b.block) ? 'anchor' : b.block?.block_type }));
+/** Does a block at this time keep the buffer to everything around it? */
+export const keepsBuffer = (calendar: CalendarDays, date: string, start: number, end: number, ignore: string[] = []): boolean =>
+    shortOf(besides(busyOn(calendar, date, ignore)), start, end, calendar.buffer ?? 0) === 0;
+
+/** Only a place that keeps the buffer: as the planner does, or the user's own setting. `any`: the one that keeps the most of it. `none`: it does not count. */
+export type Room = 'planner' | 'own' | 'any' | 'none';
+/** Looks with the buffer first, on all the days `find` goes through, and only then without. */
+export function roomyFirst<T>(find: (room: Room) => T | null): T | null {
+    return find('planner') ?? find('own') ?? find('any');
+}
+
+/**
+ * The free start closest to `around` that day, on a quarter hour, between the morning routine and the wind-down. The later
+ * one wins a tie. One that keeps the buffer comes before one that does not.
+ */
 export function nearestFree(
     calendar: CalendarDays, date: string, minutes: number, around: number,
-    { ignore = [], notBefore = 0, endBy = 1440, keepOff = [] }: { ignore?: string[]; notBefore?: number; endBy?: number; keepOff?: Array<{ start: number; end: number }> } = {}
+    { ignore = [], notBefore = 0, endBy = 1440, keepOff = [], room = 'any' }: { ignore?: string[]; notBefore?: number; endBy?: number; keepOff?: Array<{ start: number; end: number; holds?: boolean }>; room?: Room } = {}
 ): number | null {
-    const busy = [...busyOn(calendar, date, ignore), ...keepOff];
+    const busy = [...busyOn(calendar, date, ignore), ...keepOff], beside = besides(busy);
     const earliest = Math.ceil(Math.max(calendar.dayStart, notBefore) / 15) * 15;
-    let best: number | null = null;
+    let best: number | null = null, least = Infinity;
     for (let start = earliest; start + minutes <= Math.min(calendar.windDownStart, endBy); start += 15) {
         if (busy.some(b => b.start < start + minutes && b.end > start)) continue;
-        if (best === null || Math.abs(start - around) <= Math.abs(best - around)) best = start;
+        const short = room === 'none' ? 0 : shortOf(beside, start, start + minutes, calendar.buffer ?? 0, room === 'own');
+        if (short > 0 && room !== 'any') continue;
+        if (best === null || short < least || (short === least && Math.abs(start - around) <= Math.abs(best - around))) { best = start; least = short; }
     }
     return best;
 }

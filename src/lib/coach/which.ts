@@ -25,7 +25,7 @@ const SHORT: Array<[RegExp, string | ((...m: string[]) => string)]> = [
     [new RegExp(`\\bquarter past ${NUMBER}\\b`, 'gi'), (_, h) => `${digits(h)}:15`],
     [new RegExp(`\\bquarter to ${NUMBER}\\b`, 'gi'), (_, h) => `${digits(h) - 1 || 12}:45`],
     [new RegExp(`\\b${NUMBER}\\s*o['’]?\\s?clock\\b`, 'gi'), (_, h) => `${digits(h)}:00`],
-    [/\b(\d{1,2}) ?baje\b/gi, '$1:00'], [/\bh\/?w\b/gi, 'homework'], [/\bre-?sched\b/gi, 'reschedule'],
+    [/(?<=[a-z]{2} )n(?= [a-z]{2})/gi, 'and'], [/\b(\d{1,2}) ?baje\b/gi, '$1:00'], [/\bh\/?w\b/gi, 'homework'], [/\bre-?sched\b/gi, 'reschedule'],
     [new RegExp(`\\b(at|to|by|after|before|until|till) (${NUMBERS.join('|')})\\b(?!\\s+(?:of|more|hours?|minutes?|days?|weeks?|blocks?|things?))`, 'gi'), (_, lead, h) => `${lead} ${digits(h)}`],
 ];
 /** "tmrw", "sat", "3 o'clock", "half past five": what the code looks at. The AI gets what was written. */
@@ -133,13 +133,15 @@ export const BESIDE = /\b(?:one|ones|thing|block|session|class|task|what(?:ever)
 const MISSED = /\b(?:missed|didn['’]?t|did not|couldn['’]?t|could not|yesterday|earlier|chhoot|reh gaya)\b/i;
 /** Words of the request itself, in English and Hinglish: none of them names a block. */
 const PLAIN = new Set(`a about actually after again all also am an and another any as at back be because before both but by can cant can't cancel change could day days delete delay did didnt didn't do does doing done dont don't
-    earlier early else finish finished fine for forward from gonna go going good great had has have hey hi hour hours how i i'd i'll i'm if im in instead into is it it's its just keep last late later let lets like little longer make maybe me mean meant min mins minute minutes miss missed
+    earlier early else finish finished fine for forward from gonna go going good great had has have hey hi hour hours how i i'd i'll i'm if im in instead into is it it's its just keep last late later let lets like little longer make maybe me mean meant min mins minute minutes miss missed missing
     move moved my need new next no nope not now of off ok okay on one ones only or other our out part please pls postpone push put really remove reschedule right same schedule session shift short shorter should skip slot so some something somewhere sorry
     swap switch take thanks that that's the them then there these they thing things think this those time times to today tomorrow tonight too until till up us use wait want wanna was we well what whatever when where which will with won't wont work would yes yeah yesterday you your
-    block blocks calendar drop earlier everything first free half nice nicer play plan postponed replace rest second start than
+    block blocks calendar drop earlier everything first free half nice nicer happening happen aint ain't isn't isnt doing gotten needs need has find time times space room fit squeeze get getting busy possible give new somewhere else home tonight energy able play plan postponed replace rest second start than
     morning afternoon evening night monday tuesday wednesday thursday friday saturday sunday am pm noon o'clock bit
     lol lmao haha sry srry ngl tbh rn ig idk imo btw bro bruh dude man yo hmm uh um ugh pls plz kinda sorta gonna gotta wanna
-    mera meri mere apna apni baje kal aaj parso ka ki ke ko kar karo kardo do de dena dedo hai hain ho mein me se par pe usko use isko ise ye yeh wo woh uska iska hata hatao hatado baad pehle subah shaam raat dopahar nahi mat bhi wala wali aur bhai yaar`.split(/\s+/));
+    stick catch give slot place scratch ditch scrap dekhenge over week weekend
+    ill id whenever other skipping cancelling canceling dropping removing deleting bail bailing
+    mera meri mere apna apni baje kal aaj parso ka ki ke ko kar karo kardo do de dena dedo hai hain ho mein me se par pe usko use isko ise ye yeh wo woh uska iska hata hatao hatado baad pehle subah shaam raat dopahar nahi mat bhi wala wali aur bhai yaar hoga hogi payega payegi paunga paungi paega paegi paaunga sakta sakti nhi nahin nai jayega jayegi reh rah liye jagah hoti hota raha rahi because cuz coz`.split(/\s+/));
 
 /** Anything in the text that could be a name, and that no block has. */
 export const unknownWords = (text: string, blocks: any[]): string[] => {

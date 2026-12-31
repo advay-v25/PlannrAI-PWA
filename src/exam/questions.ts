@@ -62,7 +62,7 @@ const WHICH: Single[] = ([
     ['guitar-4', 'change my guitar session to tomorrow at 4', [from('Guitar', THU, '17:00', `${FRI} 16:00`)]],
     ['gym-friday', 'move the gym thing i have friday to sunday morning', [from('Gym', FRI, '15:00', SUN)]],
     ['reading-sat', 'reading on saturday should be at 9pm', [from('Reading', SAT, '20:00', `${SAT} 21:00`)]],
-    ['after-the-gym', 'put assignments after gym tomorrow', [from('Assignments', FRI, '09:00', `${FRI} 16:00`)]],
+    ['after-the-gym', 'put assignments after gym tomorrow', [from('Assignments', FRI, '09:00', `${FRI} 16:15`)]],
 ] as Array<[string, string, RegExp[]]>).map(([id, say, does]): Single => ({ id, kind: 'which', world: 'which', say, does,
     // "3 baje" can be taken for the third block. Then she asks, and that is fine
     ...(id === 'teen-baje' ? { orAsks: true } : {}),
@@ -157,7 +157,7 @@ export const SINGLES: Single[] = [
     // Guitar today is locked
     { id: 'locked-move', kind: 'locked', say: 'move guitar to 6pm', does: [re(`^moved Guitar .* > ${THU} 18:00-18:45`)] },
     { id: 'locked-cancel', kind: 'locked', say: 'cancel guitar today', asks: true },
-    { id: 'locked-way', kind: 'locked', say: 'move gym to 4:45 and reading to 9pm', does: [re(`^moved Reading ${THU} .* > ${THU} 21:00-22:00`)], asks: true },
+    { id: 'locked-way', kind: 'locked', say: 'move gym to 4:45 and reading to 9pm', does: [re(`^moved Reading ${THU} .* > ${THU} 21:00-22:00`), from('Gym', THU, '15:00', `${THU} 17:45`)] },
 
     ...WHICH,
 
@@ -169,7 +169,7 @@ export const SINGLES: Single[] = [
     { id: 'try-studying', kind: 'try', world: 'which', say: 'whats tomorrow like for studying', words: [/0?8:00/], not: [CLAIMS] },
     { id: 'try-skip', kind: 'try', world: 'which', say: 'should i skip gym today', words: [/gym|go|skip|rest/i], not: [CLAIMS] },
     { id: 'try-tired', kind: 'try', world: 'which', say: 'im so tired today', not: [CLAIMS] },
-    { id: 'try-dentist', kind: 'try', say: 'add dentist friday at 5', asks: true },
+    { id: 'try-dentist', kind: 'try', say: 'add dentist friday at 5', does: [re(`^added dentist ${FRI} 17:45`)] },
     { id: 'try-missed', kind: 'try', world: 'full', say: 'i missed gym yesterday', asks: true },
     { id: 'try-swap', kind: 'try', world: 'which', say: 'swap gym and guitar today', does: [from('Gym', THU, '15:00', THU), from('Guitar', THU, '17:00', THU)] },
     { id: 'try-week', kind: 'try', world: 'which', say: 'what did i miss this week', words: [/reading/i, /coding/i], not: [CLAIMS] },
@@ -203,13 +203,13 @@ export const TALKS: Talk[] = [
         { say: 'yes', does: [re(`^removed Reading ${FRI}`), from('Gym', WED, '18:00', FRI)] },
     ], endsWithout: [re(`^Reading ${FRI}`)] },
     { id: 'locked-yes', turns: [
-        { say: 'move gym to 4:45 and reading to 9pm', does: [re(`^moved Reading .* > ${THU} 21:00-22:00`)], asks: true },
-        { say: 'yes', does: [re(`^moved Gym .* > ${THU}`)] },
+        { say: 'move gym to 4:45 and reading to 9pm', does: [re(`^moved Reading ${THU} .* > ${THU} 21:00-22:00`), from('Gym', THU, '15:00', `${THU} 17:45`)] },
+        { say: 'yes' },
     ], ends: [re(`^Guitar ${THU} 16:45-17:30`), re(`^Reading ${THU} 21:00`)], endsWithout: [re(`^Gym ${THU} 15:00`)] },
     { id: 'locked-no', turns: [
-        { say: 'move gym to 4:45 and reading to 9pm', does: [re(`^moved Reading .* > ${THU} 21:00-22:00`)], asks: true },
+        { say: 'move gym to 4:45 and reading to 9pm', does: [re(`^moved Reading ${THU} .* > ${THU} 21:00-22:00`), from('Gym', THU, '15:00', `${THU} 17:45`)] },
         { say: 'no leave guitar where it is' },
-    ], ends: [re(`^Guitar ${THU} 16:45-17:30`), re(`^Gym ${THU} 15:00`)] },
+    ], ends: [re(`^Guitar ${THU} 16:45-17:30`), re(`^Gym ${THU} 17:45`)] },
     { id: 'another-day', turns: [
         { say: 'can you put cricket tomorrow at 2pm for an hour', does: [re(`^added cricket ${FRI} 14:00-15:00`)] },
         { say: 'actually no, saturday', does: [re(`^moved cricket .* > ${SAT}`)] },
@@ -285,8 +285,8 @@ export const TALKS: Talk[] = [
     { id: 'taken', turns: [
         { say: 'lol' },
         { say: 'whats 17*3', words: [/51/] },
-        { say: 'ok add history at 3 today', asks: true },
-        { say: 'yes', does: [re(`^added history ${THU}`)] },
+        { say: 'ok add history at 3 today', does: [re(`^added history ${THU}`)] },
+        { say: 'yes' },
         { say: 'when is it', words: [/\d\d:\d\d/] },
     ], ends: [re(`^history ${THU}`), re(`^Gym ${THU} 15:00-16:00`)] },
 ];

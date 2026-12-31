@@ -1,6 +1,6 @@
 import { isImmutableTarget } from './block-resolver';
 import { findOpen, loadWeek, minutesIn, untilSunday, type Asked, type Week } from './core-rules';
-import { nearestFree, whatIsAt, type CalendarDays } from './free-time';
+import { keepsBuffer, nearestFree, roomyFirst, whatIsAt, type CalendarDays, type Room } from './free-time';
 import { chatDay, dayName, hhmm, lengthOf, listNames, minutesOf, moveLine, RESCHEDULE_MISSED } from './wording';
 import { nextDay } from './understand';
 import { aroundBody, mayAddBody } from '@/lib/calendar/body-limit';
@@ -86,16 +86,20 @@ export function planMoves(
         const shared = possible.filter(date => bodyOn(date).length > 0);
         const allowed = possible.filter(date => !shared.includes(date));
         const quiet = allowed.filter(date => keepPlace || moves.filter(m => m.date === date).length < A_DAY);
-        const start = (date: string, length: number) =>
-            nearestFree(plan, date, length, around, { notBefore: notBefore(date), endBy: calendar.windDownStart, keepOff: aroundBody(bodyOn(date)) });
+        const start = (date: string, length: number, room: Room = 'any') =>
+            nearestFree(plan, date, length, around, { notBefore: notBefore(date), endBy: calendar.windDownStart, keepOff: aroundBody(bodyOn(date)), room });
 
         // Not only on a quarter hour, and one that has begun may finish
         const free = own.length > 0 && possible.includes(block.date) && !isOver(block, now) && around + minutes <= calendar.windDownStart
             && !aroundBody(bodyOn(block.date)).some(r => r.start < around + minutes && r.end > around)
             && !whatIsAt(plan, block.date, around, around + minutes);
-        const findIn = (dates: string[]) => {
+        // It keeps its place. Too close to something else, it goes to one with the buffer that is an hour away at most.
+        const crowded = free && around >= notBefore(block.date) && !keepsBuffer(plan, block.date, around, around + minutes);
+        const roomier = crowded ? start(block.date, minutes, 'planner') ?? start(block.date, minutes, 'own') : null;
+        const kept = roomier !== null && Math.abs(roomier - around) <= 60 ? roomier : around;
+        const findIn = (dates: string[], room: Room) => {
             for (const date of dates) {
-                const at = start(date, minutes);
+                const at = start(date, minutes, room);
                 if (at !== null) return { date, at, length: minutes };
             }
             return null;
@@ -110,8 +114,8 @@ export function planMoves(
             return null;
         };
         const others = allowed.filter(date => !quiet.includes(date));
-        const found = (free ? { date: block.date, at: around, length: minutes } : null) ?? findIn(quiet) ?? findIn(others) ?? longestIn(quiet) ?? longestIn(others)
-            ?? findIn(shared) ?? longestIn(shared);
+        const found = (free ? { date: block.date, at: kept, length: minutes } : null) ?? roomyFirst(room => findIn(quiet, room) ?? findIn(others, room))
+            ?? longestIn(quiet) ?? longestIn(others) ?? roomyFirst(room => findIn(shared, room)) ?? longestIn(shared);
         if (!found) {
             left.push(block);
             continue;

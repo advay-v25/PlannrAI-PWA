@@ -74,9 +74,9 @@ describe('1. nothing makes way by itself, locked or not', () => {
 it('2. two things, one to where something locked is: does the other, and offers the nearest free time', async () => {
     const db = setup(...two(), GUITAR);
     ai(db, { ops: BOTH });
-    expect(await send(db, SAID)).toBe("Moved Walk to 09:00 tomorrow. Guitar's at 18:00. 19:00 is free, want that?");
+    expect(await send(db, SAID)).toBe("Moved Walk to 09:00 tomorrow. Guitar's at 18:00. 19:15 is free, want that?");
     await send(db, 'yes');
-    expect(where(db)).toEqual({ Gym: '19:00', Walk: `${TOMORROW} 09:00`, Guitar: '18:00' });
+    expect(where(db)).toEqual({ Gym: '19:15', Walk: `${TOMORROW} 09:00`, Guitar: '18:00' });
 });
 
 describe('4. the locked block itself', () => {

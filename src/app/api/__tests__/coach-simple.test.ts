@@ -166,7 +166,7 @@ describe('Another time and Undo', () => {
         reader(db);
         const before = structuredClone(db.tables.schedule_blocks);
         const res = await say(db, 'I missed gym, reschedule it');
-        expect(res.text).toBe('No free time left this week. Put Gym at 20:00 today instead of Reading? Reading is low priority and comes off.');
+        expect(res.text).toBe('No free time left this week. Put Gym at 20:15 today instead of Reading? Reading is low priority and comes off.');
         expect(titles(res)[0]).toBe('Do it');
         expect(db.tables.schedule_blocks).toEqual(before);
         await say(db, 'yes');

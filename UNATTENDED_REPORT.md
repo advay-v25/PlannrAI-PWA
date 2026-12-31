@@ -1460,3 +1460,156 @@ Calls: 79 of 80. Google 19, large Groq model 16, small Groq model 35, Nvidia 9, 
 3. Run `npm test`. It checks that no exam line is among the examples, and that every example ends up right.
 4. Run `npm run coach-exam -- --only=casual --casual=code --again`. It is free, and the last lines say which ones need the AI.
 5. Ask the AI about the new one only: `npm run coach-exam -- --only=casual-102 --most=<today's calls plus 1>`. The number is its place in the exam file.
+
+## 38. Loading, buffers, the date in the chat, and the weekly review
+
+Prompt 108, 31 December 2026, in the evening. No real AI was called.
+
+### What changed
+
+- **Logo:** a light circles it while the app loads (`globals.css`, the logo layer). It is gone before the logo moves to its place. With reduced motion it does not turn.
+- **"Next Week Not Planned"** only shows from Saturday on.
+- **Buffer:** one function says whether a place keeps it, `shortOf` in `src/lib/calendar/buffer.ts`. A place with the buffer goes first; without one, the closest place that is free is taken, as before. "Right after reading" still means right after.
+- **Chat:** a small pill at the top says the day and time of the topmost message (`ChatWhen.tsx`). Over today's messages it goes 2 seconds after the scrolling. Where a note says the same, only the note shows.
+- **Weekly review:** loading and page share one frame (`review-frame.tsx`), so the heartbeat and its sentences go on instead of starting again. Parts fade into each other (`review-parts.tsx`). A late text from the AI does not push anything that is on the screen (`steady.tsx`); if it is longer than its place, there is a "Read on" button. That button is new.
+
+### Buffers, measured
+
+| Where | Checked | Too close although there was room |
+|---|---|---|
+| Moving a block, buffers 5, 10 and 15 | 1,500 random weeks, 3,699 changes with room | 0 |
+| "A bit later", "a bit earlier" | 600 weeks, 436 with room | 0 |
+| Days the AI wrote for "plan today" | 200 days | 0 |
+| Planning a week, balanced | 200 weeks in two variants, 8,385 goal blocks | 1,609 before, 0 now |
+| Planning a week, recovery | the same, 4,296 goal blocks | 1,648 before, 0 now |
+
+- 324 more changes had no place with room and got the closest free one. In the planned weeks that is 216 blocks (balanced) and 36 (recovery).
+- "Momentum" plans tightly on purpose and was left as it was.
+- In recovery weeks, blocks less than 45 minutes apart went from 472 to 503 pairs. That is the cost of keeping the buffer.
+
+### Expected times that changed in the tests
+
+All of these moved only because of the buffer.
+
+- Conversations: gym after lunch 14:15 to 14:30; the friend's visit, Reading and History 21:00 to 21:15; Gym with a taken time 18:00 to 18:15; an hour and a half 13:30 to 13:15; gym after reading 21:00 to 21:15; "Dinner's at 19:00" 20:00 to 20:15; "no, after dinner" 19:30 to 19:45; Friday's Dinner 17:30 to 17:15; Lunch 12:15 to 14:15; Dentist 08:15 to 08:00; Gym instead of Reading 20:00 to 20:15; Reading after Assignments 19:00 to 19:15; Gym beside a commitment 18:45 to 19:00; Guitar and Gym 19:00 to 19:15; planning around a moved block 14:00 to 13:45; the third offer for Saturday evening is on Sunday now. In the later-on test, Reading on Saturday starts at 16:10 instead of 16:00.
+- Writing a week: 10:30 to 10:45, 10:00 to 10:15, 17:00 to 17:15, and the 23rd from 07:30 to 12:15. In two tests the week itself was changed so that they still test the same thing.
+- Studying 12:00 to 11:45, Essay 14:00 to 14:15, Sketching and Chemistry 18:00 to 18:15. The saved example of a whole planned week was made again.
+- Saved answers: "put assignments after gym tomorrow" 16:00 to 16:15.
+
+### Tests
+
+- `npm test`: 2628 passed, 0 failed. `tsc --noEmit`: clean. Production build in a copy: ok.
+- Old exam on saved answers: 121 of 123 messages and 19 of 19 conversations, as before. "read-week" and "fix" were wrong before too; two conversations have no saved answer. Casual messages that need no AI: all right.
+- Weekly review in the browser, 1280 and 390, dark and light, slow, middling and quick, looked at in every frame: 132 checks ok. Never empty, one heartbeat, nothing jumps. Text arriving late at four places of the page: 57 ok. Line breaks at 1280, 390 and 320: 36 ok.
+- Chat with messages of five days: 18 ok. At 70 places the pill and a note were never both there, and never both missing. The chat is not drawn again while it scrolls.
+- The browser found three mistakes that are repaired: the heartbeat dropped while the numbers came in, on a phone the next part did not begin at its top, and "Read on" in the wins left the box around it cut off.
+
+### Known and left
+
+- "Semi-Automated" cannot be pressed any more when there is nothing to choose. Before, it led to an empty page.
+- When the AI's text is shorter than its place, a gap stays under it until the page is opened again. The other choice was that everything below jumps up.
+- Not changed, because nothing on the screen uses them: `GoalScheduler`, `lib/scheduling/week-service.ts`, `week-orchestrator` and `scheduler-service`. They do not know the buffer.
+- Also from before: the server ignores the choice "how to solve it" in the window about a conflict.
+- Not tested: a real iPhone.
+
+## 39. Donna finds the time herself
+
+Prompt 109, 31 December 2026, in the evening. After "missing sitesmith today" she asked when, twice. Now she moves it and says so in one sentence.
+
+### What changed
+
+- **The code decides whether there is anything to ask, not the AI** (`by-herself.ts`). When the AI asks back, or none answers, the code reads which block or goal it is and what should happen. A question about a day, a time or a length never reaches the chat (`asks-when.ts`).
+- **"Missing", "can't", "no time for", "aint happening", "aaj nahi hoga" with a day** mean: not on that day. One file knows these words (`not-then.ts`), and everything that reads a message uses it.
+- **A goal without a block** gets one, as long as the goal says per day: "SiteSmith wasn't on your calendar, so I put it in at 17:00 tomorrow."
+- **A taken time:** within an hour on the same day she takes the nearest free place and says why. Further away stays an offer.
+- **Moving one block that was named** needs no "Should I?" any more. "No" after a move looks for another time. "Yes" after a move gets "It's done already."
+- **"Another time" is under every place she found.** "Add a second one instead" used to push it out; now both are there.
+- **Every answer about one block or goal** sets what "it" means, also when no AI answered.
+- The AI's instructions say that the app finds the time. Four examples that taught a question teach talk now, and four new ones teach a move.
+- Sections 2, 3 and 4 are in one commit, because they change the same lines.
+
+### What she can still ask
+
+| When | What she says |
+|---|---|
+| Two or more blocks fit equally well | "Which Gym, the one at 15:00 today or 15:00 tomorrow?", "Do you mean Studying, 08:00 tomorrow?", "What should Gym trade places with?" |
+| Nothing is named and there is no topic | "Which block do you mean?", "Nothing's open right now. What should I change?" |
+| The name is no block, goal or task | "I can't find … What is it called?" |
+| Something comes off that they did not ask for | "Put Gym at 19:45 tomorrow instead of Reading?", a locked block, a block that is over, a whole goal |
+| Something the AI wants and they did not write | "I'd add Chemistry at 17:45 today. Should I?" |
+| The free place is more than an hour away, on another day, or shorter | "Reading's at 20:00. 21:15 is free, want that?", "Want 45 minutes of Gym …?" |
+| A weekly commitment without times | "From when to when is Choir, and on which days?" This is the only question about times |
+| Several blocks at once, or a habit | The plans with "Do it", "Want it in the evenings from now on?" |
+
+In plain talk the AI may still ask a friendly question ("what's making it rough?"), but never about a time.
+
+### Tested
+
+- `npm test`: 3758 passed, 0 failed. `tsc --noEmit`: clean. Production build in a copy: ok.
+- **His chat** in four set-ups with 13 kinds of AI answers, and about 75 other sentences.
+- **The rule over everything:** after every test, all answers of Donna are checked for a question about when (`never-asks-when.ts`). Also 400 random weeks, and 274 saved answers of real AIs, each on four messages: 0 such questions.
+- **Wrong blocks:** 0 in the random weeks and in the old exam. The old exam has 121 of 123 messages and 19 of 19 conversations right, as before; five of its questions expect the new behaviour now.
+- **In the browser** at 1280 and 390, with an AI that always asks back: 36 checks ok.
+
+### Real AI: 40 of 40 calls, 10 of them to Google
+
+- 37 answers came. Nvidia did not answer three times, so its share went to Groq.
+- **The AI asked back 0 times.** What went wrong was how the code read its answers.
+- First try: 12 of 20 changes and 14 of 17 talk messages right. Three talk messages changed something ("my brother cant make it to guitar today", "gym tomorrow scares me", "the project with riya stresses me out"). After the repair all 37 are right, on the same saved answers. No new sentences were left to check that with, so expect some new wordings to go wrong still.
+- Three of the 20 talk messages were never sent to a real AI, because the calls had run out.
+- **With an AI that only asks back,** the code alone got 4 of 20 wordings right that it had not seen, and 8 of 20 after the repair. For the others it mostly says "I've left Gym as it is. Say "move Gym" and I'll find the time."
+
+### Expectations in the tests that changed on purpose
+
+- "… is free, want that?" within an hour is a change now: Gym 17:15, 17:45 and 13:15, Reading 08:00, History 18:15.
+- "… When should it be?" and "That has changed since then. When do you want it?" are gone.
+- "Do you want me to change something, or were you just telling me?" is "Noted. Your calendar stays as it is. If you want it moved, say so and I'll find the time."
+- "i cant do gym tomorrow because my cousin comes" and "reschedule gym on friday" are done without an AI.
+- After "put reading on Friday morning" there are two buttons.
+
+### Known and left
+
+- When a place on an offer was taken in the meantime, she still offers the next one. Changed in section 40.
+- "Can't do gym today", with gym only on another day: she says where it is and that there is none today. She does not add one.
+- "My whole day got messed up can you fix it" can still get the AI's own question "What happened?". It was like that before.
+
+## 40. A second look at Donna
+
+Prompt 110, 31 December 2026, 23:31 to 00:05 on 1 January 2027.
+
+### What changed
+
+- **Later is not deleting.** "Skipping sitesmith tonight, put it some other time" moves it to another day, whatever the AI answers and also without one. This is checked at the one place where blocks come off (`carryOut`). A removal only goes through when nothing else in the message points at another day or at doing it again. Reasons ("i have an exam tomorrow") and more days to skip ("and tomorrow") don't count.
+- **The next message counts too.** After "skip sitesmith tonight", "put it some other time" brings it back and moves it. "Do it tomorrow instead" as the answer to "Which Guitar?" used to delete tomorrow's one; the random weeks found that.
+- **A question of the AI about a time shows that it read a change.** If the message names one thing and is not plain talk, she moves it, not on the day that was refused.
+- **When she can't tell:** "I've left SiteSmith where it is." with the button "Move it". The sentence that said what to type is gone.
+- **Talk stays talk:** "sitesmith has a new logo" and the others change nothing. Several patterns are gone or narrower. A to-do is no longer made out of "guitar needs new strings".
+- **A button whose place was taken** takes the nearest free one within an hour and says why. The core rules are still checked before anything changes.
+- **Weekly review:** 5.8 px before each priority mark and 6 px after it. In the daily review the marks are in a column of their own, so there was nothing to fix.
+
+Sections 1 to 3 are in one commit, because they are decided in the same place.
+
+### Tested
+
+- `npm test`: 4675 passed, 0 failed. `tsc --noEmit`: clean. Production build in a copy: ok. In the browser at 1280 and 390: 26 checks ok.
+- 30 new changes and 30 new talk messages, each with six kinds of answers. 400 more random weeks in which something is put off and the AI always deletes: nothing lost, no wrong block.
+- Old exam on saved answers: 121 of 123 and 19 of 19, as before, with no wrong change.
+
+### How often she is right with words she has not seen
+
+| Messages, each set new when it was asked | Right |
+|---|---|
+| Real AI, 30 of 30 calls (8 to Google), before any repair | 24 of 29: changes 10 of 14, talk 14 of 15 |
+| Made-up AI that asks "when?", after the first repair | changes 7 of 15, talk 11 of 15 |
+| The same, after the second repair | changes 14 of 20, talk 9 of 10 |
+| Made-up AI that always deletes, "not now but later", before the last repair | 4 of 10 kept |
+| The same with ten other sentences, after it | 9 of 10 kept, and 6 of 6 real cancellations still came off |
+
+One of the 30 calls got no answer from Google (503). The sentences of the last three sets were chosen to be hard. After the repairs there were no calls left, so the real AI has not been measured with the final code.
+
+### Known and left
+
+- With unusual wording she still misses changes, mostly by leaving the block with "Move it" under it. Sometimes plain talk moves a block when the AI asks for a time ("new year new gym"). Undo is under it.
+- "Take guitar off today, next one can be longer" takes it off. I read that as wanted.
+- "Could I cancel gym today and do it tomorrow instead" moves it without an AI now. A test expected no change there.
+- While I worked, a new test file of mine overwrote the older `coach-second-look.test.ts`. I noticed it from the number of tests and restored it from git before the first commit.

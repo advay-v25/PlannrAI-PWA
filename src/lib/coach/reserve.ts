@@ -1,9 +1,12 @@
 import type { CoachEnv, Outcome } from './act';
+import { byHerself, staysAsItIs } from './by-herself';
 import { isImmutableTarget } from './block-resolver';
 import { statedLength } from './busy-window';
 import { findDates, parseDestination } from './destination';
 import { blocksIn } from './facts';
-import { held, judge } from './judge';
+import { held } from './held';
+import { judge } from './judge';
+import { isPutOff } from './not-then';
 import { readByRules } from './requests';
 import { topicOf } from './topic';
 import { asksAdvice } from './understand';
@@ -56,8 +59,14 @@ export function readPlainly(message: string, blocks: any[], clock: Clock, topic?
 
 /** Null when the code does not understand it either. */
 export async function handleWithoutAI(env: CoachEnv, message: string, history: Array<{ role: string; content: string }>): Promise<Outcome | null> {
+    const about = history.slice(-2).map(m => m.content).join('\n');
+    // "Skip gym tonight and do it whenever": the rules would only read the first half
+    const later = isPutOff(inFull(message)) ? await byHerself(env, message, about, { alone: true }) : null;
+    if (later) return later.outcome();
     const byRules = await readByRules(env, message, history);
     if (byRules) return byRules;
     const reading = readPlainly(message, blocksIn(await env.context()), env, topicOf(env.conversation)?.blocks);
-    return reading && judge(env, reading, [], { message, text: message, about: history.slice(-2).map(m => m.content).join('\n'), agreed: null }, null);
+    const own = await byHerself(env, message, about, { alone: true });
+    if (own?.absent || (own && !reading)) return own.outcome();
+    return reading ? judge(env, reading, [], { message, text: message, about, agreed: null }, null) : staysAsItIs(env, message);
 }

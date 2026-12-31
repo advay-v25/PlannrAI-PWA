@@ -5,6 +5,7 @@
  */
 
 import type { CalendarContext } from '@/lib/calendar/context-builder';
+import { withBuffers } from '@/lib/calendar/buffer';
 import { plannedMeals } from '@/lib/calendar/day-settings';
 import { addDays, format, parseISO } from 'date-fns';
 import { describeCapacity } from '@/lib/scheduling/capacity';
@@ -181,6 +182,8 @@ export const MIN_BLOCK_MINS = 15;
  * recovery) because the cost of getting it wrong is specific to physical work.
  */
 export const BODY_WIND_DOWN_GAP_MINS = 60;
+/** Between a meal and sport, or anything that takes a lot of energy. */
+const AFTER_MEAL_MINS = 45;
 
 /**
  * The floor the body gap relaxes to on the final pass, when the alternative is
@@ -2722,7 +2725,7 @@ function generateVariant(
                 for (const ex of dayExclusions) {
                     let exEnd = ex.end;
                     if (ex.type === 'meal' && (goal.pillar === 'body' || goalEnergy === 'high')) {
-                        exEnd += 45;
+                        exEnd += AFTER_MEAL_MINS;
                     }
                     if (cursor < ex.start) {
                         // Clamp to the wind-down bound. Only the TRAILING window
@@ -3283,7 +3286,7 @@ function generateVariant(
                     let cursor = wakeMins;
                     for (const ex of dayExclusions) {
                         let exEnd = ex.end;
-                        if (ex.type === 'meal' && (goal.pillar === 'body' || goalEnergy === 'high')) exEnd += 45;
+                        if (ex.type === 'meal' && (goal.pillar === 'body' || goalEnergy === 'high')) exEnd += AFTER_MEAL_MINS;
                         // Same wind-down clamp as the main loop.
                         if (cursor < ex.start) windows.push({ start: cursor, end: Math.min(ex.start, effectiveDayWindDown) });
                         cursor = Math.max(cursor, exEnd);
@@ -3413,6 +3416,37 @@ function generateVariant(
             })
             .map(g => g.id)
     );
+    // The buffer from Settings, wherever a day has room for it. Momentum is back to back on purpose.
+    if (strategyId !== 'momentum') {
+        for (const [dateStr, { lower, upper }] of swapDayBounds) {
+            const isoDay = ((parseISO(dateStr).getDay() + 6) % 7) + 1;
+            const day = mergedBlocks.filter(b => b.date === dateStr);
+            const rangeOf = (b: TimedBlock) => ({ start: timeToMinutes(b.start_time), end: timeToMinutes(b.end_time), type: b.block_type });
+            const isBody = (b: TimedBlock) => b.pillar === 'body';
+            // Two of sport have their own distance to each other
+            const mayMove = (b: TimedBlock) => b.block_type === 'goal' && !(isBody(b) && [...day, ...[...locks.held, ...locks.heldBody].filter(h => h.date === dateStr)].filter(o => o.pillar === 'body').length > 1);
+            const placed = withBuffers(
+                day.filter(mayMove).map(b => ({
+                    ...rangeOf(b), block: b,
+                    ...(isBody(b) ? { until: swapBodyUpper.get(dateStr) } : {}),
+                    ...(isBody(b) || b.energy_demand === 'high' ? { keepOff: day.filter(o => o.block_type === 'meal').map(o => ({ start: timeToMinutes(o.end_time), end: timeToMinutes(o.end_time) + AFTER_MEAL_MINS })) } : {}),
+                })),
+                [
+                    ...day.filter(b => !mayMove(b)).map(rangeOf),
+                    // A commitment has its quarter of an hour in its zone already
+                    ...(baseExclusions.get(isoDay) || []).map(z => ({ start: z.start, end: z.end, type: z.type === 'anchor' ? 'buffer' : z.type })),
+                    ...(locks.zones.get(isoDay) || []).map(z => ({ start: z.start, end: z.end })),
+                ],
+                (ctx.user as any).default_buffer_duration || 10,
+                Math.max(lower, locks.startsAt?.date === dateStr ? locks.startsAt.minute : 0), upper + 20,
+            );
+            for (const { block, start, end } of placed) {
+                block.start_time = minutesToTime(start);
+                block.end_time = minutesToTime(end);
+            }
+        }
+    }
+
     const finalBlocks = retitleGoalBlocks(mergedBlocks, targetByGoal, goalsShortForWeek)
         .sort((a, b) =>
             a.date.localeCompare(b.date) || timeToMinutes(a.start_time) - timeToMinutes(b.start_time)

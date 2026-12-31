@@ -6,7 +6,7 @@ const titleOf = (b: any): string => (b.title || b.context || 'a block').trim();
 
 /** Ask which block the user means, listing the ones it could be. */
 export function describeWhichBlock(candidates: any[], today: string): string {
-    if (candidates.length === 0) return 'Which one do you mean?';
+    if (candidates.length === 0) return 'Which block do you mean?';
     if (candidates.length === 1) return `Do you mean ${titleOf(candidates[0])}, ${timeAndDay(candidates[0].date, candidates[0].start_time, today)}?`;
     const spansDays = new Set(candidates.map(b => b.date)).size > 1;
     const at = (b: any) => (spansDays ? timeAndDay(b.date, b.start_time, today) : hhmm(b.start_time));

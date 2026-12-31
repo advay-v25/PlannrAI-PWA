@@ -12,6 +12,7 @@ import { SchedulingProtocol, type MoodLevel } from '@/lib/scheduling/protocol';
 import { format } from 'date-fns';
 import { DEFAULT_TIMEZONE, getUserToday } from '@/lib/timezone';
 import { blocksThatStay, countsAsTime, nextQuarter } from '@/lib/calendar/from-now';
+import { withBuffers } from '@/lib/calendar/buffer';
 import { isForGoal } from '@/lib/calendar/locked';
 import { bodyLimitOf, mustShareDays, placeForBody, type BodyOnDay } from '@/lib/calendar/body-limit';
 import { BODY_WIND_DOWN_GAP_MINS } from '@/lib/calendar/ai/plan-week';
@@ -644,6 +645,22 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
                 return [{ ...b, end_time: toHHMM(start + minutes) }];
             });
 
+            // --- Post-processing: the buffer from Settings, wherever there is room. A day with momentum is back to back on purpose ---
+            const rangeOf = (b: any) => ({ start: timeToMinutes(b.start_time), end: timeToMinutes(b.end_time) || 1440, type: b.block_type });
+            const isSport = (b: any) => b.block_type === 'goal' && (goalMap.get(b.goal_id)?.pillar ?? b.pillar) === 'body';
+            const sport = finalBlocks.filter(isSport).length;
+            // Two of sport have their own distance to each other
+            const mayMove = (b: any) => ['goal', 'flex', 'buffer'].includes(b.block_type) && !(isSport(b) && sport > 1);
+            const spaced = scheduleMode.strategy === 'momentum' ? finalBlocks : [
+                ...finalBlocks.filter((b: any) => !mayMove(b)),
+                ...withBuffers(
+                    finalBlocks.filter(mayMove).map((b: any) => ({ ...rangeOf(b), block: b, ...(isSport(b) ? { until: evening - BODY_WIND_DOWN_GAP_MINS } : {}) })),
+                    // Around a commitment the day has its own half an hour already
+                    [...commitmentZones.map(z => ({ start: z.start, end: z.end, type: 'buffer' })), ...stays.map((b: any) => ({ ...rangeOf(b), type: b.block_type })), ...finalBlocks.filter((b: any) => !mayMove(b)).map(rangeOf)],
+                    ctx.user.default_buffer_duration || 10, Math.max(timeToMinutes(effectiveWakeTime), startsAt), evening,
+                ).map(({ start, end, block }) => ({ ...block, start_time: toHHMM(start), end_time: end === 1440 ? block.end_time : toHHMM(end) })),
+            ].sort((a: any, b: any) => timeToMinutes(a.start_time) - timeToMinutes(b.start_time));
+
             // 8. Return as a single option for the caller to review — this
             // endpoint performs ZERO writes. The caller must POST the returned
             // patch to /api/calendar/apply-schedule (after explicit user
@@ -658,7 +675,7 @@ ${ctx.performance.last_7_days_completion_rate < 50 ? '⚠️ LOW COMPLETION — 
                 tradeoff: philosophy,
                 plan: { kind: 'day' as const, date: targetDate },
                 patch: {
-                    ops: finalBlocks.map((b: any) => ({
+                    ops: spaced.map((b: any) => ({
                         op: 'create_event' as const,
                         payload: b
                     })),

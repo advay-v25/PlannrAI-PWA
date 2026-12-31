@@ -15,6 +15,7 @@
  *   together they have as many as Settings allows (body-limit.ts)
  */
 
+import { firstFree } from '@/lib/calendar/buffer';
 import { isForGoal, isLocked } from '@/lib/calendar/locked';
 import { countsAsTime, nextQuarter } from '@/lib/calendar/from-now';
 import type { CalendarContext, ScheduleBlock } from '@/lib/calendar/context-builder';
@@ -111,8 +112,21 @@ class DayAllocator {
     }
 
     /** Find and consume the first slot that fits `duration`, keeping `buffer`
-     *  minutes of separation from already-occupied time, and out of `keepOff`. */
+     *  minutes of separation from already-occupied time, and out of `keepOff`.
+     *  Without room for that anywhere in the day, the one that keeps the most of it. */
     allocate(duration: number, buffer: number, keepOff: Interval[] = []): Interval | null {
+        const slot = this.find(duration, buffer, keepOff);
+        if (slot) return slot;
+        const start = firstFree([...this.occupied, ...keepOff], duration, this.dayStart, this.dayEnd, buffer);
+        if (start === null) return null;
+        this.squeezed = true;
+        this.block(start, start + duration);
+        return { start, end: start + duration };
+    }
+    /** Something was put where the buffer did not fit. */
+    squeezed = false;
+
+    private find(duration: number, buffer: number, keepOff: Interval[]): Interval | null {
         const merged = [...this.occupied, ...keepOff].sort((a, b) => a.start - b.start);
         let cursor = this.dayStart;
         for (const iv of merged) {
@@ -425,7 +439,7 @@ export async function optimizeDayAI(
 
     // ── BALANCED (default): meet today's goals with buffer time ──
     else {
-        const buffer = Math.max(10, context.user.default_buffer_duration || 15);
+        const buffer = context.user.default_buffer_duration || 10;
 
         const alloc1 = buildAllocator(context, date);
         const fill1 = fillGoalsToDailyTarget(context, date, alloc1, buffer);
@@ -433,7 +447,7 @@ export async function optimizeDayAI(
             id: 'balanced_day',
             label: 'Balanced Day',
             description: fill1.placed.length > 0
-                ? `Schedules the remaining time for every goal with ${buffer}min buffers: ${fill1.placed.join(', ')}.`
+                ? `Schedules the remaining time for every goal with ${buffer}min buffers${alloc1.squeezed ? ' where they fit' : ''}: ${fill1.placed.join(', ')}.`
                 : 'All goals already meet their daily targets — your day is balanced.',
             tradeoff: 'Sustainable pace with recovery space between blocks.',
             ops: fill1.ops,
@@ -446,7 +460,7 @@ export async function optimizeDayAI(
             id: 'priority_focus',
             label: 'Priority Focus',
             description: fill2.placed.length > 0
-                ? `Schedules only medium/high-priority goals with extra-wide ${buffer * 2}min buffers: ${fill2.placed.join(', ')}.`
+                ? `Schedules only medium/high-priority goals with extra-wide ${buffer * 2}min buffers${alloc2.squeezed ? ' where they fit' : ''}: ${fill2.placed.join(', ')}.`
                 : 'No medium/high-priority goals need more time today.',
             tradeoff: 'Low-priority goals wait, giving the essentials maximum space.',
             ops: fill2.ops,

@@ -1,6 +1,7 @@
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
-import { isScored, shiftDate } from '@/lib/chain/chain-service';
+import { isScored } from '@/lib/chain/chain-service';
+import { isNextWeekPlanned, isWeekend } from '@/lib/next-week';
 
 /**
  * V1 Mission Control State Machine Logic
@@ -59,9 +60,7 @@ export const GET = secureApiRoute(
             const isoDate = dateParam || dateFormatter.format(now);
             const currentTimeStr = timeFormatter.format(now);
             
-            // Check if it's Friday (5), Saturday (6), or Sunday (0)
             const dayOfWeek = new Date(`${isoDate}T00:00:00Z`).getUTCDay();
-            const isWeekend = dayOfWeek === 5 || dayOfWeek === 6 || dayOfWeek === 0;
 
             // 2. Fetch Today's Blocks and Anchors
             let blocks: any[] = [];
@@ -102,26 +101,7 @@ export const GET = secureApiRoute(
                 console.warn('[HomeState] Blocks fetch failed:', e);
             }
 
-            // If weekend, check next week's blocks
-            let nextWeekNeedsPlanning = false;
-            if (isWeekend) {
-                try {
-                    const nextMondayStr = shiftDate(isoDate, (8 - dayOfWeek) % 7 || 7);
-
-                    const { count } = await supabase
-                        .from('schedule_blocks')
-                        .select('*', { count: 'exact', head: true })
-                        .eq('user_id', userId)
-                        .gte('date', nextMondayStr)
-                        .eq('block_type', 'goal'); // focus on actual AI generated goal blocks
-                    
-                    if (count === 0) {
-                        nextWeekNeedsPlanning = true;
-                    }
-                } catch (e) {
-                    console.warn('[HomeState] Next week check failed:', e);
-                }
-            }
+            const nextWeekNeedsPlanning = isWeekend(isoDate) && await isNextWeekPlanned(supabase, userId, isoDate) === false;
 
             // 3. Determine State Machine
             let currentState: HomeState = 'NO_SCHEDULE';

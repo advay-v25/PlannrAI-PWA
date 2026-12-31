@@ -68,7 +68,8 @@ describe('8a: the destination is used', () => {
         ['move gym to tomorrow', `${TOMORROW} 14:00`, "Moved Gym to 14:00 tomorrow."],
         ['can you push gym to Saturday evening please', '2026-12-26 18:00', "Moved Gym to 18:00 on Saturday."],
         ['push gym back an hour', `${TODAY} 15:00`, "Moved Gym to 15:00."],
-        ['move gym after reading', `${TODAY} 21:00`, "Moved Gym to 21:00."],
+        ['move gym after reading', `${TODAY} 21:15`, "Moved Gym to 21:15."],
+        ['move gym right after reading', `${TODAY} 21:00`, "Moved Gym to 21:00."],
         ['move my 2pm to 5pm', `${TODAY} 17:00`, "Moved Gym to 17:00."],
         ['put gym at 5pm', `${TODAY} 17:00`, "Moved Gym to 17:00."],
     ])('%s', async (line, expected, said) => {
@@ -82,9 +83,9 @@ describe('8a: the destination is used', () => {
 
     it('a taken slot gets one question, with the nearest free time', async () => {
         const db = setup([...gymAndReading().slice(0, 1), dinner()]);
-        expect(text(await talk(db, 'move gym to 19:00'))).toBe("Dinner's at 19:00. 20:00 is free, want that?");
+        expect(text(await talk(db, 'move gym to 19:00'))).toBe("Dinner's at 19:00. 20:15 is free, want that?");
         expect(where(db, 'Gym')).toBe(`${TODAY} 14:00`);
-        expect(text(await talk(db, 'yes'))).toBe("Moved Gym to 20:00 today.");
+        expect(text(await talk(db, 'yes'))).toBe("Moved Gym to 20:15 today.");
         expect(questions(db)).toBe(1);
     });
 });
@@ -94,7 +95,8 @@ describe('8b: what they say right after it', () => {
         ['today at 19:00', `${TODAY} 19:00`],
         ['tomorrow', `${TOMORROW} 14:00`],
         ['tomorrow at 14:00', `${TOMORROW} 14:00`],
-        ['after reading', `${TODAY} 21:00`],
+        ['after reading', `${TODAY} 21:15`],
+        ['right after reading', `${TODAY} 21:00`],
         ['4', `${TODAY} 16:00`],
         ['how about 5pm?', `${TODAY} 17:00`],
     ])('"move gym" is done at once, and then "%s"', async (answer, expected) => {
@@ -111,7 +113,7 @@ describe('8b: what they say right after it', () => {
     it.each(['yes', 'yes do it', 'sure'])('"%s" takes what she offered', async answer => {
         const db = setup();
         await talk(db, 'move gym to 20:00', answer);
-        expect(where(db, 'Gym')).toBe(`${TODAY} 21:00`);
+        expect(where(db, 'Gym')).toBe(`${TODAY} 21:15`);
         expect(where(db, 'Reading')).toBe(`${TODAY} 20:00`);
         expect(questions(db)).toBe(1);
     });
@@ -131,13 +133,13 @@ describe('8b: what they say right after it', () => {
         expect(pending(db)).toBeNull();
     });
 
-    it('"no" after a move asks what then, and both answers work', async () => {
+    it('"no" after a move is for another place, and "put it back" goes back', async () => {
         const db = setup();
-        expect(text(await talk(db, 'move gym', 'no'))).toBe('Another time, or should I put it back?');
+        await talk(db, 'move gym');
         expect(where(db, 'Gym')).toBe(`${TODAY} 15:00`);
-        await talk(db, 'another time');
+        expect(text(await talk(db, 'no'))).toBe('Moved Gym to 13:00.');
         expect(where(db, 'Gym')).toBe(`${TODAY} 13:00`);
-        await talk(db, 'no', 'put it back');
+        await talk(db, 'put it back');
         expect(where(db, 'Gym')).toBe(`${TODAY} 14:00`);
     });
 
@@ -157,7 +159,7 @@ describe('8b: what they say right after it', () => {
         const db = setup();
         const { message_id } = await talk(db, 'move gym to 20:00');
         await (apply as any)({ supabase: db, user: { id: 'u1' } }, { message_id, option_id: 'opt_1' });
-        expect(where(db, 'Gym')).toBe(`${TODAY} 21:00`);
+        expect(where(db, 'Gym')).toBe(`${TODAY} 21:15`);
         expect(pending(db)).toBeNull();
     });
 
@@ -229,14 +231,14 @@ describe('the model is held to the same rules', () => {
         const db = setup();
         model(db, does({ type: 'delete_block', block_id: 'Reading' }));
         const res = await talk(db, 'I need some room for a friend');
-        expect(text(res)).toBe('Do you want me to change something, or were you just telling me?');
+        expect(text(res)).toBe("Noted. Your calendar stays as it is.");
         expect(where(db, 'Reading')).toBeTruthy();
     });
 
     it('cannot put a block on top of another', async () => {
         const db = setup();
         model(db, does(move('Gym', '20:00', '21:00')));
-        expect(text(await talk(db, 'gym feels better around 8'))).toBe("Reading's at 20:00. 21:00 is free, want that?");
+        expect(text(await talk(db, 'gym feels better around 8'))).toBe("Reading's at 20:00. 21:15 is free, want that?");
         expect(where(db, 'Reading')).toBe(`${TODAY} 20:00`);
     });
 

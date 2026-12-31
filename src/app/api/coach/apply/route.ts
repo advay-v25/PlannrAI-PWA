@@ -39,7 +39,7 @@ export const POST = secureApiRoute(
                 .maybeSingle();
             if (error) console.error('[Coach Apply] Message query failed:', error.message);
             // The saved option, not one sent by the browser, is what gets applied
-            const option = (message?.options as any[] | null)?.find(o => o.id === option_id);
+            let option = (message?.options as any[] | null)?.find(o => o.id === option_id);
             if (!message || (!option?.ledger?.ops?.length && !option?.another)) return refuse("I can't find that option any more. Ask me again.", 404);
 
             const now = await getCoachDay(supabase, user.id, clientTimezone);
@@ -65,7 +65,10 @@ export const POST = secureApiRoute(
             const offer = await checkOffer(supabase, user.id, message, option, {
                 today: now.day, ...clock,
             });
-            if (!offer.ok) {
+            // Somebody else has the place now, and there is one within an hour: that one, and she says why. The core rules are checked again below.
+            const soPut = !offer.ok && offer.reason === 'taken' ? offer.soPut : undefined;
+            if (!offer.ok && offer.reason === 'taken' && soPut) option = offer.option;
+            else if (!offer.ok) {
                 if (offer.reason !== 'taken') return refuse(offer.say, 409, { reason: offer.reason });
                 const options = offer.option ? await withOfferState(supabase, user.id, [offer.option]) : null;
                 const reply = await saveCoachMessage(supabase, {
@@ -94,7 +97,7 @@ export const POST = secureApiRoute(
             const reply = await recordChoice(supabase, {
                 options: second ? await withOfferState(supabase, user.id, second) : null,
                 userId: user.id, message, optionId: option_id, label: option.title,
-                undoToken: result.undoToken, changes: result.changes, today: now.day, note: result.note,
+                undoToken: result.undoToken, changes: result.changes, today: now.day, note: result.note, content: soPut,
             });
             await answeredByTap(supabase, user.id, message);
             await topicFrom(supabase, user.id, message.conversation_id, { content: reply?.content ?? '', mode: 'executed', applied: { undo_token: result.undoToken, changes: result.changes }, pending: null }, reply?.id ?? null);

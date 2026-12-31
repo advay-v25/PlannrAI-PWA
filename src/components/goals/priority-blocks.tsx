@@ -79,13 +79,14 @@ export interface MissedGoal { importance?: Importance | null; pillar?: string | 
 export function NameWithPriority({ importance, pillar, children }: MissedGoal & { children: ReactNode }) {
     if (!importance) return <>{children}</>;
     return (
-        <span className="relative pl-2.5">
+        <span className="relative pl-3">
             <PriorityMark
                 importance={importance}
                 color={pillarColorOf(pillar)}
                 size="line"
                 // Centred on the letters, whose box is 1.21em high
-                className="absolute left-0"
+                // As far from the word before it, with the space there, as from its own name
+                className="absolute left-0.5"
                 style={{ top: 'calc((1.21em - 19px) / 2)' }}
             />
             {children}

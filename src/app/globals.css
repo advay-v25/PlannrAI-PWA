@@ -481,6 +481,9 @@ body::before {
   width: calc(100% / var(--window));
   animation: heartbeat-line 3.5s linear infinite;
 }
+/* Half a round behind, so that there is always a part of the line that is lit */
+.heartbeat-window:nth-of-type(2),
+.heartbeat-window:nth-of-type(2) .heartbeat-line { animation-delay: -1.75s; }
 @keyframes heartbeat-window {
   from { transform: translate3d(-100%, 0, 0); }
   to { transform: translate3d(calc(100% / var(--window)), 0, 0); }
@@ -493,6 +496,7 @@ body::before {
   .heartbeat-window,
   .heartbeat-line { width: 100%; animation: none !important; }
   .heartbeat-window { opacity: 0.7; -webkit-mask-image: none; mask-image: none; }
+  .heartbeat-window:nth-of-type(2) { display: none; }
 }
 
 /* PlannrAI's logo: src/components/brand/logo-core.tsx. As large as its box, with a glow that goes past it. */
@@ -512,12 +516,12 @@ body::before {
 .logo-core > svg { left: 28%; top: 28%; width: 44%; height: 44%; }
 
 /* The logo that stays while one page makes way for another: src/lib/logo-journey.ts */
-.logo-layer { position: fixed; inset: 0; z-index: 9000; overflow: hidden; }
+.logo-layer { --logo: 140px; position: fixed; inset: 0; z-index: 9000; overflow: hidden; }
+@media (max-width: 767px) { .logo-layer { --logo: 84px; } }
 .logo-layer[data-state='idle'] { display: none; }
 .logo-layer[data-state='landing'] { pointer-events: none; }
 .logo-ground { position: absolute; inset: 0; background: var(--color-bg-primary); }
 .logo-body {
-  --logo: 140px;
   position: absolute;
   left: calc(50% - var(--logo) / 2);
   top: calc(50% - var(--logo) / 2);
@@ -525,12 +529,60 @@ body::before {
   height: var(--logo);
   will-change: transform;
 }
-@media (max-width: 767px) { .logo-body { --logo: 84px; } }
 .logo-breath { width: 100%; height: 100%; }
 .logo-layer.is-breathing .logo-breath { animation: logo-breath 1.3s ease-in-out infinite; }
 @keyframes logo-breath { 50% { transform: scale(1.07); } }
 .logo-ring { position: absolute; inset: -300%; border-radius: 50%; border: 2px solid #c084fc; opacity: 0; }
-.logo-note { position: absolute; top: calc(50% + 100px); inset-inline: 16px; display: flex; justify-content: center; }
+/*
+ * While it waits a light circles it, with a tail. The track fades in and out, and what is on it only turns: it is painted
+ * once, so that it goes on evenly while the page is busy.
+ */
+.logo-track {
+  --track: calc(var(--logo) * 1.476);
+  --light: #6d28d9;
+  --tail: #8b5cf6;
+  position: absolute;
+  left: calc(50% - var(--track) / 2);
+  top: calc(50% - var(--track) / 2);
+  width: var(--track);
+  height: var(--track);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+}
+.dark .logo-track { --light: #fff; --tail: #c084fc; }
+.logo-track::before { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 1px solid var(--tail); opacity: 0.35; }
+.logo-turn { position: absolute; inset: 0; will-change: transform; }
+.logo-tail {
+  position: absolute;
+  inset: -1.5px;
+  border-radius: 50%;
+  background: conic-gradient(transparent 20%, color-mix(in srgb, var(--tail) 45%, transparent) 55%, var(--tail) 82%, var(--light));
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 3px), #000 calc(100% - 1px), transparent);
+  mask: radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 3px), #000 calc(100% - 1px), transparent);
+}
+.logo-light {
+  --dot: clamp(8px, calc(var(--logo) * 0.075), 10px);
+  position: absolute;
+  left: calc(50% - var(--dot) / 2);
+  top: calc(0.75px - var(--dot) / 2);
+  width: var(--dot);
+  height: var(--dot);
+  border-radius: 50%;
+  background: var(--light);
+  box-shadow: 0 0 10px 3px color-mix(in srgb, var(--tail) 70%, transparent);
+}
+:is(.logo-layer.is-breathing, .from-logo .logo-layer, .to-the-app .logo-layer) .logo-track { animation: logo-track-in 300ms ease-out 300ms both; }
+:is(.logo-layer.is-breathing, .from-logo .logo-layer, .to-the-app .logo-layer) .logo-turn { animation: logo-turn 1.4s linear infinite; }
+.logo-layer .logo-track[data-over] { visibility: hidden; }
+@keyframes logo-track-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes logo-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .logo-turn { display: none; }
+  .logo-track::before { animation: logo-track-glow 2.4s ease-in-out infinite; }
+}
+@keyframes logo-track-glow { 50% { opacity: 1; } }
+.logo-note { position: absolute; top: calc(50% + max(100px, var(--logo) * 0.74 + 28px)); inset-inline: 16px; display: flex; justify-content: center; }
 /* From the home screen the front page only leads on to the app */
 .to-the-app .logo-layer { display: block; }
 /* The page before this one left with the logo on the screen */
@@ -680,6 +732,17 @@ li.chat-surface:hover {
   background: var(--chat-note);
   color: var(--chat-note-text);
   font-size: var(--text-xs);
+}
+/* When the messages at the top were sent: a note that lies over them, so it is always filled */
+.chat-when {
+  padding: 2px 8px;
+  border: 1px solid var(--bubble-line);
+  border-radius: 10px;
+  background: var(--chat-surface);
+  color: var(--chat-when-text);
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.2);
+  font-size: var(--text-xs);
+  font-weight: 600;
 }
 /* Two rings, one light and one dark, so that one of them shows on any background */
 .chat-look :focus-visible,

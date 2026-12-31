@@ -1,6 +1,6 @@
 'use client';
 
-import { motion } from 'framer-motion';
+import { keepTogether } from '@/lib/keep-together';
 import { TrendingUp, Clock, Target, Sun, Moon, Sunrise, Sunset, SunMedium } from 'lucide-react';
 
 interface WindowStat {
@@ -108,9 +108,7 @@ export default function ProductivityProfile({
             </div>
 
             {/* Archetype */}
-            <motion.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
+            <div
                 className={`rounded-2xl border border-white/10 bg-gradient-to-br ${
                     ARCHETYPE_GRADIENTS[profile.archetype] || 'from-violet-500/20 to-cyan-500/20'
                 } p-6 max-md:p-3.5`}
@@ -119,8 +117,8 @@ export default function ProductivityProfile({
                     <ArchetypeIcon archetype={profile.archetype} />
                     <h3 className="text-lg font-bold text-[var(--text-primary)]">{profile.archetype}</h3>
                 </div>
-                <p className="text-sm text-[var(--text-secondary)] leading-relaxed">{profile.description}</p>
-            </motion.div>
+                <p className="text-sm text-[var(--text-secondary)] leading-relaxed">{keepTogether(profile.description)}</p>
+            </div>
 
             {/* Time windows — genuine, non-overlapping rolling 2-hour ranges */}
             {hasWindows ? (

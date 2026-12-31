@@ -1,8 +1,10 @@
-import { answerTopic, answerWhich, readAboutTopic } from './about-topic';
+import { answerTopic, answerWhich, ENDS, readAboutTopic } from './about-topic';
 import { act, HALF, say, type CoachEnv, type Outcome } from './act';
 import { findNamedBlocks, hasEnded, isImmutableTarget, resolveComingDay, resolveTargetBlock, resolveTargetDay, shiftDate, toWords } from './block-resolver';
-import { readWhich } from './casual';
-import { advance, alreadyThere, ANOTHER_TIME, anotherTime, type Another } from './carry-out';
+import { inPlainWords, readWhich } from './casual';
+import { advance, alreadyThere, ANOTHER_TIME, anotherTime, carryOut, type Another } from './carry-out';
+import { held } from './held';
+import { putsItLater, wantsLater } from './not-then';
 import { splitClauses } from './clauses';
 import { loadWeek, minutesIn } from './core-rules';
 import { DAY_PARTS, findTimes, partOf } from './destination';
@@ -31,13 +33,24 @@ const SECOND_ONE = /^(?:no[,.]?\s+|i meant\s+|please\s+)*(?:add|make|put in|i wa
 export async function handleAnswers(env: CoachEnv, typed: string, /** "Should I skip gym?" was the question */ agreed = false): Promise<Outcome | null> {
     let message = await unaddressed(env, typed);
     const pending = pendingOf(env.conversation);
+    const later = agreed ? null : await laterAfterAll(env, inFull(message));
+    if (later) return later;
+    // "Which Gym should come off?" "Do it tomorrow instead": then none of them does
+    if (pending?.request?.kind === 'cancel' && !agreed && wantsLater(inFull(message))) {
+        const rows = await readBlocks(env, pending.request.block_id ? [pending.request.block_id] : pending.request.candidates ?? []);
+        const said = daysSaid(inFull(message), env).flatMap(d => d.dates), there = rows.find(b => said.includes(b.date));
+        if (rows.length === 1 && !there) return carryOut(env, [{ kind: 'move', text: inFull(message), block_id: rows[0].id, destination: held(null, rows[0], inFull(message), env).destination, may_mean_new: false, not: [{ date: rows[0].date, start: 0, end: 1440 }] }]);
+        if (rows.length > 0) return say(there ? `${nameIs((there.title || there.context).trim())} at ${timeAndDay(there.date, there.start_time, env.today)} already, so nothing changes.` : 'OK, nothing comes off your calendar.');
+    }
 
     // "sat works", "nah another day": about what they were talking about
     const short = agreed ? null : await readAboutTopic(env, message);
     if (short) {
         const outcome = await answerTopic(env, short, message);
         if (outcome) return outcome;
-        if (['yes', 'no', 'thanks', 'undo'].includes(short.means)) message = short.text;
+        // "Never mind" right after a change is about the whole of it
+        const never = short.means === 'no' && topicOf(env.conversation)?.state === 'moved' && ENDS.test(inPlainWords(message));
+        if (['yes', 'no', 'thanks', 'undo'].includes(short.means)) message = never ? 'undo' : short.text;
     }
 
     const could = pending?.request?.candidates && !pending.request.block_id ? await readBlocks(env, pending.request.candidates) : [];
@@ -94,6 +107,9 @@ export async function handleAnswers(env: CoachEnv, typed: string, /** "Should I 
     } else if (isThanks(message) && !(await lastReply(env))?.content?.trim().endsWith('?')) {
         return say('Any time.');
     } else if ((PLAIN_ANSWER.test(message) || ANOTHER_TIME.test(message.trim())) && !agreed && !(await lastReply(env))?.content?.trim().endsWith('?')) {
+        const last = await lastReply(env);
+        // She does it without asking, and they say yes to it
+        if (last?.patch_applied?.changes?.length && !last.patch_applied.undone && !/\bn(?:o|ah|ope)\b/i.test(message) && !ANOTHER_TIME.test(message.trim())) return say("It's done already.");
         return say("Nothing's open right now. What should I change?");
     }
     return null;
@@ -112,7 +128,7 @@ export async function placeNow(env: CoachEnv, pending: Pending | null, /** Her m
     const [block] = await readBlocks(env, [id]);
     if (!block) return null;
     const title = (block.title || block.context || '').trim();
-    const token = last.patch_applied?.undo_token ?? option?.another.token ?? null;
+    const token = tokenOf(last, option);
     const own = { date: block.date, start: minutesOf(block.start_time) };
     if (change) {
         const { from, to } = change as Required<ChangeRecord>;
@@ -156,7 +172,7 @@ export async function toElsewhere(env: CoachEnv, message: string, pending: Pendi
         const over = wanted.part && spot.date === env.calendarDate && DAY_PARTS[wanted.part][1] <= minutesOf(env.time);
         if (!over) wanted.date ??= spot.date;
         if (!corrects && bare && !wanted.times && wanted.date === spot.date && (!wanted.part || partOf(toHHMM(spot.start)) === wanted.part)) {
-            return { content: alreadyThere(env, title, spot.date, toHHMM(spot.start)), mode: 'ask', pending: { request: { ...request, destination: null }, asked: ['when'] } };
+            return alreadyThere(env, request.block_id!, option, token);
         }
         // From where it was before that, so one Undo goes all the way back
         const undone = token ? await undoCoachChange(env.supabase, env.userId, token, env.today, false) : null;
@@ -165,10 +181,9 @@ export async function toElsewhere(env: CoachEnv, message: string, pending: Pendi
         return { ...outcome, undoneToken: token!, content: outcome.mode === 'executed' ? outcome.content : `${undone.say.replace(/^Undone\. /, '')} ${outcome.content}` };
     }
     if (option?.another.was && /^\W*(?:no|nah|nope|never ?mind)\W*$/i.test(message)) {
-        return {
-            content: 'Another time, or should I put it back?', mode: 'propose', pending: null,
-            options: [{ ...option, offered: undefined, another: { ...option.another, token } }],
-        };
+        // A plain no: not there. She looks on, and does not ask what then
+        if (/never ?mind/i.test(message)) return undoLatest(env, 'undo');
+        return takeAnother(env, of ?? (await lastReply(env))!, option, 'no, another time');
     }
     return null;
 }
@@ -214,7 +229,7 @@ async function putAt(env: CoachEnv, last: { undo_token: string | null }, change:
     const { from, to, block_id } = change, title = change.title.trim();
     // The answer is never the same as the one before
     if (to && bound === 'at' && (date ?? to.date) === to.date && readings.includes(hhmm(to.start))) {
-        return { content: alreadyThere(env, title, to.date, to.start), mode: 'ask', pending: { request: { kind: 'move', text: '', block_id, may_mean_new: false }, asked: ['when'] } };
+        return alreadyThere(env, block_id!);
     }
     const token = last.undo_token;
     const undone = token ? await undoCoachChange(env.supabase, env.userId, token, env.today, false) : null;
@@ -243,17 +258,31 @@ async function changedSince(env: CoachEnv, at: string, blockId: string): Promise
     return (data || []).some(m => changedBlocks(m.patch_applied).includes(blockId));
 }
 
+/** What to undo before it goes somewhere else. One that was just put in stays: only its place is another one. */
+const tokenOf = (message: LastReply, option?: any): string | null => {
+    const id = option?.another?.request.block_id, { patch_applied: done } = message;
+    if (done?.undone || done?.changes?.some(c => c.kind === 'added' && c.block_id === id)) return null;
+    return done?.undo_token ?? option?.another?.token ?? null;
+};
+
 /** The button "Another time", tapped or written. */
 export async function takeAnother(env: CoachEnv, message: LastReply, option: any, words = ''): Promise<Outcome> {
     const check = await checkOffer(env.supabase, env.userId, message, option, { today: env.today, date: env.calendarDate, time: env.time });
     if (!check.ok) return say(check.say);
     // The button of an older answer, in another window
     if (message.patch_applied?.undone || await changedSince(env, message.created_at, option.another.request.block_id)) {
-        return { content: 'That has changed since then. When do you want it?', mode: 'ask', pending: { request: { kind: 'move', text: '', block_id: option.another.request.block_id, may_mean_new: false }, asked: ['when'] } };
+        const id: string = option.another.request.block_id, [now] = await readBlocks(env, [id]);
+        if (!now) return say("I can't find that on your calendar any more.");
+        if (!(await claimOption(env.supabase, env.userId, message.id, option.id))) return say("You've already picked one of those.");
+        // On from where it is now, whoever put it there
+        return anotherTime(env, {
+            request: { kind: 'move', text: '', block_id: id, may_mean_new: false },
+            not: [{ date: now.date, start: minutesOf(now.start_time), end: minutesOf(now.start_time) + minutesIn(now) }], spot: { date: now.date, start: minutesOf(now.start_time) },
+        }, words, null);
     }
     if (!(await claimOption(env.supabase, env.userId, message.id, option.id))) return say("You've already picked one of those.");
     try {
-        return await anotherTime(env, option.another, words, message.patch_applied?.undone ? null : message.patch_applied?.undo_token ?? option.another.token ?? null);
+        return await anotherTime(env, option.another, words, tokenOf(message, option));
     } catch (error) {
         await releaseOption(env.supabase, env.userId, message.id, option.id);
         throw error;
@@ -373,6 +402,27 @@ export async function replyById(env: CoachEnv, id: string): Promise<LastReply | 
 }
 
 /** Was Donna's last message a change that still stands? Only then does "cancel that" mean it. */
+/** "Skip gym tonight." "Put it some other time": it was only not then, so it comes back and goes to another day. */
+async function laterAfterAll(env: CoachEnv, message: string): Promise<Outcome | null> {
+    if (asksAdvice(message)) return null;
+    const last = await justChanged(env), off = last?.changes ?? [];
+    if (!last || off.length === 0 || !off.every(c => c.kind === 'removed' && c.block_id)) return null;
+    // "Fit gym in tomorrow" is about it as well, "put reading tomorrow" is not
+    const own = off.flatMap(c => toWords(c.title ?? '')), plain = message.split(/\s+/).map(w => (own.includes(w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')) ? 'it' : w)).join(' ');
+    if (!putsItLater(plain)) return null;
+    const blocks = await blocksOn(env, Array.from({ length: 8 }, (_, i) => shiftDate(env.today, i)));
+    if (namedIn(plain, blocks).length > 0) return null;
+    const undone = await undoCoachChange(env.supabase, env.userId, last.undo_token!, env.today, false);
+    if (!undone.ok) return null;
+    const rows = await readBlocks(env, off.map(c => c.block_id!));
+    const outcome = await carryOut(env, rows.map((b): CoachRequest => {
+        const { destination, minutes } = held(null, b, message, env);
+        const sameDay = !!destination?.times || !!destination?.part || !!destination?.date;
+        return { kind: 'move', text: message, block_id: b.id, destination, minutes, may_mean_new: false, ...(sameDay ? {} : { not: [{ date: b.date, start: 0, end: 1440 }] }) };
+    }));
+    return { ...outcome, undoneToken: last.undo_token! };
+}
+
 async function justChanged(env: CoachEnv): Promise<{ changes?: ChangeRecord[]; undo_token: string | null } | null> {
     const applied = (await lastReply(env))?.patch_applied;
     return applied?.undo_token && !applied.undone ? applied : null;
@@ -465,12 +515,16 @@ async function handleAnswer(env: CoachEnv, pending: Pending, message: string): P
 
 /** An option picked in words. The same checks as a tap. */
 export async function chooseOption(env: CoachEnv, offer: any, option: any, pending: Pending): Promise<Outcome> {
+    const { id } = option;
     const check = await checkOffer(env.supabase, env.userId, offer, option, { today: env.today, date: env.calendarDate, time: env.time });
-    if (check.ok) {
+    const soPut = !check.ok && check.reason === 'taken' ? check.soPut : undefined;
+    if (!check.ok && check.reason === 'taken' && soPut) option = check.option;
+    if (check.ok || soPut) {
         // Claimed first: a tap at the same moment would do it twice
-        if (!(await claimOption(env.supabase, env.userId, offer.id, option.id))) return say("You've already picked one of those.");
-        const outcome = await act(env, option.ledger.ops, { asked: option.ledger.asked, agreed: true });
-        if (outcome.mode !== 'executed' && outcome.content !== HALF) await releaseOption(env.supabase, env.userId, offer.id, option.id);
+        if (!(await claimOption(env.supabase, env.userId, offer.id, id))) return say("You've already picked one of those.");
+        const done = await act(env, option.ledger.ops, { asked: option.ledger.asked, agreed: true });
+        const outcome = soPut && done.mode === 'executed' ? { ...done, content: soPut } : done;
+        if (outcome.mode !== 'executed' && outcome.content !== HALF) await releaseOption(env.supabase, env.userId, offer.id, id);
         return option.first ? orSecond(outcome, option.first) : outcome;
     }
     if (check.reason !== 'taken' || !check.option) return say(check.say);

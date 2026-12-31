@@ -57,6 +57,14 @@ function read({ content, options, applied, pending }: Pick<Outcome, 'content' | 
         const others = ops.flatMap(op => idOf(op) ?? []);
         return others.length > 0 ? { kind: 'done', blocks: others, state: 'asked yes or no', last: [] } : null;
     }
+    // Nothing was done, because it is there already
+    const there = applied ? null : (options || []).find(o => o.another)?.another;
+    if (there?.request?.block_id) {
+        // "I've left Gym where it is." [Move it]
+        if (options!.some(o => o.move)) return { kind: 'move', blocks: [there.request.block_id], state: 'question', last: [] };
+        const { spot } = there;
+        return { kind: 'move', blocks: [there.request.block_id], state: 'moved', last: [{ id: there.request.block_id, date: spot.date, start: spot.start, end: Math.min(spot.start + (there.request.minutes ?? 60), 1440) }] };
+    }
     const waits: Topic['state'] = ASKS_WHEN.test(content) ? 'asked which day' : 'question';
     if (request?.block_id) return { kind: request.kind === 'cancel' ? 'cancel' : 'move', blocks: [request.block_id], state: waits, last: [] };
     if (request?.kind === 'add') return { kind: 'add', blocks: [], title: request.title, state: waits, last: [] };
@@ -102,7 +110,7 @@ export const ruledOut = (conversation: DayConversation, id: string): Range[] =>
  * They asked about a block, or named one while talking: from now on it is about that one.
  * With several of that name the time in her answer says which. Null: another matter, and not clear which block.
  */
-export function topicNamed(before: Topic | null, message: string, reply: string, blocks: any[], clock: Clock): Topic | null {
+export function topicNamed(before: Topic | null, message: string, reply: string, blocks: any[], clock: Clock, goals: Array<{ title: string }> = []): Topic | null {
     const text = inFull(message), movable = blocks.filter(b => !isImmutableTarget(b));
     // "What do I have after gym?" is about what comes after it, and Gym only says where to look
     const beside = [...text.matchAll(/\b(?:after|before|between)\s+(?:my\s+|the\s+)?([^,.!?]+)/gi)].map(m => m[1]).join(', ');
@@ -111,11 +119,16 @@ export function topicNamed(before: Topic | null, message: string, reply: string,
     const asked = namedIn(text, movable).filter(b => !isMarker(b)), told = asked.length > 0 ? [] : namedIn(reply, movable).filter(b => !isMarker(b));
     if (markers.length > 0 && asked.length === 0 && !(told.length > 0 && told.every(b => sameTitle(b, told[0])))) return null;
     const named = asked.length > 0 ? asked : told;
+    // A goal that has no block: "put it on tomorrow" is about that
+    const goal = named.length > 0 ? [] : namedIn(text, goals);
+    if (goal.length === 1) return { kind: 'question', blocks: [], title: goal[0].title, state: 'question', last: [], not: [], message_id: null };
     if (named.length === 0 || (asked.length === 0 && !named.every(b => sameTitle(b, named[0])))) return before;
+    const about = (b: any) => (before?.blocks.includes(b.id) ? before : { kind: 'question' as const, blocks: [b.id], state: 'question' as const, last: [], not: [], message_id: null });
+    if (!named.every(b => sameTitle(b, named[0]))) return before?.blocks.some(id => named.some(b => b.id === id)) ? before : null;
+    const { fits, elsewhere } = pointsAt(asked.length > 0 ? text : reply, {}, { blocks, clock, kind: 'move', topic: before?.blocks });
+    // They said which day: that one, also when another of the same name was talked about before
+    if (asked.length > 0 && fits.length === 1 && !elsewhere) return about(fits[0]);
     if (before?.blocks.some(id => named.some(b => b.id === id))) return before;
-    const about = (b: any) => ({ kind: 'question' as const, blocks: [b.id], state: 'question' as const, last: [], not: [], message_id: null });
-    if (!named.every(b => sameTitle(b, named[0]))) return null;
-    const { fits } = pointsAt(asked.length > 0 ? text : reply, {}, { blocks, clock, kind: 'move' });
     const at = (fits.length > 0 ? fits : named).filter(b => reply.includes(hhmm(b.start_time)));
     const one = at.length === 1 ? at[0] : fits.length === 1 ? fits[0] : null;
     return one ? about(one) : asked.length > 0 ? null : before;
