@@ -508,12 +508,16 @@ async function handleAnswer(env: CoachEnv, pending: Pending, message: string): P
 
 /** An option picked in words. The same checks as a tap. */
 export async function chooseOption(env: CoachEnv, offer: any, option: any, pending: Pending): Promise<Outcome> {
+    const { id } = option;
     const check = await checkOffer(env.supabase, env.userId, offer, option, { today: env.today, date: env.calendarDate, time: env.time });
-    if (check.ok) {
+    const soPut = !check.ok && check.reason === 'taken' ? check.soPut : undefined;
+    if (!check.ok && check.reason === 'taken' && soPut) option = check.option;
+    if (check.ok || soPut) {
         // Claimed first: a tap at the same moment would do it twice
-        if (!(await claimOption(env.supabase, env.userId, offer.id, option.id))) return say("You've already picked one of those.");
-        const outcome = await act(env, option.ledger.ops, { asked: option.ledger.asked, agreed: true });
-        if (outcome.mode !== 'executed' && outcome.content !== HALF) await releaseOption(env.supabase, env.userId, offer.id, option.id);
+        if (!(await claimOption(env.supabase, env.userId, offer.id, id))) return say("You've already picked one of those.");
+        const done = await act(env, option.ledger.ops, { asked: option.ledger.asked, agreed: true });
+        const outcome = soPut && done.mode === 'executed' ? { ...done, content: soPut } : done;
+        if (outcome.mode !== 'executed' && outcome.content !== HALF) await releaseOption(env.supabase, env.userId, offer.id, id);
         return option.first ? orSecond(outcome, option.first) : outcome;
     }
     if (check.reason !== 'taken' || !check.option) return say(check.say);

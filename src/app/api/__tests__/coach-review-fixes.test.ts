@@ -345,21 +345,39 @@ describe('Prompt 96: found by a second pair of eyes', () => {
         (message as any)({ supabase: db, user: { id: 'u1' } }, { message: line, message_id: id }).then((r: any) => r.json());
     const ID = '11111111-1111-4111-8111-111111111111';
 
-    it('"yes" after a time that was taken is about the new time', async () => {
+    /** Gym is offered at a time tomorrow, and by then Dentist is there, from so many minutes before until so many after the start */
+    const takenMeanwhile = async (before: number, after: number) => {
         const db = setup();
         db.tables.schedule_blocks.push(block('Choir', '17:00', '18:00', { date: TOMORROW, goal_id: null }));
         const res = await talk(db, 'move gym to tomorrow at 17:00');
         const saved = db.tables.coach_messages.find((m: any) => m.id === res.message_id);
         const option = saved.options.find((o: any) => /tomorrow/i.test(o.title));
         const [start] = JSON.stringify(option.ledger).match(/\d\d:\d\d/)!;
-        const end = `${String(+start.slice(0, 2) + 1).padStart(2, '0')}:00`;
-        db.tables.schedule_blocks.push(block('Dentist', start, end, { date: TOMORROW, goal_id: null }));
-        const tapped = await (await (apply as any)({ supabase: db, user: { id: 'u1' } }, { message_id: saved.id, option_id: option.id })).json();
-        expect(tapped).toMatchObject({ success: false, reason: 'taken' });
+        const minutes = +start.slice(0, 2) * 60 + +start.slice(3), clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+        db.tables.schedule_blocks.push(block('Dentist', clock(minutes - before), clock(minutes + after), { date: TOMORROW, goal_id: null }));
+        const tap = async () => (await (apply as any)({ supabase: db, user: { id: 'u1' } }, { message_id: saved.id, option_id: option.id })).json();
+        return { db, start, minutes, tap, dentist: clock(minutes - before) };
+    };
+    it('"yes" after a time that was taken is about the new time', async () => {
+        const { db, start, tap } = await takenMeanwhile(120, 60);
+        expect(await tap()).toMatchObject({ success: false, reason: 'taken' });
         jest.setSystemTime(Date.now() + 1000);
         await talk(db, 'yes');
         expect(row(db, 'Gym')).toMatchObject({ date: TOMORROW });
         expect(row(db, 'Gym').start_time.slice(0, 5)).not.toBe(start);
+    });
+
+    // Prompt 110: the same as when the time she is asked for is taken
+    it.each(['a tap', 'words'])('a time that was taken, with one free within the hour, picked with %s: that one, and she says why', async how => {
+        const { db, minutes, tap, dentist } = await takenMeanwhile(0, 30);
+        const res = how === 'a tap' ? await tap() : await talk(db, 'yes');
+        const gym = row(db, 'Gym'), now = gym.start_time.slice(0, 5);
+        expect(gym.date).toBe(TOMORROW);
+        expect(Math.abs(+now.slice(0, 2) * 60 + +now.slice(3) - minutes)).toBeLessThanOrEqual(60);
+        expect(how === 'a tap' ? res.reply.content : text(res)).toBe(`Dentist is at ${dentist} now, so I put Gym at ${now} tomorrow.`);
+        expect(res.undo_token).toBeTruthy();
+        expect((await tap()).success).toBe(false);
+        expect(row(db, 'Gym').start_time.slice(0, 5)).toBe(now);
     });
 
     it('Stop while she is reading the calendar changes nothing', async () => {

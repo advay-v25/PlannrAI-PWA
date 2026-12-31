@@ -15,6 +15,7 @@ import { roomyFirst, whatIsAt, type Room } from './free-time';
 import { importanceLabel, importanceOf } from '@/lib/goals/importance';
 import { decideNextStep, type Question } from './next-step';
 import { proposeOtherwise } from './no-place';
+import { CLOSE_BY } from './offers';
 import { isPutOff, notThen, skipsItsDay } from './not-then';
 import type { CoachRequest } from './pending';
 import { describeImmutableBlock, describeWhichBlock } from './response-generator';
@@ -58,8 +59,6 @@ export interface Another {
 }
 
 const LOOK_AHEAD = 14;
-/** A place this close to the time they asked for is taken at once. Further away it is offered. */
-const CLOSE_BY = 60;
 const nameOf = (b: any): string => (b?.title || b?.context || 'that').trim();
 const at = (date: string, start: number, minutes: number) => ({ new_date: date, new_start: toHHMM(start), new_end: toHHMM(Math.min(start + minutes, 1439)) });
 const moveOp = (block: any, date: string, start: number, minutes: number) => ({ type: 'move_block', block_id: block.id, title: nameOf(block), ...at(date, start, minutes) });
