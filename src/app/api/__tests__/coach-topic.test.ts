@@ -296,7 +296,13 @@ describe('"instead of Gym?": what is said about Gym is an answer', () => {
         expect(res.text).toMatch(/instead of Gym\?/);
         return db;
     };
-    it.each([["but i really want to go to gym", false], ["i dont wanna lose gym", false], ['i can live without gym for once', true]] as Array<[string, boolean]>)('%s', async (text, yes) => {
+    it('and when the AI takes yet another block for it', async () => {
+        const db = await start();
+        use(r => ({ kind: 'change', wants: [{ do: 'move', id: short(r, 'Gym', FRI), to: { time: '18:00', length: 60 } }], say: '' }));
+        await say(db, 'not the gym one pls');
+        expect([at(db, GYM), at(db, `g${FRI}`)]).toEqual([`${THU} 18:00`, `${FRI} 18:00`]);
+    });
+    it.each([["but i really want to go to gym", false], ["i dont wanna lose gym", false], ['i can live without gym for once', true], ['gym next week is enough', true]] as Array<[string, boolean]>)('%s', async (text, yes) => {
         const db = await start();
         use(r => ({ kind: 'change', wants: [{ do: yes ? 'remove' : 'move', id: short(r, 'Gym', THU), to: null }], say: '' }));
         const res = await say(db, text);
@@ -304,4 +310,23 @@ describe('"instead of Gym?": what is said about Gym is an answer', () => {
         expect(at(db, GYM)).toBe(yes ? undefined : `${THU} 18:00`);
         expect(at(db, MISSED)).toBe(yes ? `${THU} 18:00` : `${WED} 16:00`);
     });
+});
+
+it('"change it back" at the end of a longer message is an undo, whatever time the AI makes up', async () => {
+    const db = setup();
+    await missed(db);
+    await say(db, 'sat');
+    use(r => ({ kind: 'change', wants: [{ do: 'move', id: short(r, 'Studying', SAT), to: { day: THU, time: '20:00' } }], say: '' }));
+    await say(db, 'oh no i misread that, can you put it back');
+    others(db);
+});
+it('"aint happening" asks for another time, and "ho gayi" is done', async () => {
+    const db = setup();
+    use(r => ({ kind: 'change', wants: [{ do: 'remove', id: short(r, 'Gym', THU) }], say: '' }));
+    await say(db, 'gym aint happening tonight');
+    expect(at(db, GYM)).toBeTruthy();
+    expect(at(db, GYM)).not.toBe(`${THU} 20:00`);
+    const other = setup();
+    await say(other, 'gym ho gayi');
+    expect(other.tables.schedule_blocks.find((b: any) => b.id === GYM).status).toBe('done');
 });
