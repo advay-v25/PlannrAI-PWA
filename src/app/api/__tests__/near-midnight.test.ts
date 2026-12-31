@@ -47,7 +47,10 @@ describe.each(SUNDAYS)('$clock in $zone', ({ zone, now }) => {
         supabase.tables.commitments = [];
         const needsPlanning = async () => JSON.stringify((await get(homeState)).data).includes('PLANNING_NEEDED');
         expect(await needsPlanning()).toBe(true);
+        // One block there is no plan yet. A plan has the nights as well.
         supabase.tables.schedule_blocks.push(goalBlock('2026-12-28'));
+        expect(await needsPlanning()).toBe(true);
+        supabase.tables.schedule_blocks.push({ ...goalBlock('2026-12-28'), id: 'night', title: 'Sleep', block_type: 'sleep', goal_id: null });
         expect(await needsPlanning()).toBe(false);
     });
 

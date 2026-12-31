@@ -5,6 +5,7 @@ import { getUserNow } from '@/lib/timezone';
 import { isComplete, isEligible } from '@/lib/chain/chain-service';
 import { durationMinutes } from '@/lib/chain/week-stats';
 import { weekPercent } from '@/lib/goals/week-percent';
+import { isNextWeekPlanned } from '@/lib/next-week';
 import { isDate } from '@/lib/valid';
 
 /** What makes up a day by itself, and nobody can be late with. */
@@ -22,11 +23,6 @@ export const GET = secureApiRoute(
         const todayDateObj = parseISO(date);
         const weekStartStr = format(startOfWeek(todayDateObj, { weekStartsOn: 1 }), 'yyyy-MM-dd');
         const weekEndStr = format(endOfWeek(todayDateObj, { weekStartsOn: 1 }), 'yyyy-MM-dd');
-
-        const nextWeekStartObj = new Date(todayDateObj);
-        nextWeekStartObj.setDate(nextWeekStartObj.getDate() + 7);
-        const nextWeekStartStr = format(startOfWeek(nextWeekStartObj, { weekStartsOn: 1 }), 'yyyy-MM-dd');
-        const nextWeekEndStr = format(endOfWeek(nextWeekStartObj, { weekStartsOn: 1 }), 'yyyy-MM-dd');
 
         // Resilient parallel fetching — each query catches its own errors
         const safeQuery = async (fn: () => any, fallback: any): Promise<any> => {
@@ -67,12 +63,7 @@ export const GET = secureApiRoute(
                 .eq('user_id', userId)
                 .gte('date', weekStartStr)
                 .lte('date', weekEndStr), []),
-            safeQuery(() => supabase.from('schedule_blocks')
-                .select('id')
-                .eq('user_id', userId)
-                .gte('date', nextWeekStartStr)
-                .lte('date', nextWeekEndStr)
-                .limit(1), []),
+            isNextWeekPlanned(supabase, userId, date),
             safeQuery(() => supabase.from('task_items')
                 .select('*')
                 .eq('user_id', userId)
@@ -89,7 +80,7 @@ export const GET = secureApiRoute(
         const anchors = results[4];
         const goals = results[5];
         const weeklyBlocks = results[6];
-        const nextWeekBlocks = results[7];
+        const nextWeekPlanned = results[7];
         const topTask = results[8];
 
         if (!profile) return apiError('Profile not found', 404);
@@ -228,7 +219,8 @@ export const GET = secureApiRoute(
                 planned_items: ((weeklyBlocks || []) as any[]).filter((b: any) => validTypes.includes(b.block_type)).length,
                 completed_items: ((weeklyBlocks || []) as any[]).filter((b: any) => validTypes.includes(b.block_type) && isComplete(b)).length
             },
-            nextWeekPlanned: nextWeekBlocks && nextWeekBlocks.length > 0,
+            // Null when that is not known
+            nextWeekPlanned,
             ai_profile: (profile as any)?.bio_data?.ai_profile || null,
             needs_rescheduling: (profile as any)?.bio_data?.needs_rescheduling === true,
             weekly_review_enabled: prefs?.weekly_review_enabled !== false,

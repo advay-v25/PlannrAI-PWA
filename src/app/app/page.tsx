@@ -14,6 +14,7 @@ import { ProgressBars } from '@/components/home/progress-bars';
 import { PillarBalance } from '@/components/home/pillar-balance';
 import { EnergyCheckin } from '@/components/home/energy-checkin';
 import { useNewDay } from '@/hooks/use-new-day';
+import { isWeekend } from '@/lib/next-week';
 import { useScheduleSync } from '@/hooks/use-schedule-sync';
 import { apiClient } from '@/lib/api-client';
 import { format } from 'date-fns';
@@ -106,7 +107,8 @@ export default function HomePage() {
         if (data) lastSeen = { day: format(new Date(), 'yyyy-MM-dd'), data, stateData, briefing, briefingTone, priorities, proactiveSuggestion };
     }, [data, stateData, briefing, briefingTone, priorities, proactiveSuggestion]);
 
-    useNewDay(() => { void fetchHomeData(); }, true);
+    const [day, setDay] = useState(() => format(new Date(), 'yyyy-MM-dd'));
+    useNewDay(() => { setDay(format(new Date(), 'yyyy-MM-dd')); void fetchHomeData(); }, true);
 
     const isThere = !!data;
     const retry = () => { setLoading(true); void fetchHomeData(); };
@@ -118,6 +120,7 @@ export default function HomePage() {
             showProblem({
                 text: load === 'late' ? 'Loading your day takes longer than usual.' : "Couldn't load your day.",
                 onRetry: () => { restart(); retry(); },
+                isOver: load === 'failed',
             });
         } else arrived();
     }, [isFromLogo, isThere, load]);
@@ -345,7 +348,7 @@ export default function HomePage() {
                 </div>
             )}
 
-            {effectiveData.nextWeekPlanned === false && (
+            {isWeekend(day) && effectiveData.nextWeekPlanned === false && (
                 <div data-land className="mb-6 bg-orange-500/10 border border-orange-500/20 rounded-2xl p-4 flex items-center justify-between max-md:mx-3.5 max-md:mt-2.5 max-md:mb-0 max-md:px-3.5 max-md:py-2 max-md:rounded-xl max-md:gap-3">
                     <div className="flex items-center gap-3">
                         <span className="text-orange-400 text-xl">⚠️</span>

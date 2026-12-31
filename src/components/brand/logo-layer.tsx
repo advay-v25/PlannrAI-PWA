@@ -44,6 +44,8 @@ export function LogoLayer() {
                 <div className="logo-breath"><LogoCore /></div>
                 <div aria-hidden="true" className="logo-ring" />
             </div>
+            {/* Something is going on: a light that circles the logo. Beside the logo and not in it, so that it never travels. */}
+            <div aria-hidden="true" className="logo-track" data-over={problem?.isOver || undefined}><div className="logo-turn"><div className="logo-tail" /><div className="logo-light" /></div></div>
             {isWaiting && (
                 <div className="logo-note">
                     {problem ? <LoadProblem text={problem.text} onRetry={problem.onRetry} /> : <span role="status" className="sr-only">Loading</span>}
