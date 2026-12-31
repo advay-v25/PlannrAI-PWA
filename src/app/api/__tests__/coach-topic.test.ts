@@ -330,3 +330,36 @@ it('"aint happening" asks for another time, and "ho gayi" is done', async () => 
     await say(other, 'gym ho gayi');
     expect(other.tables.schedule_blocks.find((b: any) => b.id === GYM).status).toBe('done');
 });
+
+const hm = (time: string) => time.slice(0, 5);
+/** The same weeks every time. */
+const random = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+it.each(Array.from({ length: 60 }, (_, i) => i + 1))('random week %i: only the one they talk about moves, onto free time, and nothing turned down comes back', async seed => {
+    const next = random(seed), pick = <T>(list: T[]) => list[Math.floor(next() * list.length)];
+    const blocks = [block(MISSED, 'Studying', WED, '16:00-17:00', { status: 'missed' })];
+    for (const [d, date] of [THU, FRI, SAT, SUN].entries()) for (let h = 8, n = 0; h < 21; n++) {
+        h += 1 + Math.floor(next() * 3);
+        const start = `${String(h).padStart(2, '0')}:00`, end = `${String(h + 1).padStart(2, '0')}:00`;
+        if (h < 21) blocks.push(block(`r${d}${n}`, pick(['Studying', 'Gym', 'Maths']), date, `${start}-${end}`));
+        h++;
+    }
+    const db = setup(blocks);
+    const before = structuredClone(blocks);
+    await missed(db);
+    const refused: string[] = [];
+    for (let i = 0; i < 6; i++) {
+        const was = at(db, MISSED)!;
+        const text = pick(['nah another time', 'another day pls', 'later', 'bit earlier', 'sat', 'sunday works', 'tmrw?', 'not saturday', 'evening', 'whatever', 'lol ok', 'something else?']);
+        const res = await say(db, text);
+        expect(res.text).not.toMatch(/can't tell|didn't get|wrong on my side/);
+        const now = at(db, MISSED)!;
+        for (const b of before.filter(x => x.id !== MISSED)) expect([text, b.id, at(db, b.id)]).toEqual([text, b.id, `${b.date} ${b.start_time.slice(0, 5)}`]);
+        const mine = db.tables.schedule_blocks.find((x: any) => x.id === MISSED);
+        if (now !== was) {
+            expect(now > `${THU} 12`).toBe(true);
+            for (const o of db.tables.schedule_blocks) if (o.id !== MISSED && o.date === mine.date) expect([text, hm(o.start_time) >= hm(mine.end_time) || hm(o.end_time) <= hm(mine.start_time)]).toEqual([text, true]);
+            if (/another|else/.test(text)) expect(refused).not.toContain(now);
+            refused.push(was, now);
+        }
+    }
+});
