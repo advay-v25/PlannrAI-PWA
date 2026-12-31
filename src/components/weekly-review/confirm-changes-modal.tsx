@@ -1,5 +1,6 @@
 'use client';
 
+import { keepTogether } from '@/lib/keep-together';
 import { BusyLabel } from '@/components/ui/busy-label';
 import { useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -32,7 +33,7 @@ const fmtMins = (m: number) => {
     const h = Math.floor(v / 60);
     const rem = v % 60;
     if (h === 0) return `${rem}m`;
-    return rem === 0 ? `${h}h` : `${h}h ${rem}m`;
+    return rem === 0 ? `${h}h` : `${h}h\u00a0${rem}m`;
 };
 
 /** "You missed Stocks on Wed and Fri — 55 minutes short of your 3h target." */
@@ -135,9 +136,9 @@ export function ConfirmChangesModal({
             <li key={c.goal_id} className="text-sm max-md:[overflow-wrap:anywhere]">
                 <span className="text-[var(--text-primary)] font-medium"><NameWithPriority {...priorities[c.goal_id]}>{c.title}</NameWithPriority></span>
                 <span className="block text-[var(--text-tertiary)]">
-                    <span className="line-through">{c.old_value}</span>
+                    <span className="line-through">{keepTogether(c.old_value)}</span>
                     {' → '}
-                    <span className="text-[var(--text-secondary)]">{c.new_value}</span>
+                    <span className="text-[var(--text-secondary)]">{keepTogether(c.new_value)}</span>
                 </span>
                 {why && <span className="block text-xs text-[var(--text-muted)] mt-0.5">{why}</span>}
             </li>
@@ -166,7 +167,7 @@ export function ConfirmChangesModal({
                         animate={{ y: 0, opacity: 1, scale: 1 }}
                         exit={{ y: 40, opacity: 0, scale: 0.98 }}
                         transition={{ type: 'spring', stiffness: 320, damping: 32 }}
-                        className="relative w-full sm:max-w-lg max-h-[85dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-[var(--color-bg-secondary)] border border-[var(--glass-border)] shadow-2xl overflow-hidden"
+                        className="relative w-full sm:max-w-lg max-h-[85dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-[var(--color-bg-secondary)] border border-[var(--glass-border)] shadow-2xl overflow-hidden [&_:is(h1,h2,h3,h4)]:text-balance [&_:is(p,li)]:text-pretty"
                     >
                         <header className="flex items-start justify-between gap-4 p-5 max-md:px-3.5 max-md:py-2.5 max-md:items-center border-b border-[var(--glass-border)]">
                             <h2
@@ -189,7 +190,7 @@ export function ConfirmChangesModal({
                             {reshapes.length > 0 && (
                                 <section>
                                     <div className="flex items-center gap-2 mb-2 text-[var(--color-primary)]">
-                                        <SlidersHorizontal className="w-4 h-4" />
+                                        <SlidersHorizontal className="w-4 h-4 shrink-0" />
                                         <h3 className="text-sm font-bold">
                                             {reshapes.length}{' '}
                                             {reshapes.length === 1 ? 'goal keeps' : 'goals keep'} exactly the
@@ -209,7 +210,7 @@ export function ConfirmChangesModal({
                                 guarantee and must not be written as one. */}
                             <section className="pt-1">
                                 <div className="flex items-center gap-2 mb-2 text-[var(--text-secondary)]">
-                                    <CalendarRange className="w-4 h-4" />
+                                    <CalendarRange className="w-4 h-4 shrink-0" />
                                     <h3 className="text-sm font-bold">
                                         This week{targetWeekLabel ? ` (${targetWeekLabel})` : ''} will be planned, with {changes.length === 0 ? 'no' : changes.length}{' '}
                                         {changes.length === 1 ? 'change' : 'changes'} applied to the calendar

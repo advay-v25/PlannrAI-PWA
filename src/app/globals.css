@@ -481,6 +481,9 @@ body::before {
   width: calc(100% / var(--window));
   animation: heartbeat-line 3.5s linear infinite;
 }
+/* Half a round behind, so that there is always a part of the line that is lit */
+.heartbeat-window:nth-of-type(2),
+.heartbeat-window:nth-of-type(2) .heartbeat-line { animation-delay: -1.75s; }
 @keyframes heartbeat-window {
   from { transform: translate3d(-100%, 0, 0); }
   to { transform: translate3d(calc(100% / var(--window)), 0, 0); }
@@ -493,6 +496,7 @@ body::before {
   .heartbeat-window,
   .heartbeat-line { width: 100%; animation: none !important; }
   .heartbeat-window { opacity: 0.7; -webkit-mask-image: none; mask-image: none; }
+  .heartbeat-window:nth-of-type(2) { display: none; }
 }
 
 /* PlannrAI's logo: src/components/brand/logo-core.tsx. As large as its box, with a glow that goes past it. */

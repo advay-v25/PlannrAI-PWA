@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useReducer, useRef, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useLayoutEffect, useReducer, useRef, type ReactNode } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { nextLoad, type Load, type LoadPhase } from '@/lib/loading';
 import { cn } from '@/lib/utils';
@@ -53,7 +53,8 @@ export function useLoad(isLoading: boolean, hasFailed: boolean, place = '') {
         }
         step();
     }, [isLoading, hasFailed, place, step, isStill]);
-    useEffect(() => () => {
+    // Before the page that comes after it looks
+    useLayoutEffect(() => () => {
         clearTimeout(timer.current);
         if (load.current.phase === 'shown' && !isStill) lastSeen = performance.now();
     }, [isStill]);
