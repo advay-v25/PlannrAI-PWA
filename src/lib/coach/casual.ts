@@ -85,6 +85,18 @@ export function daysRefused(typed: string): { days: string[]; other: boolean } {
 export const withoutRefusals = (typed: string): string => PIECES.filter(([p]) => p === 'not then' || p === 'another day')
     .reduce((rest, [, r]) => rest.replace(r, ' '), inPlainWords(typed));
 export const wantsAnother = (typed: string): boolean => PIECES.filter(([p]) => p === 'another time' || p === 'no').some(([, r]) => (inPlainWords(typed).match(r) ?? []).length > 0);
+const THEN = String.raw`(?:then|(?:at|around|during) (?:that|the same|this) (?:time|hour)|that time|(?:us|usi|ussi) (?:time|waqt)|tab)`;
+/** Something else is on at that time: "I've my piano lesson then", "it overlaps with school". Not "I have time then". */
+const CLASHES = [
+    /\b(?:it|that|this|which|they|time|slot)(?:'?s|'?ll| will| would| be| is| kinda| totally)* (?:clash\w*|overlap\w*|collid\w*|conflict\w*|(?:right )?(?:in the middle of|during|when i(?:'m| am| have|'ve| go)))\b/,
+    new RegExp(String.raw`\b(?:have|have got|'ve|'ve got|got|there'?s|having) (?!(?:it|this|that|you|time|nothing|no|none|space|room|to (?:go|say|admit))\b)(?:[\p{L}\d'-]+ ){1,5}${THEN}(?=$|[ ,.!])`, 'u'),
+    new RegExp(String.raw`\b(?!(?:it|that|this|what|time|everything|nothing|free)\b)[\p{L}'-]+(?:'s| is| starts| hai| hoti hai| hota hai) (?:on |also )?${THEN}(?=$|[ ,.!])`, 'u'),
+    new RegExp(String.raw`(?:^|[ ,])${THEN} (?:(?:my|to|toh|meri|mera) )?(?!(?:time|free|khali)\b)[\p{L}'-]+ (?:hai|h|hoti hai|hota hai)\b`, 'u'),
+];
+export const clashes = (typed: string): boolean => {
+    const plain = inPlainWords(typed);
+    return !plain.includes('?') && !/\b(?:free|nothing|cancel\w*|not (?:clash|overlap)\w*|(?:doesn't|don't|won't) (?:clash|overlap|collide|conflict))\b/.test(plain) && CLASHES.some(c => c.test(plain));
+};
 /** What was meant, in the word the AI gives for it. */
 export function shortFor(reply: string): Short | null {
     const word = reply.trim().toLowerCase();

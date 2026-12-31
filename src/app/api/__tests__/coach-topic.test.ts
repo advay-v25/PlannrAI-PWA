@@ -363,3 +363,29 @@ it.each(Array.from({ length: 60 }, (_, i) => i + 1))('random week %i: only the o
         }
     }
 });
+
+describe('something else is on at that time', () => {
+    const CLASH = ["i've my piano lesson then", 'it overlaps with school', "cant, i have a dentist appointment at that time", 'us time class hai yaar', "my cousin's party is then", 'that would be right in the middle of lunch', 'theres a family thing at the same time', 'that clashes w gym'];
+    const FINE = ['i have time then', 'i have nothing then', "i'm free at that time", 'ok i got it then', "that doesn't clash with anything", 'perfect i have a free slot then', 'time hai tab'];
+    it.each(CLASH)('"%s" is a no to that time, even when the AI reads a yes', async text => {
+        for (const turn of [() => ({ kind: 'change', wants: [], reply: 'yes', say: '' }), () => ({ kind: 'chat', wants: [], say: 'Oh, sounds busy!' }), (r: any) => ({ kind: 'change', wants: [{ do: 'remove', id: short(r, 'Gym', THU) }], say: '' })]) for (const moved of [false, true]) {
+            const db = setup();
+            await missed(db);
+            if (moved) await say(db, 'bet');
+            use(turn);
+            const res = await say(db, text);
+            expect(res.text).toMatch(/^Moved Studying to/);
+            expect(at(db, MISSED)).not.toBe(`${THU} 16:00`);
+            expect(at(db, MISSED)).not.toBe(`${WED} 16:00`);
+            others(db, MISSED);
+        }
+    });
+    it.each(FINE)('"%s" is none', async text => {
+        const db = setup();
+        await missed(db);
+        use(() => ({ kind: 'change', wants: [], reply: 'yes', say: '' }));
+        await say(db, text);
+        expect(at(db, MISSED)).toBe(`${THU} 16:00`);
+        others(db, MISSED);
+    });
+});

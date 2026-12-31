@@ -9,7 +9,7 @@ import { decideNextStep, type Question } from './next-step';
 import type { CoachRequest } from './pending';
 import { handleAnswers, kindOf, lastReply, putBackWrongOne } from './requests';
 import { answerTopic, answerWhich, givesWay, moveTopic } from './about-topic';
-import { daysRefused, readShort, shortFor, withoutRefusals } from './casual';
+import { clashes, daysRefused, readShort, shortFor, withoutRefusals } from './casual';
 import { topicOf } from './topic';
 import { asksAdvice, lengthSaid, readRequest } from './understand';
 import { undoCoachChange } from './undo';
@@ -284,6 +284,11 @@ export async function judge(env: CoachEnv, reading: Reading, asked: Question[], 
     const guessed = which >= 0 && which < 2 && isGuess(message, blocks);
     const chosen = which >= 0 ? await answerWhich(env, which === 2 ? 'both' : guessed ? 0 : which) : null;
     if (chosen) return chosen;
+    // "I've got my piano lesson then": no yes, whatever the AI makes of it, and nothing about the lesson
+    if (topic?.blocks.length && ['offered', 'asked yes or no', 'moved'].includes(topic.state) && clashes(message) && !/\b(?:mov(?:e|ing)|put|shift|push|swap|skip|cancel)\b/i.test(message) && !placeSaid(message, env)) {
+        const outcome = await answerTopic(env, shortFor('another time')!, message);
+        if (outcome) return outcome;
+    }
     const short = topic && reading.reply && !reading.wants.length && !reading.ops.length && !leavesFor(reading.reply, message, blocks) ? shortFor(reading.reply) : null;
     if (short) {
         const outcome = await answerTopic(env, short, message) ?? (short.means === 'undo' ? await handleAnswers(env, 'undo') : short.means === 'thanks' ? say('Any time.') : null);
