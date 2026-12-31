@@ -162,7 +162,7 @@ describe('what the user wrote counts for more than what the model made of it', (
         await send(db, 'yes');
         expect(at(db, 'Chemistry')).toHaveLength(1);
         ai(db, { ops: [add('History', TODAY, '17:15', '18:15')] });
-        expect(text(await send(db, 'i need to study history, 17:15 maybe'))).toMatch(/^Gym's at 17:00\. 18:00 is free, want that\?/);
+        expect(text(await send(db, 'i need to study history, 17:15 maybe'))).toMatch(/^Gym's at 17:00\. 18:15 is free, want that\?/);
         expect(at(db, 'History')).toEqual([]);
     });
 
@@ -347,7 +347,7 @@ describe('what the user wrote counts for more than what the model made of it', (
         ai(db, { kind: 'chat', say: 'How long, and today or tomorrow?' }, { ops: [add('Chemistry', TODAY, '18:00', '19:00')] });
         await send(db, 'i need to study chemistry');
         await send(db, 'today, after gym');
-        expect(at(db, 'Chemistry')).toEqual([`${TODAY} 18:00-19:00`]);
+        expect(at(db, 'Chemistry')).toEqual([`${TODAY} 18:15-19:15`]);
     });
 
     it('"nah leave it where it was" puts it back', async () => {

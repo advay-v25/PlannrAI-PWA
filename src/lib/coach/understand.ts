@@ -263,7 +263,7 @@ function leftover(message: string, known: string[], strict = false): string[] {
     text = text
         .replace(new RegExp(`\\b(?:${DAY_WORDS})\\b`, 'gi'), ' ')
         .replace(/\b(?:morning|afternoon|evening|night)s?\b/gi, ' ')
-        .replace(/\b(?:after|before)\s+(?:my\s+|the\s+)?[\p{L}]+\b/giu, ' ')
+        .replace(/\b(?:(?:right|straight|directly|immediately|just)\s+)?(?:after|before)\s+(?:my\s+|the\s+)?[\p{L}]+\b/giu, ' ')
         .replace(/\b(?:half an hour|(?:\d+|an?|one|two|three)\s*(?:hours?|hrs?|minutes?|mins?))\b/gi, ' ')
         .replace(/\bwhat about\b|\bhow about\b|\bdo it\b|\bgo (?:for it|ahead)\b/gi, ' ');
     for (const [pattern] of ORDINALS) text = text.replace(pattern, ' ');

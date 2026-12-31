@@ -231,7 +231,7 @@ describe('3. what is fixed stays, and she says so', () => {
             const db = setup(DAY);
             if (want) answers(db, [want]); else nobody();
             await say(db, 'move gym after lunch');
-            expect(at(db, 'gym')).toBe(`${WED} 14:15-15:15`);
+            expect(at(db, 'gym')).toBe(`${WED} 14:30-15:30`);
         }
     });
 });
@@ -358,12 +358,12 @@ describe('Prompt 105', () => {
         reads({ kind: 'chat', say: 'Nice! What time?' });
         await say(db, 'my friend is coming over tonight');
         reads({ kind: 'change', answers: true, wants: [{ do: 'add', title, to: { day: WED, time: '20:00' } }] });
-        expect((await say(db, 'around 8')).text).toBe("Reading's at 20:00. Your friend's visit fits at 21:00, want that?");
+        expect((await say(db, 'around 8')).text).toBe("Reading's at 20:00. Your friend's visit fits at 21:15, want that?");
     });
     it('what they name themselves is not said again', async () => {
         const db = setup(READING);
         reads({ kind: 'change', wants: [{ do: 'add', title: 'History', to: { day: WED, time: '20:00' } }] });
-        expect((await say(db, 'add history at 8 tonight')).text).toBe("Reading's at 20:00. 21:00 is free, want that?");
+        expect((await say(db, 'add history at 8 tonight')).text).toBe("Reading's at 20:00. 21:15 is free, want that?");
     });
     it.each([[1, '1 minute'], [45, '45 minutes'], [60, 'an hour'], [75, 'an hour and 15 minutes'], [90, 'an hour and a half'], [120, '2 hours'], [135, '2 hours and 15 minutes'], [150, '2 and a half hours'], [300, '5 hours']])('%i minutes is "%s"', (minutes, said) => expect(howLong(minutes)).toBe(said));
     it('a length of hours is told in hours', async () => {

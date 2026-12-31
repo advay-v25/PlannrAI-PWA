@@ -3,7 +3,7 @@ import { act, say, type CoachEnv, type Outcome } from './act';
 import { carryOut } from './carry-out';
 import { splitClauses } from './clauses';
 import type { CoachContext } from './context-builder';
-import { findTimes, parseDestination, type DayPart, type Destination } from './destination';
+import { findTimes, isClose, parseDestination, type DayPart, type Destination } from './destination';
 import { blocksIn } from './facts';
 import { decideNextStep, type Question } from './next-step';
 import type { CoachRequest } from './pending';
@@ -235,7 +235,7 @@ export function held(to: Where | null, block: any | null, text: string, env: Pic
     let besideId: string | undefined;
     if (side && !dest.times && /\b(?:after|before|once|baad|pehle|pahle)\b/i.test(open) || (side && !dest.times && names((side === 'after' ? to!.after : to!.before)!, open))) {
         besideId = side === 'after' ? to!.afterId : to!.beforeId;
-        dest.near = { side, name: (side === 'after' ? to!.after : to!.before)!.toLowerCase(), ...(besideId ? { id: besideId } : {}) };
+        dest.near = { side, name: (side === 'after' ? to!.after : to!.before)!.toLowerCase(), ...(besideId ? { id: besideId } : {}), ...(isClose(open) ? { close: true } : {}) };
     } else if (own?.near && !dest.times) dest.near = own.near;
     if (block && !dest.times && !dest.near && !lengthOnly) {
         if (own?.shift !== undefined) dest.shift = own.shift;

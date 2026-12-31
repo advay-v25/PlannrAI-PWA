@@ -126,7 +126,7 @@ describe('finding a time', () => {
     it('the most important one has first pick, and two never share a time', async () => {
         const blocks = [block('Reading', WED, '18:00', '19:00'), block('Assignments', WED, '18:00', '19:00')];
         expect(await plan(setup(`${THU}T12:00`, blocks), blocks))
-            .toEqual([`Assignments ${THU} 18:00-19:00`, `Reading ${THU} 19:00-20:00`]);
+            .toEqual([`Assignments ${THU} 18:00-19:00`, `Reading ${THU} 19:15-20:15`]);
     });
     it('full length on a later day before a shorter one today', async () => {
         const gym = block('Gym', WED, '18:00', '19:30');
@@ -164,10 +164,10 @@ describe('finding a time', () => {
         const gym = block('Gym', WED, '18:00', '19:00');
         const db = setup(`${THU}T12:00`, [gym, busy(THU, '19:00', '20:00', { block_type: 'meal', status: 'cancelled' })]);
         db.tables.commitments.push({ id: 'c1', user_id: 'u1', is_active: true, title: 'Class', start_time: '17:00', end_time: '18:30', days_of_week: [4], travel_time_after: 15 });
-        expect(await plan(db, [gym])).toEqual([`Gym ${THU} 18:45-19:45`]);
+        expect(await plan(db, [gym])).toEqual([`Gym ${THU} 19:00-20:00`]);
     });
     it.each([
-        ['Saturday evening', `${SAT}T20:00`, FRI, [SAT, SAT, SAT, SUN, SUN]],
+        ['Saturday evening', `${SAT}T20:00`, FRI, [SAT, SAT, SUN, SUN, SUN]],
         ['Sunday', `${SUN}T10:00`, SAT, [SUN, SUN, SUN, SUN, SUN]],
         ['Monday', `${NEXT_MON}T10:00`, SUN, [NEXT_MON, NEXT_MON, NEXT_MON, NEXT_MON, NEXT_MON]],
     ])('%s: the nearest day with room, and the next week only when this one is over', async (_name, now, missedOn, expected) => {

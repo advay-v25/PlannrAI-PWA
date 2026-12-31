@@ -11,7 +11,7 @@ import {
 } from './core-rules';
 import { DAY_PARTS, type Destination } from './destination';
 import { EARLIER, LATER, turnedDown, type Elsewhere } from './elsewhere';
-import { whatIsAt } from './free-time';
+import { roomyFirst, whatIsAt, type Room } from './free-time';
 import { importanceLabel, importanceOf } from '@/lib/goals/importance';
 import { decideNextStep, type Question } from './next-step';
 import { proposeOtherwise } from './no-place';
@@ -203,7 +203,7 @@ async function work(env: CoachEnv, week: Week, request: CoachRequest, blocks: an
 /** Where the user said it goes. `exact`: at that very time. Otherwise somewhere between two times on a day. */
 type Aim =
     | { exact: true; date: string; start: number }
-    | { exact: false; date: string; from: number; until: number; around: number }
+    | { exact: false; date: string; from: number; until: number; around: number; room?: Room }
     | { missing: string };
 
 const past = (env: CoachEnv, date: string) => (date < env.calendarDate ? 1441 : date === env.calendarDate ? minutesOf(env.time) : 0);
@@ -214,9 +214,10 @@ async function aimOf(env: CoachEnv, week: Week, wanted: Destination, minutes: nu
     if (wanted.near) {
         const beside = await findNear(env, week, date, wanted.near);
         if (!beside) return { missing: `${wanted.near.side} ${wanted.near.name}` };
+        const room = wanted.near.close ? { room: 'none' as const } : {};
         return wanted.near.side === 'after'
-            ? { exact: false, date, from: beside.end, until: 1440, around: beside.end }
-            : { exact: false, date, from: 0, until: beside.start, around: beside.start - minutes };
+            ? { exact: false, date, from: beside.end, until: 1440, around: beside.end, ...room }
+            : { exact: false, date, from: 0, until: beside.start, around: beside.start - minutes, ...room };
     }
     if (wanted.shift !== undefined && block) {
         date = wanted.date ?? block.date;
@@ -267,7 +268,7 @@ async function move(env: CoachEnv, week: Week, request: CoachRequest, block: any
     const orNew = request.may_mean_new ?? mayMeanNew(text, name);
     // A time they gave for the block itself is not a meeting
     const busy = getBusyWindows(text, block, env.today).filter(w => !destination?.times?.includes(w.start_time))
-        .map(w => ({ date: w.date, start: minutesOf(w.start_time), end: minutesOf(w.end_time) }));
+        .map(w => ({ date: w.date, start: minutesOf(w.start_time), end: minutesOf(w.end_time), holds: true }));
     const not = [...(ahead ? [rangeOf(block)] : []), ...busy, ...offLimits(text, block, env), ...(request.not || [])];
     const named: Asked = { blocks: [block.id], ...(request.minutes ? { length: true } : {}) };
 
@@ -301,7 +302,7 @@ async function move(env: CoachEnv, week: Week, request: CoachRequest, block: any
             const way = ahead && aim.date === block.date && Object.keys(destination).join() === 'date' ? (LATER.test(text) ? 'later' : EARLIER.test(text) ? 'earlier' : null) : null;
             const now = minutesOf(block.start_time);
             if (way === 'later') search = { ...search, after: { date: aim.date, start: now } };
-            const spot = findOpen(week, block, minutes, { ...search, days: [aim.date], from: aim.from, until: way === 'earlier' ? now : aim.until, around: aim.around });
+            const spot = findOpen(week, block, minutes, { ...search, days: [aim.date], from: aim.from, until: way === 'earlier' ? now : aim.until, around: aim.around, room: aim.room });
             if (spot) return moved(env, request, block, spot, { ...named, dates: [aim.date] }, not, orNew);
             const part = destination.part ? ` ${destination.part === 'evening' && aim.date === env.today ? 'tonight' : `${onDay(env, aim.date) === 'today' ? 'this' : onDay(env, aim.date)} ${destination.part}`}` : ` ${onDay(env, aim.date)}`;
             why = `There's no room for ${name}${destination.near ? ` ${destination.near.side} ${destination.near.name}` : ''}${part}.`;
@@ -421,7 +422,7 @@ async function add(env: CoachEnv, week: Week, request: CoachRequest): Promise<St
             }
             days = untilSunday(date);
         } else {
-            const spot = findOpen(week, fresh, minutes, { days: [aim.date], from: aim.from, until: aim.until, around: aim.around });
+            const spot = findOpen(week, fresh, minutes, { days: [aim.date], from: aim.from, until: aim.until, around: aim.around, room: aim.room });
             if (spot) return { kind: 'do', ops: create(spot.date, spot.start), asked: { dates: [aim.date] } };
             why = `There's no room for ${title} ${destination.near ? `${destination.near.side} ${destination.near.name}` : onDay(env, aim.date)}.`;
             days = untilSunday(aim.date);
@@ -508,8 +509,6 @@ function placeBeside(week: Week, block: any, minutes: number, { way, gentle, dat
     const [from, until] = part ? DAY_PARTS[part] : [0, 1440];
     const between = later ? { from: Math.max(from, spot.start + (here ? 1 : 0)), until } : { from, until: Math.min(until, spot.start) };
     const near = { days: [date], around: later ? spot.start : spot.start - minutes, not };
-    const clear = gentle ? null : findOpen(week, block, minutes, { ...near, ...between });
-    if (clear) return clear;
     // Closer than its own length: 15:30 instead of 15:00
     const aim = spot.start + (gentle ? (later ? 30 : -30) : 0);
     const places = not.filter(r => r.date === date && r.end - r.start === minutes).map(r => r.start);
@@ -517,11 +516,16 @@ function placeBeside(week: Week, block: any, minutes: number, { way, gentle, dat
     const starts = Array.from({ length: 96 }, (_, i) => i * 15)
         .filter(s => (later ? s > spot.start || (!here && s === spot.start) : s < spot.start) && s >= from && s + minutes <= until && !places.includes(s))
         .sort((a, b) => Math.abs(a - aim) - Math.abs(b - aim) || Math.abs(b - spot.start) - Math.abs(a - spot.start));
-    for (const start of starts) {
-        const found = findOpen(week, block, minutes, { days: [date], from: start, until: start + minutes, around: start, not: others });
-        if (found) return found;
-    }
-    return here ? null : findOpen(week, block, minutes, { days: [date], from, until, around: spot.start, not });
+    const found = roomyFirst(room => {
+        const clear = gentle ? null : findOpen(week, block, minutes, { ...near, ...between, room });
+        if (clear) return clear;
+        for (const start of starts) {
+            const next = findOpen(week, block, minutes, { days: [date], from: start, until: start + minutes, around: start, not: others, room });
+            if (next) return next;
+        }
+        return null;
+    });
+    return found ?? (here ? null : findOpen(week, block, minutes, { days: [date], from, until, around: spot.start, not }));
 }
 
 /**

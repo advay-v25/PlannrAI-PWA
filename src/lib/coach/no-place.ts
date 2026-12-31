@@ -24,6 +24,8 @@ const INSTRUCTIONS = `A student's week is full and one block needs a place. Choo
 Every part is at least 30 minutes, starts on a quarter hour and lies inside one of the free gaps, or inside the time of one block of lower priority: then add "instead":"b1" next to choice. Prefer this week when at least two thirds of it fits, near its usual time. Otherwise next week.`;
 
 interface Part { date: string; start: number; minutes: number }
+/** Two parts with nothing in between are one. */
+const apart = ([a, b]: Part[], buffer: number) => a.date !== b.date || a.start + a.minutes + buffer <= b.start || b.start + b.minutes + buffer <= a.start;
 
 /** The free time on a day, in pieces of at least half an hour. */
 export function gapsOn(week: Week, date: string, ignore: string[], not: Range[]): Range[] {
@@ -71,7 +73,7 @@ export async function proposeOtherwise(env: CoachEnv, week: Week, request: Coach
         const total = parts.reduce((sum, p) => sum + p.minutes, 0);
         const later = parts.some(p => p.date > sunday);
         const fits = choice === 'shorter' ? parts.length === 1 && total < minutes && !later
-            : choice === 'split' ? parts.length === 2 && total === minutes && !later
+            : choice === 'split' ? parts.length === 2 && total === minutes && !later && apart(parts, week.calendar.buffer ?? 0)
                 : parts.length === 1 && total === minutes && later;
         const asked: Asked = { blocks: [block.id], dates: parts.map(p => p.date), length: choice !== 'next_week', ...(instead ? { instead: instead.id } : {}) };
         const inTheWay = parts.some(p => not.some(r => r.date === p.date && r.start < p.start + p.minutes && r.end > p.start));
@@ -104,6 +106,7 @@ async function thinkOfOne(env: CoachEnv, week: Week, block: any, name: string, m
         systemPrompt: INSTRUCTIONS,
         prompt: [
             `Now: ${weekdayOf(week.now.date)} ${week.now.date}, ${week.now.time}. The block: ${name}, ${minutes} minutes, usually at ${hhmm(block.start_time)}${goal ? `, ${importanceLabel(importanceOf(goal)).toLowerCase()}` : ''}.`,
+            ...(week.calendar.buffer ? [`Where there is room, leave ${week.calendar.buffer} minutes free before and after every part.`] : []),
             `Free gaps:\n${gaps.slice(0, 30).map(g => `${weekdayOf(g.date)} ${g.date} ${toHHMM(g.start)}-${toHHMM(Math.min(g.end, 1439))}`).join('\n') || 'none'}`,
             ...(lower.length ? [`Blocks of lower priority:\n${lower.map((b, i) => `b${i + 1} ${b.date} ${hhmm(b.start_time)}-${hhmm(b.end_time)} (${lengthOf(b.start_time, b.end_time)} minutes) ${b.title}`).join('\n')}`] : []),
         ].join('\n\n'),

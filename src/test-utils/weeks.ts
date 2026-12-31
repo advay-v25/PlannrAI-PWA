@@ -2,7 +2,7 @@ import type { CoachEnv } from '@/lib/coach/act';
 import { fakeSupabase } from './fake-supabase';
 
 /** Always the same numbers for the same seed. */
-function numbers(seed: number) {
+export function numbers(seed: number) {
     let a = seed * 2654435761 >>> 0;
     return () => {
         a = a + 0x6D2B79F5 >>> 0;
@@ -16,7 +16,7 @@ const DAYS = [21, 22, 23, 24, 25, 26, 27].map(d => `2026-12-${d}`);
 const NAMES = ['Gym', 'Maths', 'Reading', 'Guitar', 'Physics', 'Essay', 'Football', 'Painting'];
 
 /** A week of an invented person, from empty to full to the last minute, and one block that needs another place. */
-export function askFor(seed: number) {
+export function askFor(seed: number, buffer?: 5 | 10 | 15) {
     const random = numbers(seed);
     const pick = <T,>(list: readonly T[]) => list[Math.floor(random() * list.length)];
     const chance = (p: number) => random() < p;
@@ -62,7 +62,7 @@ export function askFor(seed: number) {
     }
     const db: any = fakeSupabase({
         profiles: [{ id: 'u1', timezone: 'Asia/Kolkata', sleep_end: time(wake), sleep_start: time(bed % 1440), morning_routine_mins: 30, wind_down_mins: windDown, bio_data: {} }],
-        profile_preferences: [], commitments, goals, schedule_blocks: structuredClone(blocks), coach_messages: [], coach_conversations: [], patch_runs: [], schedule_versions: [], todos: [], memory_facts: [],
+        profile_preferences: buffer ? [{ user_id: 'u1', buffer_min: buffer }] : [], commitments, goals, schedule_blocks: structuredClone(blocks), coach_messages: [], coach_conversations: [], patch_runs: [], schedule_versions: [], todos: [], memory_facts: [],
     });
     const env = {
         supabase: db, userId: 'u1', conversation: { id: 'c', metadata: {} } as any, today: now.date, calendarDate: now.date, time: now.time, coachName: 'Donna',

@@ -97,7 +97,7 @@ describe.each([['without', false], ['with', true]])('a database %s the actual ti
             add: [{ title: 'Work', date: FRI, start_time: '15:00', end_time: '17:00', block_type: 'flex' }],
         });
         expect(res).toMatchObject({ added: 1, updated: 1, skipped: [], failed: [] });
-        expectMoved(db, '14:00');
+        expectMoved(db, '13:45');
     });
     it('a plan that moves it by itself', async () => {
         const db = setup();

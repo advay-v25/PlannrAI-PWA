@@ -6,10 +6,26 @@ import { ConflictService } from '@/lib/scheduling/conflict-service';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { addMinutes, parseISO, format, startOfDay } from 'date-fns';
 import { getUserTimezone, getUserToday, nowInTimezone } from '@/lib/timezone';
+import { resolveDaySettings } from '@/lib/calendar/day-settings';
 import { markAfterMove } from '@/lib/calendar/moved-block';
 import { orLog } from '@/lib/or-log';
 
 export class CalendarEngine {
+
+    /** The minutes between two blocks, from Settings. */
+    private static async bufferOf(userId: string, supabase: SupabaseClient): Promise<number> {
+        const [{ data: profile }, { data: prefs }] = await Promise.all([
+            supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
+            supabase.from('profile_preferences').select('*').eq('user_id', userId).maybeSingle(),
+        ]);
+        return resolveDaySettings(profile, prefs).default_buffer_duration;
+    }
+
+    private static async solve(userId: string, schedule: ScheduleBlock[], proposal: Parameters<typeof ConflictService.solve>[1], supabase: SupabaseClient) {
+        const verdict = ConflictService.solve(schedule, proposal);
+        // Only the other place that is offered needs it
+        return verdict.status === 'allowed' ? verdict : ConflictService.solve(schedule, proposal, await this.bufferOf(userId, supabase));
+    }
 
     /**
      * The Single Source of Truth for Adding Blocks.
@@ -32,7 +48,7 @@ export class CalendarEngine {
             is_fixed: block.is_fixed || undefined
         };
 
-        const verdict = ConflictService.solve(currentSchedule, proposal);
+        const verdict = await this.solve(userId, currentSchedule, proposal, supabase);
 
         if (verdict.status === 'requires_choice') {
             const error = new PlainError(`Conflict detected: ${verdict.reason}`);
@@ -106,7 +122,7 @@ export class CalendarEngine {
                 is_fixed: updates.is_fixed || original.is_fixed || undefined
             };
 
-            const verdict = ConflictService.solve(currentSchedule, proposal);
+            const verdict = await this.solve(userId, currentSchedule, proposal, supabase);
 
             if (verdict.status === 'requires_choice') {
                 const error = new PlainError(`Conflict detected: ${verdict.reason}`);
@@ -515,7 +531,7 @@ export class CalendarEngine {
         const startSearch = targetDate === now.date ? parseISO(`${now.date}T${now.time}`) : startOfDay(parseISO(targetDate));
 
         const proposal = { start: startSearch, end: addMinutes(startSearch, durationMinutes) };
-        const gap = ConflictService.findNextGap(proposal, actualSchedule);
+        const gap = ConflictService.findNextGap(proposal, actualSchedule, await this.bufferOf(userId, supabase));
 
         if (!gap) {
             throw new PlainError(`Could not find a ${durationMinutes}m gap on ${targetDate}.`);

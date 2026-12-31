@@ -7,6 +7,8 @@ import { JSONReliability } from '@/lib/ai/json-reliability';
 import { addMinutes, format, parse, set, isBefore, isAfter, getDay } from 'date-fns';
 import { z } from 'zod';
 import { SchedulingProtocol, type MoodLevel } from '@/lib/scheduling/protocol';
+import { withBuffers } from '@/lib/calendar/buffer';
+import { resolveDaySettings } from '@/lib/calendar/day-settings';
 import { isStillWanted } from '@/lib/calendar/rescheduled';
 import { addDaysIso, timeToMin } from '@/lib/services/week-writer';
 import { tagOf } from '@/lib/log-tag';
@@ -366,7 +368,24 @@ OUTPUT FORMAT (JSON):
                 bodyToday.push({ goal_id: b.goal_id, start: at, end: at + end - start });
             }
 
-            for (const b of finalParsedBlocks) {
+            // The buffer from Settings, wherever there is room. A day with momentum is back to back on purpose
+            let spaced = finalParsedBlocks;
+            if (scheduleMode.strategy !== 'momentum') {
+                const { data: prefs } = await supabase.from('profile_preferences').select('*').eq('user_id', context.userId).maybeSingle();
+                // Two of sport have their own distance to each other
+                const mayMove = (b: any) => ['goal', 'flex', 'buffer'].includes(b.block_type) && !(isBody(b) && bodyToday.length > 1);
+                const evening = windDown ? timeToMin(windDown.start_time) : 1440;
+                spaced = [
+                    ...finalParsedBlocks.filter(b => !mayMove(b)),
+                    ...withBuffers(
+                        finalParsedBlocks.filter(mayMove).map(b => ({ ...asRange(b), type: b.block_type, block: b, ...(isBody(b) ? { until: evening - BODY_WIND_DOWN_GAP_MINS } : {}) })),
+                        [...skeleton.map(b => ({ ...asRange(b), type: b.type as string })), ...finalParsedBlocks.filter(b => !mayMove(b)).map(b => ({ ...asRange(b), type: b.block_type }))],
+                        resolveDaySettings(intel.profile, prefs).default_buffer_duration, 0, evening,
+                    ).map(({ start, end, block }) => ({ ...block, start_time: addMinutesStr('00:00', start), end_time: end === 1440 ? block.end_time : addMinutesStr('00:00', end) })),
+                ];
+            }
+
+            for (const b of spaced) {
                 patchOps.push({
                     op: 'create_event',
                     payload: {
