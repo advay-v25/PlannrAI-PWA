@@ -24,6 +24,7 @@ import { PageBackground } from '@/components/ui/PageBackground';
 import { useUserStore } from '@/stores';
 import { NotificationScheduler } from '@/components/home/notification-scheduler';
 import { DaySweep } from '@/components/home/day-sweep';
+import { keepBriefing, keptBriefing } from '@/lib/kept-briefing';
 
 /** Home as it was last seen, for going back to it. Gone with a full page load, like everything else of an account. */
 interface LastSeen { day: string; data: any; stateData: any; briefing?: string; briefingTone?: string; priorities: string[]; proactiveSuggestion: any }
@@ -123,10 +124,11 @@ export default function HomePage() {
 
     // Auto-fire briefing if missing and data loaded
     useEffect(() => {
-        if (!loading && data && !briefing && !briefingAttempted.current) {
-            handleGenerateBriefing();
+        // Once for each person and day, so not before it is known who this is
+        if (!loading && data && !briefing && profile?.id && !briefingAttempted.current) {
+            void handleGenerateBriefing(profile.id);
         }
-    }, [loading, data, briefing]);
+    }, [loading, data, briefing, profile?.id]);
 
     // NOTE: needs_rescheduling is now handled via the proactive coach suggestion banner.
     // Removed auto-redirect to prevent UX conflict with the suggestion UI.
@@ -145,13 +147,20 @@ export default function HomePage() {
         });
     };
 
-    const handleGenerateBriefing = async () => {
+    const handleGenerateBriefing = async (userId: string) => {
         briefingAttempted.current = true;
+        const day = format(new Date(), 'yyyy-MM-dd');
+        const kept = keptBriefing(userId, day);
+        if (kept) {
+            setBriefing(kept.briefing);
+            setBriefingTone(kept.tone || 'focused');
+            setPriorities(kept.priorities || []);
+            return;
+        }
         try {
-            const result = await apiClient.post<any>('/api/narrative/briefing', {
-                date: format(new Date(), 'yyyy-MM-dd')
-            });
-            
+            const result = await apiClient.post<any>('/api/narrative/briefing', { date: day });
+            // The sentence without an AI is not kept: the next time there may be one
+            if (result?.briefing && result.source !== 'fallback') keepBriefing(userId, day, result);
             setBriefing(result?.briefing || 'Systems online.');
             setBriefingTone(result?.tone || 'focused');
             setPriorities(result?.priorities || []);
@@ -193,7 +202,6 @@ export default function HomePage() {
     const effectiveData = data || {
         schedule_blocks: [],
         anchors: [],
-        habit_stacks: [],
         metrics: { planned_min: 0, completed_min: 0, free_min: 1440 },
         weekly_metrics: { planned_min: 0, completed_min: 0 },
         user_state: { energy_level: 5, emotional_state: 'neutral' },

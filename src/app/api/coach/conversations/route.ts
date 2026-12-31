@@ -28,7 +28,7 @@ export const GET = secureApiRoute(async (context) => {
             first_message: coach_messages?.[0]?.content ?? null,
         })),
     });
-}, { requireAuth: true, rateLimit: 'userStrict', auditAction: 'fetch_coach_conversations' });
+}, { requireAuth: true, rateLimit: 'userStrict' });
 
 export const DELETE = secureApiRoute(async (context) => {
     const { supabase, user, request } = context;
@@ -53,4 +53,4 @@ export const DELETE = secureApiRoute(async (context) => {
     }
 
     return apiSuccess({ deleted: true });
-}, { requireAuth: true, requireCsrf: true, rateLimit: 'userStrict', auditAction: 'delete_coach_conversation' });
+}, { requireAuth: true, requireCsrf: true, rateLimit: 'userStrict' });

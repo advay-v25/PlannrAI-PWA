@@ -39,5 +39,5 @@ export const POST = secureApiRoute(
             }, { status: 500 });
         }
     },
-    { requireAuth: true, auditAction: 'coach_dismiss' }
+    { requireAuth: true }
 );

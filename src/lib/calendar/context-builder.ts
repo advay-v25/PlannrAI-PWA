@@ -7,10 +7,11 @@
 import { createClient } from '@/lib/supabase/server';
 import { computeWeekCapacity, describeCapacity, type WeekCapacity } from '@/lib/scheduling/capacity';
 import { format, startOfWeek, endOfWeek, addWeeks, subDays, addDays } from 'date-fns';
-import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
+import { getUserNow } from '@/lib/timezone';
 import { getFirstName } from '@/lib/profile-name';
 import { normalizeTravelMins } from './travel';
 import { resolveDaySettings, type MealWindows } from './day-settings';
+import { isDone } from './from-now';
 
 // ── Normalization Helpers ───────────────────────────────────────
 // Goals are stored with string enum values ('low'/'medium'/'high' importance,
@@ -97,14 +98,6 @@ export interface CalendarContext {
         /** Minutes reserved before start / after end. Protected like the anchor itself. */
         travel_time_before: number;
         travel_time_after: number;
-    }>;
-
-    habitStacks: Array<{
-        id: string;
-        trigger_habit: string;
-        action_habit: string;
-        action_duration_mins: number;
-        goal_id?: string;
     }>;
 
     schedule: {
@@ -211,11 +204,8 @@ export async function buildCalendarContext(userId: string, supabase?: any, targe
     // Use provided supabase or create a new client
     const db = supabase || await createClient();
 
-    // "Today" is computed in the app's default timezone (Asia/Kolkata) rather
-    // than the server's local clock — Vercel runs UTC, which would otherwise
-    const nowIst = nowInTimezone(DEFAULT_TIMEZONE);
-    const todayStr = nowIst.date;
-    const currentTimeStr = nowIst.time;
+    // "Today" is where the user lives, and not where the server runs (Vercel: UTC)
+    const { timezone, date: todayStr, time: currentTimeStr } = await getUserNow(db, userId);
     const now = new Date(`${todayStr}T00:00:00`); // anchor for pure calendar-day arithmetic below
     
     const currentWeekStart = startOfWeek(now, { weekStartsOn: 1 });
@@ -226,7 +216,7 @@ export async function buildCalendarContext(userId: string, supabase?: any, targe
     // or the server computed the wrong "today".
     console.log(
         `[CalendarContext] targetWeekStart=${targetWeekStart ?? '(none → current)'} ` +
-        `currentWeekStartStr=${currentWeekStartStr} today=${todayStr} (${DEFAULT_TIMEZONE})`
+        `currentWeekStartStr=${currentWeekStartStr} today=${todayStr} (${timezone})`
     );
 
     if (targetWeekStart && !/^\d{4}-\d{2}-\d{2}$/.test(targetWeekStart)) {
@@ -251,7 +241,7 @@ export async function buildCalendarContext(userId: string, supabase?: any, targe
 
     // ── Parallel Fetch ───────────────────────────────────────────
 
-    const [profileRes, profilePrefsRes, goalsRes, commitmentsRes, habitStacksRes, todayBlocksRes, weekBlocksRes, perfBlocksRes, coachLearningsRes, behaviorPatternsRes, energyStateRes] = await Promise.all([
+    const [profileRes, profilePrefsRes, goalsRes, commitmentsRes, todayBlocksRes, weekBlocksRes, perfBlocksRes, coachLearningsRes, behaviorPatternsRes, energyStateRes] = await Promise.all([
         // 1. Profile
         db.from('profiles')
             // `full_name`, not `first_name` — the latter does not exist on this
@@ -293,13 +283,6 @@ export async function buildCalendarContext(userId: string, supabase?: any, targe
             .select('id, title, start_time, end_time, days_of_week, is_active, travel_time_before, travel_time_after')
             .eq('user_id', userId)
             .eq('is_active', true)
-            .limit(30),
-
-        // 4. Active Habit Stacks
-        db.from('habit_stacks')
-            .select('id, trigger_habit, action_habit, action_duration_mins, goal_id')
-            .eq('user_id', userId)
-            .eq('enabled', true)
             .limit(30),
 
         // 5. Today's Blocks
@@ -419,14 +402,6 @@ export async function buildCalendarContext(userId: string, supabase?: any, targe
         travel_time_after: normalizeTravelMins(c.travel_time_after),
     }));
 
-    const habitStacks = (habitStacksRes.data || []).map((h: any) => ({
-        id: h.id,
-        trigger_habit: h.trigger_habit,
-        action_habit: h.action_habit,
-        action_duration_mins: h.action_duration_mins || 15,
-        goal_id: h.goal_id || undefined,
-    }));
-
     const todayBlocks: ScheduleBlock[] = (todayBlocksRes.data || []).map(mapBlock);
     const weekBlocks: ScheduleBlock[] = (weekBlocksRes.data || []).map(mapBlock);
 
@@ -497,9 +472,8 @@ export async function buildCalendarContext(userId: string, supabase?: any, targe
 
     // ── New: Goal Progress (weekly tracking) ─────────────────────
 
-    const completedWeekBlocks = weekBlocks.filter((b: any) =>
-        (b.status === 'done' || b.status === 'completed') && b.goal_id
-    );
+    // Partly done counts, as on the goal cards
+    const completedWeekBlocks = weekBlocks.filter(b => isDone(b) && b.goal_id);
 
     // Sum completed minutes per goal this week
     const completedMinutesByGoal = new Map<string, number>();
@@ -559,12 +533,11 @@ export async function buildCalendarContext(userId: string, supabase?: any, targe
             default_buffer_duration: profile.default_buffer_duration,
             chronotype: (profile.body_preferences as any)?.chronotype || 'bear',
             weekend_intensity: profile.weekend_intensity,
-            timezone: (profile as any).timezone || DEFAULT_TIMEZONE,
+            timezone,
         },
 
         goals,
         commitments,
-        habitStacks,
         schedule: {
             today: todayBlocks,
             target_week: weekBlocks,

@@ -1,3 +1,4 @@
+import { isOver } from '@/lib/security/rate-limiter';
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { callAI } from '@/lib/ai/unified-client';
 import { getUserToday } from '@/lib/timezone';
@@ -37,15 +38,14 @@ export const POST = secureApiRoute(
         // 2. Generate briefing via callAI (resilient)
         try {
             // Rate Limit Check
-            const { requireRateLimit } = await import('@/lib/rate-limit');
-            const rateLimitCheck = await requireRateLimit(`briefing:${userId}`, 3, 3600);
-            if (typeof rateLimitCheck !== 'boolean') return rateLimitCheck;
+            if (await isOver(userId, 'briefing')) throw new Error('limit reached'); // the briefing without the AI
 
             const scheduleText = blocks?.map((b: any) => `${b.start_time}-${b.end_time}: ${b.title} (${b.block_type})`).join('\n') || 'No blocks scheduled';
             const goalsText = goals?.map((g: any) => g.title).join(', ') || 'None';
 
             const response = await callAI<any>({
-                model: 'fast',
+                // Never one that the coach needs first
+                purpose: 'background',
                 systemPrompt: `You are the AI briefing system for PlannrAI. Generate a short, punchy morning command briefing for ${firstName}. Be warm but direct. Max 2 sentences. Return JSON: {"briefing": "string", "tone": "focused|energized|calm|intense", "priorities": ["string"]}`,
                 prompt: `Date: ${targetDate}\nEnergy: ${userState?.energy_level || 3}/5\nMood: ${userState?.emotional_state || 'neutral'}\nArchetype: ${aiProfile?.archetype || 'unknown'}\nChronotype: ${aiProfile?.chronotype || 'unknown'}\n\nSchedule:\n${scheduleText}\n\nGoals: ${goalsText}`,
                 requireJSON: true,
@@ -75,5 +75,5 @@ export const POST = secureApiRoute(
             });
         }
     },
-    { requireAuth: true, auditAction: 'narrative_briefing' }
+    { requireAuth: true }
 );

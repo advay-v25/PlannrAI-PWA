@@ -70,20 +70,28 @@ export function chatNames(chats: { day: string | null; last_message_at: string }
     });
 }
 
-/** " (43 min instead of 120)" when a move shortens the block, otherwise nothing. */
+/** "45 minutes", "an hour", "an hour and a half", "5 hours", "2 hours and 15 minutes" */
+export function howLong(minutes: number): string {
+    const hours = Math.floor(minutes / 60), rest = minutes % 60;
+    if (hours === 0) return `${rest} ${rest === 1 ? 'minute' : 'minutes'}`;
+    if (rest === 30) return hours === 1 ? 'an hour and a half' : `${hours} and a half hours`;
+    return `${hours === 1 ? 'an hour' : `${hours} hours`}${rest ? ` and ${rest} ${rest === 1 ? 'minute' : 'minutes'}` : ''}`;
+}
+
+/** " (43 minutes instead of 2 hours)" when a move shortens the block, otherwise nothing. */
 export function shortenedNote(block: { start_time: string; end_time: string }, start: string, end: string): string {
     const before = lengthOf(block.start_time, block.end_time);
     const after = lengthOf(start, end);
-    return after < before ? ` (${after} min instead of ${before})` : '';
+    return after < before ? ` (${howLong(after)} instead of ${howLong(before)})` : '';
 }
 
-/** "Reading: tomorrow at 10:00 (43 min instead of 120)" */
+/** "Reading: tomorrow at 10:00 (43 minutes instead of 2 hours)" */
 export const moveLine = (
     block: { title?: string | null; context?: string | null; start_time: string; end_time: string },
     date: string, start: string, end: string, today: string
-) => `${block.title || block.context}: ${dayName(date, today)} at ${hhmm(start)}${shortenedNote(block, start, end)}`;
+) => `${(block.title || block.context || 'A block').trim()}: ${dayName(date, today)} at ${hhmm(start)}${shortenedNote(block, start, end)}`;
 
-const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+export const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** "Today at 18:30" */
 export const whenLabel = (date: string, start: string, today: string) =>
@@ -101,13 +109,10 @@ export const nameIs = (title: string) => (/s$/i.test(title) ? `${title} is` : `$
 export const listNames = (names: string[]) =>
     names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
-/** "from 14:00 to 18:30 today", "from today 17:00 to Fri 1 Jan, 09:00" */
-function fromTo(from: BlockTime, to: BlockTime, today: string): string {
-    if (from.date === to.date) return `from ${hhmm(from.start)} to ${timeAndDay(to.date, to.start, today)}`;
-    return `from ${dayName(from.date, today)} ${hhmm(from.start)} to ${dayName(to.date, today)}, ${hhmm(to.start)}`;
-}
+/** "Gym to 18:30", "Studying to 16:00 tomorrow". Today is only said when it was on another day. */
+const movedTo = ({ title, from, to }: ChangeRecord, today: string) =>
+    `${title} to ${to!.date === today && (!from || from.date === today) ? hhmm(to!.start) : timeAndDay(to!.date, to!.start, today)}`;
 
-/** "Done. I moved Gym from 14:00 to 18:30 today." */
 export function othersDone(ops: any[], goals: Array<{ id: string; title: string }>): string[] {
     const goal = (op: any) => goals.find(g => g.id === op.goal_id)?.title;
     const said = (op: any, verb: string) => `${verb} your ${goal(op) ? `${goal(op)} ` : ''}goal`;
@@ -115,20 +120,22 @@ export function othersDone(ops: any[], goals: Array<{ id: string; title: string 
         const title = op.data?.title || op.payload?.title || op.title;
         switch (op.type || op.op) {
             case 'create_goal': return [`made ${title || 'that'} a goal`];
-            case 'update_goal': return [said(op, 'changed')];
+            case 'update_goal': {
+                const status = (op.fields || op.changes || op.payload || {}).status;
+                return [said(op, status === 'paused' ? 'paused' : status === 'active' ? 'restarted' : 'changed')];
+            }
             case 'delete_goal': return [said(op, 'deleted')];
             case 'create_anchor': return [`blocked out ${title || 'a commitment'}`];
             case 'delete_anchor': return ['removed a commitment'];
             case 'update_settings': return ['changed your settings'];
-            case 'create_habit_stack': return ['added a habit stack'];
-            case 'update_habit_stack': return ['changed a habit stack'];
-            case 'delete_habit_stack': return ['deleted a habit stack'];
             default: return [];
         }
     }))];
 }
 
-export function describeApplied(changes: ChangeRecord[], today: string): string {
+/** "Moved Gym to 18:30." */
+export function describeApplied(all: ChangeRecord[], today: string): string {
+    const changes = all.map(c => ({ ...c, title: c.title.trim() }));
     const moved = changes.filter(c => c.kind === 'moved' && c.to);
     const added = changes.filter(c => c.kind === 'added' && c.to);
     const removed = changes.filter(c => c.kind === 'removed');
@@ -138,10 +145,20 @@ export function describeApplied(changes: ChangeRecord[], today: string): string 
         const length = lengthOf(to!.start, to!.end);
         const before = from ? lengthOf(from.start, from.end) : length;
         const stayed = !from || (from.date === to!.date && hhmm(from.start) === hhmm(to!.start));
-        return (stayed ? `Done. ${nameIs(title)} at ${timeAndDay(to!.date, to!.start, today)}` : `Done. I moved ${title} ${fromTo(from, to!, today)}`)
-            + (length < before ? `, ${length} min instead of ${before}` : '')
+        if (stayed && length > before && !removed.length) {
+            return `Done. ${title} now runs from ${hhmm(to!.start)} to ${hhmm(to!.end)}${dayName(to!.date, today) === 'today' ? '' : ` ${/^[A-Z]/.test(dayName(to!.date, today)) ? 'on ' : ''}${dayName(to!.date, today)}`}.`;
+        }
+        return (stayed ? `Done. ${nameIs(title)} at ${timeAndDay(to!.date, to!.start, today)}` : `Moved ${movedTo(moved[0], today)}`)
+            + (length < before ? `, ${howLong(length)} instead of ${howLong(before)}` : '')
             + (removed.length ? `, and ${removed[0].title} is off` : '')
             + '.';
+    }
+    if (moved.length > 1 && moved.length === changes.length) {
+        // One day for all of them is said once: "Moved Studying to 11:30 and Essay to 09:30 tomorrow."
+        const { date } = moved[0].to!;
+        const [, ...day] = timeAndDay(date, '00:00', today).split(' ');
+        if (date !== today && moved.every(c => c.to!.date === date)) return `Moved ${listNames(moved.map(c => `${c.title} to ${hhmm(c.to!.start)}`))} ${day.join(' ')}.`;
+        return `Moved ${listNames(moved.map(c => movedTo(c, today)))}.`;
     }
     if (moved.length === 1 && added.length === 1 && changes.length === 2 && moved[0].title === added[0].title) {
         return `Done. ${nameIs(moved[0].title)} at ${timeAndDay(moved[0].to!.date, moved[0].to!.start, today)}, and there's a second one at ${timeAndDay(added[0].to!.date, added[0].to!.start, today)}.`;
@@ -166,7 +183,7 @@ export function describeApplied(changes: ChangeRecord[], today: string): string 
         named('listed').length && `added ${listNames(named('listed'))} to your list`,
         named('ticked').length && `ticked off ${listNames(named('ticked'))}`,
         named('unlisted').length && `took ${listNames(named('unlisted'))} off your list`,
-        moved.length && `moved ${listNames(moved.map(c => c.title))}`,
+        moved.length && `moved ${listNames(moved.map(c => movedTo(c, today)))}`,
         added.length && `added ${listNames(added.map(c => c.title))}`,
         removed.length && `took ${listNames(removed.map(c => c.title))} off your calendar`,
     ].filter(Boolean) as string[];
@@ -174,7 +191,8 @@ export function describeApplied(changes: ChangeRecord[], today: string): string 
 }
 
 /** "Undone. Gym's back at 14:00." */
-export function describeUndone(changes: ChangeRecord[], today: string): string {
+export function describeUndone(all: ChangeRecord[], today: string): string {
+    const changes = all.map(c => ({ ...c, title: c.title.trim() }));
     if (changes.length === 1) {
         const [{ kind, title }] = changes;
         if (kind === 'finished') return `Undone. ${nameIs(title)} not marked done any more.`;

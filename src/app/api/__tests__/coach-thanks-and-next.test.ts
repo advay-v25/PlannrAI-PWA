@@ -1,5 +1,6 @@
 /** Prompt 61 §3: "thanks" is answered at once, and "my next block" is the next one. */
 import { fakeSupabase } from '@/test-utils/fake-supabase';
+import { coachAnswer, type Says } from '@/test-utils/coach-ai';
 
 jest.mock('@/lib/security/api-protection', () => ({
     secureApiRoute: (handler: any) => handler,
@@ -44,11 +45,9 @@ const questions = (db: any) => db.tables.coach_messages.filter((m: any) => ['ask
 const text = (res: any) => res.response.dialogue_response;
 const pending = (db: any) => db.tables.coach_conversations[0].metadata.pending;
 
-/** The model's reply to the schedule prompt, and its reading of the message. */
-const model = (intent: string, ...replies: any[]) => callAI.mockImplementation(async ({ systemPrompt }: any) => (
-    /intent classifier/.test(systemPrompt)
-        ? { success: true, data: { primary_intent: intent, confidence: 1, entities: {}, requires_clarification: false } }
-        : { success: true, data: replies.length > 1 ? replies.shift() : replies[0] }));
+/** What the model answers, one after the other; the last one stays. */
+const model = (db: any, ...replies: Says[]) => callAI.mockImplementation(async (request: any) =>
+    coachAnswer(request, replies.length > 1 ? replies.shift()! : replies[0], db));
 
 beforeEach(() => {
     jest.useFakeTimers({ now: new Date(NOON), doNotFake: ['nextTick', 'setImmediate', 'setTimeout'] });
@@ -65,15 +64,15 @@ describe('a thank you', () => {
         expect(text(res)).toBe('Any time.');
         expect(res.changed).toBe(false);
         expect(where(db, 'Gym')).toBe(`${TODAY} 19:00`);
-        expect(callAI).not.toHaveBeenCalled();
         // The change before it can still be taken back
         expect(text(await talk(db, 'undo that'))).toBe("Undone. Gym's back at 14:00.");
     });
 
     it('is not a choice while a question is open', async () => {
         const db = setup();
-        model('general_chat', { response: 'Take your pick.' });
-        const res = await talk(db, 'move gym', 'ok thanks');
+        await talk(db, 'move gym to 20:00');
+        model(db, { kind: 'chat', say: 'Take your pick.' });
+        const res = await talk(db, 'thanks');
         expect(text(res)).not.toBe('Any time.');
         expect(callAI).toHaveBeenCalled();
         expect(where(db, 'Gym')).toBe(`${TODAY} 14:00`);
@@ -114,37 +113,39 @@ describe('the next block', () => {
         expect(where(db, 'Physics')).toBe(`${TODAY} 11:30`);
         expect(where(db, 'Reading')).toBe(`${TODAY} 20:00`);
         expect(questions(db)).toBe(0);
-        expect(callAI).not.toHaveBeenCalled();
     });
 
-    it('"move my next block" only asks when', async () => {
+    it('"move my next block" is done at once', async () => {
         const db = setup(day());
-        expect(text(await talk(db, 'move my next block'))).toBe("That's Gym, 14:00 to 15:00. When should I move it to?");
+        expect(text(await talk(db, 'move my next block'))).toBe('Moved Gym to 15:00.');
         await talk(db, '17:00');
         expect(where(db, 'Gym')).toBe(`${TODAY} 17:00`);
-        expect(callAI).not.toHaveBeenCalled();
     });
 
     it.each(['cancel the next one', 'cancel my next block', "skip what's next", 'cancel the next one today'])('%s', async line => {
         const db = setup(day());
         expect(text(await talk(db, line))).toBe("Done. Gym's off your calendar.");
         expect(db.tables.schedule_blocks.map((b: any) => b.title)).toEqual(['Physics', 'Lunch', 'Chess', 'Reading']);
-        expect(callAI).not.toHaveBeenCalled();
     });
 
     it.each([['cancel the next one', 'cancel'], ['move my next block to 5pm', 'move']])('nothing left today: %s', async (line, verb) => {
         const db = setup([...day().slice(0, 3), block('Gym', '08:00', '09:00', { date: TOMORROW })]);
         expect(text(await talk(db, line))).toBe(`There's nothing left today that I can ${verb}.`);
         expect(where(db, 'Gym')).toBe(`${TOMORROW} 08:00`);
-        expect(callAI).not.toHaveBeenCalled();
     });
 
-    it.each(['cancel the next one tomorrow', 'cancel next Friday', 'cancel next week', 'cancel the next two blocks', 'cancel the next one after gym',
+    it.each(['cancel the next one tomorrow', 'cancel next Friday', 'cancel next week', 'cancel the next two blocks',
         "I'm behind on reading, cancel the next one"])('"%s" is about something else', async line => {
         const db = setup(day());
         await talk(db, line);
         expect(db.tables.schedule_blocks).toHaveLength(5);
         expect(callAI).toHaveBeenCalled();
+    });
+
+    it('"cancel the next one after gym" is Reading', async () => {
+        const db = setup(day());
+        await talk(db, 'cancel the next one after gym');
+        expect(db.tables.schedule_blocks.map((b: any) => b.title)).toEqual(['Physics', 'Lunch', 'Chess', 'Gym']);
     });
 
     it('"move gym to next Friday" is still about gym', async () => {

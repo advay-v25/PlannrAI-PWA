@@ -14,8 +14,6 @@ export const ChannelEnum = z.enum([
     "coach",
     "weekly_review",
     "settings",
-    "habit_stack",
-    "habit_stack.optimize",
     "goal_strategy",
     "goal_decomposition", // kept for legacy if needed
     "goals.suggest",
@@ -172,23 +170,6 @@ export const PatchOpSchema = z.discriminatedUnion("op", [
     z.object({
         op: z.literal("update_settings"),
         fields: z.record(z.string(), z.any()),
-    }),
-    z.object({
-        op: z.literal("create_habit_stack"),
-        payload: z.record(z.string(), z.any()).optional(),
-        trigger: z.string().optional(),
-        action: z.string().optional(),
-        duration: z.number().optional(),
-        time_of_day: z.enum(["morning", "afternoon", "evening", "anytime"]).optional(),
-    }),
-    z.object({
-        op: z.literal("update_habit_stack"),
-        stack_id: z.string().min(1),
-        fields: z.record(z.string(), z.any()),
-    }),
-    z.object({
-        op: z.literal("delete_habit_stack"),
-        stack_id: z.string().min(1),
     }),
     z.object({
         op: z.literal("create_anchor"),

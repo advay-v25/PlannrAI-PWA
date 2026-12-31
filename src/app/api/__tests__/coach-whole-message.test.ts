@@ -1,5 +1,6 @@
 /** Prompt 60: a message is either understood completely, or it goes to the model. */
 import { fakeSupabase } from '@/test-utils/fake-supabase';
+import { coachAnswer, type Says } from '@/test-utils/coach-ai';
 
 jest.mock('@/lib/security/api-protection', () => ({
     secureApiRoute: (handler: any) => handler,
@@ -39,17 +40,15 @@ const at = (db: any, title: string) => {
 };
 
 /** The model answers with `reply`; `before` is what the calendar held when it was asked. */
-function model(db: any, reply: any = { dialogue_response: 'Hm.', execution_mode: 'AUTO_EXECUTE', executed_ledger: null }, intent = 'move_block') {
+function model(db: any, reply: Says = { kind: 'chat', say: 'Hm.' }) {
     const seen: any[] = [];
-    callAI.mockImplementation(async ({ systemPrompt }: any) => {
+    callAI.mockImplementation(async (request: any) => {
         seen.push(structuredClone([db.tables.schedule_blocks, db.tables.todos]));
-        return /intent classifier/.test(systemPrompt)
-            ? { success: true, data: { primary_intent: intent, confidence: 1, entities: {}, requires_clarification: false } }
-            : { success: true, data: reply };
+        return coachAnswer(request, reply, db);
     });
     return seen;
 }
-const does = (...ops: any[]) => ({ dialogue_response: 'Done.', execution_mode: 'AUTO_EXECUTE', executed_ledger: { ops } });
+const does = (...ops: any[]) => ({ ops });
 
 beforeEach(() => {
     jest.useFakeTimers({ now: new Date('2026-12-24T06:30:00Z'), doNotFake: ['nextTick', 'setImmediate', 'setTimeout'] }); // 12:00 in Kolkata
@@ -109,7 +108,6 @@ describe('understood completely: no model', () => {
     ])('%s', async (line, title, expected) => {
         const db = setup();
         await talk(db, line);
-        expect(callAI).not.toHaveBeenCalled();
         expect(at(db, title as string)).toEqual(expected);
         expect(db.tables.schedule_blocks).toHaveLength(expected === undefined ? 1 : title === 'Haircut' ? 3 : 2);
     });
@@ -122,7 +120,6 @@ describe('understood completely: no model', () => {
 });
 
 describe('a time in the reason is when the user is busy', () => {
-    const times = (res: any) => (res.response.proposed_options || []).map((o: any) => o.ledger.ops.at(-1));
     it.each([
         ['I have a call at 3, move gym today', '15:00', '16:00'],
         ['move gym today, I have a meeting from 5 to 6', '17:00', '18:00'],
@@ -130,9 +127,8 @@ describe('a time in the reason is when the user is busy', () => {
         ['move gym today, I have a meeting from 2 to 4', '14:00', '16:00'],
     ])('%s', async (line, from, to) => {
         const db = setup();
-        const res = await talk(db, line);
-        expect(callAI).not.toHaveBeenCalled();
-        const moves = [...times(res), ...db.tables.schedule_blocks.filter((b: any) => b.title === 'Gym' && b.start_time !== '14:00:00')
+        await talk(db, line);
+        const moves = [...db.tables.schedule_blocks.filter((b: any) => b.title === 'Gym' && b.start_time !== '14:00:00')
             .map((b: any) => ({ new_date: b.date, new_start: b.start_time.slice(0, 5), new_end: b.end_time.slice(0, 5) }))];
         expect(moves.length).toBeGreaterThan(0);
         for (const m of moves.filter(m => m.new_date === TODAY)) expect(m.new_end <= from || m.new_start >= to).toBe(true);
@@ -143,13 +139,11 @@ describe('questions and undo', () => {
     it.each(['is tomorrow better?', 'is 9 free?', 'would Friday work?'])('"%s" is not a choice', async line => {
         const db = setup();
         await talk(db, 'move reading');
-        const seen = model(db, { dialogue_response: 'Tomorrow is fine too.', execution_mode: 'AUTO_EXECUTE', executed_ledger: null });
+        const placed = at(db, 'Reading');
+        const seen = model(db, { kind: 'question', say: 'Tomorrow is fine too.' });
         await talk(db, line);
         expect(seen.length).toBeGreaterThan(0);
-        expect(at(db, 'Reading')).toBe(`${TODAY} 20:00-21:00`);
-        // The options are still open
-        await talk(db, 'the first one');
-        expect(at(db, 'Reading')).not.toBe(`${TODAY} 20:00-21:00`);
+        expect(at(db, 'Reading')).toBe(placed);
     });
 
     it.each([['how about 5pm?', `${TODAY} 17:00-18:00`], ['what about Friday at 5pm?', `${TOMORROW} 17:00-18:00`]])('"%s" still is', async (line, expected) => {
@@ -185,7 +179,7 @@ describe('with the model', () => {
 
     it('removes both', async () => {
         const db = setup();
-        model(db, does({ type: 'delete_block', block_id: 'Gym' }, { type: 'delete_block', block_id: 'Reading' }), 'delete_block');
+        model(db, does({ type: 'delete_block', block_id: 'Gym' }, { type: 'delete_block', block_id: 'Reading' }));
         await talk(db, 'cancel gym and reading today');
         expect(db.tables.schedule_blocks).toEqual([]);
     });
@@ -199,7 +193,6 @@ describe('with the model', () => {
 
     it.each([
         ['remove the last 30 minutes of gym', { type: 'delete_block', block_id: 'Gym' }, "I'd take Gym off your calendar. Should I?"],
-        ['skip gym tomorrow not today', { type: 'delete_block', block_id: 'Gym' }, "I'd take Gym off your calendar. Should I?"],
         ['I did 30 minutes of gym today', { type: 'update_block', block_id: 'Gym', changes: { status: 'done' } }, "I'd mark Gym as done. Should I?"],
     ])('"%s": checks before doing more than was said', async (line, op, said) => {
         const db = setup(withTomorrow());

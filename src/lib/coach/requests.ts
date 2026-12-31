@@ -1,80 +1,45 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
-import { resolveDaySettings, type Meal } from '@/lib/calendar/day-settings';
-import { applyCoachPatch } from './apply-patch';
-import {
-    findNamedBlocks, hasEnded, isImmutableTarget, resolveComingDay, resolveTargetBlock, resolveTargetDay, shiftDate, toWords,
-} from './block-resolver';
-import { getBusyWindows } from './busy-window';
-import type { CoachContext } from './context-builder';
-import type { DayConversation } from './day-conversation';
-import { DAY_PARTS, partOf, type Destination } from './destination';
-import { loadCalendarDays, nearestFree, whatIsAt, type CalendarDays } from './free-time';
-import { claimOption, releaseOption, type AppliedRecord, type ReplyMode } from './messages';
-import { decideNextStep, type Question, type Situation } from './next-step';
+import { act, HALF, say, type CoachEnv, type Outcome } from './act';
+import { findNamedBlocks, hasEnded, isImmutableTarget, resolveComingDay, resolveTargetBlock, resolveTargetDay, shiftDate, toWords } from './block-resolver';
+import { advance, alreadyThere, ANOTHER_TIME, anotherTime, type Another } from './carry-out';
+import { splitClauses } from './clauses';
+import { loadWeek, minutesIn } from './core-rules';
+import { DAY_PARTS, findTimes, partOf } from './destination';
+import { readElsewhere } from './elsewhere';
+import { whatIsAt } from './free-time';
+import { changedBlocks, claimOption, releaseOption, type AppliedRecord } from './messages';
 import { checkOffer, targetsOf } from './offers';
 import { pendingOf, type CoachRequest, type Pending } from './pending';
-import { mayMeanNew, secondOne, type FirstOne } from './second-one';
-import {
-    buildCoachOption, computeRescheduleOptions, describeImmutableBlock, describeWhichBlock,
-} from './response-generator';
-import { suggestImprovement, takeSuggestion } from './suggestions';
+import { secondOne, type FirstOne } from './second-one';
+import { describeImmutableBlock } from './response-generator';
+import { takeSuggestion } from './suggestions';
 import { undoableChanges, undoCoachChange } from './undo';
-import { asksForLater, isThanks, mergeDestination, NEXT_BLOCK, nextDay, readAnswer, readRequest, readTakeBack, unread, withoutName, type ReadRequest } from './understand';
-import { describeApplied, hhmm, lengthOf, listNames, othersDone, minutesOf, nameIs, timeAndDay, dayName, whenLabel } from './wording';
+import { asksAdvice, goodbye, isThanks, lengthSaid, mergeDestination, NEXT_BLOCK, readAnswer, readRequest, readTakeBack, unread, withoutName, type ReadRequest } from './understand';
 import { toHHMM } from '@/lib/calendar/travel';
-
-export interface CoachEnv {
-    supabase: SupabaseClient;
-    userId: string;
-    conversation: DayConversation;
-    /** The coach's day */
-    today: string;
-    /** The date on the user's phone; a day ahead of `today` after midnight */
-    calendarDate: string;
-    /** HH:MM */
-    time: string;
-    /** What the user calls her */
-    coachName: string;
-    /** The user pressed Stop, so nothing may be changed any more. */
-    stopped?: () => Promise<boolean>;
-    /** Built on first use: only some requests need all of it. */
-    context: () => Promise<CoachContext>;
-}
-
-export interface Outcome {
-    content: string;
-    mode: ReplyMode;
-    options?: any[] | null;
-    applied?: AppliedRecord | null;
-    /** What Donna waits for next. `null` when the request is finished or dropped. */
-    pending: Omit<Pending, 'message_id'> | null;
-    /** A message whose change was just undone */
-    undoneToken?: string;
-}
-
-const BROKEN = 'Something went wrong on my side. Try that again?';
-const HALF = 'Only part of that went through. Have a look at your calendar before trying again.';
-const FIXED = "Something fixed is already there, so I haven't changed anything.";
-export const say = (content: string, mode: ReplyMode = 'acknowledge'): Outcome => ({ content, mode, pending: null });
+import { type ChangeRecord, hhmm, minutesOf, nameIs, timeAndDay } from './wording';
+import { BESIDE, daysSaid, inFull, namedIn, pointsAt, sameTitle, unknownWords, type Look } from './which';
 
 const clockOf = (env: CoachEnv) => ({ today: env.today, calendarDate: env.calendarDate });
-/** First minute of that date that has not gone by. */
-const notBefore = (env: CoachEnv, date: string) =>
-    date < env.calendarDate ? 1441 : date === env.calendarDate ? minutesOf(env.time) : 0;
-const endAt = (start: number, minutes: number) => toHHMM(Math.min(start + minutes, 1439));
-
 /** The button under a move, in words. */
 const SECOND_ONE = /^(?:no[,.]?\s+|i meant\s+|please\s+)*(?:add|make|put in|i want(?:ed)?)?\s*(?:a|the) second one(?: (?:instead|too|as well|please))*[.!\s]*$/i;
 
 // ── Entry points ────────────────────────────────────────────────────────────
 
-/**
- * Handles a message without the model when it is a plain request, or an answer
- * to what Donna last asked. Null hands it to the model.
- */
-export async function handleMessage(env: CoachEnv, typed: string): Promise<Outcome | null> {
+/** What comes before the AI: an answer to what she asked last, undo, thanks and good night. Null when it is none of these. */
+export async function handleAnswers(env: CoachEnv, typed: string, /** "Should I skip gym?" was the question */ agreed = false): Promise<Outcome | null> {
     const message = await unaddressed(env, typed);
     const pending = pendingOf(env.conversation);
+
+    if (ANOTHER_TIME.test(message.trim())) {
+        const last = await lastReply(env);
+        const button = last && !last.selected_option_id && !last.patch_applied?.undone && last.options?.find(o => o.another);
+        if (button) return takeAnother(env, last, button, message);
+    }
+
+    const elsewhere = await toElsewhere(env, message, pending);
+    if (elsewhere) return elsewhere;
+
+    const again = pending ? null : await sameOneAgain(env, message);
+    if (again) return again;
 
     if (SECOND_ONE.test(message.trim())) {
         const last = await lastReply(env);
@@ -83,19 +48,274 @@ export async function handleMessage(env: CoachEnv, typed: string): Promise<Outco
     }
 
     const takeBack = readTakeBack(message);
-    if (takeBack === 'cancel' && pending) return say('OK, leaving it.');
-    if (takeBack === 'cancel' && !(await justChanged(env))) return say("I'm not sure what you want to take back. Which one is it?", 'ask');
+    const agrees = /^\W*(?:yes|yeah|yep|yup|ya|sure|ok|okay)\b/i.test(message);
+    if (takeBack === 'cancel' && pending) {
+        // "I'd take Gym off your calendar. Should I?" "Yes, cancel it": that is Gym, not her question
+        const offered = agrees ? (await lastReply(env))?.options : null;
+        const removes = offered?.length === 1 && offered[0].ledger?.ops?.length > 0
+            && offered[0].ledger.ops.every((op: any) => /^delete_/.test(op.type || op.op));
+        return (removes && await handleAnswer(env, pending, 'yes')) || say('OK, leaving it.');
+    }
+    // "yes, cancel it" with nothing to take back is about what they were talking about, and that takes the model
+    if (takeBack === 'cancel') {
+        const last = await justChanged(env);
+        if (!last) return null;
+        // It is off already, and they agree: that is not "put it back"
+        if (agrees && last.changes?.length && last.changes.every(c => c.kind === 'removed')) return say(`${nameIs(last.changes[0].title)} off already.`);
+    }
     if (takeBack) return undoLatest(env, message);
+
+    const stays = await staysPut(env, message);
+    if (stays) return stays;
+
+    // Whatever she asked last is dropped with it
+    const bye = goodbye(message);
+    if (bye) return say(bye);
 
     if (pending) {
         const outcome = await handleAnswer(env, pending, message);
         if (outcome) return outcome;
     } else if (isThanks(message) && !(await lastReply(env))?.content?.trim().endsWith('?')) {
         return say('Any time.');
+    } else if ((PLAIN_ANSWER.test(message) || ANOTHER_TIME.test(message.trim())) && !agreed && !(await lastReply(env))?.content?.trim().endsWith('?')) {
+        return say("Nothing's open right now. What should I change?");
     }
+    return null;
+}
 
+interface Place { state: Another; token: string | null; title: string; change: ChangeRecord | null; option: any | null }
+/** Where she just put a block, or offered to. Null when her last message was about something else. */
+async function placeNow(env: CoachEnv, pending: Pending | null): Promise<Place | null> {
+    const last = await lastReply(env);
+    if (!last || last.selected_option_id || last.patch_applied?.undone) return null;
+    const option = last.options?.find(o => o.another) ?? null;
+    const [only, more] = last.patch_applied?.changes ?? [];
+    const change = only && !more && only.kind === 'moved' && only.block_id && only.from && only.to ? only : null;
+    const id = option?.another.request.block_id ?? change?.block_id ?? (pending?.request?.kind === 'move' ? pending.request.block_id : undefined);
+    if (!id) return null;
+    const [block] = await readBlocks(env, [id]);
+    if (!block) return null;
+    const title = (block.title || block.context || '').trim();
+    const token = last.patch_applied?.undo_token ?? option?.another.token ?? null;
+    const own = { date: block.date, start: minutesOf(block.start_time) };
+    if (change) {
+        const { from, to } = change as Required<ChangeRecord>;
+        const length = (t: { start: string; end: string }) => minutesIn({ start_time: t.start, end_time: t.end });
+        const request: CoachRequest = option?.another.request ?? { kind: 'move', text: '', block_id: id, ...(length(from) !== length(to) ? { minutes: length(to) } : {}) };
+        // Moved by hand since then: that is where it is now, and that stays theirs to undo
+        const byHand = own.date !== to.date || own.start !== minutesOf(to.start);
+        const was = option?.another.was ?? { date: from.date, start_time: from.start, end_time: from.end, status: 'planned' };
+        return { state: { request, not: option?.another.not ?? [], spot: own, ...(byHand ? {} : { was }) }, token: byHand ? null : token, title, change: byHand ? null : change, option };
+    }
+    if (option) return { state: option.another, token, title, change: null, option };
+    const offers = (last.options || []).filter(o => o.ledger?.ops?.length);
+    const [target] = offers.length === 1 ? targetsOf(offers[0]).filter(t => t.id === id) : [];
+    return target ? { state: { request: pending!.request!, not: pending!.request!.not ?? [], spot: { date: target.date, start: minutesOf(target.start) } }, token: null, title, change: null, option } : null;
+}
+
+/** "Moved Gym to 15:00 on Saturday." "17:00", "no, later on Saturday", "not Saturday", "no, after dinner": the same block, to there. */
+async function toElsewhere(env: CoachEnv, message: string, pending: Pending | null): Promise<Outcome | null> {
+    const place = await placeNow(env, pending);
+    if (!place) return null;
+    const { state, token, title, change, option } = place;
+    const { spot, request } = state;
+    const how = readElsewhere(message, title, env);
+    if (how?.shift !== undefined) {
+        const start = spot.start + how.shift, day = how.date ?? spot.date;
+        const date = start < 0 || start >= 1440 ? shiftDate(day, start < 0 ? -1 : 1) : day, time = toHHMM((start + 1440) % 1440);
+        return change ? putAt(env, { undo_token: token }, change, [time], date)
+            : advance(env, { ...request, text: message, destination: { times: [time], bound: 'at', date }, may_mean_new: false }, []);
+    }
+    if (how) return anotherTime(env, state, message, token, how);
+    if (pending) return null;
+
+    // "No, the one tomorrow" is another block, not another place. Where they said the time themselves, only a correction is about it
+    const corrects = CORRECTS.test(message);
+    const answer = (option?.another.was || (change && corrects)) && !/\bones?\b/i.test(message) ? readAnswer(message, clockOf(env), { options: [] }) : null;
+    if (answer?.type === 'destination') {
+        const wanted = { ...answer.destination }, bare = !wanted.near && wanted.shift === undefined;
+        if (change && wanted.times && (wanted.bound ?? 'at') === 'at' && !lengthSaid(message)) return putAt(env, { undo_token: token }, change, wanted.times, wanted.date);
+        // The day they talk about stays the day, unless that part of it is over
+        const over = wanted.part && spot.date === env.calendarDate && DAY_PARTS[wanted.part][1] <= minutesOf(env.time);
+        if (!over) wanted.date ??= spot.date;
+        if (!corrects && bare && !wanted.times && wanted.date === spot.date && (!wanted.part || partOf(toHHMM(spot.start)) === wanted.part)) {
+            return { content: alreadyThere(env, title, spot.date, toHHMM(spot.start)), mode: 'ask', pending: { request: { ...request, destination: null }, asked: ['when'] } };
+        }
+        // From where it was before that, so one Undo goes all the way back
+        const undone = token ? await undoCoachChange(env.supabase, env.userId, token, env.today, false) : null;
+        const outcome = await advance(env, { kind: 'move', text: message, block_id: request.block_id, minutes: request.minutes, destination: wanted, may_mean_new: false }, []);
+        if (!undone?.ok) return outcome;
+        return { ...outcome, undoneToken: token!, content: outcome.mode === 'executed' ? outcome.content : `${undone.say.replace(/^Undone\. /, '')} ${outcome.content}` };
+    }
+    if (option?.another.was && /^\W*(?:no|nah|nope|never ?mind)\W*$/i.test(message)) {
+        return {
+            content: 'Another time, or should I put it back?', mode: 'propose', pending: null,
+            options: [{ ...option, offered: undefined, another: { ...option.another, token } }],
+        };
+    }
+    return null;
+}
+
+/** "No, leave guitar where it is": nothing changes, and what she asked is dropped with it. */
+const LEAVE = /^[\s,.!]*(?:(?:no|nah|nope|ok|okay|actually|please|just|wait)[\s,.!]+)*(?:leave|keep)\b(.+?)\b(?:(?:where|as|how) (?:it|they)(?:['’]s| is| are)(?: now)?|there|alone|as is)(?:[\s,]+(?:please|pls|then|though|tho))*[\s.!]*$/i;
+async function staysPut(env: CoachEnv, typed: string): Promise<Outcome | null> {
+    const about = inFull(typed).match(LEAVE)?.[1];
+    if (!about) return null;
+    const blocks = await blocksOn(env, Array.from({ length: 11 }, (_, i) => shiftDate(env.today, i - 3)));
+    const named = namedIn(about, blocks);
+    if (named.length === 0 || !named.every(b => sameTitle(b, named[0])) || unknownWords(about, blocks).length > 0) return null;
+    return say(`OK, ${(named[0].title || named[0].context).trim()} stays where it is.`);
+}
+const PLAIN_ANSWER = /^\W*(?:yes|yeah|yep|yup|no|nah|nope|do it)(?: (?:please|pls|thanks|thank you))?\W*$/i;
+
+/**
+ * "Moved Studying to 16:00 tomorrow." "No, studying at 8": it is about the one she just moved, and
+ * 8 is where it goes. One of the same name on another day is only meant when they say that day.
+ */
+async function sameOneAgain(env: CoachEnv, typed: string): Promise<Outcome | null> {
+    const message = inFull(typed);
+    if (!CORRECTS.test(message)) return null;
+    const last = await justChanged(env);
+    const [change, more] = last?.changes ?? [];
+    if (!last || !change || more || change.kind !== 'moved' || !change.block_id || !change.from) return null;
+    const said = message.replace(CORRECTS, '');
+    const times = findTimes(said);
+    if (times.length !== 1 || kindOf(said) === 'cancel') return null;
+    const blocks = await blocksOn(env, Array.from({ length: 13 }, (_, i) => shiftDate(env.today, i - 3)));
+    const named = namedIn(said, blocks);
+    if (named.length === 0 || !named.every(b => sameTitle(b, change)) || unknownWords(said, blocks).length > 0) return null;
+    const days = daysSaid(said, env);
+    if (days.some(d => named.some(b => b.id !== change.block_id && d.dates.includes(b.date)))) return null;
+    const dates = days[0]?.dates ?? [];
+    const side = said.slice(0, times[0].index).match(/\b(after|before|by)\s+(?:about\s+|around\s+)?$/i)?.[1].toLowerCase();
+    return putAt(env, last, change, times[0].readings, dates.includes(change.from.date) ? change.from.date : dates.find(d => d >= env.calendarDate),
+        side === 'after' ? 'after' : side ? 'before' : 'at');
+}
+
+/** The block she just moved, to a time they say now. What she did is taken back first, so one Undo goes all the way. */
+async function putAt(env: CoachEnv, last: { undo_token: string | null }, change: ChangeRecord, readings: string[], date?: string, bound: 'at' | 'after' | 'before' = 'at'): Promise<Outcome> {
+    const { from, to, block_id } = change, title = change.title.trim();
+    // The answer is never the same as the one before
+    if (to && bound === 'at' && (date ?? to.date) === to.date && readings.includes(hhmm(to.start))) {
+        return { content: alreadyThere(env, title, to.date, to.start), mode: 'ask', pending: { request: { kind: 'move', text: '', block_id, may_mean_new: false }, asked: ['when'] } };
+    }
+    const token = last.undo_token;
+    const undone = token ? await undoCoachChange(env.supabase, env.userId, token, env.today, false) : null;
+    if (token && !undone?.ok) return say(undone!.say);
+    const undoneToken = token ?? undefined;
+    const back = undone ? `${nameIs(title)} back at ${timeAndDay(from!.date, from!.start, env.today)}.` : '';
+    // One that was missed cannot go back to when it was
+    const over = hasEnded({ date: from!.date, start_time: from!.start, end_time: from!.end }, env);
+    if (back && bound === 'at' && !over && readings.includes(hhmm(from!.start)) && (!date || date === from!.date)) return { ...say(`OK, ${back}`), undoneToken };
+
+    // A bare 8 is 08:00 or 20:00: the one that is free
+    const on = date ?? to?.date ?? from!.date;
+    const week = await loadWeek(env.supabase, env.userId, [on], { date: env.calendarDate, time: env.time });
+    const own = minutesIn({ start_time: from!.start, end_time: from!.end });
+    const minutes = to ? minutesIn({ start_time: to.start, end_time: to.end }) : own;
+    const free = readings.filter(r => (on > env.calendarDate || r > env.time) && minutesOf(r) + minutes <= 1440
+        && !whatIsAt(week.calendar, on, minutesOf(r), minutesOf(r) + minutes, [block_id!]));
+    const outcome = await advance(env, { kind: 'move', text: '', block_id, ...(minutes !== own ? { minutes } : {}), destination: { times: free.length === 1 && bound === 'at' ? free : readings, bound, date: on }, may_mean_new: false }, []);
+    return { ...outcome, undoneToken, content: outcome.mode === 'executed' || over ? outcome.content : `${back} ${outcome.content}`.trim() };
+}
+
+async function changedSince(env: CoachEnv, at: string, blockId: string): Promise<boolean> {
+    const { data, error } = await env.supabase.from('coach_messages').select('patch_applied')
+        .eq('conversation_id', env.conversation.id).eq('user_id', env.userId).eq('role', 'assistant').gt('created_at', at);
+    if (error) throw new Error(`Could not read the newer answers: ${error.message}`);
+    return (data || []).some(m => changedBlocks(m.patch_applied).includes(blockId));
+}
+
+/** The button "Another time", tapped or written. */
+export async function takeAnother(env: CoachEnv, message: LastReply, option: any, words = ''): Promise<Outcome> {
+    const check = await checkOffer(env.supabase, env.userId, message, option, { today: env.today, date: env.calendarDate, time: env.time });
+    if (!check.ok) return say(check.say);
+    // The button of an older answer, in another window
+    if (message.patch_applied?.undone || await changedSince(env, message.created_at, option.another.request.block_id)) {
+        return { content: 'That has changed since then. When do you want it?', mode: 'ask', pending: { request: { kind: 'move', text: '', block_id: option.another.request.block_id, may_mean_new: false }, asked: ['when'] } };
+    }
+    if (!(await claimOption(env.supabase, env.userId, message.id, option.id))) return say("You've already picked one of those.");
+    try {
+        return await anotherTime(env, option.another, words, message.patch_applied?.undone ? null : message.patch_applied?.undo_token ?? option.another.token ?? null);
+    } catch (error) {
+        await releaseOption(env.supabase, env.userId, message.id, option.id);
+        throw error;
+    }
+}
+
+// ── When no AI answers ──────────────────────────────────────────────────────
+
+/** What the code can read by itself, held to the same checks. Null when it does not understand. `reserve.ts` tries once more after it. */
+export async function readByRules(env: CoachEnv, typed: string, history: Array<{ role: string; content: string }>): Promise<Outcome | null> {
+    const message = inFull(await unaddressed(env, typed));
+    const pending = pendingOf(env.conversation);
+    return await pointedOut(env, message, history) ?? await readAndStart(env, message, pending);
+}
+async function readAndStart(env: CoachEnv, message: string, pending: Pending | null) {
     const request = readRequest(message, clockOf(env));
+    // "What I have right after gym": that is not gym
+    if (request && BESIDE.test(message)) {
+        const blocks = await blocksOn(env, Array.from({ length: 8 }, (_, i) => shiftDate(env.today, i)));
+        const { fits, how } = pointsAt(message, { date: request.destination?.date }, { blocks, clock: env, kind: request.kind as Look['kind'] });
+        if (how === 'place') {
+            const { object: _, refersBack: __, orAdd: ___, clause: ____, reasons: _____, ...rest } = request;
+            return fits.length === 1 ? advance(env, { ...rest, text: message, block_id: fits[0].id }, []) : null;
+        }
+    }
     return request && startRequest(env, request, pending);
+}
+
+const CORRECTS = /^\W*(?:(?:actually|oh|oops|wait|sorry)\W+)*(?:no|nope|not that(?: one)?|wrong one|i mean[t]?)\b[\s,.:]*/i;
+
+/** "I'll miss studying tomorrow, reschedule it", and "no, studying at 8" after the wrong one was taken. */
+async function pointedOut(env: CoachEnv, message: string, history: Array<{ role: string; content: string }>): Promise<Outcome | null> {
+    if (asksAdvice(message)) return null;
+    const parts = splitClauses(message).map(c => c.text);
+    const asks = parts.map(part => readRequest(part, clockOf(env)));
+    const it = asks.findIndex(r => r?.refersBack && ['move', 'cancel'].includes(r.kind));
+    const last = history.filter(m => m.role === 'user').at(-1)?.content;
+    const corrected = it < 0 && CORRECTS.test(message) ? message.replace(CORRECTS, '') : null;
+    // "no, keep guitar" asks for nothing to move
+    if (corrected && /\b(?:leave|keep|don['’]?t|do not|not)\b/i.test(corrected)) return null;
+    // "no, move gym to 6" is a request of its own
+    if (it < 0 && (!corrected || asks.some(Boolean) || !last)) return null;
+
+    const blocks = await blocksOn(env, Array.from({ length: 11 }, (_, i) => shiftDate(env.today, i - 3)));
+    if (corrected !== null) {
+        const before = kindOf(last!);
+        if (!before || namedIn(corrected, blocks).length === 0) return null;
+        const look: Look = { blocks, clock: env, kind: before, before: inFull(last!) };
+        const { fits, elsewhere } = pointsAt(corrected, {}, look);
+        if (elsewhere || fits.length === 0) return null;
+        const undone = await putBackWrongOne(env, fits.map(b => b.id));
+        const request: CoachRequest = { kind: before, text: corrected, ...(fits.length === 1 ? { block_id: fits[0].id } : { candidates: fits.slice(0, 5).map(b => b.id) }) };
+        return undone(await advance(env, request, []));
+    }
+    const read = asks[it]!;
+    // Something else is asked for as well: that is more than the code can read
+    if (asks.some((r, i) => i !== it && r && r.kind !== 'move')) return null;
+    const rest = parts.filter((_, i) => i !== it).join(', ');
+    const about = history.slice(-2).map(m => m.content).join('\n');
+    const look: Look = { blocks, clock: env, kind: read.kind as Look['kind'], about };
+    const { fits, how } = pointsAt(rest, {}, look);
+    if (how === 'nothing' || fits.length === 0 || (how === 'context' && rest)) return null;
+    const { object: _, refersBack: __, orAdd: ___, clause: ____, reasons: _____, ...request } = read;
+    return advance(env, { ...request, text: message, ...(fits.length === 1 ? { block_id: fits[0].id } : { candidates: fits.slice(0, 5).map(b => b.id) }) }, []);
+}
+
+/** What was asked for before: moving it, or taking it off. */
+export const kindOf = (text: string): 'move' | 'cancel' | null =>
+    /\b(?:re-?schedul\w*|mov(?:e|ed|ing)|shift\w*|postpon\w*|delay\w*|push\w*|miss(?:ed)?|bring|can['’]?t (?:do|make))\b/i.test(text) ? 'move'
+        : /\b(?:cancel\w*|delete|remove|skip\w*|drop)\b/i.test(text) ? 'cancel' : null;
+
+/** She changed another block than the one they meant: that goes back first. Gives what to do with the answer. */
+export async function putBackWrongOne(env: CoachEnv, meant: string[]): Promise<(outcome: Outcome) => Outcome> {
+    const last = await justChanged(env);
+    const wrong = last?.changes?.find(c => c.block_id && !meant.includes(c.block_id));
+    if (!last?.undo_token || !wrong || last.changes!.some(c => meant.includes(c.block_id!))) return outcome => outcome;
+    const undone = await undoCoachChange(env.supabase, env.userId, last.undo_token, env.today, false);
+    if (!undone.ok) return outcome => outcome;
+    return outcome => ({ ...outcome, content: `${undone.say.replace(/^Undone\. /, '')} ${outcome.content}`, undoneToken: last.undo_token! });
 }
 
 /** "Max, move gym" is "move gym", unless something of the user's own is called Max. */
@@ -115,10 +335,10 @@ async function unaddressed(env: CoachEnv, message: string): Promise<string> {
     return titles.some(t => { const words = toWords(t || ''); return name.every((w, i) => words[i] === w); }) ? message : rest;
 }
 
-interface LastReply {
+export interface LastReply {
     id: string; created_at: string; content: string; patch_applied: AppliedRecord | null; options: any[] | null; selected_option_id: string | null;
 }
-async function lastReply(env: CoachEnv): Promise<LastReply | undefined> {
+export async function lastReply(env: CoachEnv): Promise<LastReply | undefined> {
     const { data, error } = await env.supabase
         .from('coach_messages').select('id, created_at, content, patch_applied, options, selected_option_id')
         .eq('conversation_id', env.conversation.id).eq('user_id', env.userId).eq('role', 'assistant')
@@ -128,15 +348,15 @@ async function lastReply(env: CoachEnv): Promise<LastReply | undefined> {
 }
 
 /** Was Donna's last message a change that still stands? Only then does "cancel that" mean it. */
-async function justChanged(env: CoachEnv): Promise<boolean> {
+async function justChanged(env: CoachEnv): Promise<{ changes?: ChangeRecord[]; undo_token: string | null } | null> {
     const applied = (await lastReply(env))?.patch_applied;
-    return !!applied?.undo_token && !applied.undone;
+    return applied?.undo_token && !applied.undone ? applied : null;
 }
 
 /** What "undo the gym one" names, without the words that are only about undoing. */
 const UNDO_WORDS = new Set(`undo please pls can could you the that this it my last latest previous recent change changes one thing just now again
     move moving moved add adding added cancel cancelling removal removing removed delete deleting swap for me ok okay no and
-    revert reverse go back put take actually wait sorry oh so then hey donna want to i`.split(/\s+/));
+    yes yeah yep yup sure please revert reverse go back put take actually wait sorry oh so then nah nope actually leave keep where how as like way was were before hey donna want to i`.split(/\s+/));
 
 async function undoLatest(env: CoachEnv, message: string): Promise<Outcome> {
     const changes = await undoableChanges(env.supabase, env.userId, env.conversation.id);
@@ -196,7 +416,10 @@ async function handleAnswer(env: CoachEnv, pending: Pending, message: string): P
         }
         case 'destination':
             return request && ['move', 'add'].includes(request.kind)
-                ? advance(env, { ...request, destination: mergeDestination(request.destination, answer.destination) }, asked)
+                ? advance(env, {
+                    ...request, destination: mergeDestination(request.destination, answer.destination),
+                    minutes: lengthSaid(message) ?? request.minutes,
+                }, asked)
                 : null;
         case 'chosen': {
             // Best is the first that costs nothing. If they all do, she still has to say what it costs.
@@ -218,20 +441,17 @@ async function chooseOption(env: CoachEnv, offer: any, option: any, pending: Pen
     if (check.ok) {
         // Claimed first: a tap at the same moment would do it twice
         if (!(await claimOption(env.supabase, env.userId, offer.id, option.id))) return say("You've already picked one of those.");
-        const outcome = await act(env, option.ledger.ops);
+        const outcome = await act(env, option.ledger.ops, { asked: option.ledger.asked, agreed: true });
         if (outcome.mode !== 'executed' && outcome.content !== HALF) await releaseOption(env.supabase, env.userId, offer.id, option.id);
         return option.first ? orSecond(outcome, option.first) : outcome;
     }
     if (check.reason !== 'taken' || !check.option) return say(check.say);
-    const next = decideNextStep(
-        { target: 'clear', destination: 'given', slot: 'taken', unasked: false, destructive: false }, pending.asked);
-    return next.step === 'ask'
-        ? {
-            content: check.say, mode: 'propose', options: [check.option],
-            pending: { ...pending, asked: [...pending.asked, next.question] },
-        }
-        : act(env, check.option.ledger.ops);
+    return { content: check.say, mode: 'propose', options: [check.option], pending: { ...pending, asked: [...pending.asked, 'taken'] } };
 }
+
+/** With the button to have both, when the words left that open. */
+const orSecond = (outcome: Outcome, first: FirstOne): Outcome =>
+    outcome.mode === 'executed' ? { ...outcome, options: secondOne(first, outcome.applied!.changes) } : outcome;
 
 // ── A new request ───────────────────────────────────────────────────────────
 
@@ -250,6 +470,7 @@ async function startRequest(env: CoachEnv, read: ReadRequest, pending: Pending |
     if (request.kind === 'add') return advance(env, request, []);
 
     if (refersBack) {
+        // Nothing is named here: `pointedOut` looked for that
         const id = pending?.request?.block_id ?? await lastChangedBlock(env);
         return id && understood(await readBlocks(env, [id])) ? advance(env, { ...request, block_id: id }, []) : null;
     }
@@ -326,7 +547,10 @@ async function startRequest(env: CoachEnv, read: ReadRequest, pending: Pending |
     const overlapping = resolution.kind === 'ambiguous' && !('scores' in resolution && resolution.scores);
     const vague = toWords(object).every(w => /^(?:my|the|a|an|this|that|next|block|blocks|session|thing|something|what|i|had|for|then|to|it|today|tomorrow|at|\d+\w*)$/.test(w));
     if (resolution.kind === 'ambiguous' && (overlapping || vague)) {
-        return advance(env, { ...request, candidates: resolution.candidates.slice(0, 5).map(b => b.id) }, []);
+        // "move the thing": anything that is still to come today, and not the one that scored best on nothing
+        const any = blocks.filter(b => b.date === day.targetDate && !isImmutableTarget(b) && !hasEnded(b, env));
+        const could = overlapping || any.length < 2 ? resolution.candidates : any;
+        return advance(env, { ...request, candidates: could.slice(0, 5).map(b => b.id) }, []);
     }
     return null; // a name that is not on the calendar: the model may know what it is
 }
@@ -373,307 +597,9 @@ async function blocksOn(env: CoachEnv, dates: string[]): Promise<any[]> {
     if (error) throw new Error(`Could not read the calendar: ${error.message}`);
     return data || [];
 }
-async function readBlocks(env: CoachEnv, ids: string[]): Promise<any[]> {
+export async function readBlocks(env: CoachEnv, ids: string[]): Promise<any[]> {
     const { data, error } = await env.supabase
         .from('schedule_blocks').select(BLOCK_COLUMNS).eq('user_id', env.userId).in('id', ids);
     if (error) throw new Error(`Could not read the calendar: ${error.message}`);
     return ids.map(id => (data || []).find((b: any) => b.id === id)).filter(Boolean);
-}
-
-// ── Working one out ─────────────────────────────────────────────────────────
-
-/** Takes a request as far as it can go: does it, or asks the one thing that is missing. */
-export async function advance(env: CoachEnv, request: CoachRequest, asked: Question[]): Promise<Outcome> {
-    if (request.block_id || request.kind === 'add') {
-        const block = request.block_id ? (await readBlocks(env, [request.block_id]))[0] : null;
-        if (request.block_id && !block) return say("I can't find that on your calendar any more.");
-        if (block && isImmutableTarget(block)) return say(describeImmutableBlock(block, undefined, request.kind));
-        switch (request.kind) {
-            case 'move': return moveBlock(env, request, block, asked);
-            case 'add': return addBlock(env, request, asked);
-            case 'replace': return replaceBlock(env, request, block, asked);
-            case 'cancel': return act(env, [{ type: 'delete_block', block_id: block.id, title: block.title }]);
-            case 'done': return act(env, [{ type: 'update_block', block_id: block.id, changes: { status: 'done' } }]);
-        }
-    }
-
-    const candidates = await readBlocks(env, request.candidates || []);
-    const next = decideNextStep({
-        target: 'unclear', destination: request.destination ? 'given' : 'missing', slot: 'not_needed',
-        unasked: false, destructive: request.kind === 'cancel' || request.kind === 'replace',
-    }, asked);
-    if (next.step === 'ask') return ask(request, asked, next.question, describeWhichBlock(candidates, env.today));
-    if (next.step === 'act' && candidates[0]) return advance(env, { ...request, block_id: candidates[0].id }, asked);
-    return say("I still can't tell which one you mean, so I haven't changed anything.");
-}
-
-const ask = (request: CoachRequest, asked: Question[], question: Question, content: string, options?: any[]): Outcome => ({
-    content, options, mode: options?.length ? 'propose' : 'ask', pending: { request, asked: [...asked, question] },
-});
-
-const situation = (changes: Partial<Situation>): Situation =>
-    ({ target: 'clear', destination: 'given', slot: 'free', unasked: false, destructive: false, ...changes });
-
-async function moveBlock(env: CoachEnv, request: CoachRequest, block: any, asked: Question[]): Promise<Outcome> {
-    const minutes = request.minutes ?? lengthOf(block.start_time, block.end_time);
-    const name = block.title || block.context || 'that';
-    // A time the user gave for the block itself is not a meeting
-    const busy = getBusyWindows(request.text, block, env.today).filter(w => !request.destination?.times?.includes(w.start_time));
-    const moveTo = (date: string, start: number) =>
-        [{ type: 'move_block', block_id: block.id, title: name, new_date: date, new_start: toHHMM(start), new_end: endAt(start, minutes) }];
-
-    const orNew = request.may_mean_new ?? mayMeanNew(request.text, name);
-
-    let destination = request.destination;
-    if (!destination && request.leftToDonna && asksForLater(request.text)) {
-        destination = { date: block.date < env.calendarDate ? env.calendarDate : block.date, times: [hhmm(block.end_time)], bound: 'after' };
-    }
-    const place = destination
-        ? await findPlace(env, destination, minutes, block, busy)
-        : null;
-
-    if (place?.kind === 'free') {
-        const same = minutes === lengthOf(block.start_time, block.end_time);
-        if (same && place.date === block.date && place.start === minutesOf(block.start_time)) {
-            return say(`${nameIs(name)} already at ${timeAndDay(block.date, block.start_time, env.today)}.`);
-        }
-        return finishMove(env, block, moveTo(place.date, place.start), orNew);
-    }
-
-    if (place?.kind === 'taken') {
-        const next = decideNextStep(situation({ slot: 'taken' }), asked);
-        if (next.step !== 'ask') return finishMove(env, block, moveTo(place.date, place.nearest), orNew);
-        return ask({ ...request, block_id: block.id, destination, may_mean_new: orNew }, asked, next.question, place.say, [
-            { ...timeOption(env, place.date, place.nearest, moveTo(place.date, place.nearest)), ...(orNew ? { first: block } : {}) },
-        ]);
-    }
-
-    // No usable destination: offer times
-    const { opt1, opt2, opt3 } = computeRescheduleOptions(block, minutes, await env.context(), busy);
-    // Full-length options first, so the best one is only shortened if they all are
-    const found = [opt1, opt2, opt3].filter((o): o is NonNullable<typeof o> => !!o);
-    const ranked = [...found.filter(o => !o.shrunk), ...found.filter(o => o.shrunk)];
-    const options = ranked.map((o, i) => buildCoachOption(o, i + 1, block, minutes, env.today, i === 0));
-    const none = place?.kind === 'full' ? `There's no room for ${name} ${place.when}.` : null;
-    if (options.length === 0) return say(`${none ?? `There's no room for ${name} this week.`} You could drag it in where you want it.`);
-
-    const free = options.find(o => !o.replaces && !o.shortened);
-    if (request.leftToDonna && !none) {
-        const laterThisWeek = /\blater (?:this|in the) week\b/i.test(request.text) && options.find((o, i) => ranked[i].kind === 'week' && !o.shortened);
-        const best = laterThisWeek || free;
-        if (best) return finishMove(env, block, best.ledger.ops);
-        const costly = options[0];
-        const next = decideNextStep(situation({ destination: 'chosen', unasked: true }), asked);
-        return next.step === 'ask'
-            ? ask({ ...request, block_id: block.id }, asked, next.question, `The only way ${name} fits is ${costOf(costly)}. Should I?`, [costly])
-            : say(`${name} only fits ${costOf(costly)}, so I've left it where it is.`);
-    }
-
-    const next = decideNextStep(situation({ destination: 'missing', slot: 'not_needed' }), asked);
-    if (next.step === 'ask') {
-        return ask({ ...request, block_id: block.id, destination: none ? null : destination }, asked, next.question,
-            none ? `${none} One of these?` : whenQuestion(request.text, block, name), options);
-    }
-    if (free) return finishMove(env, block, free.ledger.ops);
-    return say(`${name} only fits ${costOf(options[0])}, so I've left it where it is.`);
-}
-
-const costOf = (option: any) =>
-    [option.replaces && `if it replaces ${option.replaces}`, option.shortened && `at ${option.shortened}`].filter(Boolean).join(', ');
-
-/** Names the block when it was pointed at by time, since the user has not seen which one that is. */
-const whenQuestion = (text: string, block: any, name: string) =>
-    findNamedBlocks(text, [block]).length > 0
-        ? `Sure. When should I move ${name} to?`
-        : `That's ${name}, ${hhmm(block.start_time)} to ${hhmm(block.end_time)}. When should I move it to?`;
-
-async function finishMove(env: CoachEnv, block: any, ops: any[], orNew = false): Promise<Outcome> {
-    const moved = await act(env, ops);
-    if (moved.mode !== 'executed') return moved;
-    const outcome = orNew ? orSecond(moved, block) : moved;
-    const suggestion = await suggestImprovement(env, block, outcome.applied!.changes);
-    return suggestion
-        ? { ...outcome, content: `${outcome.content} ${suggestion.say}`, pending: { request: null, asked: [], suggestion: suggestion.offer } }
-        : outcome;
-}
-
-/** With the button to have both, when the words left that open. */
-const orSecond = (outcome: Outcome, first: FirstOne): Outcome =>
-    outcome.mode === 'executed' ? { ...outcome, options: secondOne(first, outcome.applied!.changes) } : outcome;
-
-const timeOption = (env: CoachEnv, date: string, start: number, ops: any[]) => {
-    const title = whenLabel(date, toHHMM(start), env.today);
-    return { id: 'opt_1', title, impact: title, recommended: true, ledger: { ops, reason: title } };
-};
-
-async function addBlock(env: CoachEnv, request: CoachRequest, asked: Question[]): Promise<Outcome> {
-    const title = request.title!;
-    const { destination } = request;
-    const timed = destination && (destination.times || destination.part || destination.near);
-    if (!timed && !request.leftToDonna) {
-        return act(env, [{ type: 'create_todo', data: { title, due_date: destination?.date } }]);
-    }
-    const minutes = request.minutes ?? 60;
-    const create = (date: string, start: number) => [{
-        type: 'create_block',
-        data: { block_type: 'flex', ...request.details, title, date, start_time: toHHMM(start), end_time: endAt(start, minutes) },
-    }];
-    const place = await findPlace(env, destination ?? {}, minutes, null, []);
-    if (place.kind === 'free') return act(env, create(place.date, place.start));
-    if (place.kind === 'taken') {
-        const next = decideNextStep(situation({ slot: 'taken' }), asked);
-        const ops = create(place.date, place.nearest);
-        return next.step === 'ask'
-            ? ask({ ...request, destination }, asked, next.question, place.say, [timeOption(env, place.date, place.nearest, ops)])
-            : act(env, ops);
-    }
-    const next = decideNextStep(situation({ destination: 'missing', slot: 'not_needed' }), asked);
-    const when = place.kind === 'full' ? ` ${place.when}` : '';
-    return next.step === 'ask'
-        ? ask({ ...request, destination: null }, asked, next.question, `There's no room for ${title}${when}. When else would work?`)
-        : say(`There's no room for ${title}${when}, so I haven't added it.`);
-}
-
-/** "replace Reading with Gym" */
-async function replaceBlock(env: CoachEnv, request: CoachRequest, out: any, asked: Question[]): Promise<Outcome> {
-    const day = resolveTargetDay('', env.today);
-    const others = (await blocksOn(env, [...new Set([...day.searchDates, out.date])]))
-        .filter(b => b.id !== out.id && !isImmutableTarget(b) && ['planned', 'missed'].includes(b.status || 'planned'));
-    const [into] = findNamedBlocks(`replace ${request.title}`, others);
-
-    const start = minutesOf(out.start_time);
-    const room = lengthOf(out.start_time, out.end_time);
-    let minutes = into ? lengthOf(into.start_time, into.end_time) : room;
-    const calendar = await loadCalendarDays(env.supabase, env.userId, [out.date]);
-    const fits = start + minutes <= 1440 && !whatIsAt(calendar, out.date, start, start + minutes, [out.id, into?.id].filter(Boolean));
-    const full = minutes;
-    if (!fits) minutes = Math.min(room, minutes);
-
-    const times = { new_date: out.date, new_start: toHHMM(start), new_end: endAt(start, minutes) };
-    const ops = [
-        { type: 'delete_block', block_id: out.id, title: out.title },
-        into
-            ? { type: 'move_block', block_id: into.id, title: into.title, ...times }
-            : { type: 'create_block', data: { title: request.title, block_type: 'flex', date: out.date, start_time: times.new_start, end_time: times.new_end } },
-    ];
-    if (minutes === full) return act(env, ops);
-
-    // They asked for the swap, not for a shorter block
-    const cost = `${minutes} min instead of ${full}`;
-    const next = decideNextStep(situation({ unasked: true, destructive: true }), asked);
-    return next.step === 'ask'
-        ? ask({ ...request, block_id: out.id }, asked, next.question, `${into.title} would only get ${cost} there. Still want it?`,
-            [{ ...timeOption(env, out.date, start, ops), replaces: out.title, shortened: cost, description: cost }])
-        : say(`${into.title} would only get ${cost} there, so I've left both as they are.`);
-}
-
-/** Does it, through the same safety checks as a tapped option. */
-export async function act(env: CoachEnv, ops: any[], wording?: string): Promise<Outcome> {
-    if (await env.stopped?.()) return say('Stopped.');
-    const result = await applyCoachPatch(env.userId, { operations: ops }, env.supabase);
-    if (!result.ok) return say(result.reason === 'rejected' ? FIXED : result.reason === 'partial' ? HALF : BROKEN);
-    const done = result.changes.length > 0 ? describeApplied(result.changes, env.today) : wording || 'Done.';
-    // What is not on the calendar or the list has to be mentioned as well
-    const others = result.changes.length > 0 && othersDone(ops, []).length > 0 ? othersDone(ops, (await env.context()).goals || []) : [];
-    return {
-        content: [done, others.length > 0 && `I also ${listNames(others)}.`, result.errors.length > 0 && "The rest didn't go through.", result.note].filter(Boolean).join(' '),
-        mode: 'executed',
-        applied: { undo_token: result.undoToken, changes: result.changes },
-        pending: null,
-    };
-}
-
-// ── Finding the place ───────────────────────────────────────────────────────
-
-type Place =
-    | { kind: 'free'; date: string; start: number }
-    /** Not possible as asked, but this is close, and `say` asks about it */
-    | { kind: 'taken'; date: string; nearest: number; say: string }
-    | { kind: 'full'; when: string };
-
-/** Turns what the user said into a date and a start, and checks that it is free. */
-async function findPlace(env: CoachEnv, wanted: Destination, minutes: number, block: any | null, busy: any[]): Promise<Place> {
-    const own = block?.date && block.date >= env.calendarDate ? block.date : env.calendarDate;
-    let date = wanted.date ?? own;
-    const load = async (d: string): Promise<CalendarDays> => {
-        const calendar = await loadCalendarDays(env.supabase, env.userId, [d]);
-        calendar.blocks.push(...busy.map((w, i) => ({ ...w, id: `busy-${i}`, title: 'Your meeting', block_type: 'anchor' })));
-        return calendar;
-    };
-    let calendar = await load(date);
-    const ignore = block ? [block.id] : [];
-    /** With no day given, a time that has gone by means tomorrow. */
-    const rollOver = async () => { date = nextDay(date); calendar = await load(date); };
-
-    let exact: number | null = null;
-    let from = 0;
-    let endBy = 1440;
-    let around: number;
-
-    if (wanted.near) {
-        const anchor = await findNear(env, calendar, date, wanted.near.name);
-        if (!anchor) return { kind: 'full', when: `${wanted.near.side} ${wanted.near.name}` };
-        if (wanted.near.side === 'after') around = from = anchor.end;
-        else { endBy = anchor.start; around = endBy - minutes; }
-    } else if (wanted.shift !== undefined && block) {
-        date = wanted.date ?? block.date;
-        around = exact = minutesOf(block.start_time) + wanted.shift;
-        if (exact < 0 || exact >= 1440) { date = shiftDate(date, exact < 0 ? -1 : 1); around = exact = (exact + 1440) % 1440; }
-        calendar = await load(date);
-    } else if (wanted.times) {
-        const readings = wanted.times.map(minutesOf);
-        const choose = () => {
-            const ahead = readings.filter(t => t >= notBefore(env, date));
-            // A bare "6" is the evening one unless the user is up by then
-            return ahead.find(t => t >= calendar.dayStart && t < calendar.dayEnd) ?? ahead[0];
-        };
-        let time = choose();
-        if (time === undefined && !wanted.date) { await rollOver(); time = choose(); }
-        around = time ?? readings[readings.length - 1];
-        if (wanted.bound === 'after') from = around;
-        else if (wanted.bound === 'before') { endBy = around; around -= minutes; }
-        else exact = around;
-    } else if (wanted.part) {
-        [from, endBy] = DAY_PARTS[wanted.part];
-        if (!wanted.date && notBefore(env, date) + minutes > endBy) await rollOver();
-        const current = block ? minutesOf(block.start_time) : -1;
-        around = current >= from && current < endBy ? current : { morning: 540, afternoon: 840, evening: 1080 }[wanted.part];
-    } else {
-        around = block ? minutesOf(block.start_time) : Math.max(600, notBefore(env, date));
-    }
-
-    const when = dayName(date, env.today).replace(/^(?=[A-Z])/, 'on ');
-    if (exact !== null) {
-        const inTheWay = whatIsAt(calendar, date, exact, exact + minutes, ignore);
-        const gone = exact < notBefore(env, date);
-        if (!inTheWay && !gone && exact + minutes <= 1440) return { kind: 'free', date, start: exact };
-        const nearest = nearestFree(calendar, date, minutes, exact, { ignore, notBefore: notBefore(env, date) });
-        if (nearest === null) return { kind: 'full', when };
-        const today = when === 'today';
-        const why = gone ? `${toHHMM(exact)} has already gone`
-            : inTheWay ? `${nameIs(inTheWay.title || 'Something')} at ${today ? hhmm(inTheWay.start_time) : timeAndDay(date, inTheWay.start_time, env.today)}`
-                : `${toHHMM(exact)} is too late for ${minutes} minutes`;
-        return { kind: 'taken', date, nearest, say: `${why}. Does ${toHHMM(nearest)} work?` };
-    }
-
-    // "Move it to today" when it is already today means another time, so its own slot does not count
-    const moving = block && date === block.date ? [] : ignore;
-    const start = nearestFree(calendar, date, minutes, around, { ignore: moving, notBefore: Math.max(from, notBefore(env, date)), endBy });
-    return start === null ? { kind: 'full', when } : { kind: 'free', date, start };
-}
-
-/** "after dinner": the block of that name that day, or the one closest to it in the user's meal times. */
-async function findNear(env: CoachEnv, calendar: CalendarDays, date: string, name: string): Promise<{ start: number; end: number } | null> {
-    const words = toWords(name);
-    const block = calendar.blocks.find(b => b.date === date && toWords(`${b.title || ''}`).some(w => words.includes(w)));
-    if (block) {
-        const start = minutesOf(block.start_time);
-        return { start, end: start + lengthOf(block.start_time, block.end_time) };
-    }
-    const [{ data: profile }, { data: prefs }] = await Promise.all([
-        env.supabase.from('profiles').select('sleep_end, meal_windows, bio_data').eq('id', env.userId).maybeSingle(),
-        env.supabase.from('profile_preferences').select('wake_time, meal_windows').eq('user_id', env.userId).maybeSingle(),
-    ]);
-    const meal = resolveDaySettings(profile, prefs).meal_windows[name as Meal];
-    return meal ? { start: minutesOf(meal.start), end: minutesOf(meal.end) } : null;
 }

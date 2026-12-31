@@ -35,4 +35,4 @@ export const GET = secureApiRoute(async (context) => {
         monthly: monthlyCount || 0,
         limit: 14400 // Daily limit (Groq free tier)
     });
-}, { requireAuth: true, rateLimit: 'userStrict', auditAction: 'fetch_ai_usage' });
+}, { requireAuth: true, rateLimit: 'userStrict' });

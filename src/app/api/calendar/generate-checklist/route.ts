@@ -1,3 +1,4 @@
+import { isOver } from '@/lib/security/rate-limiter';
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { callAI } from '@/lib/ai/unified-client';
 
@@ -23,9 +24,7 @@ export const POST = secureApiRoute(
         const type = block_type || 'flex';
 
         // Rate Limit Check
-        const { requireRateLimit } = await import('@/lib/rate-limit');
-        const rateLimitCheck = await requireRateLimit(`generate-checklist:${userId}`, 15, 300);
-        if (typeof rateLimitCheck !== 'boolean') return rateLimitCheck;
+        if (await isOver(userId, 'checklist')) return apiError('Too many requests. Please wait before trying again.', 429, 'RATE_LIMITED');
 
         const systemPrompt = `You are PlannrAI's action planner. Generate a checklist of 3-5 specific, actionable sub-tasks for a schedule block. Each item should be concrete and completable within the block duration. Return valid JSON only.`;
 

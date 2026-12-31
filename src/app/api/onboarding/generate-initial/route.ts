@@ -1,5 +1,5 @@
 import { secureApiRoute, apiSuccess } from '@/lib/security/api-protection';
-import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
+import { getUserToday } from '@/lib/timezone';
 import { startOfWeek, format } from 'date-fns';
 
 export const POST = secureApiRoute(
@@ -12,7 +12,7 @@ export const POST = secureApiRoute(
         const { generateWeekPlan } = await import('@/lib/calendar/ai/plan-week');
         const { PatchService } = await import('@/lib/services/patch-service');
         
-        const today = nowInTimezone(DEFAULT_TIMEZONE).date;
+        const today = await getUserToday(supabase, effectiveUserId);
         // Anchor to Monday like the in-app Plan Week feature does (so the
         // underlying Mon..Sun generation loop lands on the right calendar
         // days), but bound the actual output to today..Sunday via
@@ -36,10 +36,14 @@ export const POST = secureApiRoute(
             const variants = await generateWeekPlan(calendarCtx, weekStart, genMode, true, undefined, today);
 
             if (variants.length > 0) {
-                const bestVariant = variants[0]; // Take standard balanced variant
+                // Nothing is pushed along any more, so of two that overlap only one is saved: what is fixed first
+                const fixed = (b: any) => ['anchor', 'sleep', 'routine', 'meal', 'wind_down'].includes(b.block_type);
+                const at = (time: string) => String(time).slice(0, 5);
+                const blocks = [...variants[0].blocks].sort((a: any, b: any) => Number(fixed(b)) - Number(fixed(a)))
+                    .filter((b: any, i, all) => !all.slice(0, i).some((o: any) => o.date === b.date && at(o.start_time) < at(b.end_time) && at(o.end_time) > at(b.start_time)));
                 
                 const calendarPatch = {
-                    ops: bestVariant.blocks.map((b: any) => ({
+                    ops: blocks.map((b: any) => ({
                         op: 'create_event' as const,
                         payload: {
                             date: b.date,
@@ -63,7 +67,7 @@ export const POST = secureApiRoute(
                     console.error('Initial schedule patch failed:', patchResult.errors);
                     throw new Error(`Schedule generation failed: ${patchResult.errors.join(', ')}`);
                 }
-                blocksCreated = bestVariant.blocks.length;
+                blocksCreated = blocks.length;
             } else {
                 throw new Error('Failed to generate any schedule variants. Please check your constraints.');
             }
@@ -78,5 +82,5 @@ export const POST = secureApiRoute(
             blocksCreated
         });
     },
-    { requireAuth: process.env.NODE_ENV !== 'development', rateLimit: 'aiPlanWeek', auditAction: 'onboarding_generate_initial' }
+    { requireAuth: process.env.NODE_ENV !== 'development', rateLimit: 'aiPlanWeek' }
 );

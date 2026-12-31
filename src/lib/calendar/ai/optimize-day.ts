@@ -11,12 +11,15 @@
  * Hard rules:
  * - NEVER moves, deletes, or overlaps sleep, meals, anchors, routines, or wind-down
  *   blocks (or anything fixed/locked/commitment-backed)
- * - Mind/craft goals may have multiple blocks on the same day; body goals may not
+ * - Mind/craft goals may have multiple blocks on the same day; body goals may not, and
+ *   together they have as many as Settings allows (body-limit.ts)
  */
 
 import { isForGoal, isLocked } from '@/lib/calendar/locked';
+import { countsAsTime, nextQuarter } from '@/lib/calendar/from-now';
 import type { CalendarContext, ScheduleBlock } from '@/lib/calendar/context-builder';
 import { mergeIntervals, occupiedRanges } from '@/lib/calendar/travel';
+import { aroundBody, bodyLimitOf, mayAddBody, mustShareDays, type BodyOnDay } from '@/lib/calendar/body-limit';
 
 // ── Types ────────────────────────────────────────────────────────
 
@@ -108,9 +111,9 @@ class DayAllocator {
     }
 
     /** Find and consume the first slot that fits `duration`, keeping `buffer`
-     *  minutes of separation from already-occupied time. */
-    allocate(duration: number, buffer: number): Interval | null {
-        const merged = [...this.occupied].sort((a, b) => a.start - b.start);
+     *  minutes of separation from already-occupied time, and out of `keepOff`. */
+    allocate(duration: number, buffer: number, keepOff: Interval[] = []): Interval | null {
+        const merged = [...this.occupied, ...keepOff].sort((a, b) => a.start - b.start);
         let cursor = this.dayStart;
         for (const iv of merged) {
             if (iv.end <= cursor) continue;
@@ -176,7 +179,7 @@ function buildAllocator(context: CalendarContext, date: string, extraBlocked: In
     const dayEnd = windDownStart > dayStartBase ? windDownStart : 1439;
 
     // Never place anything before the current moment on today's schedule
-    const nowMins = date === context.current.date ? timeToMinutes(context.current.time) : 0;
+    const nowMins = date === context.current.date ? nextQuarter(context.current.time) : 0;
     const dayStart = Math.max(dayStartBase, nowMins);
 
     const alloc = new DayAllocator(dayStart, dayEnd);
@@ -191,8 +194,10 @@ function buildAllocator(context: CalendarContext, date: string, extraBlocked: In
     return alloc;
 }
 
-function scheduledMinutesForGoal(blocks: ScheduleBlock[], goal: { id: string; title: string }): number {
+/** What was planned earlier and not done is no time for the goal. */
+function scheduledMinutesForGoal(blocks: ScheduleBlock[], goal: { id: string; title: string }, now: CalendarContext['current']): number {
     return blocks
+        .filter(b => countsAsTime(b, now))
         .filter(b => b.goal_id === goal.id || (isLocked(b) && isForGoal(b, goal)))
         .reduce((sum, b) => sum + Math.max(0, timeToMinutes(b.end_time) - timeToMinutes(b.start_time)), 0);
 }
@@ -213,8 +218,17 @@ function makeGoalCreateOp(goal: any, slot: Interval): PatchOp {
     };
 }
 
-/** Create blocks that top every goal up to its daily target. Body goals get at
- *  most one block per day; mind/craft may split into multiple chunks. */
+/** The body blocks of these, with the goal they are for. */
+function bodyBlocks(context: CalendarContext, blocks: ScheduleBlock[]): Array<BodyOnDay & { date: string }> {
+    return blocks.flatMap(b => {
+        const goal = context.goals.find(g => g.id === b.goal_id || (isLocked(b) && isForGoal(b, g)));
+        if ((b.pillar || goal?.pillar || '').toLowerCase() !== 'body') return [];
+        return [{ date: b.date, goal_id: goal?.id ?? b.goal_id, start: timeToMinutes(b.start_time), end: timeToMinutes(b.end_time) }];
+    });
+}
+
+/** Create blocks that top every goal up to its daily target. Body goals get at most one block
+ *  each, and the day as many as Settings allows; mind/craft may split into multiple chunks. */
 function fillGoalsToDailyTarget(
     context: CalendarContext,
     date: string,
@@ -231,30 +245,34 @@ function fillGoalsToDailyTarget(
         .filter(g => !goalFilter || goalFilter(g))
         .sort((a, b) => (b.importance || 5) - (a.importance || 5));
 
-    let bodyPlacedThisRun = dayBlocks.some(b => {
-        const g = context.goals.find(gg => gg.id === b.goal_id || (isLocked(b) && isForGoal(b, gg)));
-        return (b.pillar || g?.pillar || '').toLowerCase() === 'body';
-    });
+    const limit = bodyLimitOf(context.user.bio_data);
+    const bodyToday = bodyBlocks(context, dayBlocks);
+    const bodyOtherDays = bodyBlocks(context, (context.schedule.target_week || []).filter(b => b.date !== date && countsAsTime(b, context.current)));
+    const bodyGoals = context.goals.filter(g => g.is_active !== false && (g.pillar || '').toLowerCase() === 'body');
+    const mayPlaceBody = (goalId: string) => mayAddBody(goalId, bodyToday, limit)
+        // Separate days first: a second one only when the week is too short for that
+        && (bodyToday.length === 0 || mustShareDays(date, bodyGoals, [...bodyToday.map(b => ({ ...b, date })), ...bodyOtherDays],
+            { weekends: context.user.weekend_intensity !== 'off' }));
 
     for (const goal of goals) {
         const target = goal.minutes_per_day || 60;
         // Never exceed the goal's daily allowance — chunks are capped at `remaining`
-        let remaining = target - scheduledMinutesForGoal(dayBlocks, goal);
+        let remaining = target - scheduledMinutesForGoal(dayBlocks, goal, context.current);
         if (remaining < 30) continue;
 
         const isBody = (goal.pillar || '').toLowerCase() === 'body';
-        if (isBody && bodyPlacedThisRun) continue; // strictly one body block per day
+        if (isBody && !mayPlaceBody(goal.id)) continue;
 
         let chunksPlaced = 0;
         while (remaining >= 30) {
             const chunk = Math.min(90, remaining);
-            const slot = alloc.allocate(chunk, buffer);
+            const slot = alloc.allocate(chunk, buffer, isBody ? aroundBody(bodyToday) : []);
             if (!slot) break;
             ops.push(makeGoalCreateOp(goal, slot));
             placed.push(`${goal.title} (${minutesToTime(slot.start)}–${minutesToTime(slot.end)})`);
             remaining -= (slot.end - slot.start);
             chunksPlaced++;
-            if (isBody) { bodyPlacedThisRun = true; break; } // body goals: single block only
+            if (isBody) { bodyToday.push({ date, goal_id: goal.id, ...slot }); break; } // body goals: single block only
             if (chunksPlaced >= 3) break; // sanity cap
         }
     }
@@ -291,6 +309,8 @@ export async function optimizeDayAI(
         const ops: PatchOp[] = [];
         const movedTitles: string[] = [];
         const keptTitles: string[] = [];
+        const limit = bodyLimitOf(context.user.bio_data);
+        const bodyNextDay = bodyBlocks(context, blocksForDate(context, nextDate));
 
         for (const b of remainingBlocks) {
             if (isProtectedBlock(b)) continue;
@@ -304,8 +324,11 @@ export async function optimizeDayAI(
             }
 
             const duration = Math.max(30, timeToMinutes(b.end_time) - timeToMinutes(b.start_time));
-            const slot = nextAlloc.allocate(duration, 15);
+            const [body] = bodyBlocks(context, [b]);
+            if (body && !mayAddBody(body.goal_id, bodyNextDay, limit)) continue;
+            const slot = nextAlloc.allocate(duration, 15, body ? aroundBody(bodyNextDay) : []);
             if (!slot) continue; // no space tomorrow — leave the block where it is
+            if (body) bodyNextDay.push({ ...body, date: nextDate, ...slot });
 
             ops.push({
                 op: 'update_event',
@@ -382,7 +405,7 @@ export async function optimizeDayAI(
                 fill1.placed.length > 0 ? `Fills today's goal targets: ${fill1.placed.join(', ')}.` : '',
                 pulledTitles.length > 0 ? `Pulls forward from later this week: ${pulledTitles.join(', ')}.` : '',
             ].filter(Boolean).join(' ') || 'Today is already at maximum density — nothing more fits.',
-            tradeoff: 'A packed day, but you get ahead on the week. Body blocks are never doubled.',
+            tradeoff: 'A packed day, but you get ahead on the week. Sport is not pulled from other days.',
             ops: [...fill1.ops, ...pullOps],
         });
 

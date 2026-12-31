@@ -21,6 +21,7 @@ import { ProfilePreferences } from '@/lib/types/settings';
 import { shownPreferences } from '@/lib/shown-preferences';
 import { HoldButton } from '@/components/ui/hold-button';
 import { Switch } from '@/components/ui/switch';
+import { downloadExport } from '@/lib/download-export';
 import { ensurePushSubscription, removePushSubscription } from '@/hooks/use-notifications';
 import { dispatchAppEvent } from '@/lib/events';
 import { BusyLabel } from '@/components/ui/busy-label';
@@ -372,10 +373,10 @@ function DataPrivacySection({
     const handleExport = async () => {
         setIsExporting(true);
         try {
-            window.open('/api/settings/export-data', '_blank');
-            toast.success('Download started');
-        } catch {
-            toast.error('Export failed');
+            await downloadExport();
+            toast.success('Your data is saved as a file');
+        } catch (err) {
+            toast.error(err instanceof Error && err.message ? err.message : 'Your data could not be downloaded. Try again.');
         } finally {
             setIsExporting(false);
         }

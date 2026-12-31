@@ -17,8 +17,6 @@ export class ThinkingService {
 
             const featureCtx = await buildFeatureContext(userId, supabase, {
                 includeChatHistory: false,
-
-                includeHabitStacks: true,
                 weekDays: 3
             });
 
@@ -27,7 +25,7 @@ export class ThinkingService {
                 channel: 'proactive_thinker',
                 input: eventDetails,
                 context: featureCtx
-            });
+            }, 'background');
 
             // 3. If a proposal was generated, save it to the database
             if (aiResponse?.has_proposal && aiResponse.proposal) {

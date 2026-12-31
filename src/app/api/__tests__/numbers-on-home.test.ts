@@ -33,7 +33,7 @@ beforeEach(() => {
     for (const l of ['log', 'warn', 'error'] as const) jest.spyOn(console, l).mockImplementation(() => {});
     jest.useFakeTimers({ now: new Date('2026-09-16T16:30:00Z') }); // 22:00, a Wednesday
     supabase = fakeSupabase({
-        profiles: [{ id: 'u1', timezone: 'Asia/Kolkata', created_at: '2026-01-01', bio_data: {} }], profile_preferences: [], user_states: [], habit_stacks: [], task_items: [], milestones: [],
+        profiles: [{ id: 'u1', timezone: 'Asia/Kolkata', created_at: '2026-01-01', bio_data: {} }], profile_preferences: [], user_states: [], task_items: [], milestones: [],
         commitments: [{ id: WORK, user_id: 'u1', title: 'Work', start_time: '09:00', end_time: '17:00', days_of_week: [0, 1, 2, 3, 4, 5, 6], is_active: true }],
         goals: [{ id: GOAL, user_id: 'u1', title: 'Read', status: 'active', is_paused: false, weekly_target_minutes: 120, minutes_per_day: 60, days_per_week: 2 }],
         schedule_blocks: [], chain_state: [], patch_runs: [], daily_logs: [],

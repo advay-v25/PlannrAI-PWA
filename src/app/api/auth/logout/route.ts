@@ -29,4 +29,4 @@ export const POST = secureApiRoute(async (context) => {
     }
 
     return response;
-}, { requireAuth: true, requireCsrf: true, rateLimit: 'userStrict', auditAction: 'logout' });
+}, { requireAuth: true, requireCsrf: true, rateLimit: 'userStrict' });

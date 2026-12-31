@@ -1,3 +1,4 @@
+import { plain } from '@/lib/api/plain-error';
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { CalendarEngine } from '@/lib/calendar/calendar-engine';
 import { z } from 'zod';
@@ -23,6 +24,6 @@ export const POST = secureApiRoute(async (context, rawBody) => {
         return apiSuccess({ success: true, data: result });
     } catch (e: any) {
         console.error('[auto-place API] Error:', e);
-        return apiError(e.message, 500, 'AUTO_PLACE_ERROR');
+        return apiError(plain(e, "Couldn't find a place for that. Try again."), 500, 'AUTO_PLACE_ERROR');
     }
-}, { requireAuth: true, requireCsrf: true, rateLimit: 'userStrict', auditAction: 'calendar_auto_place' });
+}, { requireAuth: true, requireCsrf: true, rateLimit: 'userStrict' });

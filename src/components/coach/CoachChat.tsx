@@ -1,6 +1,7 @@
 'use client';
 
 import { FormEvent, KeyboardEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { setReviewPlace } from '@/components/daily-review/review-row';
 import { useSearchParams } from 'next/navigation';
 import { useTheme } from '@/components/theme-provider';
 import { useToast } from '@/components/ui/toast';
@@ -181,6 +182,21 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
         return () => sizes.disconnect();
     }, [settle]);
 
+    // A review that is due has a row above the thread. Who has scrolled up to read keeps their place when it comes or goes.
+    const reviewRow = useRef<ResizeObserver | null>(null);
+    const onReviewPlace = useCallback((place: HTMLDivElement | null) => {
+        reviewRow.current?.disconnect();
+        setReviewPlace(place);
+        if (!place) return;
+        let height = place.offsetHeight;
+        reviewRow.current = new ResizeObserver(() => {
+            const change = place.offsetHeight - height;
+            height += change;
+            if (thread.current && !atBottom.current) thread.current.scrollTop += change;
+        });
+        reviewRow.current.observe(place);
+    }, []);
+
     const showEarlier = async () => {
         const el = thread.current;
         if (!el) return;
@@ -268,7 +284,8 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
     const submit = (e?: FormEvent) => {
         e?.preventDefault();
         const text = input.trim();
-        if (!text || isTyping) return;
+        // While she answers a message, the next one waits for its turn
+        if (!text || isApplying || (isLoading && !abortController)) return;
         setInput('');
         atBottom.current = true;
         void sendMessage(text);
@@ -329,6 +346,7 @@ export function CoachChat({ isAsking, theme, picture, onChooseTheme, onCalendarU
                 theme={theme}
                 pictureUrl={picture.url}
                 canStop={isLoading && !!abortController}
+                reviewPlace={onReviewPlace}
                 panel={showThemes && <ChatThemePanel theme={theme} picture={picture} mode={mode} onChoose={onChooseTheme} onClose={closeThemes} />}
                 {...{ entries, isPhone, isThere, isEmpty, phase, nudge, showChats, showThemes, hasNewBelow, isSlow, isTyping, isPast, hasMore, isLoadingHistory, isLoadingChats, chatsFailed, chats, today, conversationId, error, prompts, input, firstName, now }}
                 {...{ restart, loadAgain, onScroll, showEarlier, toBottom, open, deleteChat, choose, handleUndo, retryMessage, sendMessage, actOnProactive, dismissProactive, quick, clearError, backToToday, submit, setInput, onKeyDown, stop, toggleThemes, toggleChats, closeChats }}

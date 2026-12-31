@@ -44,19 +44,6 @@ async function main() {
         console.log('\n--- Goal Strategy Prompt Preview (first 200 chars) ---');
         console.log(goalPrompt.slice(0, 200));
 
-        // 4. Simulate Habit Stack Prompt
-        const habitStack = ChannelRegistry['habit_stack'];
-        const habitPrompt = habitStack.systemPrompt(context);
-        console.log('\n--- Habit Stack Prompt Preview (first 200 chars) ---');
-        console.log(habitPrompt.slice(0, 200));
-
-        // 5. Check if we received 'is_locked' in habit stack prompt logic
-        if (habitPrompt.includes('is_locked: true')) {
-            console.log('\n✅ Habit Stack prompt contains "is_locked: true" constraint.');
-        } else {
-            console.error('\n❌ Habit Stack prompt MISSING "is_locked: true" constraint.');
-        }
-
         // 6. Check 'options' in Goal Strategy prompt schema
         if (goalPrompt.includes('"options": [{')) {
             console.log('✅ Goal Strategy prompt contains "options" array in schema.');

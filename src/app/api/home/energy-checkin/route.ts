@@ -62,5 +62,5 @@ export const POST = secureApiRoute(
             ...bannerResponse,
         });
     },
-    { requireAuth: true, auditAction: 'energy_checkin' }
+    { requireAuth: true }
 );

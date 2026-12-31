@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { checkMultipleRateLimits, getClientIP, RateLimitType } from '@/lib/security/rate-limiter';
+import { createHash } from 'crypto';
+import { checkMultipleRateLimits, checkRateLimit, createRateLimitKey, getClientIP, RateLimitType } from '@/lib/security/rate-limiter';
 import { logRateLimited } from '@/lib/security/audit-logger';
 
 /** Only these have a counter: with a name of their own choosing, nobody would ever reach a limit. */
@@ -16,9 +17,17 @@ export async function POST(request: Request) {
 
         const ip = getClientIP(request);
 
-        // By IP, not by email, so that bots cannot get around it by cycling emails
-        const ipResult = await checkMultipleRateLimits(ip, undefined, `auth_${action}`, endpointType);
-        
+        // By network, so that bots cannot get around it by cycling emails, and by address, so that
+        // a house or a school does not share the small number
+        let ipResult = await checkMultipleRateLimits(ip, undefined, `auth_${action}`, endpointType);
+        const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+        if (ipResult.allowed && email) {
+            const type = endpointType === 'authLogin' ? 'authLoginAddress' : 'authEmailAddress';
+            // Never kept or logged as it is
+            const address = createHash('sha256').update(email).digest('hex').slice(0, 32);
+            ipResult = await checkRateLimit(createRateLimitKey('endpoint', address, `auth_${action}`), type);
+        }
+
         if (!ipResult.allowed) {
             await logRateLimited(undefined, `/api/auth/${action}`, request);
             return NextResponse.json(

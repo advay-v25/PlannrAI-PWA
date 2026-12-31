@@ -2,9 +2,9 @@ import { changedAtAddress } from '@/lib/ahead';
 import { inTurn } from '@/lib/in-turn';
 import { createClient } from '@/lib/supabase/client';
 import type { ChannelType, AIResponse, Patch } from '@/lib/ai/schemas';
-import type { HabitStack, ScheduleBlock, Goal, BlockStatus, Commitment } from '@/types/database';
+import type { ScheduleBlock, Goal, BlockStatus, Commitment } from '@/types/database';
 
-export type { HabitStack, Commitment };
+export type { Commitment };
 
 type ApiOptions = RequestInit & {
     skipAuth?: boolean;
@@ -13,6 +13,8 @@ type ApiOptions = RequestInit & {
     timeout?: number;
     /** Send again after a 5xx or network error. GETs always do; anything else may run twice. */
     retry?: boolean;
+    /** Do not wait for the change before it. What is kept alive never does, unless this says so. */
+    hurry?: boolean;
 };
 
 export class ApiError extends Error {
@@ -110,7 +112,7 @@ async function saySignedOut() {
 
 export const apiClient = {
     async fetch<T = any>(endpoint: string, options: ApiOptions = {}): Promise<T> {
-        const { skipAuth, throwOnError = true, headers, clientMode = 'default', retry, ...rest } = options;
+        const { skipAuth, throwOnError = true, headers, clientMode = 'default', retry, hurry: _hurry, ...rest } = options;
         const mayRepeat = retry ?? (rest.method || 'GET').toUpperCase() === 'GET';
         const finalHeaders: Record<string, string> = { 'Content-Type': 'application/json', ...(headers as Record<string, string> || {}) };
 
@@ -316,7 +318,7 @@ export const apiClient = {
             ...options,
             method: 'POST',
             body: JSON.stringify(body)
-        }), options?.keepalive);
+        }), options?.hurry ?? options?.keepalive);
     },
 
     async put<T>(endpoint: string, body: any, options?: ApiOptions) {
@@ -324,7 +326,7 @@ export const apiClient = {
             ...options,
             method: 'PUT',
             body: JSON.stringify(body)
-        }), options?.keepalive);
+        }), options?.hurry ?? options?.keepalive);
     },
 
     async delete<T>(endpoint: string, body?: any, options?: ApiOptions) {
@@ -332,7 +334,7 @@ export const apiClient = {
             ...options,
             method: 'DELETE',
             body: body ? JSON.stringify(body) : undefined
-        }), options?.keepalive);
+        }), options?.hurry ?? options?.keepalive);
     },
 
     // Unified AI & Patch Pipeline
@@ -368,7 +370,6 @@ export const apiClient = {
                     blocks: (ScheduleBlock & { goal?: Goal })[];
                     goals: Goal[];
                     commitments: Commitment[];
-                    habitStacks: HabitStack[];
                     inbox: ScheduleBlock[];
                 }>(`/api/calendar/summary?start=${start}&end=${end}`),
 
@@ -439,17 +440,6 @@ export const apiClient = {
         };
     },
 
-    get habitStacks() {
-        return {
-            list: () => this.get<{ stacks: HabitStack[] }>('/api/habit-stacks'),
-            create: (data: { trigger_habit: string; action_habit: string; goal_id?: string; action_duration_mins: number }) =>
-                this.post<{ stack: HabitStack }>('/api/habit-stacks', data),
-            complete: (id: string) =>
-                this.put<{ stack: HabitStack; streakInfo: { isNewRecord: boolean } }>('/api/habit-stacks', { id, mark_complete: true }),
-            delete: (id: string) => this.delete(`/api/habit-stacks/${id}`)
-        };
-    },
-
     get anchors() {
         return {
             create: (data: { title: string; start_time: string; end_time: string; days_of_week: number[] }) =>
@@ -479,5 +469,4 @@ export const apiClient = {
 
 // Legacy exports
 export const scheduleApi = apiClient.schedule;
-export const habitStacksApi = apiClient.habitStacks;
 export const anchorsApi = apiClient.anchors;

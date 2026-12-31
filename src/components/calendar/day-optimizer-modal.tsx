@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
+import { newBlocksOf, PlanPreview } from './plan-preview';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useEscape } from '@/hooks/use-escape';
 import { Handoff, LoadProblem } from '@/components/ui/handoff';
@@ -221,6 +222,7 @@ interface ReviewProps {
 
 /** What there is to choose from. */
 function Review({ result, selected, onSelect, onBack, onApply }: ReviewProps) {
+    const added = useMemo(() => newBlocksOf(selected), [selected]);
     return (
         <div className="space-y-6">
             {/* Analysis Cards */}
@@ -277,6 +279,9 @@ function Review({ result, selected, onSelect, onBack, onApply }: ReviewProps) {
                     ))}
                 </div>
             </div>
+
+            {/* A whole new day says what stays. A change to the day only lists its changes above */}
+            {result.stays && <PlanPreview stays={result.stays} added={added} />}
 
             {/* Action Buttons */}
             <div className="flex gap-3 pt-2">

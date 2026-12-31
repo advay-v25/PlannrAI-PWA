@@ -13,6 +13,8 @@ import { fly, isCalm, onScreen, type Flight } from './logo-motion';
 export const LEAST_MS = 600;
 /** The next page takes longer than this: say so. */
 export const LATE_MS = 8000;
+/** Asked for inside the app and not there after this long: perhaps it never comes. */
+export const STUCK_MS = 4000;
 
 export interface Problem { text: string; onRetry?: () => void }
 
@@ -223,7 +225,24 @@ export async function goOn(to: string, push?: () => void) {
     bound = to;
     setLogoWay(to);
     expect(() => window.location.assign(to));
-    if (push && !hasMissed()) return push();
+    if (push && !hasMissed()) {
+        void loadIfStuck(to, journey);
+        return push();
+    }
+    await holdStill();
+    window.location.href = to;
+}
+
+/**
+ * What was fetched ahead can be broken without anyone being told, and then the next page never comes. If the server
+ * answers and it is still not there, the page is loaded anew. Without a connection that would only show an empty tab.
+ */
+async function loadIfStuck(to: string, mine: number) {
+    const isStuck = () => mine === journey && journeyPhase() === 'waiting' && bound === to;
+    await wait(STUCK_MS);
+    if (!isStuck()) return;
+    try { await fetch(to, { method: 'HEAD', cache: 'no-store', redirect: 'manual' }); } catch { return; }
+    if (!isStuck()) return;
     await holdStill();
     window.location.href = to;
 }

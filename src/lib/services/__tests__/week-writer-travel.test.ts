@@ -1,8 +1,8 @@
 import { fakeSupabase } from '@/test-utils/fake-supabase';
 import { writeWeek } from '../week-writer';
 
-beforeEach(() => { for (const l of ['log', 'warn', 'error'] as const) jest.spyOn(console, l).mockImplementation(() => {}); });
-afterEach(() => { jest.restoreAllMocks(); });
+beforeEach(() => { jest.useFakeTimers({ now: new Date('2026-08-31T06:00:00+05:30') }); for (const l of ['log', 'warn', 'error'] as const) jest.spyOn(console, l).mockImplementation(() => {}); });
+afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); });
 
 const goal = (title: string, start_time: string, end_time: string) =>
     ({ date: '2026-09-02', title, start_time, end_time, block_type: 'goal', goal_id: title });

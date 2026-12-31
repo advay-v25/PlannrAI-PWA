@@ -4,14 +4,21 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { Input } from '@/components/ui/input';
+import { useState } from 'react';
+import { TypedInput } from './typed-input';
 
 interface Props {
     preferences: ProfilePreferences;
     onChange: (patch: Partial<ProfilePreferences>) => void;
 }
 
+/** As the server takes it. */
+const MOST_MINUTES = 180;
+const isMinutes = (typed: string) => /^\d+$/.test(typed) && Number(typed) <= MOST_MINUTES;
+
 export default function BodyDiet({ preferences, onChange }: Props) {
+    const [minutes, setMinutes] = useState<string | null>(null);
+    const isWrong = !!minutes && !isMinutes(minutes);
     return (
         <div className="space-y-6 max-md:space-y-2.5">
             <div className="space-y-1 max-md:space-y-0">
@@ -58,13 +65,22 @@ export default function BodyDiet({ preferences, onChange }: Props) {
                     <div className="flex items-center justify-between">
                         <div className="space-y-0.5">
                             <Label>Daily Minimum (Min)</Label>
-                            <p className="text-xs text-[var(--text-tertiary)]">Non-negotiable movement</p>
+                            <p id="daily-minimum-help" aria-live="polite" className={`text-xs ${isWrong ? 'text-[var(--color-error)]' : 'text-[var(--text-tertiary)]'}`}>
+                                {isWrong ? `From 0 to ${MOST_MINUTES} minutes` : 'Non-negotiable movement'}
+                            </p>
                         </div>
-                        <Input
+                        <TypedInput
                             type="number"
+                            min={0}
+                            max={MOST_MINUTES}
+                            whileTyping
+                            aria-label="Daily minimum in minutes"
+                            aria-describedby="daily-minimum-help"
                             className="w-[80px] bg-transparent"
-                            value={preferences.workout_min_per_day}
-                            onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange({ workout_min_per_day: parseInt(e.target.value) || 0 })}
+                            value={String(preferences.workout_min_per_day)}
+                            isAllowed={isMinutes}
+                            onTyped={setMinutes}
+                            onCommit={typed => onChange({ workout_min_per_day: Number(typed) })}
                         />
                     </div>
 
@@ -77,6 +93,18 @@ export default function BodyDiet({ preferences, onChange }: Props) {
                             aria-label="Protected block"
                             checked={preferences.is_workout_protected}
                             onCheckedChange={(c: boolean) => onChange({ is_workout_protected: c })}
+                        />
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                        <div className="space-y-0.5">
+                            <Label>Two sport blocks a day</Label>
+                            <p className="text-xs text-[var(--text-tertiary)]">For two sport goals. Off means one a day.</p>
+                        </div>
+                        <Switch
+                            aria-label="Two sport blocks a day"
+                            checked={!!preferences.two_body_blocks}
+                            onCheckedChange={(c: boolean) => onChange({ two_body_blocks: c })}
                         />
                     </div>
                 </CardContent>

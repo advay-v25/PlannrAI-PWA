@@ -15,6 +15,8 @@ interface RateLimitEntry {
 
 // In-memory store (for single instance - use Redis for multi-instance)
 const rateLimitStore = new Map<string, RateLimitEntry>();
+const UPSTASH_WAIT_MS = 1500;
+let saidMissing = false;
 
 // Default limits
 const LIMITS = {
@@ -35,7 +37,6 @@ const LIMITS = {
 
     // Preview Feature Limits (to control costs)
     aiWeeklyReview: { windowMs: 7 * 24 * 60 * 60 * 1000, maxRequests: 5000 }, // 5000 req/week
-    aiHabits: { windowMs: 24 * 60 * 60 * 1000, maxRequests: 5000 }, // 5000 req/day
     aiStrategy: { windowMs: 24 * 60 * 60 * 1000, maxRequests: 5000 }, // 5000 req/day
     
     // Default user strict for generic supbase DB writes/reads
@@ -44,9 +45,21 @@ const LIMITS = {
     // Data action limits
     dataExport: { windowMs: 7 * 24 * 60 * 60 * 1000, maxRequests: 5 }, // 5 req/week
 
-    // Auth specific limits
-    authLogin: { windowMs: 15 * 60 * 1000, maxRequests: 5000 }, // 5000 login attempts per 15 mins
-    authEmail: { windowMs: 24 * 60 * 60 * 1000, maxRequests: 2 }, // 2 reset/signup emails per 24 hours
+    // Everything that asks the AI for one person, together (ai-allowance.ts)
+    aiMinute: { windowMs: 60 * 1000, maxRequests: 20 },
+    aiDay: { windowMs: 24 * 60 * 60 * 1000, maxRequests: 300 },
+    checklist: { windowMs: 5 * 60 * 1000, maxRequests: 15 },
+    goalStrategy: { windowMs: 15 * 60 * 1000, maxRequests: 5 },
+    briefing: { windowMs: 60 * 60 * 1000, maxRequests: 3 },
+    aiCheck: { windowMs: 24 * 60 * 60 * 1000, maxRequests: 10 },
+
+    // Signing in, for a whole network (a house, a school) and for one email address. Our page asks
+    // for these itself, so they only slow the page down. Supabase's own limits are the protection.
+    authLogin: { windowMs: 15 * 60 * 1000, maxRequests: 100 },
+    authLoginAddress: { windowMs: 15 * 60 * 1000, maxRequests: 10 },
+    // Signing up and "forgot password": these send an email
+    authEmail: { windowMs: 60 * 60 * 1000, maxRequests: 10 },
+    authEmailAddress: { windowMs: 60 * 60 * 1000, maxRequests: 3 },
 } as const;
 
 export type RateLimitType = keyof typeof LIMITS;
@@ -76,8 +89,9 @@ export async function checkRateLimit(
     const upstashUrl = process.env.UPSTASH_REDIS_REST_URL;
     const upstashToken = process.env.UPSTASH_REDIS_REST_TOKEN;
     
-    if (process.env.NODE_ENV === 'production' && (!upstashUrl || !upstashToken)) {
-        throw new Error('Upstash Redis is REQUIRED in production. Missing UPSTASH_REDIS_REST_URL or UPSTASH_REDIS_REST_TOKEN.');
+    if (process.env.NODE_ENV === 'production' && (!upstashUrl || !upstashToken) && !saidMissing) {
+        saidMissing = true;
+        console.error('[RateLimit] UPSTASH_REDIS_REST_URL or UPSTASH_REDIS_REST_TOKEN IS MISSING. Limits are only counted in the memory of each server.');
     }
     
     if (upstashUrl && upstashToken) {
@@ -103,6 +117,7 @@ export async function checkRateLimit(
             // and cannot be re-parsed as a path.
             const resp = await fetch(`${upstashUrl}/pipeline`, {
                 method: 'POST',
+                signal: AbortSignal.timeout(UPSTASH_WAIT_MS), // every request waits for this
                 headers: { 'Authorization': `Bearer ${upstashToken}`, 'Content-Type': 'application/json' },
                 body: JSON.stringify([
                     ['INCR', key],
@@ -112,12 +127,10 @@ export async function checkRateLimit(
             });
             const result = await resp.json();
 
-            let count = 1;
-            let pttl = config.windowMs;
-            if (Array.isArray(result)) {
-                if (result[0] && !result[0].error) count = result[0].result;
-                if (result[2] && !result[2].error && result[2].result > 0) pttl = result[2].result;
-            }
+            // Without a count nobody would ever reach a limit: use the one in memory
+            if (typeof result?.[0]?.result !== 'number') throw new Error('no count in the answer');
+            const count: number = result[0].result;
+            const pttl: number = result[2]?.result > 0 ? result[2].result : config.windowMs;
 
             if (count <= config.maxRequests) {
                 return {
@@ -212,6 +225,10 @@ export function createRateLimitKey(
     return `${RATE_LIMIT_ENV}:${base}`;
 }
 
+/** Counts this one, and says whether this person has had their share. */
+export const isOver = async (userId: string, type: RateLimitType) =>
+    !(await checkRateLimit(`${createRateLimitKey('user', userId)}:${type}`, type)).allowed;
+
 /** Loopback, where every local request shares one key. */
 function isLocalhost(ip: string): boolean {
     return ip === '::1' || ip === '127.0.0.1' || ip === 'localhost' || ip === '::ffff:127.0.0.1';
@@ -249,7 +266,7 @@ export async function checkMultipleRateLimits(
         let endpointKey = createRateLimitKey('endpoint', userId || ip, endpoint);
         
         const isWeeklyReset = endpointType === 'aiPlanWeek' || endpointType === 'aiWeeklyReview' || endpointType === 'dataExport';
-        const isDailyReset = endpointType === 'aiPlanDay' || endpointType === 'aiCoach' || endpointType === 'aiHabits' || endpointType === 'aiStrategy';
+        const isDailyReset = endpointType === 'aiPlanDay' || endpointType === 'aiCoach' || endpointType === 'aiStrategy';
 
         if (isWeeklyReset) {
             const now = new Date();

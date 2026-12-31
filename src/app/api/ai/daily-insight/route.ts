@@ -1,7 +1,6 @@
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { executeAI } from '@/lib/ai/ai-service';
 import { createClient } from '@/lib/supabase/server';
-import { logAIRequest } from '@/lib/security/audit-logger';
 import { subDays, format, parseISO } from 'date-fns';
 import { DEFAULT_TIMEZONE, nowInTimezone } from '@/lib/timezone';
 
@@ -117,8 +116,6 @@ export const GET = secureApiRoute(
                 focusSuggestion: response?.priorities?.[0] || 'Focus on your top priority today.',
                 encouragement: response?.tone === 'gentle' ? "Take it easy today." : "The path is clear. Execute.",
             };
-
-            await logAIRequest(userId, '/api/ai/daily-insight', context.request, true);
             insightCache.set(cacheKey, { insight, timestamp: Date.now() });
 
             return apiSuccess({
@@ -129,9 +126,6 @@ export const GET = secureApiRoute(
 
         } catch (error) {
             console.error("Daily Insight Error:", error);
-            await logAIRequest(userId, '/api/ai/daily-insight', context.request, false, {
-                error: error instanceof Error ? error.message : 'Unknown error',
-            });
 
             // Return fallback insight
             return apiSuccess({
@@ -148,7 +142,6 @@ export const GET = secureApiRoute(
     {
         requireAuth: true,
         rateLimit: 'user',
-        auditAction: 'ai_daily_insight',
     }
 );
 

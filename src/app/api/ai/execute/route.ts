@@ -22,6 +22,5 @@ export const POST = secureApiRoute(
     {
         requireAuth: true,
         rateLimit: 'aiCoach',
-        auditAction: 'ai_execute',
     }
 );

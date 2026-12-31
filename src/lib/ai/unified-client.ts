@@ -1,36 +1,47 @@
+import { mayAskAI } from '@/lib/security/ai-allowance';
+import { keysOf, modelsFor, urlOf, type Model, type Purpose, type ServiceName } from './models';
+
 /**
- * 🚀 PLANNRAI — UNIFIED AI CLIENT
- * Single entry point for all AI calls.
- * Supports OpenRouter and Groq with automatic fallback.
+ * The one way to an AI. Who is asked, and in which order, is in models.ts.
+ *
+ * What cannot work is skipped, a slow one gets a second one next to it, and an answer that
+ * is empty, cut off or broken counts as a failure of that service, not of the user.
  */
-
-// ── Types ────────────────────────────────────────────────────────
-
-type AIModel = 'smart' | 'fast' | 'creative';
 
 export interface AICallOptions {
     prompt: string;
     systemPrompt?: string;
     messages?: Array<{ role: 'user' | 'assistant' | 'system'; content: string }>;
-    model?: AIModel;
+    /** What it is for. Without it `model` decides: 'fast' is quick, the rest is work. */
+    purpose?: Purpose;
+    model?: 'smart' | 'fast' | 'creative';
     temperature?: number;
+    /** Room for the answer itself. Room for thinking is added for models that think. */
     maxTokens?: number;
     requireJSON?: boolean;
+    /** Is there anything in it? What is not counts as an empty answer, and the next service is asked. */
+    accept?: (data: any) => boolean;
+    /** For everything together, in milliseconds. */
     timeout?: number;
-    useNvidia?: boolean; // Use dedicated CALENDAR_NVIDIA_API_KEY for Coach & Calendar
-    skipOpenRouter?: boolean; // When true, skip OpenRouter and go straight to NVIDIA 70B (for MOVE_BLOCK — avoids OpenRouter latency eating into the budget)
-    strictNvidia?: boolean; // When true, ONLY uses NVIDIA endpoints, skipping OpenRouter, Gemini, and Groq entirely.
-    /**
-     * Weekly-review / batch chain: Gemini → Groq → OpenRouter.
-     * Latency is irrelevant here (it loads behind an already-rendered
-     * dashboard) but JSON correctness matters, so Gemini Flash leads.
-     * Deliberately does NOT share the coach engine's providers or limits.
-     */
-    batchReview?: boolean;
-    groqOnly?: boolean; // When true, use ONLY Groq (GROQ_MODEL_LARGE) with the FULL remaining time budget. No NVIDIA/Gemini/OpenRouter fallback. Used by the deterministic reschedule narrator. On failure, returns a clean error (hard fail).
-    userId?: string; // Optional user ID for logging/auditing
+    /** The moment (Date.now()) after which nobody waits any more. */
+    deadline?: number;
+    signal?: AbortSignal;
+    userId?: string;
     clientDate?: string; // Exact ISO string from the client
     clientTimezone?: string; // Browser's timezone string
+}
+
+/** Why a service gave no answer. */
+export type Why =
+    | 'no key' | 'too large' | 'key refused' | 'no credit' | 'no such model' | 'too many calls'
+    | 'minute is full' | 'refused' | 'service error' | 'too slow' | 'not reached' | 'empty' | 'cut off' | 'broken JSON' | 'switched off';
+
+export interface Attempt {
+    provider: ServiceName;
+    model: string;
+    why: Why | 'ok';
+    status?: number;
+    ms: number;
 }
 
 export interface AIResponse<T = any> {
@@ -38,557 +49,324 @@ export interface AIResponse<T = any> {
     data?: T;
     raw?: string;
     error?: string;
-    provider: 'openrouter' | 'groq' | 'nvidia' | 'gemini' | 'cerebras';
+    provider: ServiceName | 'none';
     model: string;
     latency_ms: number;
     tokens_used?: number;
+    attempts?: Attempt[];
 }
 
-// ── Provider Config ──────────────────────────────────────────────
+const TRY_MS = 10_000;
+/** A long answer, such as a whole day, takes longer to write. */
+const LONG_TRY_MS = 25_000;
+const LONG_ANSWER = 2500;
+const TOTAL_MS = 25_000;
+/** When the first has not answered by then, a second one starts next to it. */
+const SECOND_AFTER_MS = 6_000;
+/** In the chat somebody is looking at the dots. */
+const SECOND_AFTER_IN_CHAT_MS = 3_000;
+/** Less than this is not worth a call. */
+const LEAST_MS = 1_500;
+const THINKING_ROOM = 1_000;
 
-interface ProviderConfig {
-    name: 'openrouter' | 'groq' | 'nvidia' | 'gemini' | 'cerebras';
-    url: string;
-    model: string;
-    getHeaders: () => Record<string, string>;
-    supportsResponseFormat: boolean;
+const HALF_HOUR = 30 * 60_000;
+const MINUTE = 60_000;
+
+// ── Switches: one for each service, key and model ────────────────
+
+interface Switch {
+    until: number;
+    why?: Why;
+    /** Failures in a row that may pass by themselves. */
+    failures: number;
+    /** What the service said is left of this minute. */
+    left?: { tokens: number; at: number };
 }
 
-/**
- * NVIDIA model IDs, configurable so the next retirement is a config change
- * rather than a code change.
- *
- * The previous defaults — meta/llama-3.1-70b-instruct, meta/llama-3.1-8b-instruct
- * and meta/llama-3.3-70b-instruct — are all gone: none appear in
- * GET https://integrate.api.nvidia.com/v1/models, and the 3.3 returned
- * "410 Gone ... end of life on 2026-08-26T09:00:00Z".
- *
- * Defaults below were verified with a live completion on this account AND
- * benchmarked on a realistic (~1.5k token) scheduling prompt, because the
- * coach caps each provider at 15s:
- *
- *   nvidia/nemotron-3-super-120b-a12b   7.2s   <- fastest accessible
- *   openai/gpt-oss-20b                 27.7s   exceeds the cap
- *   nvidia/nemotron-3.5-lightning-30b  27.7s   exceeds the cap
- *   openai/gpt-oss-120b                47.8s   exceeds the cap
- *   meta/*, ibm/*, mistralai/*         404      not entitled on this account
- *
- * Both tiers therefore point at the one model that answers inside the cap.
- * Set NVIDIA_MODEL_SMALL to a genuinely small model once the account has
- * access to one — that is exactly what these env vars are for.
- */
-/**
- * Groq model IDs, configurable for the same reason as the NVIDIA ones below.
- *
- * `llama-3.3-70b-versatile` and `llama-3.1-8b-instant` are BOTH absent from
- * this key's catalogue (GET https://api.groq.com/openai/v1/models returns 14
- * models, neither among them), which is why every Groq call — the first hop in
- * almost every chain — was 404ing.
- *
- * Defaults benchmarked on a realistic ~1.5k-token prompt in json_object mode:
- *
- *   openai/gpt-oss-120b   2.05s  valid JSON  <- large
- *   qwen/qwen3.8-27b      1.07s  valid JSON  <- small (fastest overall)
- *   groq/compound-mini    5.64s  valid JSON
- *   openai/gpt-oss-20b    400 "Failed to validate JSON"
- *   qwen/qwen3.6-27b      400 "Failed to validate JSON"
- */
-const GROQ_MODEL_LARGE = process.env.GROQ_MODEL_LARGE ?? 'openai/gpt-oss-120b';
-const GROQ_MODEL_SMALL = process.env.GROQ_MODEL_SMALL ?? 'qwen/qwen3.8-27b';
+const switches = new Map<string, Switch>();
+const switchOf = (id: string) => {
+    let s = switches.get(id);
+    if (!s) switches.set(id, s = { until: 0, failures: 0 });
+    return s;
+};
+const idOf = (model: Model, key: string) => `${model.service}/${key}/${model.name}`;
 
-const NVIDIA_MODEL_LARGE = process.env.NVIDIA_MODEL_LARGE ?? 'nvidia/nemotron-3-super-120b-a12b';
-const NVIDIA_MODEL_SMALL = process.env.NVIDIA_MODEL_SMALL ?? 'nvidia/nemotron-3-super-120b-a12b';
-
-function getOpenRouterConfig(model: string): ProviderConfig {
-    return {
-        name: 'openrouter',
-        url: 'https://openrouter.ai/api/v1/chat/completions',
-        model,
-        getHeaders: () => ({
-            'Authorization': `Bearer ${process.env.OPENROUTER_API_KEY}`,
-            'Content-Type': 'application/json',
-            'HTTP-Referer': 'https://plannrai.in',
-            'X-Title': 'PlannrAI'
-        }),
-        supportsResponseFormat: true,
-    };
-}
-function getNvidiaConfig(model: string, keyOverride?: string): ProviderConfig {
-    return {
-        name: 'nvidia',
-        url: 'https://integrate.api.nvidia.com/v1/chat/completions',
-        model,
-        getHeaders: () => ({
-            'Authorization': `Bearer ${keyOverride || process.env.CALENDAR_NVIDIA_API_KEY || process.env.NVIDIA_API_KEY}`,
-            'Content-Type': 'application/json',
-        }),
-        supportsResponseFormat: false,
-    };
+/** For diagnostics. Changes nothing. The names of the keys, never what is in them. */
+export function getCircuitStates(): Record<string, { state: string; failures: number; why?: Why; seconds?: number }> {
+    const now = Date.now();
+    return Object.fromEntries([...switches].map(([id, s]) => [id, s.until > now
+        ? { state: 'OPEN', failures: s.failures, why: s.why, seconds: Math.ceil((s.until - now) / 1000) }
+        : { state: 'CLOSED', failures: s.failures }]));
 }
 
-function getGroqConfig(model: string): ProviderConfig {
-    return {
-        name: 'groq',
-        url: 'https://api.groq.com/openai/v1/chat/completions',
-        model,
-        getHeaders: () => ({
-            'Authorization': `Bearer ${process.env.GROQ_API_KEY}`,
-            'Content-Type': 'application/json',
-        }),
-        supportsResponseFormat: true,
-    };
+/** The last tries here, the newest first, to see in a minute why nobody answers. Nothing anybody wrote. */
+const MOST_TRIES = 20;
+const tries: Array<{ at: string; purpose: Purpose } & Attempt> = [];
+export const lastTries = () => [...tries].reverse();
+
+/** For tests. */
+export const resetCircuits = () => { switches.clear(); tries.length = 0; };
+
+/** How long "too many calls" lasts, in milliseconds: from the header, or from the text. */
+export function waitFrom(headers: { get(name: string): string | null }, body: string): number {
+    const header = headers.get('retry-after');
+    if (header) {
+        const wait = /^\d+(\.\d+)?$/.test(header.trim()) ? Number(header) * 1000 : Date.parse(header) - Date.now();
+        if (wait > 0) return wait;
+    }
+    // Groq: "try again in 1m2.5s". Google: "retryDelay": "40s"
+    const said = body.match(/(?:try again in|retry in|"retryDelay":\s*")\s*(?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)s)?/i);
+    if (said) {
+        const wait = (Number(said[1] || 0) * 3600 + Number(said[2] || 0) * 60 + Number(said[3] || 0)) * 1000;
+        if (wait > 0) return wait;
+    }
+    // The calls of a whole day do not come back in a minute
+    return /per ?day/i.test(body) ? HALF_HOUR : MINUTE;
 }
 
-function getCerebrasConfig(model: string): ProviderConfig {
-    return {
-        name: 'cerebras',
-        url: 'https://api.cerebras.ai/v1/chat/completions',
-        model,
-        getHeaders: () => ({
-            'Authorization': `Bearer ${process.env.CEREBRAS_API_KEY}`,
-            'Content-Type': 'application/json',
-        }),
-        supportsResponseFormat: true,
-    };
+class Failed extends Error {
+    constructor(readonly why: Why, readonly status?: number, readonly wait?: number) { super(why); }
 }
 
-
-function getGeminiConfig(model: string): ProviderConfig {
-    return {
-        name: 'gemini',
-        url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
-        model,
-        getHeaders: () => ({
-            'Authorization': `Bearer ${process.env.GEMINI_API_KEY}`,
-            'Content-Type': 'application/json',
-        }),
-        supportsResponseFormat: true,
-    };
+function whyOf(status: number): Why {
+    if (status === 401 || status === 403) return 'key refused';
+    if (status === 402) return 'no credit';
+    if (status === 404 || status === 410) return 'no such model';
+    if (status === 413) return 'too large';
+    if (status === 429) return 'too many calls';
+    return status >= 500 ? 'service error' : 'refused';
 }
 
-
-
-// Smart = complex reasoning (coach, goals, weekly review)
-// Fast  = quick extraction / reschedule options
-function getProviderChain(options: AICallOptions): ProviderConfig[] {
-    const tier = options.model || 'fast';
-    const useOpenRouter = !!process.env.OPENROUTER_API_KEY;
-    const useGemini    = !!process.env.GEMINI_API_KEY;
-    const useTertiary  = !!process.env.NVIDIA_API_KEY_TERTIARY;
-    const useCerebras  = !!process.env.CEREBRAS_API_KEY;
-
-    switch (tier) {
-        case 'smart':
-        case 'creative': {
-            const chain: ProviderConfig[] = [];
-            chain.push(getGroqConfig(GROQ_MODEL_LARGE));
-            if (useOpenRouter) chain.push(getOpenRouterConfig('meta-llama/llama-3.3-70b-instruct'));
-            if (useCerebras) chain.push(getCerebrasConfig('llama3.1-70b'));
-            chain.push(getNvidiaConfig(NVIDIA_MODEL_LARGE, process.env.CALENDAR_NVIDIA_API_KEY));
-            if (useTertiary) chain.push(getNvidiaConfig(NVIDIA_MODEL_LARGE, process.env.NVIDIA_API_KEY_TERTIARY));
-            if (useGemini) chain.push(getGeminiConfig('gemini-2.5-flash'));
-            return chain;
-        }
-        case 'fast':
-        default: {
-            const chain: ProviderConfig[] = [];
-            chain.push(getGroqConfig(GROQ_MODEL_SMALL));
-            if (useOpenRouter) chain.push(getOpenRouterConfig('openai/gpt-4o-mini'));
-            if (useCerebras) chain.push(getCerebrasConfig('llama3.1-8b'));
-            if (useGemini) chain.push(getGeminiConfig('gemini-2.5-flash'));
-            if (useTertiary) chain.push(getNvidiaConfig(NVIDIA_MODEL_SMALL, process.env.NVIDIA_API_KEY_TERTIARY));
-            return chain;
-        }
+function remember(id: string, failure: Failed) {
+    const s = switchOf(id);
+    const off = (ms: number) => { s.until = Date.now() + ms; s.why = failure.why; };
+    if (failure.why === 'key refused' || failure.why === 'no credit' || failure.why === 'no such model') return off(HALF_HOUR);
+    if (failure.why === 'too many calls') return off(failure.wait ?? MINUTE);
+    if (failure.why === 'service error' || failure.why === 'too slow' || failure.why === 'not reached') {
+        if (++s.failures >= 3) off(MINUTE);
     }
 }
 
-// ── JSON Parsing (robust) ────────────────────────────────────────
+// ── Reading the answer ───────────────────────────────────────────
 
-function robustJSONParse(text: string): any {
-    // 1. Direct parse
-    try {
-        return JSON.parse(text);
-    } catch { /* continue */ }
-
-    // 2. Extract from ```json blocks
-    const jsonBlockMatch = text.match(/```json\s*([\s\S]*?)\s*```/);
-    if (jsonBlockMatch) {
+export function robustJSONParse(text: string): any {
+    const candidates = [
+        text,
+        text.match(/```(?:json)?\s*([\s\S]*?)\s*```/)?.[1],
+        text.match(/\{[\s\S]*\}/)?.[0],
+        text.match(/\[[\s\S]*\]/)?.[0],
+    ];
+    for (const candidate of candidates) {
+        if (!candidate) continue;
         try {
-            return JSON.parse(jsonBlockMatch[1]);
-        } catch { /* continue */ }
+            const parsed = JSON.parse(candidate);
+            if (parsed && typeof parsed === 'object') return parsed;
+        } catch { /* the next one */ }
     }
-
-    // 3. Extract from ``` blocks (any language)
-    const codeBlockMatch = text.match(/```\w*\s*([\s\S]*?)\s*```/);
-    if (codeBlockMatch) {
-        try {
-            return JSON.parse(codeBlockMatch[1]);
-        } catch { /* continue */ }
-    }
-
-    // 4. Find first { ... } in text
-    const braceMatch = text.match(/\{[\s\S]*\}/);
-    if (braceMatch) {
-        try {
-            return JSON.parse(braceMatch[0]);
-        } catch { /* continue */ }
-    }
-
-    // 5. Find first [ ... ] in text
-    const bracketMatch = text.match(/\[[\s\S]*\]/);
-    if (bracketMatch) {
-        try {
-            return JSON.parse(bracketMatch[0]);
-        } catch { /* continue */ }
-    }
-
     return null;
 }
 
-// ── Circuit Breaker ──────────────────────────────────────────────
+// ── One try ──────────────────────────────────────────────────────
 
-interface CircuitBreakerState {
-    failures: number;
-    lastFailureTime: number;
-    state: 'CLOSED' | 'OPEN' | 'HALF_OPEN';
-}
+type Message = { role: string; content: string };
 
-const circuitBreakers = new Map<string, CircuitBreakerState>();
-const FAILURE_THRESHOLD = 3; // Number of failures before opening circuit
-const COOLDOWN_MS = 60000; // 1 minute cooldown
-
-function checkCircuit(providerName: string): boolean {
-    const breaker = circuitBreakers.get(providerName);
-    if (!breaker) return true; // Allowed
-
-    if (breaker.state === 'OPEN') {
-        if (Date.now() - breaker.lastFailureTime > COOLDOWN_MS) {
-            breaker.state = 'HALF_OPEN';
-            return true;
-        }
-        return false;
-    }
-    return true;
-}
-
-function recordFailure(providerName: string, statusCode?: number) {
-    // Only trip circuit for rate limits (429) and server errors (5xx)
-    if (statusCode && statusCode !== 429 && (statusCode < 500 || statusCode > 599)) {
-        return;
-    }
-
-    let breaker = circuitBreakers.get(providerName);
-    if (!breaker) {
-        breaker = { failures: 0, lastFailureTime: 0, state: 'CLOSED' };
-        circuitBreakers.set(providerName, breaker);
-    }
-    
-    breaker.failures += 1;
-    breaker.lastFailureTime = Date.now();
-    
-    if (breaker.failures >= FAILURE_THRESHOLD && breaker.state === 'CLOSED') {
-        breaker.state = 'OPEN';
-        console.warn(`\x1b[31m[CIRCUIT BREAKER] 🔴 ${providerName} is now OPEN due to consecutive failures.\x1b[0m`);
-    } else if (breaker.state === 'HALF_OPEN') {
-        breaker.state = 'OPEN';
-        console.warn(`\x1b[31m[CIRCUIT BREAKER] 🔴 ${providerName} returned to OPEN state.\x1b[0m`);
-    }
-}
-
-/**
- * Read-only view of the circuit breakers, for diagnostics. Changes no state.
- */
-export function getCircuitStates(): Record<string, { state: string; failures: number }> {
-    const out: Record<string, { state: string; failures: number }> = {};
-    for (const [name, b] of circuitBreakers.entries()) {
-        out[name] = { state: b.state, failures: b.failures };
-    }
-    return out;
-}
-
-function recordSuccess(providerName: string) {
-    const breaker = circuitBreakers.get(providerName);
-    if (breaker && (breaker.state === 'HALF_OPEN' || breaker.failures > 0)) {
-        breaker.state = 'CLOSED';
-        breaker.failures = 0;
-        console.log(`\x1b[32m[CIRCUIT BREAKER] 🟢 ${providerName} is now CLOSED and healthy.\x1b[0m`);
-    }
-}
-
-// ── Core Call Function ───────────────────────────────────────────
-
-async function callProvider<T>(
-    config: ProviderConfig,
-    options: AICallOptions
-): Promise<AIResponse<T>> {
-    if (!checkCircuit(config.name)) {
-        console.warn(`\x1b[33m[CIRCUIT BREAKER] 🚫 Skipping ${config.name} (Circuit OPEN)\x1b[0m`);
-        return {
-            success: false,
-            error: `Circuit breaker OPEN for ${config.name}`,
-            provider: config.name,
-            model: config.model,
-            latency_ms: 0,
-        };
-    }
-
-    const startTime = Date.now();
-
-    const messages = [];
-    if (options.systemPrompt) {
-        messages.push({ role: 'system', content: options.systemPrompt });
-    }
-    
-    // Inject Dual Timezone Anchoring if provided
+function messagesOf(options: AICallOptions): Message[] {
+    const messages: Message[] = [];
+    if (options.systemPrompt) messages.push({ role: 'system', content: options.systemPrompt });
     if (options.clientDate && options.clientTimezone) {
-        messages.push({ 
-            role: 'system', 
-            content: `CRITICAL CONTEXT: The user's EXACT current local time on their device is ${options.clientDate} (Timezone: ${options.clientTimezone}). Always use this exact timestamp as the absolute anchor for "now", "today", "tomorrow", etc.` 
+        messages.push({
+            role: 'system',
+            content: `CRITICAL CONTEXT: The user's EXACT current local time on their device is ${options.clientDate} (Timezone: ${options.clientTimezone}). Always use this exact timestamp as the absolute anchor for "now", "today", "tomorrow", etc.`,
         });
     }
-
-    if (options.messages && options.messages.length > 0) {
-        messages.push(...options.messages);
+    if (options.messages) messages.push(...options.messages);
+    if (options.prompt) messages.push({ role: 'user', content: options.prompt });
+    // Some services refuse to give JSON when the word is nowhere in the request
+    if (options.requireJSON && !messages.some(m => /json/i.test(m.content))) {
+        messages.unshift({ role: 'system', content: 'Answer with valid JSON only.' });
     }
-    messages.push({ role: 'user', content: options.prompt });
+    return messages;
+}
 
-    const body: any = {
-        model: config.model,
-        messages,
-        temperature: options.temperature ?? 0.7,
-        max_tokens: options.maxTokens ?? 1500,
-    };
-
-    // Add response_format for providers that support it and when JSON required
-    if (options.requireJSON && config.supportsResponseFormat) {
-        body.response_format = { type: 'json_object' };
-    }
-
-    const timeout = options.timeout ?? (options.model === 'fast' ? 15000 : 25000);
+async function askOne<T>(
+    model: Model, key: string, messages: Message[], options: AICallOptions, ms: number, stop: AbortSignal,
+): Promise<{ data: T; raw: string; tokens?: number }> {
+    const id = idOf(model, key);
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), timeout);
-
+    let late = false;
+    const timer = setTimeout(() => { late = true; controller.abort(); }, ms);
+    const abort = () => controller.abort();
+    stop.addEventListener('abort', abort);
     try {
-        const response = await fetch(config.url, {
+        const response = await fetch(urlOf(model.service), {
             method: 'POST',
-            headers: config.getHeaders(),
-            body: JSON.stringify(body),
+            headers: { Authorization: `Bearer ${process.env[key]}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                model: model.name,
+                messages,
+                temperature: options.temperature ?? 0.7,
+                max_tokens: (options.maxTokens ?? 1500) + (model.thinks ? THINKING_ROOM : 0),
+                ...(options.requireJSON ? { response_format: { type: 'json_object' } } : {}),
+                ...model.extra,
+            }),
             signal: controller.signal,
         });
-
-        clearTimeout(timeoutId);
-
+        const left = response.headers.get('x-ratelimit-remaining-tokens');
+        if (left != null && left !== '') switchOf(id).left = { tokens: Number(left), at: Date.now() };
+        const text = await response.text();
         if (!response.ok) {
-            const errorText = await response.text();
-            const error = new Error(`${config.name} API ${response.status}: ${errorText.slice(0, 200)}`);
-            (error as any).status = response.status;
-            throw error;
+            throw new Failed(whyOf(response.status), response.status, response.status === 429 ? waitFrom(response.headers, text) : undefined);
         }
-
-        const data = await response.json();
-        const rawContent = data.choices?.[0]?.message?.content;
-        const latencyMs = Date.now() - startTime;
-
-        if (!rawContent) {
-            throw new Error(`${config.name} returned empty response`);
-        }
-
-        recordSuccess(config.name);
-        console.log(`\x1b[32m[AI ✓]\x1b[0m ${config.name}/${config.model} ${latencyMs}ms`);
-
-        // JSON parsing if required
-        if (options.requireJSON) {
-            const parsed = robustJSONParse(rawContent);
-            if (!parsed) {
-                throw new Error(`${config.name} returned invalid JSON`);
-            }
-            return {
-                success: true,
-                data: parsed as T,
-                raw: rawContent,
-                provider: config.name,
-                model: config.model,
-                latency_ms: latencyMs,
-                tokens_used: data.usage?.total_tokens,
-            };
-        }
-
-        return {
-            success: true,
-            data: rawContent as unknown as T,
-            raw: rawContent,
-            provider: config.name,
-            model: config.model,
-            latency_ms: latencyMs,
-            tokens_used: data.usage?.total_tokens,
-        };
-
-    } catch (error: any) {
-        clearTimeout(timeoutId);
-        
-        console.error(`\x1b[31m[AI ✗]\x1b[0m ${config.name}/${config.model} failed:`, error.message);
-        
-        if (error.name === 'AbortError') {
-            recordFailure(config.name, 504); // Treat timeout as Gateway Timeout
-        } else if (error.status) {
-            recordFailure(config.name, error.status);
-        } else if (error.message.includes('fetch')) {
-            recordFailure(config.name, 503); // Treat network errors as unavailable
-        }
-
-        const latencyMs = Date.now() - startTime;
-        const isTimeout = error.name === 'AbortError';
-        const errorMsg = isTimeout ? `Timeout after ${timeout}ms` : error.message;
-
-        console.log(`\x1b[31m[AI ✗]\x1b[0m ${config.name}/${config.model} ${latencyMs}ms — ${errorMsg}`);
-
-        return {
-            success: false,
-            error: errorMsg,
-            provider: config.name,
-            model: config.model,
-            latency_ms: latencyMs,
-        };
+        const body = robustJSONParse(text);
+        const choice = body?.choices?.[0];
+        const raw = choice?.message?.content;
+        if (choice?.finish_reason === 'length') throw new Failed('cut off');
+        if (typeof raw !== 'string' || !raw.trim()) throw new Failed('empty');
+        const data = options.requireJSON ? robustJSONParse(raw) : raw;
+        if (!data) throw new Failed('broken JSON');
+        if (options.accept && !options.accept(data)) throw new Failed('empty');
+        const s = switchOf(id);
+        s.failures = 0;
+        s.until = 0;
+        return { data, raw, tokens: body.usage?.total_tokens };
+    } catch (error) {
+        if (stop.aborted) throw error;
+        const failure = error instanceof Failed ? error : new Failed(late ? 'too slow' : 'not reached');
+        remember(id, failure);
+        throw failure;
+    } finally {
+        clearTimeout(timer);
+        stop.removeEventListener('abort', abort);
     }
 }
 
-// ── Public API ───────────────────────────────────────────────────
+/** Left out because it was slow or busy, or probably has no room this minute: it may well answer all the same. */
+const MAY_PASS: Array<Why | undefined> = ['service error', 'too slow', 'not reached'];
 
-/**
- * Call AI with automatic provider fallback.
- *
- * @param options - prompt, systemPrompt, model tier, etc.
- * @returns AIResponse with parsed data or error
- *
- * @example
- * const result = await callAI<{ variants: any[] }>({
- *   prompt: 'Generate a weekly schedule...',
- *   systemPrompt: 'You are a scheduling assistant.',
- *   model: 'smart',
- *   requireJSON: true,
- * });
- */
+/** The key to use now, or why this model cannot be asked. `anyway`: nobody else is left, so only what is certain counts. */
+function ready(model: Model, chars: number, anyway = false): { key: string } | { why: Why } {
+    const size = Math.ceil(chars / model.charsPerToken);
+    if (size > model.maxInput) return { why: 'too large' };
+    const now = Date.now();
+    let why: Why = 'no key';
+    for (const key of keysOf(model.service)) {
+        if (!process.env[key]) continue;
+        const s = switches.get(idOf(model, key));
+        if (s && s.until > now && !(anyway && MAY_PASS.includes(s.why))) { why = 'switched off'; continue; }
+        // What was left comes back evenly over a minute
+        if (!anyway && s?.left && s.left.tokens + (now - s.left.at) / MINUTE * model.perMinute < size) { why = 'minute is full'; continue; }
+        return { key };
+    }
+    return { why };
+}
+
+// ── The way through the list ─────────────────────────────────────
+
 export async function callAI<T = any>(options: AICallOptions): Promise<AIResponse<T>> {
-    const tier = options.model ?? 'fast';
-    const totalStartTime = Date.now();
-    const MAX_TOTAL_TIME = options.timeout ?? 55000;
-    const MAX_PROVIDER_TIME = 15000; // Strict 15s limit per provider to prevent Vercel 504 timeouts
+    if (!(await mayAskAI())) {
+        console.warn('[AI] not asked: this person has reached the limit for all AI together');
+        return { success: false, error: 'AI limit reached', provider: 'none', model: 'none', latency_ms: 0, attempts: [] };
+    }
+    const started = Date.now();
+    const purpose = options.purpose ?? ((options.model ?? 'fast') === 'fast' ? 'quick' : 'work');
+    const end = Math.min(started + (options.timeout ?? TOTAL_MS), options.deadline ?? Infinity);
+    const tryMs = (options.maxTokens ?? 0) >= LONG_ANSWER ? LONG_TRY_MS : TRY_MS;
+    const messages = messagesOf(options);
+    const chars = messages.reduce((n, m) => n + m.content.length, 0);
 
-    const getRemainingTime = () => Math.max(0, MAX_TOTAL_TIME - (Date.now() - totalStartTime));
+    const waiting = modelsFor(purpose);
+    /** Skipped the first time round, in the same order */
+    const skipped: Model[] = [];
+    let anyway = false;
+    const secondAfter = purpose === 'read' ? SECOND_AFTER_IN_CHAT_MS : SECOND_AFTER_MS;
+    const asking = new Map<Attempt, { model: Model; id: string; from: number }>();
+    const attempts: Attempt[] = [];
+    const stop = new AbortController();
+    const cancel = () => stop.abort();
+    if (options.signal?.aborted) stop.abort();
+    options.signal?.addEventListener('abort', cancel);
 
-    // ── GROQ-ONLY MODE ───────────────────────────────────────────────
-    // Strictly Groq Llama 3.3 70B, given the FULL remaining budget so a long
-    // generation can finish instead of being cut at 15s and falling through.
-    // No NVIDIA / Gemini / OpenRouter fallback. Hard fail with a clean error.
-    if (options.groqOnly) {
-        if (!process.env.GROQ_API_KEY) {
-            return { success: false, error: 'GROQ_API_KEY not configured', provider: 'groq', model: GROQ_MODEL_LARGE, latency_ms: 0 };
-        }
-        const provider = getGroqConfig(GROQ_MODEL_LARGE);
-        console.log(`\x1b[36m[AI ✨]\x1b[0m Groq-only mode → ${provider.model} (full ${getRemainingTime()}ms budget)...`);
-        const result = await callProvider<T>(provider, { ...options, timeout: getRemainingTime() });
-        if (result.success) return result;
-        return {
-            success: false,
-            error: result.error || 'Groq 70B unavailable',
-            provider: 'groq',
-            model: provider.model,
-            latency_ms: Date.now() - totalStartTime,
+    const answer = await new Promise<AIResponse<T> | null>(resolve => {
+        let running = 0;
+        let done = false;
+        let second: ReturnType<typeof setTimeout> | undefined;
+        const finish = (result: AIResponse<T> | null) => {
+            if (done) return;
+            done = true;
+            clearTimeout(second);
+            clearTimeout(last);
+            stop.abort();
+            resolve(result);
         };
-    }
+        const last = setTimeout(() => finish(null), Math.max(0, end - started));
+        stop.signal.addEventListener('abort', () => finish(null));
 
-    // Weekly-review / batch engine: Gemini → Groq → OpenRouter.
-    // Kept separate from the coach engine on purpose — a once-a-week batch job
-    // must not compete with the real-time coach for providers or rate limits.
-    if (options.batchReview) {
-        const batchChain: ProviderConfig[] = [];
-        if (process.env.GEMINI_API_KEY) batchChain.push(getGeminiConfig('gemini-2.5-flash'));
-        if (process.env.GROQ_API_KEY) batchChain.push(getGroqConfig(GROQ_MODEL_LARGE));
-        if (process.env.OPENROUTER_API_KEY) {
-            batchChain.push(getOpenRouterConfig('meta-llama/llama-3.3-70b-instruct'));
-        }
-
-        let lastBatch: AIResponse<T> | null = null;
-        for (const provider of batchChain) {
-            const remaining = getRemainingTime();
-            if (remaining < 3000) break;
-            console.log(`\x1b[35m[AI 📋]\x1b[0m Batch review trying ${provider.name}/${provider.model}...`);
-            const result = await callProvider<T>(provider, {
-                ...options,
-                timeout: Math.min(MAX_PROVIDER_TIME, remaining),
-            });
-            lastBatch = result;
-            if (result.success) return result;
-        }
-        return (
-            lastBatch ?? {
-                success: false,
-                error: 'All batch review providers failed',
-                provider: 'gemini',
-                model: 'none',
-                latency_ms: Date.now() - totalStartTime,
+        /** Asks the next one that can be asked. */
+        const next = () => {
+            if (done) return;
+            while (waiting.length && end - Date.now() >= LEAST_MS) {
+                // Next to a slow one goes another service: its own second model is probably as slow
+                const busy = [...asking.values()].map(a => a.model.service);
+                const other = busy.length ? waiting.findIndex(m => !busy.includes(m.service)) : 0;
+                const model = waiting.splice(Math.max(0, other), 1)[0];
+                const can = ready(model, chars, anyway);
+                if ('why' in can) {
+                    if (!anyway && (can.why === 'switched off' || can.why === 'minute is full')) skipped.push(model);
+                    attempts.push({ provider: model.service, model: model.name, why: can.why, ms: 0 });
+                    continue;
+                }
+                const from = Date.now();
+                const attempt: Attempt = { provider: model.service, model: model.name, why: 'too slow', ms: 0 };
+                attempts.push(attempt);
+                running++;
+                asking.set(attempt, { model, id: idOf(model, can.key), from });
+                clearTimeout(second);
+                second = setTimeout(() => { if (running < 2) next(); }, secondAfter);
+                askOne<T>(model, can.key, messages, options, Math.min(tryMs, end - from), stop.signal).then(({ data, raw, tokens }) => {
+                    if (done) return;
+                    asking.delete(attempt);
+                    // One that was overtaken is slow too: after three times it is left out for a minute
+                    for (const a of asking.values()) if (Date.now() - a.from > secondAfter) remember(a.id, new Failed('too slow'));
+                    attempt.why = 'ok';
+                    attempt.ms = Date.now() - from;
+                    finish({
+                        success: true, data, raw, provider: model.service, model: model.name,
+                        latency_ms: Date.now() - started, tokens_used: tokens,
+                    });
+                }, (error: unknown) => {
+                    if (done) return;
+                    running--;
+                    asking.delete(attempt);
+                    attempt.ms = Date.now() - from;
+                    if (error instanceof Failed) { attempt.why = error.why; attempt.status = error.status; }
+                    next();
+                });
+                return;
             }
-        );
-    }
-
-    // Coach/Calendar dedicated engine:
-    //   Groq → OpenRouter → Gemini → NVIDIA primary → NVIDIA tertiary
-    //
-    // Ordered by OBSERVED latency, not by intent. NVIDIA used to sit above
-    // Gemini, which was harmless only while its models 410'd in 40ms. Once the
-    // model IDs were corrected it became valid-but-slow, and two 15s NVIDIA
-    // attempts ate 30s of a 40s budget before Gemini was ever tried — so a
-    // healthy provider was starved by a slow one. Benchmarked on a realistic
-    // ~1.5k-token prompt: groq 0.58s, gemini ~1s, nvidia 7.2s.
-    if (options.useNvidia) {
-        const nvidiaModel = tier === 'fast' ? NVIDIA_MODEL_SMALL : NVIDIA_MODEL_LARGE;
-        const useOpenRouter = !!process.env.OPENROUTER_API_KEY;
-        const useGemini    = !!process.env.GEMINI_API_KEY;
-        const useTertiary  = !!process.env.NVIDIA_API_KEY_TERTIARY;
-
-        const nvidiaChain: ProviderConfig[] = [];
-        
-        if (options.strictNvidia) {
-            nvidiaChain.push(getNvidiaConfig(nvidiaModel, process.env.CALENDAR_NVIDIA_API_KEY));
-            if (useTertiary) nvidiaChain.push(getNvidiaConfig(nvidiaModel, process.env.NVIDIA_API_KEY_TERTIARY));
-        } else {
-            nvidiaChain.push(getGroqConfig(tier === 'fast' ? GROQ_MODEL_SMALL : GROQ_MODEL_LARGE));
-            if (useOpenRouter && !options.skipOpenRouter) {
-                nvidiaChain.push(getOpenRouterConfig(
-                    tier === 'fast' ? 'openai/gpt-4o-mini' : 'meta-llama/llama-3.3-70b-instruct'
-                ));
+            if (running) return;
+            // Better a late try than "I can't reach the AI"
+            if (!anyway && skipped.length > 0) {
+                anyway = true;
+                waiting.push(...skipped);
+                return next();
             }
-            // Gemini ahead of NVIDIA: same providers, ordered so the slow one
-            // cannot consume the budget the fast one needs.
-            if (useGemini) nvidiaChain.push(getGeminiConfig('gemini-2.5-flash'));
-            nvidiaChain.push(getNvidiaConfig(nvidiaModel, process.env.CALENDAR_NVIDIA_API_KEY));
-            if (useTertiary) nvidiaChain.push(getNvidiaConfig(nvidiaModel, process.env.NVIDIA_API_KEY_TERTIARY));
-        }
+            finish(null);
+        };
+        if (stop.signal.aborted) finish(null); else next();
+    });
+    options.signal?.removeEventListener('abort', cancel);
 
-        for (const provider of nvidiaChain) {
-            const remaining = getRemainingTime();
-            if (remaining < 3000) break;
-            console.log(`\x1b[36m[AI ✨]\x1b[0m Coach engine trying ${provider.name}/${provider.model}...`);
-            const providerTimeout = options.strictNvidia ? remaining : Math.min(MAX_PROVIDER_TIME, remaining);
-            const result = await callProvider<T>(provider, { ...options, timeout: providerTimeout });
-            if (result.success) return result;
-        }
+    for (const a of attempts) if (a.why === 'too slow' && !a.ms) a.ms = Date.now() - started;
+    tries.push(...attempts.map(a => ({ at: new Date(started).toISOString(), purpose, ...a })));
+    tries.splice(0, tries.length - MOST_TRIES);
+    // One line for each question. Nothing the user wrote, and nothing the service wrote back.
+    const line = `[AI] ${purpose} ${Date.now() - started}ms, about ${Math.ceil(chars / 3)} tokens: `
+        + (attempts.map(a => `${a.provider}/${a.model} ${a.why}${a.status ? ` (${a.status})` : ''} ${a.ms}ms`).join(' > ') || 'no time left')
+        + (answer?.tokens_used ? `, ${answer.tokens_used} tokens used` : '');
+    if (answer) console.log(line); else console.error(line);
 
-        return { success: false, error: 'All coach providers failed', provider: 'groq', model: 'none', latency_ms: Date.now() - totalStartTime };
-    }
-
-    const chain = getProviderChain(options);
-    let lastResult: AIResponse<T> | null = null;
-
-    for (const provider of chain) {
-        const remaining = getRemainingTime();
-        if (remaining < 3000) break;
-        console.log(`\x1b[33m[AI →]\x1b[0m Trying ${provider.name}/${provider.model}...`);
-        const providerTimeout = Math.min(MAX_PROVIDER_TIME, remaining);
-        const result = await callProvider<T>(provider, { ...options, timeout: providerTimeout });
-        lastResult = result;
-        if (result.success) return result;
-    }
-
-    return lastResult ?? { success: false, error: 'All providers failed', provider: 'groq', model: 'none', latency_ms: Date.now() - totalStartTime };
+    return answer ? { ...answer, attempts } : {
+        success: false, error: 'No AI answered', provider: attempts.at(-1)?.provider ?? 'none', model: attempts.at(-1)?.model ?? 'none',
+        latency_ms: Date.now() - started, attempts,
+    };
 }

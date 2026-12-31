@@ -1,4 +1,6 @@
 import { checkRateLimit, createRateLimitKey } from '@/lib/security/rate-limiter';
+import { callAI } from './unified-client';
+import type { Purpose } from './models';
 
 /**
  * 🧠 PLANNRAI — MASTER GROQ META PROMPT (THE AI CONSTITUTION)
@@ -52,7 +54,6 @@ export const SYSTEM_PROMPTS = {
     COACH: `Channel: coach. Purpose: act, not talk. Respond in <= 2 lines. Max 3 options.`,
     WEEKLY_REVIEW: `Channel: weekly_review. Purpose: reflection with action. Propose exactly ONE lever via patch.`,
     SETTINGS: `Channel: settings. Purpose: permissioned assistance. manage sleep, diet, routines.`,
-    HABIT_OPTIMIZATION: `Channel: habit_optimization. Purpose: analyze completion rates and suggest improvements.`,
     GOAL_SUGGESTION: `Channel: goal_suggestion. Purpose: suggest balanced goals based on user profile.`,
     AGENT_PLANNER: `Channel: planner. Purpose: decompose goals and schedule tasks.`,
     AGENT_REGULATOR: `Channel: regulator. Purpose: monitor energy and workload, suggest adjustments.`,
@@ -77,79 +78,34 @@ export class GroqError extends Error {
 }
 
 /**
- * Raw Groq Chat wrapper used by runAI
+ * A chat that gives back the text of a JSON answer. It has the name of the service it once
+ * used by itself; now it goes the same way as every other question (unified-client.ts).
  */
 export async function groqChat(params: {
-    apiKey?: string; // Optional, defaults to env
-    model: string;
+    purpose?: Purpose;
     messages: ChatMessage[];
     temperature?: number;
-    top_p?: number;
     max_tokens?: number;
     userId?: string; // For rate limiting
     signal?: AbortSignal;
 }): Promise<string> {
-    const { model, messages, userId, signal } = params;
+    const { messages, userId, signal } = params;
 
-    // Sanitize & Rate Limit if userId provided
     if (userId) {
         const rateLimitKey = createRateLimitKey('user', userId);
         const rateLimitResult = await checkRateLimit(rateLimitKey, 'ai');
         if (!rateLimitResult.allowed) throw new Error(`Rate limited. Try again in ${rateLimitResult.retryAfter}s`);
     }
 
-    try {
-        const apiKey = params.apiKey || process.env.GROQ_API_KEY;
-        if (!apiKey) throw new Error("GROQ_API_KEY is missing");
-
-        const requestBody = {
-            model,
-            messages,
-            temperature: params.temperature ?? 0.1,
-            top_p: params.top_p ?? 0.9,
-            max_tokens: params.max_tokens ?? 1000,
-            response_format: { type: 'json_object' }
-        };
-
-        const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-            method: 'POST',
-            headers: {
-                'Authorization': `Bearer ${apiKey}`,
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(requestBody),
-            signal
-        });
-
-        if (!response.ok) {
-            const errorText = await response.text();
-            throw new GroqError(`Groq API Error: ${response.status}`, {
-                body: errorText,
-                request: JSON.stringify(requestBody).slice(0, 1000) // Log first 1000 chars of request to avoid huge logs
-            });
-        }
-
-        const data = await response.json();
-        const content = data.choices?.[0]?.message?.content;
-
-        if (typeof content !== "string") {
-            throw new GroqError("Groq response missing message content", { body: data });
-        }
-        return content;
-    } catch (error: any) {
-        if (error.name === 'AbortError') {
-            throw new Error('Groq request timed out');
-        }
-        // If it's already a GroqError (e.g. 401, 500), rethrow it specifically or preserve message
-        if (error instanceof GroqError) {
-            throw error;
-        }
-
-        console.error("Groq Chat Error:", error);
-        // Include original error in the main message for visibility
-        throw new GroqError(`Groq chat completion failed: ${error.message}`, {
-            originalError: error.message,
-            request: (error as any).meta?.request
-        });
-    }
+    const result = await callAI({
+        purpose: params.purpose ?? 'work',
+        prompt: '',
+        messages,
+        temperature: params.temperature ?? 0.1,
+        maxTokens: params.max_tokens ?? 1000,
+        requireJSON: true,
+        signal,
+    });
+    if (!result.success || typeof result.raw !== 'string') throw new GroqError(result.error || 'No AI answered');
+    return result.raw;
 }

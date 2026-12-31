@@ -28,7 +28,6 @@ export class JSONReliability {
 
     static async repairToJsonOnly(
         brokenText: string,
-        model: string,
         signal?: AbortSignal
     ): Promise<any> {
         const clipped = brokenText.slice(0, MAX_REPAIR_INPUT_CHARS);
@@ -43,7 +42,6 @@ ${clipped}
 `.trim();
 
         const fixedText = await groqChat({
-            model,
             messages: [
                 { role: 'system', content: 'Return JSON only.' },
                 { role: 'user', content: repairPrompt }
@@ -59,7 +57,6 @@ ${clipped}
     static async schemaRepair<T>(
         brokenText: string,
         schemaHint: string,
-        model: string,
         signal?: AbortSignal
     ): Promise<any> {
         const clipped = brokenText.slice(0, MAX_REPAIR_INPUT_CHARS);
@@ -77,7 +74,6 @@ ${clipped}
 `.trim();
 
         const fixedText = await groqChat({
-            model,
             messages: [
                 { role: 'system', content: 'Return JSON only.' },
                 { role: 'user', content: repairPrompt }
@@ -93,7 +89,6 @@ ${clipped}
     static async validateOrRepair<T>(
         text: string,
         schema: z.ZodSchema<T>,
-        model: string,
         schemaHint: string,
         signal?: AbortSignal
     ): Promise<T> {
@@ -104,7 +99,7 @@ ${clipped}
             json = this.parse(text);
         } catch {
             // Parse repair (cheap)
-            json = await this.repairToJsonOnly(text, model, signal);
+            json = await this.repairToJsonOnly(text, signal);
         }
 
         // Validate
@@ -114,7 +109,7 @@ ${clipped}
         console.error('[Zod Validation Failed] Original LLM Payload Invalid:', JSON.stringify(ok.error?.issues, null, 2));
 
         // Schema repair pass (cheap)
-        const repaired = await this.schemaRepair(text, schemaHint, model, signal);
+        const repaired = await this.schemaRepair(text, schemaHint, signal);
         const ok2 = schema.safeParse(repaired);
         if (ok2.success) return ok2.data;
 

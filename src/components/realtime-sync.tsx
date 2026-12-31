@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo } from 'react';
-import { useUserStore, useGoalsStore, useHabitStacksStore } from '@/stores';
+import { useUserStore, useGoalsStore } from '@/stores';
 import { createClient } from '@/lib/supabase/client';
 import { asking, keepAhead } from '@/lib/ahead';
 import { apiClient } from '@/lib/api-client';
@@ -14,7 +14,7 @@ export function RealtimeSync() {
     const supabase = useMemo(() => createClient(), []);
     useAccountWatch();
 
-    // 1. Initial State Hydration (Profile, Goals, Stacks)
+    // 1. Initial State Hydration (Profile, Goals)
     useEffect(() => {
         (async () => {
             if (!profile) {
@@ -34,13 +34,6 @@ export function RealtimeSync() {
                     keepAhead('goals', { goals: data.goals, capacity: data.capacity ?? null }, asked);
                 }).catch(console.error);
             }
-            const stacksStore = useHabitStacksStore.getState();
-            // Disconnected for now to fix coach
-            // if (stacksStore.stacks.length === 0) {
-            //     apiClient.get('/api/habit-stacks').then((data: any) => {
-            //         if (data?.data) stacksStore.setStacks(data.data);
-            //     }).catch(console.error);
-            // }
         })();
     }, [profile, supabase, setProfile]);
 

@@ -1,6 +1,7 @@
 
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { createClient } from '@/lib/supabase/server';
+import { bodyLimitOf } from '@/lib/calendar/body-limit';
 import { cleanCalendarTheme } from '@/lib/calendar-themes';
 import { cleanChatTheme } from '@/lib/chat-themes';
 import { cleanCoachName } from '@/lib/coach/coach-name';
@@ -70,13 +71,6 @@ export const GET = secureApiRoute(
             return apiError('Failed to fetch settings', 500);
         }
 
-        // 4. Fetch Habit Stacks Summary (for dropdowns)
-        const { data: stacks } = await supabase
-            .from('habit_stacks')
-            .select('id, trigger_habit, action_habit, duration_min')
-            .eq('user_id', userId)
-            .eq('is_active', true);
-
         const { data: userData } = await supabase.auth.getUser();
 
         // chronotype lives on profiles.body_preferences, not profile_preferences —
@@ -90,6 +84,7 @@ export const GET = secureApiRoute(
             coach_name: cleanCoachName(bioData?.coach_name) ?? '',
             chat_theme: cleanChatTheme(bioData?.chat_theme),
             calendar_theme: cleanCalendarTheme(bioData?.calendar_theme),
+            two_body_blocks: bodyLimitOf(bioData) === 2,
         };
 
         return apiSuccess({
@@ -99,7 +94,6 @@ export const GET = secureApiRoute(
                 providers: userData?.user?.app_metadata?.providers || []
             },
             preferences: mergedPreferences,
-            habit_stacks_summary: stacks || [],
             integrations_status: {
                 google_calendar: preferences?.calendar_integration_enabled || false
                 // In real app, we'd check auth tokens/provider status

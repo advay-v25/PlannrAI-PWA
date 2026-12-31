@@ -5,6 +5,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { couldNotAsk } from '@/lib/supabase/outage';
 import { SupabaseClient } from '@supabase/supabase-js';
 import {
     checkMultipleRateLimits,
@@ -14,6 +15,8 @@ import {
 } from '@/lib/security/rate-limiter';
 import { logAuditEvent, logRateLimited, logSuspiciousActivity } from '@/lib/security/audit-logger';
 import { apiSuccess, apiError } from '@/lib/api/envelope';
+import { onBehalfOf } from '@/lib/security/ai-allowance';
+import { isAllowedOrigin } from '@/lib/security/origins';
 import { getSecurityHeaders, sanitizeError } from '@/lib/security/security-headers';
 
 export { apiSuccess, apiError };
@@ -42,14 +45,35 @@ export interface SecureApiOptions {
     // Rate limit type for this endpoint
     rateLimit?: RateLimitType;
 
-    // Audit log action name
-    auditAction?: string;
+    // Written to the security log once it is done
+    auditAction?: 'data_export' | 'account_deleted';
 
     // Require CSRF token (Double Submit Cookie) for mutations
     requireCsrf?: boolean;
 
     // Skip rate limiting (not recommended)
     skipRateLimit?: boolean;
+}
+
+const MOST_BYTES = 2 * 1024 * 1024;
+
+/** The body, or null when it is longer. Counted while it comes in: a body sent in pieces has no content-length. */
+async function readUpTo(request: Request, most: number): Promise<string | null> {
+    if (Number(request.headers.get('content-length') || 0) > most) return null;
+    if (!request.body) return '';
+    const reader = request.body.getReader();
+    const decoder = new TextDecoder();
+    let text = '', bytes = 0;
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) return text + decoder.decode();
+        bytes += value.byteLength;
+        if (bytes > most) {
+            void reader.cancel().catch(() => {});
+            return null;
+        }
+        text += decoder.decode(value, { stream: true });
+    }
 }
 
 /**
@@ -70,25 +94,14 @@ export function secureApiRoute(
     return async (request: NextRequest, nextContext?: any): Promise<NextResponse> => {
         const ip = getClientIP(request);
         const isDev = process.env.NODE_ENV === 'development';
-        console.log(`[API HIT] ${request.method} ${request.nextUrl.pathname} ip=${ip}`);
+        console.log(`[API HIT] ${request.method} ${request.nextUrl.pathname}`);
 
         // 0. CORS origin check (production only)
         if (!isDev) {
             const origin = request.headers.get('origin');
-            const allowedOrigins = [
-                process.env.NEXT_PUBLIC_APP_URL,
-                'https://plannrai.in',
-                'https://www.plannrai.in',
-                'https://plannrai.com',
-                'https://www.plannrai.com',
-            ].filter(Boolean);
-
-            const isVercelPreview = origin && /^https:\/\/plannr-ai.*\.vercel\.app$/.test(origin);
-            const isLocalhost = origin && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
-
-            if (origin && allowedOrigins.length > 0 && !allowedOrigins.includes(origin) && !isVercelPreview && !isLocalhost) {
+            if (origin && !isAllowedOrigin(origin, request.headers.get('host'))) {
                 await logSuspiciousActivity(undefined, `Blocked cross-origin request from ${origin}`, request, {
-                    endpoint: request.url,
+                    endpoint: request.nextUrl.pathname,
                     origin,
                 });
                 return apiError('Forbidden', 403);
@@ -105,11 +118,12 @@ export function secureApiRoute(
                 ? await supabase.auth.getUser(token)
                 : await supabase.auth.getUser();
 
-            if (requireAuth && (!user || authError)) {
-                await logSuspiciousActivity(undefined, 'Unauthenticated API access attempt', request, {
-                    endpoint: request.url,
-                });
+            // Nobody could say who this is. That is not "signed out": the page keeps what it has and tries again.
+            if (requireAuth && !user && couldNotAsk(authError)) {
+                return apiError("We can't reach your account right now. Try again in a moment.", 503, 'AUTH_UNAVAILABLE');
+            }
 
+            if (requireAuth && (!user || authError)) {
                 return apiError('Unauthorized', 401);
             }
 
@@ -181,7 +195,7 @@ export function secureApiRoute(
                 const csrfCookie = request.cookies.get('csrf_token')?.value;
                 if (!csrfHeader || !csrfCookie || csrfHeader !== csrfCookie) {
                     console.warn(`[CSRF FAILURE] Header: ${csrfHeader ? 'yes' : 'no'}, Cookie: ${csrfCookie ? 'yes' : 'no'}`);
-                    await logSuspiciousActivity(user?.id, 'CSRF validation failed', request, { endpoint: request.url });
+                    await logSuspiciousActivity(user?.id, 'CSRF validation failed', request, { endpoint: request.nextUrl.pathname });
                     return apiError('Invalid or missing CSRF token', 403, 'CSRF_FAILED');
                 }
             }
@@ -190,12 +204,9 @@ export function secureApiRoute(
             let body: unknown = {};
 
             if (request.method !== 'GET' && request.method !== 'HEAD') {
-                const contentLength = Number(request.headers.get('content-length') || 0);
-                if (contentLength > 2 * 1024 * 1024) { // 2MB limit
-                    return apiError('Request entity too large', 413, 'PAYLOAD_TOO_LARGE');
-                }
+                const text = await readUpTo(request, MOST_BYTES);
+                if (text === null) return apiError('Request entity too large', 413, 'PAYLOAD_TOO_LARGE');
                 try {
-                    const text = await request.text();
                     if (text) {
                         body = JSON.parse(text);
                     }
@@ -214,13 +225,16 @@ export function secureApiRoute(
                     email: user?.email,
                 },
                 request,
-                params: nextContext?.params,
+                params: await nextContext?.params, // a promise since Next 15
                 ip,
                 supabase, // Pass the authenticated client
             };
 
             // 5. Execute handler
-            const response = await handler(context, body);
+            const { result, refused } = await onBehalfOf(context.userId, () => handler(context, body));
+            // A route that has an answer without the AI has given it. The others failed, and this is why.
+            const response = refused && result.status >= 500
+                ? apiError('AI limit reached. Try again in a while.', 429, 'RATE_LIMITED') : result;
 
             // 6. Apply security headers
             const secHeaders = getSecurityHeaders();
@@ -228,31 +242,15 @@ export function secureApiRoute(
                 response.headers.set(key, value);
             }
 
-            // 7. Log successful access
-            if (auditAction) {
-                await logAuditEvent({
-                    userId: user?.id,
-                    action: 'data_access',
-                    ipAddress: ip,
-                    userAgent: request.headers.get('user-agent') || undefined,
-                    metadata: {
-                        endpoint: request.nextUrl.pathname,
-                        action: auditAction,
-                    },
-                    success: response.status < 400,
-                });
+            // 7. The security log. A deleted account has no id any more that could be written down.
+            if (auditAction && response.status < 400) {
+                await logAuditEvent({ action: auditAction, userId: auditAction === 'account_deleted' ? undefined : context.userId });
             }
 
             return response;
 
         } catch (error: any) {
             console.error('API error details:', error, error.stack);
-
-            // Log error
-            await logSuspiciousActivity(undefined, 'API error', request, {
-                endpoint: request.url,
-                error: error instanceof Error ? error.message : 'Unknown error',
-            });
 
             // Sanitize error for production — never expose internals
             const safeMessage = sanitizeError(error, isDev);

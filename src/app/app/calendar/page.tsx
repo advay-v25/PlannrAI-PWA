@@ -23,6 +23,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 
 import { ConflictModal } from '@/components/calendar/conflict-modal';
 import { PlanWeekModal } from '@/components/calendar/plan-week-modal';
+import { newBlocksOf } from '@/components/calendar/plan-preview';
 import { DayOptimizerModal } from '@/components/calendar/day-optimizer-modal';
 import { CalendarSkeleton } from '@/components/calendar/calendar-skeleton';
 import { useLoad } from '@/components/ui/handoff';
@@ -376,15 +377,12 @@ function CalendarPageInner() {
                 {showPlanWeekModal && (
                     <PlanWeekModal
                         onClose={() => setShowPlanWeekModal(false)}
-                        onApply={async (opt: any) => {
+                        onApply={async (opt: any, stays) => {
                             // §4b: ghost the NEW blocks from the option's own
                             // create_event payloads, then take the modal down —
                             // the grid is now the thing to look at.
-                            setIncomingBlocks(
-                                (opt?.patch?.ops || [])
-                                    .filter((o: any) => o.op === 'create_event' || o.op === 'create')
-                                    .map((o: any) => o.payload || o.event || {})
-                            );
+                            // What stays is drawn with them: it does not go away.
+                            setIncomingBlocks([...stays, ...newBlocksOf(opt)]);
                             setShowPlanWeekModal(false);
                             try {
                                 await applyOption(opt);

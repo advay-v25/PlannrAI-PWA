@@ -20,15 +20,12 @@ export async function runAI(args: {
     context: unknown;
     limits?: { low_energy?: boolean; overwhelmed?: boolean; max_options?: number };
     userId?: string; // For rate limiting
-    model?: string; // Optional override
     twoPass?: boolean; // analyze->act
     maxTokens?: number; // Override default token limit
     requestId?: string; // For observability
 }): Promise<AIResponse> {
     const { channel, input, context, limits, userId, twoPass, requestId } = args;
 
-    // Default to versatile model unless overridden
-    const model = args.model || 'llama-3.3-70b-versatile';
     const maxTokens = args.maxTokens || 1000;
 
     // Optional 2-pass: first call produces distilled constraints/facts (hidden), second call produces final JSON.
@@ -47,7 +44,6 @@ ${input}
 
         try {
             const analysisText = await groqChat({
-                model,
                 messages: [
                     { role: "system", content: "Output JSON only." },
                     { role: "user", content: analysisPrompt },
@@ -81,7 +77,6 @@ ${input}
 
     for (let attempt = 0; attempt < 3; attempt++) {
         const text = await groqChat({
-            model,
             messages: baseMessages,
             temperature: 0.2, // Low temp for strict schema compliance
             max_tokens: maxTokens,

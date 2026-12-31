@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import { v4 as uuidv4 } from 'uuid';
 
 type ApiEnvelope<T = any> = {
     ok: boolean;
@@ -14,7 +13,7 @@ type ApiEnvelope<T = any> = {
 };
 
 export function apiSuccess<T>(data: T, status: number = 200) {
-    const request_id = uuidv4();
+    const request_id = crypto.randomUUID();
     const response: ApiEnvelope<T> = {
         ok: true,
         data,
@@ -31,7 +30,7 @@ export function apiFail(
     details?: any,
     headers?: Headers | Record<string, string>
 ) {
-    const request_id = uuidv4();
+    const request_id = crypto.randomUUID();
     console.error(`[API FAIL] [${request_id}] ${status} - ${message}`, details);
 
     const response: ApiEnvelope = {

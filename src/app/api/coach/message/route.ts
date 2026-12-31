@@ -1,34 +1,49 @@
 import { NextResponse } from 'next/server';
 import { buildCoachContext, type CoachContext } from '@/lib/coach/context-builder';
-import { classifyIntent } from '@/lib/coach/intent-classifier';
-import { generateCoachResponse } from '@/lib/coach/response-generator';
+import { askAI, HISTORY_MESSAGES } from '@/lib/coach/ask-ai';
 import { secureApiRoute, SecureApiContext } from '@/lib/security/api-protection';
-import { ConflictService } from '@/lib/scheduling/conflict-service';
-import { asksAboutOption } from '@/lib/coach/understand';
-import { getCoachName } from '@/lib/coach/coach-name';
-import { getFirstName } from '@/lib/profile-name';
+import { agreedAdvice, asksAboutOption } from '@/lib/coach/understand';
+import { say, type CoachEnv, type Outcome } from '@/lib/coach/act';
 import { getChangesToday } from '@/lib/coach/changes-today';
 import { getCoachDay, getOrCreateDayConversation } from '@/lib/coach/day-conversation';
-import { findReply, saveCoachMessage, stillExists, touchConversation } from '@/lib/coach/messages';
+import { changedBlocks, findReply, replyIdOf, saveCoachMessage, stillExists, takeBackReply, touchConversation } from '@/lib/coach/messages';
 import { withOfferState } from '@/lib/coach/offers';
 import { judge } from '@/lib/coach/judge';
-import { NO_AI, NO_AI_INTENT } from '@/lib/coach/no-ai';
-import { MAX_QUESTIONS } from '@/lib/coach/next-step';
+import { NO_AI, NO_AI_INTENT, withoutAI } from '@/lib/coach/no-ai';
 import { pendingOf, saveMetadata } from '@/lib/coach/pending';
-import { handleMessage, say, type CoachEnv, type Outcome } from '@/lib/coach/requests';
+import { handleAnswers } from '@/lib/coach/requests';
+import { handleWithoutAI } from '@/lib/coach/reserve';
+import { inFull } from '@/lib/coach/which';
 import { nowInTimezone } from '@/lib/timezone';
 
 export const maxDuration = 60;
 
-/** How much of today's chat the model sees */
-const HISTORY_MESSAGES = 10;
+const ANSWER_WITHIN_MS = 25_000;
+/** The browser waits 40 seconds (use-coach.ts). By then nothing may be changed or saved here any more. */
+const NOBODY_WAITS_AFTER_MS = 32_000;
+
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 interface MessageRequest {
     message: string;
     message_id?: string; // Chosen by the browser, so Stop and "Try again" can name the message
-    date?: string; // Client's ISO timestamp
     clientTimezone?: string; // Browser timezone (e.g. "Asia/Kolkata") — used as fallback if profile.timezone is null
+}
+
+const CONTINUES = /^(?:and|also|plus|same)\b|\b(?:too|as well)\W*$/i;
+const NEW_REQUEST = /\b(?:add|move|cancel|delete|remove|put|schedule|skip|swap|replace|remind|make)\b/i;
+const JUST_YES = /^(?:yes|yeah|yep|yup|ya|sure|ok|okay|do it|go for it|go ahead|sounds good|perfect|great|please|haan)(?:[\s,.!]+(?:please|pls|do it|do that|go ahead|thanks|sure|yes|that works))*[\s.!]*$/i;
+
+/** The message, with what it answers. A plain yes says what the question said. */
+function saidAbout(message: string, history: Array<{ role: string; content: string }>, answers: boolean, questions: number): string {
+    message = inFull(message);
+    const before = history.filter(m => m.role === 'user').at(-1)?.content;
+    // "and tomorrow": the rest of it is in the message before
+    if (!answers && before && CONTINUES.test(message.trim()) && message.trim().split(/\s+/).length <= 6) return `${before}\n${message}`;
+    if (!answers) return message;
+    const own = history.filter(m => m.role === 'user').slice(-Math.max(1, questions)).map(m => m.content);
+    const question = JUST_YES.test(message.trim()) ? history.filter(m => m.role === 'assistant').slice(-1).map(m => m.content) : [];
+    return [...own, ...question, message].join('\n');
 }
 
 /** What is being answered now, by message. */
@@ -52,14 +67,14 @@ export const POST = secureApiRoute(async (context: SecureApiContext, body: any) 
     } finally {
         if (answering.get(id) === mine) answering.delete(id);
     }
-}, { requireAuth: true, rateLimit: 'aiCoach', auditAction: 'coach_message' });
+}, { requireAuth: true, rateLimit: 'aiCoach' });
 
 async function reply(context: SecureApiContext, body: any): Promise<NextResponse> {
         const startTime = Date.now();
 
         try {
             const { user, supabase } = context;
-            const { message, message_id, clientTimezone, date: clientDate } = body as MessageRequest;
+            const { message, message_id, clientTimezone } = body as MessageRequest;
 
         if (!message || message.trim().length === 0) {
             return NextResponse.json(
@@ -76,12 +91,16 @@ async function reply(context: SecureApiContext, body: any): Promise<NextResponse
         }
 
         const now = new Date();
-        const { day: today, timezone, time: currentTime, inActiveWakeCycle, coachName } = await getCoachDay(supabase, user.id, clientTimezone, now);
+        // For everything the AI does for this message. After that she says honestly that she can't.
+        const deadline = Date.now() + ANSWER_WITHIN_MS;
+        const { day: today, timezone, time: currentTime, coachName } = await getCoachDay(supabase, user.id, clientTimezone, now);
         // The server picks the chat. Whatever conversation the browser had open does not matter.
         const conversation = await getOrCreateDayConversation(supabase, user.id, today);
         const conversationId = conversation.id;
 
         let userMessageId: string | undefined;
+        /** "Send again": the new answer takes the place of the one that no AI gave. */
+        let replaces: string | null = null;
         if (message_id && UUID.test(message_id)) {
             const { data: earlier } = await supabase
                 .from('coach_messages')
@@ -92,8 +111,9 @@ async function reply(context: SecureApiContext, body: any): Promise<NextResponse
             if (earlier) {
                 // "Try again" after a timeout. If the first try did finish, hand over its reply
                 // instead of doing the same thing twice.
-                const reply = await findReply(supabase, user.id, earlier);
-                if (reply) return NextResponse.json({ success: true, conversation_id: earlier.conversation_id, day: today, ...reply });
+                const reply = await findReply(supabase, user.id, earlier.id);
+                if (reply?.unreachable) replaces = reply.message_id;
+                else if (reply) return NextResponse.json({ success: true, conversation_id: earlier.conversation_id, day: today, ...reply });
                 userMessageId = earlier.id;
             }
         }
@@ -110,36 +130,51 @@ async function reply(context: SecureApiContext, body: any): Promise<NextResponse
 
         const { data: history, error: historyError } = await supabase
             .from('coach_messages')
-            .select('id, role, content, created_at')
+            .select('id, role, content, created_at, intent, options, selected_option_id')
             .eq('conversation_id', conversationId)
             .order('created_at', { ascending: false })
-            .limit(HISTORY_MESSAGES + 1);
+            .limit(HISTORY_MESSAGES * 2);
         if (historyError) console.error('[Coach] History query failed:', historyError.message);
-        const conversationHistory = (history || []).filter(m => m.id !== userMessageId).slice(0, HISTORY_MESSAGES).reverse()
-            .map(({ role, content }) => ({ role, content }));
+        // That no AI could be reached is not something she said about anything
+        const conversationHistory = (history || [])
+            .filter(m => m.id !== userMessageId && m.intent !== NO_AI_INTENT).slice(0, HISTORY_MESSAGES).reverse()
+            .map(({ role, content, options, selected_option_id }, i, all) => ({
+                role: role as 'user' | 'assistant',
+                // What was on the buttons, so "the second one" means something
+                content: i === all.length - 1 && options?.length && !selected_option_id
+                    ? `${content} (offered: ${options.map((o: any) => o.title).join(' / ')})` : content as string,
+            }));
 
         let coachContext: Promise<CoachContext> | null = null;
         const env: CoachEnv = {
             supabase, userId: user.id, conversation, today, coachName,
             calendarDate: nowInTimezone(timezone, now).date, time: currentTime,
-            context: () => (coachContext ??= buildCoachContext(user.id, supabase, undefined, timezone)),
+            context: () => (coachContext ??= buildCoachContext(user.id, supabase, undefined, timezone)), deadline,
         };
-        // Stop deletes the message. Whatever was asked for is then no longer wanted.
-        const stopped = async () => !!userMessageId && !(await stillExists(supabase, userMessageId));
+        // Stop deletes the message. Whatever was asked for is then no longer wanted. Nor is it when nobody waits for it.
+        const tooLate = () => Date.now() - startTime > NOBODY_WAITS_AFTER_MS;
+        const stopped = async () => tooLate() || (!!userMessageId && !(await stillExists(supabase, userMessageId)));
         env.stopped = stopped;
         const stop = () => {
-            console.log('[Coach] Stopped by the user; nothing was changed or saved');
-            return NextResponse.json({ success: false, stopped: true, error: 'Stopped' }, { status: 409 });
+            console.log('[Coach] Stopped, or nobody waits any more; nothing was changed or saved');
+            return NextResponse.json({ success: false, stopped: true, error: tooLate() ? 'That took too long. Try again.' : 'Stopped' }, { status: 409 });
         };
 
         /** Saves Donna's reply and what she waits for next. */
-        const respond = async (outcome: Outcome, intent: string, contextual: string[] = []) => {
+        const respond = async (outcome: Outcome, intent: string) => {
             if (!outcome.applied && !outcome.undoneToken && await stopped()) return stop();
             const options = outcome.options?.length ? await withOfferState(supabase, user.id, outcome.options) : null;
+            if (replaces) await takeBackReply(supabase, user.id, replaces);
             const saved = await saveCoachMessage(supabase, {
+                ...(userMessageId ? { id: replyIdOf(userMessageId) } : {}),
                 conversation_id: conversationId, user_id: user.id, role: 'assistant',
                 content: outcome.content, intent, mode: outcome.mode, options, applied: outcome.applied,
             });
+            if (!saved && userMessageId && !outcome.applied) {
+                // Another try was a moment earlier, and its answer is the one that counts
+                const there = await findReply(supabase, user.id, userMessageId);
+                if (there) return NextResponse.json({ success: true, conversation_id: conversationId, day: today, ...there });
+            }
             const unreachable = intent === NO_AI_INTENT;
             // A question about the options leaves them open: "is tomorrow better?" So does an answer no AI could read.
             const stillOpen = !outcome.pending && !outcome.applied && !!pendingOf(conversation) && (unreachable || asksAboutOption(message));
@@ -157,6 +192,7 @@ async function reply(context: SecureApiContext, body: any): Promise<NextResponse
                 day: today,
                 message_id: saved?.id ?? null,
                 undo_token: outcome.applied?.undo_token ?? null,
+                changed_blocks: changedBlocks(outcome.applied),
                 changed: !!outcome.applied || !!outcome.undoneToken,
                 undone_token: outcome.undoneToken ?? null,
                 unreachable,
@@ -165,98 +201,53 @@ async function reply(context: SecureApiContext, body: any): Promise<NextResponse
                     execution_mode: options ? 'PROPOSE_OPTIONS' : 'AUTO_EXECUTE',
                     proposed_options: options,
                     executed_ledger: null, // applied here; the browser must not apply it again
-                    contextual_options: contextual,
+                    contextual_options: [],
                 },
                 meta: { latency_ms: latency },
             });
         };
 
         if (await stopped()) return stop();
-        const handled = await handleMessage(env, message);
+        /** "Should I skip gym then?" "Better to rest." "Yes" */
+        const last = (role: string) => conversationHistory.filter(m => m.role === role).at(-1)?.content ?? '';
+        // "ok" and "great" can also mean that they have heard it
+        const agreed = JUST_YES.test(message.trim()) && !/^(?:ok|great|perfect)/i.test(message.trim()) && !pendingOf(conversation) && conversationHistory.at(-1)?.role === 'assistant'
+            ? agreedAdvice(last('user'), last('assistant')) : null;
+        const handled = await handleAnswers(env, message, !!agreed);
         if (handled) return respond(handled, 'request');
 
-        // OPTIMIZATION: Only build light context for intent classification
-        const profileRes = await supabase.from('profiles').select('id, full_name, preferred_name, timezone, bio_data').eq('id', user.id).single();
-        if (profileRes.error) console.error('[Coach] Profile query failed:', profileRes.error.message);
-        const dateFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' });
-
-        const [goalsRes, todayBlocksRes, energyRes, missedBlocksRes] = await Promise.all([
-            supabase.from('goals').select('title').eq('user_id', user.id).eq('status', 'active'),
-            supabase.from('schedule_blocks').select('title, context, start_time, end_time, status').eq('user_id', user.id).eq('date', today),
-            supabase.from('energy_checkins').select('energy_level').eq('user_id', user.id).order('checked_in_at', { ascending: false }).limit(1).maybeSingle(),
-            supabase.from('schedule_blocks').select('id', { count: 'exact', head: true }).eq('user_id', user.id).eq('status', 'missed').gte('date', dateFormatter.format(new Date(now.getTime() - 24 * 60 * 60 * 1000))),
-        ]);
-
-        const lightContext = {
-            current_time: currentTime,
-            current_date: today,
-            exact_iso_timestamp: clientDate,
-            in_active_wake_cycle: inActiveWakeCycle,
-            today_blocks: todayBlocksRes.data || [],
-            goals: goalsRes.data || [],
-            recent_energy: energyRes.data?.energy_level,
-            user_id: user.id,
-            first_name: getFirstName(profileRes.data),
-            coach_name: getCoachName(profileRes.data),
-            timezone,
-            missed_blocks: missedBlocksRes.count || 0,
-        };
-
-        const intentClassification = await classifyIntent(
-            message,
-            conversationHistory,
-            lightContext
-        );
-
-        const intent = intentClassification.primary_intent as string;
-        // A question the model asked earlier counts, unless this is about something else
+        const ctx = await env.context();
+        ctx.changes_today = await getChangesToday(supabase, user.id, conversationId);
+        ctx.deadline = deadline;
         const before = pendingOf(conversation);
-        const sameRequest = !!before && !before.request && !before.suggestion
-            && (before.intent === intent || message.trim().split(/\s+/).length <= 6);
-        const asked = sameRequest ? before.asked : [];
-        /** The user's own words about this request: only what is in them counts as asked for. */
-        const said = sameRequest
-            ? [...conversationHistory.filter(m => m.role === 'user').slice(-asked.length).map(m => m.content), message].join('\n')
-            : message;
 
-        const fullCoachContext = await env.context();
-        fullCoachContext.changes_today = await getChangesToday(supabase, user.id, conversationId);
-        fullCoachContext.current.exact_iso_timestamp = clientDate;
-        fullCoachContext.current.exact_timezone = timezone;
-        fullCoachContext.questions_left = MAX_QUESTIONS - asked.length;
-        const currentSchedule = [...(fullCoachContext.schedule.today || []), ...(fullCoachContext.schedule.this_week || [])];
+        // What the calendar says by itself needs no AI: "what's left", "what's tomorrow like", "what's on my list"
+        const known = withoutAI(message, ctx);
+        if (known) return respond(say(known), 'question');
 
-        const generate = async () => {
-            let extra: Array<{ role: string; content: string }> = [];
-            for (let attempt = 0; ; attempt++) {
-                const reply = await generateCoachResponse(
-                    message, [...conversationHistory, ...extra], fullCoachContext, supabase, null, intentClassification);
-                const ledgers = [reply.executed_ledger, ...(reply.proposed_options || []).map(o => o.ledger)];
-                const errors = ledgers.flatMap(l => (l?.ops
-                    ? ConflictService.validateAIPatch(currentSchedule as any, l.ops).errors : []));
-                if (errors.length === 0 || attempt === 2) return reply;
-                console.warn('[Coach AI] Conflict detected. Retrying... Errors:', errors);
-                extra = [{
-                    role: 'user',
-                    content: `SYSTEM REJECTION: Your last schedule patch contained overlaps or violated immutable blocks. Errors: ${errors.join('; ')}. Recalculate and output a new patch ensuring NO overlaps. Use a different time slot.`,
-                }];
-            }
-        };
-
-        let response = await generate();
-        if (await stopped()) return stop();
-        if (response.ai_unreachable) return respond(say(NO_AI), NO_AI_INTENT);
-        let outcome = await judge(env, response, message, intent, asked, said);
-        if (!outcome) {
-            // It asked again with no questions left. Once more, told so plainly.
-            fullCoachContext.questions_left = 0;
-            response = await generate();
-            if (await stopped()) return stop();
-            if (response.ai_unreachable) return respond(say(NO_AI), NO_AI_INTENT);
-            outcome = await judge(env, response, message, intent, asked, said)
-                ?? say("I can't tell what you want changed, so I've left everything as it is.");
+        const reading = await askAI(message, conversationHistory, ctx);
+        if (!reading) {
+            // The plain things still work: the code reads those by itself
+            const plain = await handleWithoutAI(env, message, conversationHistory);
+            return plain ? respond(plain, 'request') : respond(say(NO_AI), NO_AI_INTENT);
         }
-        return respond(outcome, intent, response.contextual_options);
+        if (await stopped()) return stop();
+        // It answered, but with nothing the app knows. What the code reads by itself is better than "I didn't get that"
+        if (!reading.say && !reading.wants.length && !reading.ops.length) {
+            const plain = await handleWithoutAI(env, message, conversationHistory);
+            if (plain) return respond(plain, 'request');
+        }
+
+        // A question asked earlier counts, unless this is about something else
+        const asksBack = conversationHistory.at(-1)?.role === 'assistant' && conversationHistory.at(-1)!.content.trim().endsWith('?');
+        const answers = reading.answers || ((asksBack || !!before?.asked.includes('open')) && !NEW_REQUEST.test(message) && message.trim().split(/\s+/).length <= 6);
+        const asked = answers && before && !before.suggestion ? before.asked : [];
+        /** The user's own words about this request: only what is in them counts as asked for. */
+        const said = saidAbout(message, conversationHistory, answers, asked.length);
+        const outcome = await judge(env, reading, asked, {
+            message, text: said, agreed, about: conversationHistory.slice(-2).map(m => m.content).join('\n'),
+        }, hint => askAI(message, conversationHistory, ctx, hint));
+        return respond(outcome, reading.kind);
 
     } catch (error) {
         // The chat shows `error`, so what went wrong stays in the log

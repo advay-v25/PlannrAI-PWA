@@ -12,12 +12,11 @@ export const POST = secureApiRoute(
             return apiSuccess(result);
         } catch (error: any) {
             console.error('[Patch Undo Error]', error);
-            return apiError('Failed to undo last action', 500, { message: error.message });
+            return apiError('Failed to undo last action', 500);
         }
 
     },
     {
         requireAuth: true,
-        auditAction: 'patch_undo',
     }
 );

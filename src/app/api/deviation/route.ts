@@ -6,7 +6,8 @@
 
 import { secureApiRoute, apiSuccess, apiError, validateRequiredFields } from '@/lib/security/api-protection';
 import { createClient } from '@/lib/supabase/server';
-import Groq from 'groq-sdk';
+import { callAI } from '@/lib/ai/unified-client';
+import { hasAnyKey } from '@/lib/ai/models';
 
 export const maxDuration = 60;
 
@@ -190,10 +191,8 @@ export const POST = secureApiRoute(
         let classification: DeviationClassification;
 
         // Try AI classification first
-        if (use_ai && process.env.GROQ_API_KEY) {
+        if (use_ai && hasAnyKey()) {
             try {
-                const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
-
                 const aiContext = `
 Block: ${block.goal?.title || block.context || 'Scheduled activity'}
 Time: ${block.start_time} - ${block.end_time}
@@ -201,17 +200,16 @@ User's reason: ${reason}
 Energy level today: ${energy_level || 'unknown'}/5
 `;
 
-                const completion = await groq.chat.completions.create({
-                    model: 'llama-3.3-70b-versatile',
-                    messages: [
-                        { role: 'system', content: DEVIATION_CLASSIFIER_PROMPT },
-                        { role: 'user', content: aiContext },
-                    ],
+                const answer = await callAI({
+                    purpose: 'work',
+                    systemPrompt: DEVIATION_CLASSIFIER_PROMPT,
+                    prompt: aiContext,
                     temperature: 0.3,
-                    max_tokens: 500,
+                    maxTokens: 500,
+                    requireJSON: true,
                 });
 
-                const responseText = completion.choices[0]?.message?.content || '';
+                const responseText = answer.raw || '';
                 const jsonMatch = responseText.match(/\{[\s\S]*\}/);
 
                 if (jsonMatch) {
@@ -278,7 +276,7 @@ Energy level today: ${energy_level || 'unknown'}/5
             message: 'Deviation classified and logged',
         });
     },
-    { requireAuth: true, auditAction: 'deviation_classify' }
+    { requireAuth: true }
 );
 
 // GET - List deviations with patterns

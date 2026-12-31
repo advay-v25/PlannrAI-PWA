@@ -2,9 +2,10 @@
 
 import { useEscape } from '@/hooks/use-escape';
 import { BusyLabel } from '@/components/ui/busy-label';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { LiquidGlassButton } from '@/components/ui/liquid-glass-button';
+import { newBlocksOf, PlanPreview, type PreviewBlock } from './plan-preview';
 import type { Patch } from '@/lib/ai/schemas';
 import { shortLine } from '@/lib/calendar/no-room';
 import {
@@ -28,10 +29,10 @@ export interface CalendarOption {
 
 interface PlanWeekModalProps {
     onClose: () => void;
-    onApply: (option: CalendarOption) => void | Promise<void>;
+    onApply: (option: CalendarOption, stays: PreviewBlock[]) => void | Promise<void>;
     /** True while the chosen plan is being written and the week refetched. */
     isApplying?: boolean;
-    planWeek: (options: { mode: 'balanced' | 'momentum' | 'recovery', allow_weekend?: boolean }) => Promise<{ summary: string, options: CalendarOption[], warnings: string[], note: string | undefined }>;
+    planWeek: (options: { mode: 'balanced' | 'momentum' | 'recovery', allow_weekend?: boolean }) => Promise<{ summary: string, options: CalendarOption[], stays?: PreviewBlock[], warnings: string[], note: string | undefined }>;
     context: any;
     /** The user's saved "Weekend Work" preference (Settings → Structure). Used
      * as this run's default so Plan Week respects it instead of always
@@ -41,7 +42,7 @@ interface PlanWeekModalProps {
 
 const LOADING_TEXTS = [
     "Analyzing weekly constraints...",
-    "Evaluating habit stacks...",
+    "Finding room for your goals...",
     "Drafting optimal schedules...",
     "Refining options..."
 ];
@@ -70,6 +71,8 @@ export function PlanWeekModal({ onClose, onApply, planWeek, context, defaultAllo
     const [selectedMode, setSelectedMode] = useState<'balanced' | 'momentum' | 'recovery'>('balanced');
     const [options, setOptions] = useState<CalendarOption[]>([]);
     const [selectedOption, setSelectedOption] = useState<CalendarOption | null>(null);
+    const [stays, setStays] = useState<PreviewBlock[]>([]);
+    const added = useMemo(() => newBlocksOf(selectedOption), [selectedOption]);
 
     const [loadingStage, setLoadingStage] = useState(0);
 
@@ -105,6 +108,7 @@ export function PlanWeekModal({ onClose, onApply, planWeek, context, defaultAllo
 
             if (result && result.options) {
                 setOptions(result.options);
+                setStays(result.stays || []);
                 if (result.options.length > 0) setSelectedOption(result.options[0]);
                 setStep('selection');
             } else {
@@ -126,7 +130,7 @@ export function PlanWeekModal({ onClose, onApply, planWeek, context, defaultAllo
         if (!selectedOption) return;
         // §5b: awaited so the button can show an applying state until the new
         // week is actually on screen. The parent closes the modal on success.
-        await onApply(selectedOption);
+        await onApply(selectedOption, stays);
     };
 
     return (
@@ -353,6 +357,7 @@ export function PlanWeekModal({ onClose, onApply, planWeek, context, defaultAllo
                                         </button>
                                     ))}
                                 </div>
+                                <PlanPreview stays={stays} added={added} />
                                 <div className="flex gap-3 pt-2">
                                     <LiquidGlassButton variant="ghost" size="md" className="flex-1" onClick={() => setStep('mode')}>
                                         Back

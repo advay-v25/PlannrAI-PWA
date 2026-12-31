@@ -108,22 +108,6 @@ Goal: Configuration.
 - Permissioned changes only.
 `.trim(),
 
-  habit_stack: `
-Channel: habit_stack
-Goal: Design & Place Habit.
-Steps:
-1. Vague? -> Mode: "ask".
-2. Clear? -> Mode: "propose" (1 option with 'create_habit_stack' + 'create_event').
-3. Constraints: No overlap with anchors/sleep.
-4. Duration: <30 mins.
-`.trim(),
-
-  "habit_stack.optimize": `
-Channel: habit_stack.optimize
-Goal: Improve habits.
-- Mode: "propose".
-`.trim(),
-
   goal_decomposition: `
 Channel: goal_decomposition
 Goal: Execution Plan.

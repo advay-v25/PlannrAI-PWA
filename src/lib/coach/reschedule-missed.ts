@@ -1,7 +1,9 @@
 import { isImmutableTarget } from './block-resolver';
-import { loadCalendarDays, nearestFree, whatIsAt, type CalendarDays } from './free-time';
+import { findOpen, loadWeek, minutesIn, untilSunday, type Asked, type Week } from './core-rules';
+import { nearestFree, whatIsAt, type CalendarDays } from './free-time';
 import { chatDay, dayName, hhmm, lengthOf, listNames, minutesOf, moveLine, RESCHEDULE_MISSED } from './wording';
 import { nextDay } from './understand';
+import { aroundBody, mayAddBody } from '@/lib/calendar/body-limit';
 import { toHHMM } from '@/lib/calendar/travel';
 import { importanceRank, type HasImportance } from '@/lib/goals/importance';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -72,17 +74,24 @@ export function planMoves(
     const left: MissedBlock[] = [];
 
     for (const block of ordered) {
-        const minutes = lengthOf(block.start_time, block.end_time) || SHORTEST;
+        const minutes = minutesIn(block) || SHORTEST;
         const around = minutesOf(block.start_time);
         const own = keepPlace && days.includes(block.date) ? [block.date] : [];
-        const allowed = [...own, ...days.filter(date => !own.includes(date))].filter(date => !isBody(block)
-            || !plan.blocks.some(b => b.date === date && !released.includes(b.status) && isBody(b)));
+        const bodyOn = (date: string) => (!isBody(block) ? [] : plan.blocks
+            .filter(b => b.date === date && !released.includes(b.status) && isBody(b))
+            .map(b => ({ goal_id: b.goal_id, start: minutesOf(b.start_time), end: minutesOf(b.start_time) + lengthOf(b.start_time, b.end_time) })));
+        const possible = [...own, ...days.filter(date => !own.includes(date))]
+            .filter(date => !isBody(block) || mayAddBody(block.goal_id, bodyOn(date), calendar.bodyLimit ?? 1));
+        // Two sport blocks on one day only when no other day has room
+        const shared = possible.filter(date => bodyOn(date).length > 0);
+        const allowed = possible.filter(date => !shared.includes(date));
         const quiet = allowed.filter(date => keepPlace || moves.filter(m => m.date === date).length < A_DAY);
         const start = (date: string, length: number) =>
-            nearestFree(plan, date, length, around, { notBefore: notBefore(date), endBy: calendar.windDownStart });
+            nearestFree(plan, date, length, around, { notBefore: notBefore(date), endBy: calendar.windDownStart, keepOff: aroundBody(bodyOn(date)) });
 
         // Not only on a quarter hour, and one that has begun may finish
-        const free = own.includes(allowed[0]) && !isOver(block, now) && around + minutes <= calendar.windDownStart
+        const free = own.length > 0 && possible.includes(block.date) && !isOver(block, now) && around + minutes <= calendar.windDownStart
+            && !aroundBody(bodyOn(block.date)).some(r => r.start < around + minutes && r.end > around)
             && !whatIsAt(plan, block.date, around, around + minutes);
         const findIn = (dates: string[]) => {
             for (const date of dates) {
@@ -101,7 +110,8 @@ export function planMoves(
             return null;
         };
         const others = allowed.filter(date => !quiet.includes(date));
-        const found = (free ? { date: block.date, at: around, length: minutes } : null) ?? findIn(quiet) ?? findIn(others) ?? longestIn(quiet) ?? longestIn(others);
+        const found = (free ? { date: block.date, at: around, length: minutes } : null) ?? findIn(quiet) ?? findIn(others) ?? longestIn(quiet) ?? longestIn(others)
+            ?? findIn(shared) ?? longestIn(shared);
         if (!found) {
             left.push(block);
             continue;
@@ -113,8 +123,30 @@ export function planMoves(
     return { moves, left };
 }
 
-interface MoveOp { type: 'move_block'; block_id: string; title: string; new_date: string; new_start: string; new_end: string; rescheduled_from: string }
-export interface MissedPlan { said: string; reply: string; ops: MoveOp[] }
+/**
+ * Open space for each of these by the coach's own rules, in the order given: the first one has first
+ * pick. Never shorter, and never instead of something else.
+ */
+export function spread(week: Week, ordered: MissedBlock[], days: string[]): { moves: Move[]; left: MissedBlock[]; week: Week } {
+    const leaving = ordered.map(b => b.id);
+    const now: Week = { ...week, calendar: { ...week.calendar, blocks: week.calendar.blocks.filter(b => !leaving.includes(b.id)) } };
+    const moves: Move[] = [], left: MissedBlock[] = [];
+    for (const block of ordered) {
+        const spot = findOpen(now, block, minutesIn(block) || SHORTEST, { days });
+        if (!spot) { left.push(block); continue; }
+        const move = { block, date: spot.date, start: toHHMM(spot.start), end: toHHMM(Math.min(spot.start + spot.minutes, 1439)) };
+        moves.push(move);
+        now.calendar.blocks.push({ ...block, date: move.date, start_time: move.start, end_time: move.end, status: 'planned' });
+    }
+    return { moves, left, week: now };
+}
+
+export const nameOf = (b: Pick<MissedBlock, 'title' | 'context'>) => (b.title || b.context || 'a block').trim();
+export const moveOps = (moves: Move[]) => moves.map(m => ({ type: 'move_block' as const, block_id: m.block.id, title: nameOf(m.block), new_date: m.date, new_start: m.start, new_end: m.end }));
+/** A yes to these moves is a yes to these blocks on these days. */
+export const askedOf = (moves: Move[]): Asked => ({ blocks: moves.map(m => m.block.id), dates: [...new Set(moves.map(m => m.date))] });
+
+export interface MissedPlan { said: string; reply: string; ops: any[]; asked: Asked }
 
 /** What Donna answers when these blocks were picked to be rescheduled. Changes nothing. */
 export async function rescheduleMissed(
@@ -124,27 +156,24 @@ export async function rescheduleMissed(
         .from('schedule_blocks').select('*').eq('user_id', userId).in('id', ids);
     if (error) throw new Error(`Could not read the calendar: ${error.message}`);
     const missed = (rows || []).filter((b: MissedBlock) => canBeRescheduled(b) && isOver(b, now));
-    if (missed.length === 0) return { said: RESCHEDULE_MISSED, reply: 'Those have already been taken care of.', ops: [] };
+    if (missed.length === 0) return { said: RESCHEDULE_MISSED, reply: 'Those have already been taken care of.', ops: [], asked: {} };
 
-    const days = comingWeek(now.date);
-    const [goalsRes, calendar] = await Promise.all([
-        supabase.from('goals').select('id, pillar, importance, priority').eq('user_id', userId),
-        loadCalendarDays(supabase, userId, days),
-    ]);
-    if (goalsRes.error) throw new Error(`Could not read the goals: ${goalsRes.error.message}`);
-    const goals = goalsRes.data || [];
-
-    const ordered = mostImportantFirst(missed, goals);
-    const { moves, left } = planMoves(ordered, calendar, goals, now, days);
-    const name = (b: MissedBlock) => b.title || b.context || 'a block';
+    const days = comingWeek(now.date), thisWeek = untilSunday(now.date);
+    const week = await loadWeek(supabase, userId, [...days, ...thisWeek], now);
+    const ordered = mostImportantFirst(missed, week.goals);
+    const first = spread(week, ordered, thisWeek);
+    // What has no room any more goes into the next one, and the question says which day that is
+    const later = spread(first.week, first.left, days.filter(d => !thisWeek.includes(d)));
+    const moves = ordered.flatMap(b => [...first.moves, ...later.moves].find(m => m.block === b) ?? []);
+    const { left } = later;
 
     return {
-        said: `${RESCHEDULE_MISSED}${onDay(ordered, now.date)}: ${listNames(ordered.map(name))}`,
+        said: `${RESCHEDULE_MISSED}${onDay(ordered, now.date)}: ${listNames(ordered.map(nameOf))}`,
         reply: [
             moves.length > 0 && `I can move ${moves.length === 1 ? 'this' : 'these'}:\n${moves.map(m => moveLine(m.block, m.date, m.start, m.end, now.date)).join('\n')}`,
-            left.length > 0 && `There's no room for ${listNames(left.map(name))} in the next seven days, so ${left.length === 1 ? 'it stays where it is' : 'they stay where they are'}.`,
+            left.length > 0 && `There's no room for ${listNames(left.map(nameOf))} in the next seven days, so ${left.length === 1 ? 'it stays where it is' : 'they stay where they are'}.`,
         ].filter(Boolean).join('\n'),
-        ops: moves.map(m => ({ type: 'move_block' as const, block_id: m.block.id, title: name(m.block), new_date: m.date, new_start: m.start, new_end: m.end, rescheduled_from: m.block.date })),
+        ops: moveOps(moves).map((op, i) => ({ ...op, rescheduled_from: moves[i].block.date })), asked: askedOf(moves),
     };
 }
 

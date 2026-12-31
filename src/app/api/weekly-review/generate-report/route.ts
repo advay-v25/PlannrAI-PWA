@@ -1,4 +1,4 @@
-import { callAI, getCircuitStates } from '@/lib/ai/unified-client';
+import { callAI } from '@/lib/ai/unified-client';
 import { secureApiRoute, apiSuccess } from '@/lib/security/api-protection';
 import {
     computeMetrics,
@@ -39,25 +39,8 @@ export interface ProviderError {
     message: string;
 }
 
-/**
- * OpenRouter is last in the batch chain and 402s on every call when the account
- * has no credit — which means its billing message masks whatever actually went
- * wrong upstream. Once we have seen a 402 in this process we stop attempting
- * it: it costs a round trip and poisons the error message.
- *
- * Process-level on purpose. A credit top-up revives it on the next server
- * start, which is exactly the intended lifetime.
- */
-let openRouterDead = false;
-
-/** Pull an HTTP status out of a provider error string like "groq API 429: ...". */
-function parseStatus(message: string): number | null {
-    const m = message.match(/\b(4\d{2}|5\d{2})\b/);
-    return m ? Number(m[1]) : null;
-}
-
 const isRateLimit = (e: ProviderError) =>
-    e.status === 429 || /rate limit|too many requests/i.test(e.message);
+    e.status === 429 || /rate limit|too many/i.test(e.message);
 
 /**
  * Order the failures so the actionable one leads. A 429 is almost always the
@@ -141,7 +124,7 @@ export const POST = secureApiRoute(
                         details: dbError?.details,
                     })}`
                 );
-                return unavailable(`Could not read week data: ${dbError?.message || 'unknown'}`);
+                return unavailable('Could not read week data');
             }
 
             // The deterministic proposals are passed in as CONTEXT only, so the
@@ -218,19 +201,6 @@ You MUST respond in JSON format matching this schema:
             const AI_BUDGET_MS = 50000;
             const startedAt = Date.now();
 
-            // Skipping a provider that cannot possibly succeed, without touching
-            // unified-client: the batch chain is built from process.env
-            // SYNCHRONOUSLY, before callAI's first await. Removing the key and
-            // restoring it before we await keeps the whole swap inside one
-            // synchronous block, so no other request can observe it.
-            const savedOpenRouterKey = process.env.OPENROUTER_API_KEY;
-            if (openRouterDead && savedOpenRouterKey) {
-                console.log(
-                    '[WeeklyReview] Skipping OpenRouter: it returned 402 (no credit) earlier in this process. Restart the server after topping up to re-enable it.'
-                );
-                delete process.env.OPENROUTER_API_KEY;
-            }
-
             // The narrative and the metrics chip have disagreed before. Setting
             // WEEKLY_REVIEW_DEBUG_PROMPT dumps the exact string the model saw,
             // so the next disagreement can be read rather than guessed at.
@@ -238,89 +208,35 @@ You MUST respond in JSON format matching this schema:
                 console.log(`[WeeklyReview/Report] PROMPT >>>\n${prompt}\n<<< END PROMPT`);
             }
 
-            const aiPromise = callAI({
-                model: 'smart',
+            const aiRes = await callAI({
+                // Its own list: a review once a week does not start with the coach's model
+                purpose: 'work',
                 systemPrompt: 'You are an AI coach that outputs ONLY valid JSON matching the schema.',
                 prompt,
                 requireJSON: true,
-                // Its own chain: Gemini → Groq → OpenRouter. A once-a-week batch
-                // job must not compete with the real-time coach for providers.
-                batchReview: true,
                 timeout: AI_BUDGET_MS,
             });
 
-            // Restore before the first await — see the note above.
-            if (openRouterDead && savedOpenRouterKey) {
-                process.env.OPENROUTER_API_KEY = savedOpenRouterKey;
-            }
-
-            const aiRes = await aiPromise;
-
             if (!aiRes.success) {
                 const elapsed = Date.now() - startedAt;
-
-                // Assemble every provider failure we can actually observe.
-                //
-                // LIMITATION: callAI returns only the LAST attempt, so the
-                // per-attempt list has to be reconstructed. The circuit-breaker
-                // states (exported in Prompt 19) are real evidence — a breaker
-                // only opens on 429/5xx — so a rate-limited provider shows up
-                // here even though its individual error never reaches us.
-                const errors: ProviderError[] = [];
-                const lastProvider = String((aiRes as any)?.provider ?? 'unknown');
-                const lastModel = String((aiRes as any)?.model ?? 'unknown');
-                const lastMessage = aiRes.error || 'All providers failed';
-                errors.push({
-                    provider: lastProvider,
-                    model: lastModel,
-                    status: parseStatus(lastMessage),
-                    message: lastMessage,
-                });
-
-                const circuits = getCircuitStates();
-                for (const [provider, c] of Object.entries(circuits)) {
-                    if (provider === lastProvider || c.failures === 0) continue;
-                    errors.push({
-                        provider,
-                        model: '(from circuit breaker)',
-                        status: 429,
-                        message: `Breaker ${c.state} after ${c.failures} failure(s) — only 429/5xx open a breaker, so this provider was rate-limited or erroring.`,
-                    });
-                }
-
-                if (openRouterDead) {
-                    errors.push({
-                        provider: 'openrouter',
-                        model: '(skipped)',
-                        status: 402,
-                        message: 'Skipped: returned 402 (no credit) earlier in this process.',
-                    });
-                }
-
-                // Remember a 402 so the next call skips the round trip entirely.
-                if (lastProvider === 'openrouter' && parseStatus(lastMessage) === 402 && !openRouterDead) {
-                    openRouterDead = true;
-                    console.warn(
-                        '[WeeklyReview] OpenRouter returned 402 (no credit). It will be skipped for the rest of this process.'
-                    );
-                }
-
+                const lastMessage = aiRes.error || 'No AI answered';
+                const errors: ProviderError[] = (aiRes.attempts || []).map(a => ({
+                    provider: a.provider, model: a.model, status: a.status ?? null, message: a.why,
+                }));
                 const ordered = orderErrors(errors);
                 console.error(
                     `[WeeklyReview] AI failed: ${JSON.stringify({
-                        chain: 'batchReview (gemini -> groq -> openrouter)',
                         elapsed_ms: elapsed,
                         budget_ms: AI_BUDGET_MS,
                         rate_limited: ordered.some(isRateLimit),
                         provider_errors: ordered,
-                        circuits,
                     })}`
                 );
                 return unavailable(lastMessage, errors);
             }
 
             console.log(
-                `[WeeklyReview] AI summary generated by ${(aiRes as any)?.provider}/${(aiRes as any)?.model} in ${(aiRes as any)?.latency_ms}ms`
+                `[WeeklyReview] AI summary generated by ${aiRes.provider}/${aiRes.model} in ${aiRes.latency_ms}ms`
             );
 
             const data = (aiRes.data as any) || {};
@@ -338,7 +254,7 @@ You MUST respond in JSON format matching this schema:
         } catch (error: any) {
             // Nothing in this route is worth a 500. The page renders without us.
             console.error(`[WeeklyReview] generate-report threw: ${error?.message}`, error?.stack);
-            return unavailable(error?.message || 'Unexpected error');
+            return unavailable('Unexpected error');
         }
     },
     { requireAuth: true, rateLimit: 'aiWeeklyReview' }

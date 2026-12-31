@@ -8,8 +8,10 @@ import { addMinutes, format, parse, set, isBefore, isAfter, getDay } from 'date-
 import { z } from 'zod';
 import { SchedulingProtocol, type MoodLevel } from '@/lib/scheduling/protocol';
 import { isStillWanted } from '@/lib/calendar/rescheduled';
-import { timeToMin } from '@/lib/services/week-writer';
+import { addDaysIso, timeToMin } from '@/lib/services/week-writer';
 import { tagOf } from '@/lib/log-tag';
+import { bodyLimitOf, mustShareDays, placeForBody, type BodyOnDay } from '@/lib/calendar/body-limit';
+import { BODY_WIND_DOWN_GAP_MINS } from '@/lib/calendar/ai/plan-week';
 
 const OptimizeDayOutputSchema = z.object({
     optimizedBlocks: z.array(z.object({
@@ -132,14 +134,14 @@ export const POST = secureApiRoute(
         });
 
         // What the user rescheduled to this day stays where it is, and the rest goes around it
-        const { data: existingBlocks, error: readError } = await supabase
+        const { data: onTheDay, error: readError } = await supabase
             .from('schedule_blocks')
-            .select('id, title, start_time, end_time, is_fixed, commitment_id, status, meta')
+            .select('id, title, start_time, end_time, is_fixed, commitment_id, status, meta, goal_id, pillar, block_type')
             .eq('user_id', context.userId)
-            .eq('date', date)
-            .neq('status', 'done');
+            .eq('date', date);
         if (readError) return apiError('Could not read your calendar. Try again.', 500, API_ERROR_CODES.INTERNAL_ERROR);
-        const kept = (existingBlocks || []).filter(isStillWanted);
+        const existingBlocks = (onTheDay || []).filter(b => b.status !== 'done');
+        const kept = existingBlocks.filter(isStillWanted);
         for (const b of kept) {
             skeleton.push({
                 id: b.id, title: b.title, start_time: b.start_time.slice(0, 5), end_time: b.end_time.slice(0, 5), type: 'anchor', is_fixed: true,
@@ -179,6 +181,8 @@ export const POST = secureApiRoute(
             return `- ${g.title}: ${current}/${target} sessions this week. ${current >= target ? 'TARGET REACHED' : 'UNFINISHED'}`;
         }).join('\n');
 
+        const bodyLimit = bodyLimitOf(intel.profile?.bio_data);
+
         const prompt = `
 YOU ARE THE "SUPER-INTELLIGENCE" CHIEF OF STAFF (Time Management & Flow Expert).
 Mission: Optimize the user's focus flow while ensuring a balanced, high-performance weekly rhythm.
@@ -200,7 +204,7 @@ ${validGoals.map(g => `- [ID:${g.id}] ${g.title} (${g.minutes_per_day}m, ${g.imp
 
 STRICT SCHEDULING RULES:
 1. TARGETS: Do NOT schedule a goal if its weekly target is already reached (unless it is High Importance and the day is sparse).
-2. BODY COHERENCE: Max TWO body-related activities per day (Gym, Football, Cardio). If there are two body goals scheduled, they CANNOT be scheduled consecutively (one after the other); they must be placed on the ends of the day (e.g. one in the morning, one in the evening).
+2. BODY COHERENCE: ${bodyLimit === 2 ? 'Max TWO body-related activities per day (Gym, Football, Cardio), for two different goals and at least 2 HOURS apart' : 'Max ONE body-related activity per day (Gym, Football, Cardio)'}.
 3. BODY PILLAR BUFFER: NEVER schedule 'body' pillar activities within 2 HOURS after any meal (Breakfast, Lunch, Dinner).
 4. WHITESPACE: Leave at least ${scheduleMode.bufferBetweenBlocks} minutes between goal blocks for cognitive breathing. 
 5. MEAL PROTECTION: Do NOT overlap goals with Meal blocks. Meals are flexible in time but must remain uninterrupted.
@@ -221,7 +225,6 @@ OUTPUT FORMAT (JSON):
 `;
         try {
             const rawText = await groqChat({
-                model: 'llama-3.3-70b-versatile',
                 messages: [
                     { role: 'system', content: 'You are a schedule optimizer. Output STRICT JSON only.' },
                     { role: 'user', content: prompt }
@@ -236,7 +239,6 @@ OUTPUT FORMAT (JSON):
             const result = await JSONReliability.validateOrRepair(
                 rawText,
                 OptimizeDayOutputSchema,
-                'llama-3.3-70b-versatile',
                 "Ensure JSON strictly matches OptimizeDayOutputSchema."
             );
 
@@ -272,10 +274,17 @@ OUTPUT FORMAT (JSON):
             }
 
             // 2. Insert new blocks
-            let bodyGoalCount = 0;
-            // Check if skeleton already has a body activity
-            const skeletonHasBody = skeleton.some(s => s.type === 'anchor' && (s.title.toLowerCase().includes('gym') || s.title.toLowerCase().includes('workout') || s.title.toLowerCase().includes('football')));
-            if (skeletonHasBody) bodyGoalCount = 1;
+            const isBodyTitle = (title: string) => /workout|gym|exercise|football/i.test(title || '');
+            const isBody = (b: { title: string; goal_id?: string | null; pillar?: string | null; block_type?: string | null }) =>
+                intel.goals.find(g => g.id === b.goal_id)?.pillar === 'body' || (b.block_type === 'goal' && b.pillar === 'body') || (!b.goal_id && isBodyTitle(b.title));
+            // Sport that is on the day already: finished, or it stays
+            const removed = patchOps.map(op => op.event_id);
+            const bodyToday: BodyOnDay[] = [
+                ...(onTheDay || []).filter(b => !removed.includes(b.id) && !['missed', 'skipped', 'cancelled'].includes(b.status) && isBody(b)),
+                ...(commitments || []).filter(c => isBodyTitle(c.title) && !(onTheDay || []).some(b => b.commitment_id === c.id)),
+            ].map((b: any) => ({ goal_id: b.goal_id, start: timeToMin(b.start_time), end: timeToMin(b.end_time) }));
+            /** Another sport block for a day that has one. It gets a place when everything else has. */
+            const moreBody: any[] = [];
 
             const parsedBlocks: any[] = [];
 
@@ -297,7 +306,7 @@ OUTPUT FORMAT (JSON):
 
                 if (start && end) {
                     let safeGoalId: string | null = null;
-                    let isBodyGoal = b.type === 'body' || b.title.toLowerCase().includes('workout') || b.title.toLowerCase().includes('gym') || b.title.toLowerCase().includes('exercise') || b.title.toLowerCase().includes('football');
+                    let isBodyGoal = b.type === 'body' || isBodyTitle(b.title);
 
                     if (b.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(b.id)) {
                         safeGoalId = b.id;
@@ -306,14 +315,8 @@ OUTPUT FORMAT (JSON):
                         if (goal?.pillar === 'body') isBodyGoal = true;
                     }
 
-                    // STRICT: Max two body goals per day
-                    if (isBodyGoal && bodyGoalCount >= 2) {
-                        console.log(`[Optimization] Skipping extra body goal ${tagOf(b)}`);
-                        continue;
-                    }
-                    if (isBodyGoal) bodyGoalCount++;
-
-                    parsedBlocks.push({
+                    const isMore = isBodyGoal && bodyToday.length > 0;
+                    (isMore ? moreBody : parsedBlocks).push({
                         date: date,
                         start_time: start,
                         end_time: end,
@@ -321,48 +324,47 @@ OUTPUT FORMAT (JSON):
                         block_type: safeType,
                         status: 'planned',
                         goal_id: safeGoalId,
-                        is_body: isBodyGoal
                     });
+                    if (isBodyGoal && !isMore) bodyToday.push({ goal_id: safeGoalId, start: timeToMin(start), end: timeToMin(end) });
                 }
             }
 
-            // Apply reordering if there are 2 body goals
-            const timeToMinutes = (t: string) => {
-                const [h, m] = t.split(':').map(Number);
-                return (h || 0) * 60 + (m || 0);
-            };
-
-            const reorderBodyGoals = (blocks: any[]) => {
-                const bodyBlocks = blocks.filter(b => b.is_body);
-                if (bodyBlocks.length < 2) return blocks;
-
-                const activeBodyBlocks = bodyBlocks.slice(0, 2);
-                const nonBodyBlocks = blocks.filter(b => !activeBodyBlocks.includes(b));
-                const goalSlots = nonBodyBlocks.filter(b => b.block_type === 'goal' || b.block_type === 'flex');
-
-                if (goalSlots.length === 0) return blocks;
-
-                goalSlots.sort((a, b) => timeToMinutes(a.start_time) - timeToMinutes(b.start_time));
-
-                const orderedGoals = [activeBodyBlocks[0], ...goalSlots, activeBodyBlocks[1]];
-                const allGoalTimes = [
-                    ...goalSlots.map(g => ({ start: g.start_time, end: g.end_time })),
-                    ...activeBodyBlocks.map(g => ({ start: g.start_time, end: g.end_time }))
-                ].sort((a, b) => timeToMinutes(a.start) - timeToMinutes(b.start));
-
-                for (let i = 0; i < orderedGoals.length; i++) {
-                    if (i < allGoalTimes.length) {
-                        orderedGoals[i].start_time = allGoalTimes[i].start;
-                        orderedGoals[i].end_time = allGoalTimes[i].end;
-                    }
-                }
-
-                const otherBlocks = nonBodyBlocks.filter(b => b.block_type !== 'goal' && b.block_type !== 'flex');
-                return [...otherBlocks, ...orderedGoals].sort((a, b) => timeToMinutes(a.start_time) - timeToMinutes(b.start_time));
-            };
-
-            const finalParsedBlocks = reorderBodyGoals(parsedBlocks).filter(b => !kept.some(k =>
+            const finalParsedBlocks = parsedBlocks.filter(b => !kept.some(k =>
                 timeToMin(b.start_time) < timeToMin(k.end_time) && timeToMin(b.end_time) > timeToMin(k.start_time)));
+
+            // As many as Settings allows, for different goals and with time between them
+            const asRange = (b: { start_time: string; end_time: string }) => ({ start: timeToMin(b.start_time), end: b.end_time === '24:00' ? 1440 : timeToMin(b.end_time) });
+            const windDown = skeleton.find(s => s.title === 'Wind Down');
+            let otherDays: Array<{ date: string; goal_id: string | null }> = [];
+            if (moreBody.length > 0 && bodyLimit === 2) {
+                const day = (n: number) => addDaysIso(date, n - (dayOfWeek + 6) % 7);
+                const { data: week, error } = await supabase
+                    .from('schedule_blocks')
+                    .select('date, title, goal_id, pillar, block_type, status')
+                    .eq('user_id', context.userId)
+                    .gte('date', day(0))
+                    .lte('date', day(6));
+                // Not knowing the week, the day keeps the one it has
+                if (error) moreBody.length = 0;
+                otherDays = (week || []).filter(b => b.date !== date && !['missed', 'skipped', 'cancelled'].includes(b.status) && isBody(b));
+            }
+            for (const b of moreBody) {
+                const { start, end } = asRange(b);
+                const isNeeded = !!b.goal_id && mustShareDays(date, intel.goals.filter(g => g.pillar === 'body'),
+                    [...bodyToday.map(t => ({ date, goal_id: t.goal_id })), ...otherDays], { weekends: intel.profile?.weekend_intensity !== 'off' });
+                const at = isNeeded ? placeForBody(
+                    { minutes: end - start, wanted: start, goalId: b.goal_id },
+                    [...skeleton, ...finalParsedBlocks].map(asRange), bodyToday, bodyLimit,
+                    { from: 0, until: (windDown ? timeToMin(windDown.start_time) : 1440) - BODY_WIND_DOWN_GAP_MINS }
+                ) : null;
+                if (at === null) {
+                    console.log(`[Optimization] Skipping extra body goal ${tagOf(b)}`);
+                    continue;
+                }
+                const placed = { ...b, start_time: addMinutesStr('00:00', at), end_time: addMinutesStr('00:00', at + end - start) };
+                finalParsedBlocks.push(placed);
+                bodyToday.push({ goal_id: b.goal_id, start: at, end: at + end - start });
+            }
 
             for (const b of finalParsedBlocks) {
                 patchOps.push({
@@ -412,7 +414,7 @@ OUTPUT FORMAT (JSON):
             return apiError("Optimization failed. Try again.", 422, API_ERROR_CODES.INTERNAL_ERROR);
         }
     },
-    { requireAuth: true, rateLimit: 'aiPlanDay', auditAction: 'ai_optimize_day' }
+    { requireAuth: true, rateLimit: 'aiPlanDay' }
 );
 
 function subtractMinutes(time: string, mins: number): string {

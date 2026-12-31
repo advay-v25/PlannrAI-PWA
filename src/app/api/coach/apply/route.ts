@@ -1,8 +1,11 @@
 import { NextResponse } from 'next/server';
 import { applyCoachPatch } from '@/lib/coach/apply-patch';
 import { getCoachDay } from '@/lib/coach/day-conversation';
-import { claimOption, recordChoice, releaseOption, saveCoachMessage } from '@/lib/coach/messages';
-import { answeredByTap, askedAgain } from '@/lib/coach/pending';
+import { claimOption, recordChoice, releaseOption, saveCoachMessage, touchConversation } from '@/lib/coach/messages';
+import { answeredByTap, askedAgain, saveMetadata } from '@/lib/coach/pending';
+import { whyNot, type CoachEnv } from '@/lib/coach/act';
+import { buildCoachContext } from '@/lib/coach/context-builder';
+import { takeAnother } from '@/lib/coach/requests';
 import { checkOffer, withOfferState } from '@/lib/coach/offers';
 import { secondOne } from '@/lib/coach/second-one';
 import { secureApiRoute } from '@/lib/security/api-protection';
@@ -29,18 +32,37 @@ export const POST = secureApiRoute(
 
             const { data: message, error } = await supabase
                 .from('coach_messages')
-                .select('id, conversation_id, options, selected_option_id, created_at')
+                .select('id, conversation_id, content, options, selected_option_id, created_at, patch_applied')
                 .eq('id', message_id)
                 .eq('user_id', user.id)
                 .maybeSingle();
             if (error) console.error('[Coach Apply] Message query failed:', error.message);
             // The saved option, not one sent by the browser, is what gets applied
             const option = (message?.options as any[] | null)?.find(o => o.id === option_id);
-            if (!message || !option?.ledger?.ops?.length) return refuse("I can't find that option any more. Ask me again.", 404);
+            if (!message || (!option?.ledger?.ops?.length && !option?.another)) return refuse("I can't find that option any more. Ask me again.", 404);
 
             const now = await getCoachDay(supabase, user.id, clientTimezone);
+            const clock = { date: nowInTimezone(now.timezone).date, time: now.time };
+            if (option.another) {
+                if (message.selected_option_id) return refuse("You've already picked one of those.", 409, { reason: 'used' });
+                const { data: conversation } = await supabase
+                    .from('coach_conversations').select('*').eq('id', message.conversation_id).eq('user_id', user.id).maybeSingle();
+                const env: CoachEnv = {
+                    supabase, userId: user.id, conversation: { ...conversation, metadata: conversation?.metadata ?? {} }, today: now.day, calendarDate: clock.date, time: clock.time,
+                    coachName: now.coachName, context: () => buildCoachContext(user.id, supabase, undefined, now.timezone), deadline: Date.now() + 20_000,
+                };
+                const outcome = await takeAnother(env, message, option);
+                const options = outcome.options?.length ? await withOfferState(supabase, user.id, outcome.options) : null;
+                const reply = await saveCoachMessage(supabase, {
+                    conversation_id: message.conversation_id, user_id: user.id, role: 'assistant', content: outcome.content, mode: outcome.mode, options,
+                    applied: outcome.applied ? { ...outcome.applied, choice: option.title } : null,
+                });
+                await saveMetadata(supabase, user.id, env.conversation, { pending: outcome.pending && { ...outcome.pending, message_id: options ? reply?.id ?? null : null } });
+                await touchConversation(supabase, user.id, message.conversation_id);
+                return NextResponse.json({ success: true, undo_token: outcome.applied?.undo_token ?? null, undone_token: outcome.undoneToken ?? null, reply });
+            }
             const offer = await checkOffer(supabase, user.id, message, option, {
-                today: now.day, date: nowInTimezone(now.timezone).date, time: now.time,
+                today: now.day, ...clock,
             });
             if (!offer.ok) {
                 if (offer.reason !== 'taken') return refuse(offer.say, 409, { reason: offer.reason });
@@ -57,12 +79,12 @@ export const POST = secureApiRoute(
             if (!(await claimOption(supabase, user.id, message.id, option_id))) {
                 return refuse("You've already picked one of those.", 409, { reason: 'used' });
             }
-            const result = await applyCoachPatch(user.id, { operations: option.ledger.ops }, supabase);
+            const result = await applyCoachPatch(user.id, { operations: option.ledger.ops, asked: option.ledger.asked }, supabase, clock);
             if (!result.ok) {
                 // After half of it went through, picking it again would do that half twice
                 if (result.reason !== 'partial') await releaseOption(supabase, user.id, message.id, option_id);
                 return refuse(
-                    result.reason === 'partial' ? 'Only part of that went through. Have a look at your calendar.' : result.reason === 'rejected' ? 'Something fixed is already at that time.' : 'That change did not go through.',
+                    result.reason === 'partial' ? 'Only part of that went through. Have a look at your calendar.' : result.reason === 'rejected' ? whyNot(result.broken) : 'That change did not go through.',
                     result.reason === 'rejected' ? 422 : 409, { details: result.errors });
             }
 

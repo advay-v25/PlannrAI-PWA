@@ -62,10 +62,10 @@ describe('every way of moving uses it', () => {
         ['a drag', db => PatchService.applyPatch('u1', move(TOMORROW, '09:00', '10:00'), db, 'manual_move')],
         ["the block's own panel", db => PatchService.applyPatch('u1',
             { ops: [{ op: 'update_event', event_id: 'gym', fields: { ...updates, is_locked: true } }] }, db, 'manual')],
-        ['the coach', db => applyCoachPatch('u1', { operations: [{ type: 'move_block', block_id: 'gym', new_date: TOMORROW, new_start: '09:00', new_end: '10:00' }] }, db)],
+        ['the coach', db => applyCoachPatch('u1', { operations: [{ type: 'move_block', block_id: 'gym', new_date: TOMORROW, new_start: '09:00', new_end: '10:00' }], asked: { blocks: ['gym'], dates: [TOMORROW] } }, db)],
         ['the coach, together with something else', db => applyCoachPatch('u1', { operations: [
             { type: 'move_block', block_id: 'gym', new_date: TOMORROW, new_start: '09:00', new_end: '10:00' },
-            { type: 'create_todo', data: { title: 'Pack a bag' } }] }, db)],
+            { type: 'create_todo', data: { title: 'Pack a bag' } }], asked: { blocks: ['gym'], dates: [TOMORROW] } }, db)],
         ['an optimised day', db => writeWeek({ userId: 'u1', supabase: db, action: 'optimize_day', update: [{ id: 'gym', changes: updates }], snapshot: false })],
     ];
     it.each(ways)('%s', async (_name, run) => {
@@ -118,14 +118,5 @@ describe('undo puts back exactly what was there', () => {
             expect((await PatchService.undoPatch('u1', undo_token!, db, { keepNewer: true })).success).toBe(true);
             expect(db.tables.schedule_blocks).toEqual(before);
         }
-    });
-    it('also for a running block the coach pushed along', async () => {
-        const running = { ...block('in_progress'), id: 'read', title: 'Reading', date: TODAY, start_time: '13:00:00', end_time: '14:00:00' };
-        const db = setup(block('missed'), [running]);
-        const before = structuredClone(db.tables.schedule_blocks);
-        const { undo_token } = await PatchService.applyPatch('u1', move(TODAY, '13:00', '14:00'), db, 'coach');
-        expect(db.tables.schedule_blocks[1]).toMatchObject({ start_time: '14:00:00', ...PLANNED });
-        await PatchService.undoPatch('u1', undo_token!, db);
-        expect(db.tables.schedule_blocks).toEqual(before);
     });
 });

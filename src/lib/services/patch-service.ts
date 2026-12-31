@@ -1,9 +1,12 @@
+import { plain, PlainError } from '@/lib/api/plain-error';
+import { preferencesFrom } from '@/lib/settings-schema';
 import { RELEASED_STATUSES } from '@/lib/calendar/released';
 import { SupabaseClient } from '@supabase/supabase-js';
 import sanitizeHtml from 'sanitize-html';
 import { CalendarEngine } from '@/lib/calendar/calendar-engine';
 import { buildCalendarContext } from '@/lib/calendar/context-builder';
 import { generateWeekPlan, shortfallsOf } from '@/lib/calendar/ai/plan-week';
+import { keepsItsPlace } from '@/lib/calendar/from-now';
 import { isStillWanted, metaWhenRescheduled } from '@/lib/calendar/rescheduled';
 import { writeWeek } from './week-writer';
 import { copyWeekForward, BIO_TYPES } from './week-copy';
@@ -33,9 +36,6 @@ type PatchOpType =
     | 'create_todo'
     | 'update_todo'
     | 'delete_todo'
-    | 'create_habit_stack'
-    | 'update_habit_stack'
-    | 'delete_habit_stack'
     | 'replan_week'
     | 'plan_current_week'
     | 'replan_day'
@@ -77,7 +77,6 @@ export interface Patch {
     snapshot_requested?: boolean;
 }
 
-
 export interface PatchOpResult {
     op: PatchOpType;
     ok: boolean;
@@ -103,10 +102,7 @@ const SETTINGS_KEY = 'settings';
 const memoryKey = (op: PatchOp): string | undefined => op.key || op.payload?.key;
 const pick = (row: Record<string, any>, keys: string[]) => Object.fromEntries(keys.map(k => [k, row[k]]));
 
-/** Blocks that had to make way for a patch without being named in it, and where they are now. */
-const pushedBy = (patch: Patch, updates: Array<{ id: string; fields: Record<string, any> }>) => updates
-    .filter(u => !patch.ops.some(op => op.event_id === u.id))
-    .map(u => ({ event_id: u.id, date: u.fields.date as string, start_time: u.fields.start_time as string }));
+const BLOCK_OPS = ['create', 'create_event', 'update', 'update_event', 'move', 'move_event', 'delete', 'delete_event'];
 
 // --- Unified Patch Service ---
 
@@ -203,61 +199,9 @@ export class PatchService {
     }
 
     /**
-     * Recursively resolves overlapping blocks by shifting them forward in time.
-     * Throws an error if an immutable block is encountered or if shifting pushes past midnight.
-     */
-    private static async cascadeOverlaps(userId: string, date: string, blockId: string, sTime: string, eTime: string, supabase: SupabaseClient) {
-        const newStart = this.timeToMin(sTime);
-        const newEnd = this.timeToMin(eTime);
-        
-        // Find all blocks on this date
-        const { data: blocks } = await supabase.from('schedule_blocks').select('*').eq('user_id', userId).eq('date', date);
-        if (!blocks) return;
-        
-        // Anchors are protected through their (day-resolved) travel time too.
-        const occupiedMap = this.occupiedByBlock(blocks);
-
-        // Find overlapping blocks
-        for (const block of blocks) {
-            if (block.id === blockId || RELEASED_STATUSES.includes(block.status)) continue;
-            
-            const bStart = this.timeToMin(block.start_time);
-            const bEnd = this.timeToMin(block.end_time);
-            const occupied = occupiedMap.get(block)!;
-            
-            // Overlap condition
-            if (occupied.start < newEnd && occupied.end > newStart) {
-                // If immutable, we cannot cascade it!
-                if (['sleep', 'meal', 'wind_down', 'anchor'].includes(block.block_type)) {
-                    throw new Error(`Cascading failed: Block overlaps with immutable ${block.block_type} block "${block.title}"`);
-                }
-                
-                // Cascade it! Push it forward to start at newEnd
-                const duration = bEnd - bStart;
-                const cascadedStart = newEnd;
-                const cascadedEnd = cascadedStart + duration;
-                
-                if (cascadedEnd > 1440) { // beyond midnight
-                    throw new Error(`Cascading failed: Pushes block "${block.title}" beyond midnight`);
-                }
-                
-                const newSTime = this.minToTime(cascadedStart);
-                const newETime = this.minToTime(cascadedEnd);
-                
-                const mark = markAfterMove(block, { date, start_time: newSTime, end_time: newETime }, await this.userNow(userId, supabase));
-                const { error } = await supabase.from('schedule_blocks').update({ start_time: newSTime, end_time: newETime, ...mark }).eq('id', block.id).eq('user_id', userId);
-                if (error) throw new Error(`Cascade update failed: ${error.message}`);
-                
-                // Recursively cascade any new overlaps caused by THIS block
-                await this.cascadeOverlaps(userId, date, block.id, newSTime, newETime, supabase);
-            }
-        }
-    }
-
-    /**
      * Simulates the execution of all operations in the patch in-memory.
      * Computes the final state of all schedule blocks on the affected dates.
-     * Throws an error if any constraint is violated or if cascading fails.
+     * Nothing makes way for anything here: an overlap is an error.
      */
     private static async simulateAndValidatePatch(
         userId: string,
@@ -313,7 +257,8 @@ export class PatchService {
             .in('date', Array.from(dates));
 
         if (error) {
-            return { success: false, errors: [`Database error: ${error.message}`], updates: [], creates: [], deletes: [], preExecState: {} };
+            console.error('[PatchService] Could not read the calendar:', error.message);
+            return { success: false, errors: ['The calendar could not be read'], updates: [], creates: [], deletes: [], preExecState: {} };
         }
 
         const preExecState: Record<string, any> = {};
@@ -370,49 +315,6 @@ export class PatchService {
             Object.assign(block, setsStatus ? {} : markAfterMove(block, to, now), to);
         };
 
-        // Helper to perform in-memory cascade
-        const simulateCascade = (blockId: string, sTime: string, eTime: string, date: string) => {
-            const newStart = this.timeToMin(sTime);
-            const newEnd = this.timeToMin(eTime);
-            // Anchors are protected through their (day-resolved) travel time too.
-            const occupiedMap = this.occupiedByBlock(
-                simulatedBlocks.filter(b => b.date === date && !deletedIds.has(b.id))
-            );
-
-            for (const block of simulatedBlocks) {
-                if (block.id === blockId || block.date !== date || deletedIds.has(block.id)) continue;
-                if (RELEASED_STATUSES.includes(block.status)) continue;
-
-                const bStart = this.timeToMin(block.start_time);
-                const bEnd = this.timeToMin(block.end_time);
-                const occupied = occupiedMap.get(block)!;
-
-                // Overlap check
-                if (occupied.start < newEnd && occupied.end > newStart) {
-                    if (['sleep', 'meal', 'wind_down', 'anchor'].includes(block.block_type)) {
-                        throw new Error(`Cascading failed: Block overlaps with immutable ${block.block_type} block "${block.title}"`);
-                    }
-
-                    const duration = bEnd - bStart;
-                    const cascadedStart = newEnd;
-                    const cascadedEnd = cascadedStart + duration;
-
-                    if (cascadedEnd > 1440) {
-                        throw new Error(`Cascading failed: Pushes block "${block.title}" beyond midnight`);
-                    }
-
-                    const newSTime = this.minToTime(cascadedStart);
-                    const newETime = this.minToTime(cascadedEnd);
-
-                    place(block, date, newSTime, newETime);
-                    modifiedBlockIds.add(block.id);
-
-                    // Recurse cascade
-                    simulateCascade(block.id, newSTime, newETime, date);
-                }
-            }
-        };
-
         // Run simulation for each operation
         for (const op of patch.ops) {
             const operation = op.op;
@@ -464,13 +366,6 @@ export class PatchService {
                 simulatedBlocks.push(newBlock);
                 modifiedBlockIds.add(newId);
 
-                if (source === 'coach') {
-                    try {
-                        simulateCascade(newId, sTime, eTime, date);
-                    } catch (cascadeErr: any) {
-                        return { success: false, errors: [cascadeErr.message], updates: [], creates: [], deletes: [], preExecState };
-                    }
-                }
             } 
             else if (operation === 'update' || operation === 'update_event') {
                 const id = op.event_id;
@@ -514,13 +409,6 @@ export class PatchService {
                 place(block, date, sTime, eTime, fields.status !== undefined);
                 Object.assign(block, fields, { start_time: sTime, end_time: eTime, date });
 
-                if (source === 'coach' && takesTime) {
-                    try {
-                        simulateCascade(id, sTime, eTime, date);
-                    } catch (cascadeErr: any) {
-                        return { success: false, errors: [cascadeErr.message], updates: [], creates: [], deletes: [], preExecState };
-                    }
-                }
             }
             else if (operation === 'move' || operation === 'move_event') {
                 const id = op.event_id;
@@ -547,28 +435,21 @@ export class PatchService {
                     eTime = '23:59:59';
                 }
 
-                const cascadeDate = date || block.date;
+                const onDate = date || block.date;
 
-                if (block.goal_id && !this.isOnlyLater(block, { date: cascadeDate, start_time: sTime, end_time: eTime })) {
+                if (block.goal_id && !this.isOnlyLater(block, { date: onDate, start_time: sTime, end_time: eTime })) {
                     const newBlockMins = Math.max(0, this.timeToMin(eTime) - this.timeToMin(sTime));
                     try {
-                        await this.validateGoalConstraints(userId, block.goal_id, cascadeDate, newBlockMins, id, supabase, source);
+                        await this.validateGoalConstraints(userId, block.goal_id, onDate, newBlockMins, id, supabase, source);
                     } catch (goalErr: any) {
                         return { success: false, errors: [goalErr.message], updates: [], creates: [], deletes: [], preExecState };
                     }
                 }
 
                 if (op.rescheduled_from) block.meta = metaWhenRescheduled(block, op.rescheduled_from);
-                place(block, cascadeDate, sTime, eTime);
+                place(block, onDate, sTime, eTime);
                 modifiedBlockIds.add(block.id);
 
-                if (source === 'coach') {
-                    try {
-                        simulateCascade(id, sTime, eTime, cascadeDate);
-                    } catch (cascadeErr: any) {
-                        return { success: false, errors: [cascadeErr.message], updates: [], creates: [], deletes: [], preExecState };
-                    }
-                }
             }
             else if (operation === 'delete' || operation === 'delete_event') {
                 const id = op.event_id;
@@ -688,8 +569,7 @@ export class PatchService {
         const errors: string[] = [];
         let changes = 0;
 
-        const blockModOps = ['create', 'create_event', 'update', 'update_event', 'move', 'move_event', 'delete', 'delete_event'];
-        const isBlockModsOnly = patch.ops.length > 0 && patch.ops.every(op => blockModOps.includes(op.op));
+        const isBlockModsOnly = patch.ops.length > 0 && patch.ops.every(op => BLOCK_OPS.includes(op.op));
 
         if (isBlockModsOnly) {
             // 1. Create Snapshot (BEFORE applying) — for full-scope undo
@@ -739,19 +619,19 @@ export class PatchService {
                 const { error: delErr } = await supabase.from('schedule_blocks').delete().in('id', deletes).eq('user_id', userId);
                 if (delErr) {
                     console.error('[PatchService] DB Delete failed:', delErr.message);
-                    return { success: false, undo_token: null, changes, errors: [`Delete failed: ${delErr.message}`] };
+                    return { success: false, undo_token: null, changes, errors: ['Delete failed'] };
                 }
                 changes += deletes.length;
                 landed.push(...deletes);
             }
 
-            // B. Updates (including cascaded)
+            // B. Updates
             for (const upd of updates) {
                 const { error: updErr } = await supabase.from('schedule_blocks').update(upd.fields).eq('id', upd.id).eq('user_id', userId);
                 if (updErr) {
                     console.error('[PatchService] DB Update failed:', updErr.message);
                     if (await putBack()) changes = 0;
-                    return { success: false, undo_token: null, changes, errors: [`Update failed: ${updErr.message}`] };
+                    return { success: false, undo_token: null, changes, errors: ['Update failed'] };
                 }
                 changes += 1;
                 landed.push(upd.id);
@@ -763,7 +643,7 @@ export class PatchService {
                 if (insErr) {
                     console.error('[PatchService] DB Insert failed:', insErr.message);
                     if (await putBack()) changes = 0;
-                    return { success: false, undo_token: null, changes, errors: [`Insert failed: ${insErr.message}`] };
+                    return { success: false, undo_token: null, changes, errors: ['Insert failed'] };
                 }
                 changes += creates.length;
             }
@@ -772,11 +652,6 @@ export class PatchService {
             let inversePatch: Patch = { ops: [] };
             try {
                 inversePatch = this.buildInversePatchFromOps(patch, preExecState);
-                // Blocks pushed along by the cascade are not in the patch, but moved all the same
-                const named = new Set(patch.ops.map(op => op.event_id));
-                for (const { id } of updates.filter(u => !named.has(u.id))) {
-                    inversePatch.ops.push(this.moveBack(id, preExecState[id]));
-                }
             } catch (invErr: any) {
                 console.warn('[PatchService] Inverse patch calc failed:', invErr.message);
             }
@@ -789,8 +664,7 @@ export class PatchService {
                         .from('patch_runs')
                         .insert({
                             user_id: userId,
-                            // Also where blocks ended up that had to make way, so that undoing it can tell if they moved since
-                            patch: { ...patch, pushed: pushedBy(patch, updates) } as any,
+                            patch: patch as any,
                             inverse_patch: inversePatch as any,
                             applied: true,
                             source,
@@ -901,8 +775,9 @@ export class PatchService {
                 opResults.push({ op: op.op, ok: true, data });
                 changes++;
             } catch (e: any) {
-                errors.push(`${op.op}: ${e.message}`);
-                opResults.push({ op: op.op, ok: false, error: e.message });
+                const why = plain(e, 'could not be saved');
+                errors.push(`${op.op}: ${why}`);
+                opResults.push({ op: op.op, ok: false, error: why });
                 console.error(`[PatchService] Op failed:`, op.op, e.message);
             }
         }
@@ -1067,7 +942,8 @@ export class PatchService {
         }
 
         const idsOf = (list: PatchOp[]) => list.map(o => o.event_id || o.event?.id).filter(Boolean) as string[];
-        const pushed: ReturnType<typeof pushedBy> = (run.patch as any)?.pushed || [];
+        // Only in runs from before 31 December 2026: since then nothing makes way by being pushed along
+        const pushed: Array<{ event_id: string; date: string; start_time: string }> = (run.patch as any)?.pushed || [];
         const newerIds = new Set((newerRuns || []).flatMap((r: any) => idsOf(r.patch?.ops || [])));
         const ids = [...new Set([...idsOf(ops), ...newerIds, ...pushed.map(p => p.event_id)])];
         if (ids.length === 0) return null;
@@ -1336,9 +1212,6 @@ export class PatchService {
                 if (data?.id && !event.id) {
                     op.event_id = data.id;
                 }
-                if (source === 'coach') {
-                    await this.cascadeOverlaps(userId, insertData.date, data?.id || event.id, insertData.start_time, insertData.end_time, supabase);
-                }
                 break;
             }
 
@@ -1404,11 +1277,6 @@ export class PatchService {
                     .eq('id', id)
                     .eq('user_id', userId);
                 if (error) throw new Error(`Update failed: ${error.message}`);
-                
-                if (source === 'coach' && !this.staysInPlace(existing, { date: newDate, start_time: sTime, end_time: eTime })) {
-                    const cascadeDate = fields.date || existing.date;
-                    await this.cascadeOverlaps(userId, cascadeDate, id, sTime, eTime, supabase);
-                }
                 break;
             }
 
@@ -1488,11 +1356,6 @@ export class PatchService {
                     .select('id');
                 if (error) throw new Error(`Move failed: ${error.message}`);
                 if (!moved || moved.length === 0) throw new Error(`Move matched 0 rows for block ${id}`);
-                
-                if (source === 'coach') {
-                    const cascadeDate = op.date || moveTarget.date;
-                    await this.cascadeOverlaps(userId, cascadeDate, id, sTime, eTime, supabase);
-                }
                 break;
             }
             case 'create_goal': {
@@ -1547,7 +1410,7 @@ export class PatchService {
                 }
                 const checked = validateGoalFields(candidate);
                 if (!checked.ok) {
-                    throw new Error(`Update goal rejected: ${checked.errors.join('; ')}`);
+                    throw new PlainError(`Update goal rejected: ${checked.errors.join('; ')}`);
                 }
                 const sanitizedFields: any = checked.data;
 
@@ -1561,7 +1424,8 @@ export class PatchService {
             }
 
             case 'update_settings': {
-                const fields = op.fields || op.payload;
+                // What an undo puts back came out of the database, and may be empty there
+                const fields = source === 'undo' ? op.fields : preferencesFrom(op.fields || op.payload);
                 const { error } = await supabase
                     .from('profile_preferences')
                     .update(fields)
@@ -1576,7 +1440,7 @@ export class PatchService {
                 const value = op.value !== undefined ? op.value : payload.value;
                 const kind = op.kind || payload.kind || 'preference';
                 
-                if (!key) throw new Error('Update memory requires a key');
+                if (!key) throw new PlainError('Update memory requires a key');
 
                 // Upsert logic for memory fact
                 const { error } = await supabase
@@ -1691,50 +1555,6 @@ export class PatchService {
                     .eq('id', op.todo_id)
                     .eq('user_id', userId);
                 if (error) throw new Error(`Delete todo failed: ${error.message}`);
-                break;
-            }
-
-            case 'create_habit_stack': {
-                const payload = op.payload || {};
-                const insertData: any = {
-                    user_id: userId,
-                    name: payload.name || 'New Stack',
-                    preferred_window: payload.preferred_window || 'morning',
-                    steps: Array.isArray(payload.steps) ? payload.steps : [],
-                    is_active: true,
-                    enabled: true,
-                };
-                const { data, error } = await supabase
-                    .from('habit_stacks')
-                    .insert(insertData)
-                    .select('id')
-                    .single();
-                if (error) throw new Error(`Create habit stack failed: ${error.message}`);
-                // Not returning ID anywhere, but standard convention
-                break;
-            }
-
-            case 'update_habit_stack': {
-                const id = op.stack_id;
-                const fields = op.fields || op.payload;
-                if (!id) throw new Error('Update habit stack requires stack_id');
-                const { error } = await supabase
-                    .from('habit_stacks')
-                    .update(fields)
-                    .eq('id', id)
-                    .eq('user_id', userId);
-                if (error) throw new Error(`Update habit stack failed: ${error.message}`);
-                break;
-            }
-
-            case 'delete_habit_stack': {
-                if (!op.stack_id) throw new Error('Delete habit stack requires stack_id');
-                const { error } = await supabase
-                    .from('habit_stacks')
-                    .delete()
-                    .eq('id', op.stack_id)
-                    .eq('user_id', userId);
-                if (error) throw new Error(`Delete habit stack failed: ${error.message}`);
                 break;
             }
 
@@ -1921,7 +1741,7 @@ export class PatchService {
                 const variants = await generateWeekPlan(calendarCtx, currentMondayStr, mode, allowWeekend, {
                     maxGoalBlocksPerDay: modeConfig.maxGoalBlocksPerDay,
                     maxDeepWorkMins: modeConfig.maxDeepWorkMins,
-                });
+                }, todayStr);
                 if (!variants || variants.length === 0) {
                     throw new Error('plan_current_week failed to generate any variants');
                 }
@@ -1965,6 +1785,9 @@ export class PatchService {
                         (b: any) => !BIO_TYPES.has(b.block_type) && b.date >= currentMondayStr && b.date <= currentSundayStr
                     );
                 }
+
+                // A copy of last week has every day in it, also the ones that are over
+                goalBlocksToWrite = goalBlocksToWrite.filter((b: any) => b.date >= todayStr);
 
                 for (const n of copy.notes) console.log(`[PlanCurrentWeek] ${n}`);
                 for (const t of copy.triage) {
@@ -2100,11 +1923,9 @@ export class PatchService {
                 if (readErr) throw new Error(`Replan failed to read today: ${readErr.message}`);
 
                 const toClear = (todayBlocks || []).filter((b: any) => {
-                    if (!withinToday(b.date, b.start_time)) return false; // earlier today is safe
+                    if (keepsItsPlace(b, { date: todayStr, time: timeStr })) return false; // earlier today, ticked or running
                     if (b.is_locked) return false;
-                    if (b.block_type === 'anchor') return false;
-                    if (b.status === 'done' || b.status === 'in_progress') return false;
-                    return true;
+                    return b.block_type !== 'anchor';
                 });
                 const rescheduled = toClear.filter(isStillWanted);
                 const idsToRemove = toClear.filter((b: any) => !isStillWanted(b)).map((b: any) => b.id);
@@ -2263,8 +2084,9 @@ export class PatchService {
                 }
             } else if (opType === 'update_settings') {
                 const original = preExecState[SETTINGS_KEY];
-                const fields = op.fields || op.payload;
-                if (original && fields) inverseOps.push({ op: 'update_settings', fields: pick(original, Object.keys(fields)) });
+                // Only what was there: a field that was dropped has no column to put back
+                const fields = Object.keys(op.fields || op.payload || {}).filter(key => original && key in original);
+                if (fields.length > 0) inverseOps.push({ op: 'update_settings', fields: pick(original, fields) });
             } else if (opType === 'update_memory') {
                 const key = memoryKey(op)!;
                 const original = preExecState[`memory:${key}`];

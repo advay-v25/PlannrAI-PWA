@@ -5,7 +5,7 @@ import { cleanChatTheme } from '@/lib/chat-themes';
 import { cleanCoachName, COACH_NAME_HELP } from '@/lib/coach/coach-name';
 import { getUserToday } from '@/lib/timezone';
 import { updateBioData, updateProfileRow } from '@/lib/bio-data';
-import { z } from 'zod';
+import { PreferencesUpdateSchema } from '@/lib/settings-schema';
 import { validateWithZod } from '@/lib/security/zod-validator';
 import { orLog } from '@/lib/or-log';
 
@@ -15,59 +15,6 @@ const SCHEDULE_AFFECTING_FIELDS = [
     'focus_hours_start', 'focus_hours_end', 'meals_per_day', 'two_meals_selection', 'meal_windows',
     'work_start', 'work_end', 'wind_down_min', 'morning_routine_min', 'chronotype'
 ];
-
-const TimeStringSchema = z.string().regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, {
-    message: "Invalid time format (HH:MM required)"
-});
-
-const MealWindowSchema = z.object({
-    start: TimeStringSchema,
-    end: TimeStringSchema
-});
-
-const PreferencesUpdateSchema = z.object({
-    sleep_start: TimeStringSchema.optional(),
-    wake_time: TimeStringSchema.optional(),
-    chronotype: z.enum(['lark', 'bear', 'owl', 'wolf']).optional(),
-    wind_down_min: z.number().min(0).max(180).optional(),
-    morning_routine_min: z.number().min(0).max(120).optional(),
-    meals_per_day: z.union([z.literal(2), z.literal(3)]).optional(),
-    two_meals_selection: z.enum(['breakfast_lunch', 'lunch_dinner', 'breakfast_dinner']).nullable().optional(),
-    meal_windows: z.object({
-        breakfast: MealWindowSchema.optional(),
-        lunch: MealWindowSchema.optional(),
-        dinner: MealWindowSchema.optional()
-    }).optional(),
-    buffer_min: z.union([z.literal(5), z.literal(10), z.literal(15)]).optional(),
-    allow_weekend_work: z.boolean().optional(),
-    weekend_intensity: z.enum(['off', 'light', 'normal']).optional(),
-    preferred_windows: z.object({
-        mind: z.array(z.string()).optional(),
-        body: z.array(z.string()).optional(),
-        craft: z.array(z.string()).optional()
-    }).optional(),
-    pillar_spacing_preference: z.enum(['alternate', 'cluster_ok']).optional(),
-    max_daily_load_min: z.number().min(0).max(1440).optional(),
-    coach_name: z.string().optional(),
-    chat_theme: z.unknown(), // checked by cleanChatTheme
-    calendar_theme: z.unknown(), // checked by cleanCalendarTheme
-    proactive_level: z.enum(['off', 'low', 'standard']).optional(),
-    ask_before_changes: z.boolean().optional(),
-    max_ai_options: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
-    low_energy_mode: z.boolean().optional(),
-    overwhelm_mode: z.boolean().optional(),
-    weekly_review_enabled: z.boolean().optional(),
-    calendar_integration_enabled: z.boolean().optional(),
-    notifications_enabled: z.boolean().optional(),
-    notification_times: z.array(z.string()).optional(),
-    diet_type: z.enum(['veg', 'vegan', 'eggetarian', 'other']).optional(),
-    allergies: z.array(z.string()).optional(),
-    workout_preference: z.enum(['gym', 'sports', 'walk', 'mixed']).optional(),
-    workout_min_per_day: z.number().min(0).max(180).optional(),
-    is_workout_protected: z.boolean().optional(),
-    default_morning_stack_id: z.string().uuid().nullable().optional(),
-    default_night_stack_id: z.string().uuid().nullable().optional(),
-});
 
 export const POST = secureApiRoute(
     async (context, body) => {
@@ -126,6 +73,10 @@ export const POST = secureApiRoute(
         const coachName = coachNameInput ? cleanCoachName(coachNameInput) : null;
         if (coachNameInput && !coachName) return apiError(COACH_NAME_HELP, 400);
 
+        // Two sport blocks a day is kept there too
+        const twoBodyBlocks = patch.two_body_blocks;
+        delete patch.two_body_blocks;
+
         // So do the looks of the chat and the calendar. Anything that is not a theme means the default.
         const themes = {
             ...('chat_theme' in patch && { chat_theme: cleanChatTheme(patch.chat_theme) }),
@@ -137,7 +88,7 @@ export const POST = secureApiRoute(
             const toStore = Object.fromEntries(Object.entries(themes).map(([key, theme]) => [key, theme ?? undefined]));
             const { error } = await updateBioData(supabase, userId, () => toStore);
             if (error) return apiError('Failed to update settings', 500);
-            if (Object.keys(validation.data).length === 0 && coachNameInput === undefined && chronotypePatch === undefined) {
+            if (Object.keys(validation.data).length === 0 && coachNameInput === undefined && chronotypePatch === undefined && twoBodyBlocks === undefined) {
                 return apiSuccess({ preferences: themes });
             }
         }
@@ -205,11 +156,13 @@ export const POST = secureApiRoute(
 
         // 5. Everything kept on the profile, in one write: bio_data is saved whole, so
         // a second write could wipe what the first one added
-        if (affectsSchedule || coachNameInput !== undefined) {
+        if (affectsSchedule || coachNameInput !== undefined || twoBodyBlocks !== undefined) {
             const { error: profileError } = await updateProfileRow(supabase, userId, ({ bio_data, body_preferences }) => {
                 const bioData = { ...bio_data };
                 if (coachName) bioData.coach_name = coachName;
                 else if (coachNameInput !== undefined) delete bioData.coach_name;
+                if (twoBodyBlocks) bioData.two_body_blocks = true;
+                else if (twoBodyBlocks === false) delete bioData.two_body_blocks;
                 if (affectsSchedule) {
                     bioData.needs_rescheduling = true;
                     bioData.pending_goal_update = 'your updated constraints';
@@ -227,7 +180,11 @@ export const POST = secureApiRoute(
             }
         }
 
-        return apiSuccess({ preferences: coachNameInput === undefined ? updated : { ...updated, coach_name: coachName ?? '' } });
+        return apiSuccess({ preferences: {
+            ...updated,
+            ...(coachNameInput !== undefined && { coach_name: coachName ?? '' }),
+            ...(twoBodyBlocks !== undefined && { two_body_blocks: twoBodyBlocks }),
+        } });
     },
     { requireAuth: true }
 );

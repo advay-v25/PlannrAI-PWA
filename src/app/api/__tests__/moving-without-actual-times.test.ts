@@ -1,3 +1,4 @@
+import { askedFor } from '@/test-utils/asked';
 import { fakeSupabase } from '@/test-utils/fake-supabase';
 import { columnsByTable } from '@/test-utils/schema';
 
@@ -71,7 +72,8 @@ describe.each([['without', false], ['with', true]])('a database %s the actual ti
     it('Donna moves it, and Undo', async () => {
         const db = setup();
         const before = structuredClone(row(db));
-        const res: any = await applyCoachPatch('u1', { operations: [{ type: 'move_block', block_id: id, new_date: FRI, new_start: '15:00', new_end: '16:00' }] }, db);
+        const move = { type: 'move_block', block_id: id, new_date: FRI, new_start: '15:00', new_end: '16:00' };
+        const res: any = await applyCoachPatch('u1', { operations: [move], asked: askedFor(move) }, db);
         expect(res).toMatchObject({ ok: true, errors: [] });
         expectMoved(db);
         await undoCoachChange(db, 'u1', res.undoToken, THU);

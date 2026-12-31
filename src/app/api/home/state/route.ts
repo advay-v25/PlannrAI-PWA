@@ -302,9 +302,9 @@ export const GET = secureApiRoute(
                 proactive_insight: "System degraded. Displaying fallback schedule.",
                 unmarked: null,
                 is_fallback: true,
-                error_message: error?.message || 'Unknown error'
+                error_message: 'Could not load'
             });
         }
     },
-    { requireAuth: true, auditAction: 'home_state_read' }
+    { requireAuth: true }
 );

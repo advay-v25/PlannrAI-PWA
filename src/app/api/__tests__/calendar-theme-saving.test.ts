@@ -16,7 +16,7 @@ const OCEAN = { color: 'ocean', background: 'gradient' };
 const PLUM = { color: 'plum', background: 'solid' };
 const setup = (bio_data: Record<string, unknown> = {}) => fakeSupabase({
     profiles: [{ id: 'u1', bio_data }, { id: 'u2', bio_data: { coach_name: 'Leo' } }],
-    profile_preferences: [{ user_id: 'u1', wake_time: '07:00' }], schedule_blocks: [], habit_stacks: [],
+    profile_preferences: [{ user_id: 'u1', wake_time: '07:00' }], schedule_blocks: [],
 });
 type Db = ReturnType<typeof setup>;
 type Handler = (context: object, body?: unknown) => Promise<{ error?: unknown; preferences: Record<string, unknown> }>;

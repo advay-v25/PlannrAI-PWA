@@ -7,7 +7,7 @@ export default function PrivacyPage() {
   return (
     <div className="space-y-6 text-sm sm:text-base">
       <h1 className="text-3xl sm:text-4xl font-bold text-white mb-2">Privacy Policy</h1>
-      <p className="text-sm font-medium text-[var(--color-primary)] mb-8">Effective Date: 9 May 2026</p>
+      <p className="text-sm font-medium text-[var(--color-primary)] mb-8">Effective Date: 31 December 2026</p>
 
       <h2 className="text-xl sm:text-2xl font-semibold text-white mt-10 mb-4">1. Introduction and Our Commitment to Privacy</h2>
       <p className="mb-4 leading-relaxed">
@@ -57,10 +57,13 @@ export default function PrivacyPage() {
       <div className="p-4 bg-[var(--color-primary)]/10 border border-[var(--color-primary)]/20 rounded-xl mb-4">
         <p className="font-semibold text-white mb-2">PlannrAI stores your conversations with Donna and other AI features so the coach can maintain context across sessions and so you can review, export, or delete that history at any time.</p>
         <p className="text-sm leading-relaxed">
-          When you interact with an AI feature, your messages and the AI's responses are saved to your account (as "coach conversations" and "coach messages"). PlannrAI may also derive and store a small number of persistent "memory facts" from what you say — for example, a stated constraint or goal — so future coaching can stay consistent with what you've already told it. This content is used solely to generate and improve your personalised schedule and coaching responses; it is not sold, and it is not used to train third-party AI models.
+          When you interact with an AI feature, your messages and the AI's responses are saved to your account (as "coach conversations" and "coach messages"). PlannrAI may also derive and store a small number of persistent "memory facts" from what you say — for example, a stated constraint or goal — so future coaching can stay consistent with what you've already told it. PlannrAI uses this content only to generate and improve your personalised schedule and coaching responses. We do not sell this content, and PlannrAI does not train AI models with it.
         </p>
         <p className="text-sm leading-relaxed mt-2">
-          To generate a response, your prompt is sent to one or more third-party AI infrastructure providers (which may include NVIDIA, Groq, Google, OpenRouter, and Cerebras, selected automatically based on availability and performance) solely to produce that response — these providers do not receive your other account data.
+          To answer you, to plan a day, to sum up your day or week, or to suggest steps for a goal or a block, PlannrAI sends what is needed for it to an AI service. In the chat, that is your message and the recent conversation. It can also include your name, your calendar, what you completed or missed and the reason you gave, your goals, tasks and commitments, your energy, mood and stress as you entered them, your settings such as sleep and meal times, and what Donna remembers about you. Your email address and password are not sent, unless you write them in a message yourself.
+        </p>
+        <p className="text-sm leading-relaxed mt-2">
+          The services are Google, Groq, OpenRouter (and the companies whose models it offers), NVIDIA and Cerebras. One of them is chosen automatically, and if it does not answer, the next one is asked. They process this under their own terms, also outside India. Some of our plans with them are free of charge. On such plans a service may keep what it receives, use it to improve its products and models, and let people review it. This is the case for Google's free plan. Please do not write anything to Donna that you would not want to share in this way.
         </p>
         <p className="text-sm leading-relaxed mt-2">
           You can review this content at any time via the "Export My Data" feature in Settings (see Section 9), and you can delete it — along with everything else in your account — by deleting your account, or by contacting us to request deletion of AI conversation history specifically.

@@ -1,3 +1,4 @@
+import { PlainError } from '@/lib/api/plain-error';
 import { isComplete } from '@/lib/chain/chain-service';
 import { createClient } from '@/lib/supabase/server';
 import { ScheduleBlock } from '@/types/database';
@@ -17,7 +18,7 @@ export class CalendarEngine {
     static async addBlock(userId: string, block: Partial<ScheduleBlock>, supabase: SupabaseClient) {
         // 1. Validation
         if (!block.start_time || !block.end_time || !block.date) {
-            throw new Error("Missing required fields: date, start_time, end_time");
+            throw new PlainError("Missing required fields: date, start_time, end_time");
         }
 
         // 2. Conflict Check
@@ -34,7 +35,7 @@ export class CalendarEngine {
         const verdict = ConflictService.solve(currentSchedule, proposal);
 
         if (verdict.status === 'requires_choice') {
-            const error = new Error(`Conflict detected: ${verdict.reason}`);
+            const error = new PlainError(`Conflict detected: ${verdict.reason}`);
             (error as any).code = 'CONFLICT_REQUIRES_CHOICE';
             (error as any).options = verdict.options;
             throw error;
@@ -79,13 +80,13 @@ export class CalendarEngine {
             .eq('user_id', userId)
             .single();
 
-        if (!original) throw new Error("Block not found");
+        if (!original) throw new PlainError("Block not found");
 
         const isStartTimeChanged = updates.start_time !== undefined && updates.start_time !== original.start_time;
         const isEndTimeChanged = updates.end_time !== undefined && updates.end_time !== original.end_time;
         
         if (original.commitment_id && (isStartTimeChanged || isEndTimeChanged)) {
-            throw new Error("Cannot move a locked Anchor. Edit the Commitment instead.");
+            throw new PlainError("Cannot move a locked Anchor. Edit the Commitment instead.");
         }
 
         // 2. Conflict Check (if moving)
@@ -108,7 +109,7 @@ export class CalendarEngine {
             const verdict = ConflictService.solve(currentSchedule, proposal);
 
             if (verdict.status === 'requires_choice') {
-                const error = new Error(`Conflict detected: ${verdict.reason}`);
+                const error = new PlainError(`Conflict detected: ${verdict.reason}`);
                 (error as any).code = 'CONFLICT_REQUIRES_CHOICE';
                 (error as any).options = verdict.options;
                 throw error;
@@ -180,7 +181,7 @@ export class CalendarEngine {
         if (readError) throw new Error(readError.message);
 
         if (original?.commitment_id) {
-            throw new Error("Cannot delete a locked Anchor. Edit the Commitment.");
+            throw new PlainError("Cannot delete a locked Anchor. Edit the Commitment.");
         }
 
         const { error } = await supabase.from('schedule_blocks').delete().eq('id', blockId).eq('user_id', userId);
@@ -503,7 +504,7 @@ export class CalendarEngine {
 
     static async autoPlace(userId: string, blockId: string, durationMinutes: number, targetDate: string, supabase: SupabaseClient) {
         const { data: original } = await supabase.from('schedule_blocks').select('*').eq('id', blockId).eq('user_id', userId).single();
-        if (!original) throw new Error("Inbox item not found");
+        if (!original) throw new PlainError("Inbox item not found");
 
         const currentSchedule = await this.fetchDaySchedule(userId, targetDate, supabase);
         // Exclude inbox items from whitespace calculation
@@ -517,7 +518,7 @@ export class CalendarEngine {
         const gap = ConflictService.findNextGap(proposal, actualSchedule);
 
         if (!gap) {
-            throw new Error(`Could not find a ${durationMinutes}m gap on ${targetDate}.`);
+            throw new PlainError(`Could not find a ${durationMinutes}m gap on ${targetDate}.`);
         }
 
         const updates = {

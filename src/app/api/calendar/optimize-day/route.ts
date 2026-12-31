@@ -16,6 +16,7 @@ export const POST = secureApiRoute(
             const targetDate = date || await getUserToday(supabase, userId);
 
             if (!isDate(targetDate)) return apiError('Invalid date', 400);
+            if (targetDate < await getUserToday(supabase, userId)) return apiError('That day is over.', 400);
 
             // 1. Build context, of the week that day is in
             const weekOf = (day: string) => format(startOfWeek(parseISO(day), { weekStartsOn: 1 }), 'yyyy-MM-dd');
@@ -40,6 +41,7 @@ export const POST = secureApiRoute(
                 label: opt.label,
                 description: opt.description,
                 tradeoff: opt.tradeoff,
+                plan: { kind: 'day' as const, date: targetDate },
                 patch: {
                     ops: opt.ops.map(op => {
                         if (op.op === 'create_event' && op.payload) {

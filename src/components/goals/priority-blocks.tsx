@@ -65,6 +65,10 @@ const PILLARS = ['mind', 'body', 'craft'];
 export const pillarColorOf = (pillar: string | null | undefined): string =>
     pillar && PILLARS.includes(pillar) ? `var(--color-${pillar})` : 'var(--text-secondary)';
 
+/** The same colour for words, and for a button with white words on it: deeper in light mode. */
+export const pillarWordsOf = (pillar: string | null | undefined): string =>
+    pillar && PILLARS.includes(pillar) ? `var(--color-${pillar}-words)` : 'var(--text-secondary)';
+
 /** What a review knows of a missed goal. An answer from before these fields has neither. */
 export interface MissedGoal { importance?: Importance | null; pillar?: string | null }
 

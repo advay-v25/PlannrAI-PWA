@@ -14,7 +14,6 @@ jest.mock('@/lib/ai/unified-client', () => ({ callAI: async () => ({ success: fa
 
 import { PUT as updateAnchor } from '../anchors/route';
 import { POST as updateSettings } from '../settings/update/route';
-import { PUT as updateHabit } from '../habit-stacks/route';
 import { POST as todos } from '../todos/route';
 import { POST as nextMove } from '../next-move/route';
 import { CalendarEngine } from '@/lib/calendar/calendar-engine';
@@ -43,8 +42,7 @@ describe.each(CASES)('$clock in $zone', ({ zone, clock, now, yesterday, today, t
             profiles: [{ id: 'u1', timezone: zone, bio_data: {}, body_preferences: {} }],
             profile_preferences: [{ user_id: 'u1' }],
             commitments: [{ id: ID, user_id: 'u1', title: 'Work', start_time: '09:00', end_time: '17:00', days_of_week: [0, 1, 2, 3, 4, 5, 6], is_active: true, travel_time_before: 0, travel_time_after: 0 }],
-            habit_stacks: [{ id: ID, user_id: 'u1', last_completed: yesterday, current_streak: 4, longest_streak: 4, total_completions: 4, max_grace_days: 1, grace_days_used: 0 }],
-            habit_instances: [], todos: [], daily_logs: [], goals: [], patch_runs: [], schedule_versions: [],
+            todos: [], daily_logs: [], goals: [], patch_runs: [], schedule_versions: [],
             schedule_blocks: [block('yesterday', yesterday), block('today', today), block('tomorrow', tomorrow)],
         }, columns);
     });
@@ -60,11 +58,6 @@ describe.each(CASES)('$clock in $zone', ({ zone, clock, now, yesterday, today, t
         expect((await call(updateSettings, { sleep_start: '22:00' })).ok).toBe(true);
         expect(blocks().yesterday.start_time).toBe('23:00');
         expect(blocks().today.start_time).toBe('22:00');
-    });
-
-    it('a habit ticked now counts for today and keeps the streak', async () => {
-        await call(updateHabit, { id: ID, mark_complete: true });
-        expect(supabase.tables.habit_stacks[0]).toMatchObject({ last_completed: today, current_streak: 5 });
     });
 
     it('a to-do due today is due today', async () => {

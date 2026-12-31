@@ -1,4 +1,5 @@
 
+import { PlainError } from '@/lib/api/plain-error';
 import { createClient } from '@/lib/supabase/server';
 import { CanonicalPatch, CanonicalPatchSchema } from '@/lib/ai/schemas';
 import { ScheduleBlock } from '@/types/database';
@@ -57,7 +58,7 @@ export class PatchService {
                 }
 
                 if (block.is_locked || block.commitment_id || block.block_type === 'meal' || block.block_type === 'sleep') {
-                    throw new Error(`Cannot modify locked/anchor block: ${block.title} (${block.id})`);
+                    throw new PlainError(`Cannot modify locked/anchor block: ${block.title}`);
                 }
             }
 
@@ -258,7 +259,7 @@ export class PatchService {
         const version = versions?.[0];
 
         if (error || !version) {
-            throw new Error('Version not found for undo');
+            throw new PlainError('Version not found for undo');
         }
 
         // 2. Restore Snapshot Before

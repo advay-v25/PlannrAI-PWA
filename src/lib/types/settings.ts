@@ -50,7 +50,6 @@ export interface ProfilePreferences {
     /** Likewise for the calendar. */
     calendar_theme?: CalendarTheme | null;
     proactive_level: 'off' | 'low' | 'standard';
-    ask_before_changes: boolean;
     max_ai_options: 1 | 2 | 3;
     low_energy_mode: boolean;
     overwhelm_mode: boolean;
@@ -67,10 +66,9 @@ export interface ProfilePreferences {
     workout_preference: 'gym' | 'sports' | 'walk' | 'mixed';
     workout_min_per_day: number;
     is_workout_protected: boolean;
+    /** Lives on profiles.bio_data. Missing means one sport block a day. */
+    two_body_blocks?: boolean;
 
-    // Routines
-    default_morning_stack_id?: string;
-    default_night_stack_id?: string;
 
     updated_at: string;
 }
@@ -99,7 +97,6 @@ export const DEFAULT_PREFERENCES: Omit<ProfilePreferences, 'user_id' | 'updated_
     pillar_spacing_preference: 'cluster_ok',
 
     proactive_level: 'standard',
-    ask_before_changes: true,
     max_ai_options: 3,
     low_energy_mode: false,
     overwhelm_mode: false,

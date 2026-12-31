@@ -16,7 +16,7 @@ import {
 import { GlassCard } from '@/components/ui/glass-card';
 import { GlassButton } from '@/components/ui/glass-button';
 import { GlassInput } from '@/components/ui/glass-input';
-import { PriorityBlocks, PriorityMark } from '@/components/goals/priority-blocks';
+import { PriorityBlocks, PriorityMark, pillarWordsOf } from '@/components/goals/priority-blocks';
 import { ValueSlider } from '@/components/ui/value-slider';
 import { PRO_ENABLED } from '@/lib/featureFlags';
 import { importanceOf } from '@/lib/goals/importance';
@@ -79,6 +79,7 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
     const isPaused = goal.status === 'paused' || goal.is_paused === true;
     const importance = importanceOf(goal);
     const activeColor = isPaused ? PAUSED_COLOR : pillarColor;
+    const wordColor = pillarWordsOf(goal.category || 'mind');
 
     // The page keeps the cards in their places while one is open. One that is taken
     // away while open (deleted, or in another pillar now) counts as closed.
@@ -119,7 +120,7 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
                         {!isExpanded && (
                             <div className="mt-2 space-y-3 max-md:mt-1 max-md:space-y-0 max-md:flex max-md:items-center max-md:gap-3">
                                 <div className="flex items-center gap-3 text-xs text-[var(--text-tertiary)]">
-                                    <span className="font-mono text-[var(--text-secondary)]"><span style={{ color: activeColor }}>{goal.weekly_target_minutes || 0}m</span>/wk</span>
+                                    <span className="font-mono text-[var(--text-secondary)]"><span style={{ color: isPaused ? PAUSED_COLOR : wordColor }}>{goal.weekly_target_minutes || 0}m</span>/wk</span>
                                 </div>
                                 {/* Weekly Progress Bar */}
                                 {(() => {
@@ -221,7 +222,7 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
                                     <div className="space-y-2">
                                         <div className="flex justify-between">
                                             <label className="text-[10px] uppercase font-bold text-[var(--text-tertiary)] tracking-wider">Days / Week</label>
-                                            <span className="text-xs font-mono font-bold" style={{ color: pillarColor }}>
+                                            <span className="text-xs font-mono font-bold" style={{ color: wordColor }}>
                                                 {target.days}d
                                             </span>
                                         </div>
@@ -240,7 +241,7 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
                                     <div className="space-y-2">
                                         <div className="flex justify-between">
                                             <label className="text-[10px] uppercase font-bold text-[var(--text-tertiary)] tracking-wider">Daily Mins</label>
-                                            <span className="text-xs font-mono font-bold" style={{ color: pillarColor }}>
+                                            <span className="text-xs font-mono font-bold" style={{ color: wordColor }}>
                                                 {target.minutes}m
                                             </span>
                                         </div>
@@ -270,7 +271,7 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
                                                         ? 'shadow-sm'
                                                         : 'text-[var(--text-secondary)] bg-[var(--glass-bg)] hover:text-[var(--text-primary)]'
                                                         }`}
-                                                    style={goal.energy_demand === e ? { backgroundColor: pillarColor, color: 'white' } : {}}
+                                                    style={goal.energy_demand === e ? { backgroundColor: wordColor, color: 'white' } : {}}
                                                 >
                                                     {e}
                                                 </button>
@@ -291,7 +292,7 @@ export function GoalCard({ goal, onUpdate, onDelete, onOpenStrategy, pillarColor
                                                         ? 'shadow-sm'
                                                         : 'text-[var(--text-secondary)] bg-[var(--glass-bg)] hover:text-[var(--text-primary)]'
                                                         }`}
-                                                    style={importance === p ? { backgroundColor: pillarColor, color: 'white' } : {}}
+                                                    style={importance === p ? { backgroundColor: wordColor, color: 'white' } : {}}
                                                 >
                                                     <PriorityBlocks importance={p} color="currentColor" size="choice" />
                                                     {p}

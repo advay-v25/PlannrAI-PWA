@@ -60,6 +60,10 @@
   --color-body-glow: hsla(140, 75%, 42%, 0.25);
   --color-craft: hsl(43, 92%, 48%);          /* rich gold/yellow */
   --color-craft-glow: hsla(43, 92%, 48%, 0.25);
+  /* The same colours for words, and as the ground of white words: 4.5 or more, also where the backdrop shines through a card */
+  --color-mind-words: hsl(270, 85%, 42%);
+  --color-body-words: hsl(140, 75%, 20%);
+  --color-craft-words: hsl(43, 92%, 20%);
   --color-anchor: hsl(16, 95%, 52%);         /* richer orange */
   --color-anchor-glow: hsla(16, 95%, 52%, 0.25);
   --color-routine: hsl(16, 90%, 48%);        /* deeper orange-brown */
@@ -226,6 +230,9 @@
 }
 
 .dark {
+  --color-mind-words: var(--color-mind);
+  --color-body-words: var(--color-body);
+  --color-craft-words: var(--color-craft);
   --color-primary-fill: var(--color-primary);
   --color-primary-fill-hover: var(--color-primary-hover);
   --bubble-them-plain: #1c1c22;
@@ -488,9 +495,6 @@ body::before {
   .heartbeat-window { opacity: 0.7; -webkit-mask-image: none; mask-image: none; }
 }
 
-/* While "Unsaved changes" is there, what else comes up from the bottom stays above it */
-:root:has([data-unsaved-bar]) { --unsaved-bar: 4.5rem; }
-
 /* PlannrAI's logo: src/components/brand/logo-core.tsx. As large as its box, with a glow that goes past it. */
 .logo-core { position: relative; }
 .logo-core > * { position: absolute; }
@@ -625,6 +629,48 @@ body::before {
 button.chat-surface:hover:enabled,
 li.chat-surface:hover {
   background: color-mix(in srgb, var(--chat-surface), var(--text-primary) 10%);
+}
+/* Something to press, not something she said: corners, a clear line and an edge below. In the colours of the messages. */
+.chat-button {
+  --edge: var(--chat-surface);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1.5px solid var(--text-primary);
+  border-radius: 10px;
+  background: var(--chat-surface);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 2px 0 var(--edge), 0 4px 10px rgb(0 0 0 / 0.25);
+}
+.chat-button:hover:enabled {
+  background: color-mix(in srgb, var(--chat-surface), var(--text-primary) 10%);
+}
+.chat-button.is-yes,
+.chat-button.is-yes:hover:enabled {
+  --edge: var(--color-primary-soft);
+  border: 1px solid var(--bubble-line);
+  background: var(--color-primary-soft);
+  color: #fff;
+}
+.chat-button:active:enabled {
+  transform: translateY(2px);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+}
+.chat-button:disabled {
+  border-color: var(--bubble-line);
+  background: var(--chat-surface);
+  color: var(--text-tertiary);
+  box-shadow: none;
+}
+@media (max-width: 767px) {
+  .chat-button { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-button:active:enabled { transform: none; }
 }
 .chat-note {
   width: fit-content;

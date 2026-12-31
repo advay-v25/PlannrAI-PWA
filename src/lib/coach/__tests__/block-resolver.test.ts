@@ -1,5 +1,5 @@
 import { blockContainsTime, resolveTargetBlock, resolveTargetDay } from '../block-resolver';
-import { handleMessage } from '../requests';
+import { handleMessage } from '@/test-utils/coach-alone';
 import { fakeSupabase } from '@/test-utils/fake-supabase';
 
 jest.mock('@/lib/ai/unified-client', () => ({
@@ -152,16 +152,16 @@ describe('what Donna says about the block', () => {
     beforeEach(() => { jest.spyOn(console, 'log').mockImplementation(() => {}); });
     afterEach(() => { jest.restoreAllMocks(); });
 
-    it('names the block at 2:30pm and offers times for it', async () => {
+    it('moves the block at 2:30pm out of that hour at once', async () => {
         const res = await reply(REPORTED);
-        expect(res.content).toBe("That's Studying, 14:00 to 15:00. When should I move it to?");
-        expect(res.options).toHaveLength(3);
+        expect(res.content).toBe('Moved Studying to 12:00.');
+        expect(res.options!.map((o: any) => o.title)).toEqual(['Another time']);
     });
 
     it.each([
-        ['reschedule my sleep', "That's your Sleep, 00:00 to 07:00. I can't move that one."],
-        ['cancel my lunch', "That's your Lunch, 13:00 to 13:45. I can't cancel that one."],
-        ['reschedule what I had at 3am', "At 3am you've got Sleep, 00:00 to 07:00. I can't move that one."],
+        ['reschedule my sleep', "That's your Sleep, 00:00 to 07:00. I can't move that one. You can change your sleep times in Settings."],
+        ['cancel my lunch', "That's your Lunch, 13:00 to 13:45. I can't cancel that one. You can change meal times in Settings."],
+        ['reschedule what I had at 3am', "At 3am you've got Sleep, 00:00 to 07:00. I can't move that one. You can change your sleep times in Settings."],
         ['reschedule what I had at 4:30pm', "Decision Making, 16:00 to 17:30, is a fixed commitment, so I can't move it."],
     ])('refuses "%s" specifically', async (message, expected) => {
         expect(await reply(message)).toMatchObject({ content: expected, pending: null });

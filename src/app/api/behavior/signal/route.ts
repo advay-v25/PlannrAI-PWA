@@ -39,8 +39,8 @@ export const POST = secureApiRoute(
         } catch (error: any) {
             // 3. Global Safety Net
             console.error(`[${requestId}] Uncaught Signal Error`, error);
-            return apiSuccess({ ok: false, ignored: true, error: error.message, requestId });
+            return apiSuccess({ ok: false, ignored: true, error: 'Not saved', requestId });
         }
     },
-    { requireAuth: true, auditAction: 'log_signal' } 
+    { requireAuth: true } 
 );

@@ -79,19 +79,19 @@ it('its time is taken: the closest free time that day', async () => {
 });
 
 it('the whole day is full: another day of the week, at full length', async () => {
-    const db = setup([moved('Reading', TUE, '09:00', '10:00')]);
+    const db = setup([moved('Reading', TUE, '09:00', '10:00')], `${MON}T07:00`);
     await plan(db, [busy(MON), busy(TUE, '07:30', '22:00'), busy(WED, '08:30', '12:00')]);
     expect(calendar(db)).toContain('Reading 23 07:30-08:30');
 });
 
 it('only a shorter time is left', async () => {
-    const db = setup([moved('Reading', TUE, '09:00', '10:00')]);
+    const db = setup([moved('Reading', TUE, '09:00', '10:00')], `${MON}T07:00`);
     await plan(db, WEEK.map(d => busy(d, '07:30', d === SUN ? '21:45' : '22:30')));
     expect(calendar(db)).toContain('Reading 27 21:45-22:30');
 });
 
 it('the whole week is full: removed, and reported', async () => {
-    const db = setup([moved('Reading', TUE, '09:00', '10:00')]);
+    const db = setup([moved('Reading', TUE, '09:00', '10:00')], `${MON}T07:00`);
     const result = await plan(db, WEEK.map(d => busy(d)));
     expect(db.tables.schedule_blocks).toHaveLength(7);
     expect(result.skipped).toEqual([{ title: 'Reading', date: TUE, start_time: '09:00:00', reason: expect.any(String), code: 'no_room' }]);
@@ -129,10 +129,10 @@ it('two after the same time: the most important one gets it', async () => {
 describe('today', () => {
     const at = `${MON}T12:05`;
     const today = () => [moved('Reading', MON, '09:00', '10:00'), moved('Assignments', MON, '16:00', '17:00')];
-    it('is planned again: what has gone by moves ahead, what is still to come stays', async () => {
+    it('is planned from now on: what has gone by stays where it is, and so does what is still to come', async () => {
         const db = setup(today(), at);
         await plan(db, [], { action: 'plan_week', notBefore: null });
-        expect(calendar(db)).toEqual(['Assignments 21 16:00-17:00', 'Reading 21 12:15-13:15']);
+        expect(calendar(db)).toEqual(['Assignments 21 16:00-17:00', 'Reading 21 09:00-10:00']);
     });
     it('is not cleared: earlier today is left alone, and what is still to come makes way for the plan', async () => {
         const db = setup(today(), at);
@@ -145,10 +145,10 @@ describe('today', () => {
         await plan(db, [], { action: 'plan_week', notBefore: null });
         expect(db.tables.schedule_blocks).toEqual(before);
     });
-    it('one marked as missed is planned again at its new time', async () => {
+    it('one that was missed earlier today stays where it was missed', async () => {
         const db = setup([moved('Reading', MON, '09:00', '10:00', { status: 'missed' })], at);
         await plan(db, [], { action: 'plan_week', notBefore: null });
-        expect(db.tables.schedule_blocks).toMatchObject([{ start_time: '12:15', status: 'planned' }]);
+        expect(db.tables.schedule_blocks).toMatchObject([{ start_time: '09:00:00', status: 'missed' }]);
     });
 });
 

@@ -10,7 +10,7 @@ export const GET = secureApiRoute(async (context) => {
 
     // Optional auth check for external monitors
     const authHeader = context.request.headers.get('authorization');
-    const isValidCron = authHeader === `Bearer ${process.env.CRON_SECRET}` || process.env.NODE_ENV === 'development';
+    const isValidCron = (!!process.env.CRON_SECRET && authHeader === `Bearer ${process.env.CRON_SECRET}`) || process.env.NODE_ENV === 'development';
     
     if (!isValidCron) {
         return apiError('Unauthorized', 401);
@@ -26,6 +26,6 @@ export const GET = secureApiRoute(async (context) => {
             model_response: 'simulated_pong'
         });
     } catch (error: any) {
-        return apiError(error.message, 500, 'AI_CONFIG_ERROR', { key_configured: hasKey });
+        return apiError('AI is not set up', 500, 'AI_CONFIG_ERROR', { key_configured: hasKey });
     }
 }, { requireAuth: false, skipRateLimit: true });

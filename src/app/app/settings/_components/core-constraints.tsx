@@ -2,7 +2,7 @@
 import { ProfilePreferences } from '@/lib/types/settings';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
-import { Input } from '@/components/ui/input';
+import { TypedInput } from './typed-input';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { CHRONOTYPE_ARCHETYPES } from '@/lib/chronotype';
@@ -15,6 +15,10 @@ interface Props {
     savedMeals: ProfilePreferences['meal_windows'] | null | undefined;
     onChange: (patch: Partial<ProfilePreferences>) => void;
 }
+
+const TimeInput = (props: { value: string; onCommit: (time: string) => void; className?: string }) => (
+    <TypedInput type="time" whileTyping isAllowed={time => /^\d\d:\d\d$/.test(time)} {...props} />
+);
 
 function NumberChoice({ value, choices, unit = 'min', onChange }: { value: number; choices: [number, string][]; unit?: string; onChange: (n: number) => void }) {
     return (
@@ -50,19 +54,17 @@ export default function CoreConstraints({ preferences, savedMeals, onChange }: P
                 <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-6 max-md:gap-3">
                     <div className="space-y-2 max-md:space-y-0 max-md:grid max-md:grid-cols-[minmax(0,1fr)_minmax(0,10.5rem)] max-md:items-center max-md:gap-x-3">
                         <Label>Wake Time</Label>
-                        <Input
-                            type="time"
+                        <TimeInput
                             value={preferences.wake_time}
-                            onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange({ wake_time: e.target.value })}
+                            onCommit={wake_time => onChange({ wake_time })}
                             className="w-full bg-[var(--color-bg-primary)] border border-[var(--glass-border)] rounded-md px-3 py-2 text-sm"
                         />
                     </div>
                     <div className="space-y-2 max-md:space-y-0 max-md:grid max-md:grid-cols-[minmax(0,1fr)_minmax(0,10.5rem)] max-md:items-center max-md:gap-x-3">
                         <Label>Sleep Start</Label>
-                        <Input
-                            type="time"
+                        <TimeInput
                             value={preferences.sleep_start}
-                            onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange({ sleep_start: e.target.value })}
+                            onCommit={sleep_start => onChange({ sleep_start })}
                             className="w-full bg-[var(--color-bg-primary)] border border-[var(--glass-border)] rounded-md px-3 py-2 text-sm"
                         />
                     </div>
@@ -105,12 +107,11 @@ export default function CoreConstraints({ preferences, savedMeals, onChange }: P
                                     {(['start', 'end'] as const).map(edge => (
                                         <div key={edge} className="flex-1">
                                             <label className="text-xs text-[var(--text-tertiary)] block mb-1">{edge === 'start' ? 'Start' : 'End'}</label>
-                                            <Input
-                                                type="time"
+                                            <TimeInput
                                                 value={window[edge]}
                                                 // Only this meal: the others may be shown without being saved
-                                                onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange({
-                                                    meal_windows: { ...readMealWindows(savedMeals), [meal]: { ...window, [edge]: e.target.value } }
+                                                onCommit={time => onChange({
+                                                    meal_windows: { ...readMealWindows(savedMeals), [meal]: { ...window, [edge]: time } }
                                                 })}
                                                 className="w-full bg-[var(--color-bg-primary)] border border-[var(--glass-border)] rounded-md px-3 py-2 text-sm"
                                             />

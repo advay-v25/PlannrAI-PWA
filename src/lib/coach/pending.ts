@@ -5,13 +5,17 @@ import type { Question } from './next-step';
 
 /** One thing the user wants, as far as it has been worked out. */
 export interface CoachRequest {
-    kind: 'move' | 'cancel' | 'done' | 'add' | 'replace';
+    kind: 'move' | 'cancel' | 'done' | 'add' | 'replace' | 'swap';
     /** What they wrote. Later answers do not change it. */
     text: string;
     /** The block it is about, once known. */
     block_id?: string;
     /** The blocks it could be about, when Donna had to ask. */
     candidates?: string[];
+    /** The other one, for a swap or when one takes the place of another. */
+    with_id?: string;
+    /** Where it must not go: what was offered before, for "another time". */
+    not?: Array<{ date: string; start: number; end: number }>;
     /** What to add, or what to put in place of the block being replaced. */
     title?: string;
     destination?: Destination | null;
@@ -32,8 +36,6 @@ export interface Pending {
     asked: Question[];
     /** The message carrying the options, if it had any. */
     message_id?: string | null;
-    /** The model's reading of the request, to tell a follow-up from a new one. */
-    intent?: string;
     suggestion?: { goal_id: string; title: string; part: DayPart };
 }
 
@@ -53,12 +55,12 @@ export async function saveMetadata(
 }
 
 /** The time was taken when it was tapped, so Donna asked something new: "yes" is about that, and not about the old options. */
-export async function askedAgain(supabase: SupabaseClient, userId: string, message: { id: string; conversation_id: string }, newId: string | null) {
+export async function askedAgain(supabase: SupabaseClient, userId: string, message: { id: string; conversation_id: string }, newId: string | null, asked: Question = 'taken') {
     const { data } = await supabase
         .from('coach_conversations').select('id, metadata').eq('id', message.conversation_id).eq('user_id', userId).maybeSingle();
     if (!data || (!newId && data.metadata?.pending?.message_id !== message.id)) return;
     await saveMetadata(supabase, userId, { ...data, metadata: data.metadata ?? {} } as DayConversation, {
-        pending: newId && { request: null, asked: ['taken'], message_id: newId },
+        pending: newId && { request: null, asked: [asked], message_id: newId },
     });
 }
 

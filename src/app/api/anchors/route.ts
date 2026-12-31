@@ -90,13 +90,7 @@ export const POST = secureApiRoute(
                 errorMsg = "ANCHOR_SCHEMA_MISMATCH"; // Likely the day_of_week issue
             }
 
-            return NextResponse.json({
-                error: errorMsg,
-                message: error.message,
-                details: error.details || error.hint
-            }, {
-                status
-            });
+            return NextResponse.json({ error: errorMsg, message: "Couldn't save this commitment. Try again." }, { status });
         }
 
         console.log("ANCHOR CREATED SUCCESSFULLY", data.id);
@@ -121,7 +115,7 @@ export const POST = secureApiRoute(
         }
         return apiSuccess({ commitment: data }, 201);
     },
-    { requireAuth: true, auditAction: 'anchor_create' }
+    { requireAuth: true }
 );
 
 // DELETE - Remove an anchor
@@ -159,12 +153,12 @@ export const DELETE = secureApiRoute(
 
         if (error) {
             console.error("ANCHOR DELETE ERROR", error);
-            return apiError(error.message, 500);
+            return apiError("Couldn't remove this commitment. Try again.", 500);
         }
 
         return apiSuccess({ success: true });
     },
-    { requireAuth: true, auditAction: 'anchor_delete' }
+    { requireAuth: true }
 );
 
 // PUT - Update an anchor
@@ -214,7 +208,7 @@ export const PUT = secureApiRoute(
 
         if (error) {
             console.error("ANCHOR UPDATE ERROR", error);
-            return apiError(error.message, 500);
+            return apiError("Couldn't save this commitment. Try again.", 500);
         }
 
         // Home and the check for a free place read its blocks on the calendar, so they change along. What was
@@ -236,7 +230,7 @@ export const PUT = secureApiRoute(
 
         return apiSuccess({ commitment: data });
     },
-    { requireAuth: true, auditAction: 'anchor_update' }
+    { requireAuth: true }
 );
 
 // GET - List anchors
@@ -250,10 +244,10 @@ export const GET = secureApiRoute(
 
         if (error) {
             console.error("ANCHOR FETCH ERROR", error);
-            return apiError(error.message, 500);
+            return apiError("Couldn't load your commitments. Try again.", 500);
         }
 
         return apiSuccess({ commitments: data });
     },
-    { requireAuth: true, auditAction: 'anchor_list' }
+    { requireAuth: true }
 );

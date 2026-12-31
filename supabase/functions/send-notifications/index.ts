@@ -19,6 +19,7 @@
  */
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.93.2';
+import { isPushService } from './push-hosts.ts';
 import { sendPush, type PushTarget, type VapidKeys } from './webpush.ts';
 import {
     NOTIFIABLE_BLOCK_TYPES,
@@ -40,7 +41,7 @@ interface PendingNotification {
     url: string;
 }
 
-Deno.serve(async (_req: Request) => {
+Deno.serve(async (req: Request) => {
     const startedAt = Date.now();
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
@@ -59,6 +60,12 @@ Deno.serve(async (_req: Request) => {
     if (missing.length) {
         console.error('[send-notifications] missing env:', missing.join(', '));
         return Response.json({ ok: false, error: 'missing_env', missing }, { status: 500 });
+    }
+
+    // Only the schedule may run this: schedule.sql sends the service role key. The public key of
+    // the app also gets past Supabase's own check.
+    if (req.headers.get('Authorization') !== `Bearer ${serviceRoleKey}`) {
+        return Response.json({ ok: false, error: 'unauthorized' }, { status: 401 });
     }
 
     const vapidKeys: VapidKeys = {
@@ -211,7 +218,7 @@ Deno.serve(async (_req: Request) => {
         let failed = 0;
 
         for (const notification of pending) {
-            const targets = subsByUser.get(notification.userId) ?? [];
+            const targets = (subsByUser.get(notification.userId) ?? []).filter(t => isPushService(t.endpoint));
             if (!targets.length) continue;
 
             const payload = {

@@ -1,5 +1,6 @@
 // @ts-nocheck
 
+import { plain } from '@/lib/api/plain-error';
 import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protection';
 import { createClient } from '@/lib/supabase/server';
 import { SupabaseClient } from '@supabase/supabase-js';
@@ -40,7 +41,7 @@ export const POST = secureApiRoute(
             return apiSuccess(result);
         } catch (err: any) {
             console.error('[preview-patch] Failed:', err.message);
-            return apiError(err.message || 'Preview failed', 400);
+            return apiError(plain(err, "Couldn't show this change. Try again."), 400);
         }
     },
     { requireAuth: true }

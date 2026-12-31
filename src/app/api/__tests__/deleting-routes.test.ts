@@ -5,6 +5,7 @@
  * The fake has no row-level security, so a delete without `user_id` shows up as someone
  * else's missing row.
  */
+import { askedFor } from '@/test-utils/asked';
 import { fakeSupabase } from '@/test-utils/fake-supabase';
 import { columnsByTable } from '@/test-utils/schema';
 
@@ -28,9 +29,6 @@ import { POST as calendarUndo } from '../calendar/undo/route';
 import { POST as applyOption } from '../coach/apply/route';
 import { POST as coachUndo } from '../coach/undo/route';
 import { DELETE as deleteGoal, PUT as updateGoal } from '../goals/route';
-import { PUT as updateHabit } from '../habit-stacks/route';
-import { POST as syncDay } from '../schedule/sync/route';
-import { POST as scheduleUndo } from '../schedule/undo/route';
 import { POST as updateSettings } from '../settings/update/route';
 import { POST as todos } from '../todos/route';
 
@@ -71,7 +69,7 @@ beforeEach(() => {
         profiles: [{ id: 'u1', timezone: 'Asia/Kolkata', bio_data: { coach_name: 'Max' } }],
         profile_preferences: [{ user_id: 'u1', wake_time: '07:00', sleep_start: '23:00' }],
         goals: [{ id: ID, user_id: 'u1', title: 'Gym', status: 'active', minutes_per_day: 600 }],
-        commitments: [], todos: [], habit_stacks: [], habit_instances: [], daily_logs: [{ user_id: 'u1', created_at: '2026-09-15T19:00:00Z' }],
+        commitments: [], todos: [], daily_logs: [{ user_id: 'u1', created_at: '2026-09-15T19:00:00Z' }],
         patch_runs: [], schedule_versions: [], coach_messages: [], coach_conversations: [],
         schedule_blocks: calendar(),
     }, columns);
@@ -227,41 +225,6 @@ describe('calendar/undo', () => {
     });
 });
 
-describe('schedule/undo', () => {
-    beforeEach(() => supabase.tables.schedule_versions.push({
-        id: VERSION, user_id: 'u1', week_start: MONDAY, created_at: '2026-09-15T19:00:00Z',
-        snapshot: [block('old-monday', MONDAY, { title: 'Old' }), block('old-tomorrow', TOMORROW, { title: 'Old' })],
-    }));
-    it('replaces from today to the end of the week', async () => {
-        expect((await call(scheduleUndo)).data.restored).toBe(1);
-        expect(ids()).toEqual(expect.arrayContaining(['monday', 'next-week', 'today-done', 'yesterday']));
-        expect(ids()).toHaveLength(5);
-    });
-    it.each<[Kind]>([['insert'], ['delete']])('reports a failed %s, with nothing lost', async kind => {
-        breaks('schedule_blocks', kind);
-        expect((await call(scheduleUndo)).ok).toBe(false);
-        expect(ids()).toEqual(expect.arrayContaining(ALL));
-    });
-});
-
-describe('schedule/sync', () => {
-    const body = { date: TODAY, blocks: [{ title: 'New', start_time: '12:00', end_time: '13:00' }] };
-    it('replaces the unfinished blocks of that day', async () => {
-        expect((await call(syncDay, body)).ok).toBe(true);
-        expect(ids()).toEqual(expect.arrayContaining(ALL.filter(id => id !== 'today')));
-        expect(ids()).not.toContain('today');
-    });
-    it('refuses a day that has passed', async () => {
-        expect(await call(syncDay, { ...body, date: MONDAY })).toMatchObject({ ok: false, status: 400 });
-        expect(ids()).toEqual(ALL);
-    });
-    it.each<[Kind]>([['insert'], ['delete']])('reports a failed %s, with nothing lost', async kind => {
-        breaks('schedule_blocks', kind);
-        expect((await call(syncDay, body)).ok).toBe(false);
-        expect(ids()).toEqual(expect.arrayContaining(ALL));
-    });
-});
-
 describe('todos', () => {
     const mine = { id: ID, user_id: 'u1', title: 'Milk', is_completed: false };
     it("deletes the user's own, and no other", async () => {
@@ -278,31 +241,10 @@ describe('todos', () => {
     });
 });
 
-describe('habit-stacks (it has no delete)', () => {
-    const stack = { id: ID, user_id: 'u1', trigger_habit: 'Coffee', action_habit: 'Read', current_streak: 1, longest_streak: 1, last_completed: YESTERDAY };
-    it("completing one touches only the user's own rows", async () => {
-        supabase.tables.habit_stacks.push({ ...stack });
-        supabase.tables.habit_instances.push(
-            { id: 'h1', user_id: 'u1', habit_stack_id: ID, date: TODAY, schedule_block_id: 'today', status: 'planned' },
-            { id: 'h2', user_id: 'u2', habit_stack_id: ID, date: TODAY, schedule_block_id: 'theirs', status: 'planned' });
-        expect((await call(updateHabit, { id: ID, mark_complete: true })).ok).toBe(true);
-        expect(supabase.tables.habit_instances.map((h: any) => h.status)).toEqual(['done', 'planned']);
-        expect([get('today').status, get('theirs').status]).toEqual(['done', 'planned']);
-        expect(ids()).toEqual(ALL);
-    });
-    it("cannot change someone else's, and reports a failed write", async () => {
-        supabase.tables.habit_stacks.push({ ...stack, user_id: 'u2' });
-        expect((await call(updateHabit, { id: ID, mark_complete: true })).ok).toBe(false);
-        supabase.tables.habit_stacks[0].user_id = 'u1';
-        breaks('habit_stacks', 'update');
-        expect((await call(updateHabit, { id: ID, mark_complete: true })).ok).toBe(false);
-    });
-});
-
 describe('coach/apply and coach/undo', () => {
     const offer = (...ops: any[]) => supabase.tables.coach_messages.push({
         id: 'm1', user_id: 'u1', conversation_id: 'c1', role: 'assistant', content: 'Which?', mode: 'propose', selected_option_id: null,
-        created_at: new Date().toISOString(), options: [{ id: 'opt_1', title: 'Do it', ledger: { ops } }],
+        created_at: new Date().toISOString(), options: [{ id: 'opt_1', title: 'Do it', ledger: { ops, asked: askedFor(...ops) } }],
     });
     const tap = async () => (await call(applyOption, { message_id: 'm1', option_id: 'opt_1' })).json();
     it('removes only the block that was offered, and undo brings it back', async () => {

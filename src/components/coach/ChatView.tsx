@@ -8,6 +8,7 @@ import { Handoff, LoadProblem, skeletonLook } from '@/components/ui/handoff';
 import type { CoachMessage, QuickAction } from '@/hooks/use-coach';
 import { useCoachName } from '@/hooks/use-coach-name';
 import { chatThemeVars, type ChatTheme } from '@/lib/chat-themes';
+import { oldButtons } from '@/lib/coach/old-buttons';
 import { chatDay, QUICK_ACTION_LABELS } from '@/lib/coach/wording';
 import type { LoadPhase } from '@/lib/loading';
 import type { quickPromptsAs } from '@/lib/quick-prompts';
@@ -77,6 +78,8 @@ export interface ChatViewProps {
     now: number;
     /** Next to the chat: the themes. */
     panel?: ReactNode;
+    /** Where a review that is due asks to be opened. The preview has none. */
+    reviewPlace?: (place: HTMLDivElement | null) => void;
 
     restart: () => void;
     loadAgain: () => void;
@@ -112,7 +115,7 @@ export interface ChatViewProps {
 
 /** How the coach looks, given the chat. It loads and sends nothing itself: `CoachChat` does, and the preview in the menu has no chat. */
 export function ChatView({
-    theme, pictureUrl, panel, canStop,
+    theme, pictureUrl, panel, reviewPlace, canStop,
     entries, isPhone, isThere, isEmpty, phase, nudge, showChats, showThemes, hasNewBelow, isSlow, isTyping, isPast, hasMore, isLoadingHistory, isLoadingChats, chatsFailed, chats, today, conversationId, error, prompts, input, firstName, now,
     restart, loadAgain, onScroll, showEarlier, toBottom, open, deleteChat, choose, handleUndo, retryMessage, sendMessage, actOnProactive, dismissProactive, quick, clearError, backToToday, submit, setInput, onKeyDown, stop, toggleThemes, toggleChats, closeChats,
     column, thread, foot, textarea, themeButton, chatsButton,
@@ -126,6 +129,7 @@ export function ChatView({
     const roomForThemes = showThemes && 'max-md:hidden';
     const startsNew = (i: number) => i === 0 || entries[i].at - entries[i - 1].at >= HOUR;
     const plain = theme.background === 'none';
+    const old = oldButtons(entries.flatMap(e => e.message ?? []));
     const chatList = (
         <Handoff
             isLoading={isLoadingChats}
@@ -182,6 +186,8 @@ export function ChatView({
                         {themeAndChats}
                     </header>}
 
+                    {reviewPlace && <div ref={reviewPlace} className={cn('shrink-0', isBehindChats)} />}
+
                     {showChats && (
                         <div
                             className="md:hidden absolute inset-0 z-20 overflow-y-auto pt-2 pb-[calc(var(--safe-bottom)+0.5rem)]"
@@ -224,14 +230,14 @@ export function ChatView({
                             {isThere && entries.map((entry, i) => {
                                 const { message, from } = entry;
                                 const last = i === entries.length - 1 || entries[i + 1].from !== from || startsNew(i + 1);
-                                const options = message?.role === 'assistant' && !message.selected_option_id
+                                const options = message?.role === 'assistant' && !message.selected_option_id && !old.has(message.id)
                                     // The offer to have both goes with the move it is about
                                     ? (message.options || []).filter(o => !o.second || (message.undoToken && !isPast && now - entry.at <= HOUR)) : [];
                                 // With a second one added, the Undo under that answer is the one to use
                                 const canUndo = from === 'assistant' && message?.undoToken && !isPast && message.selected_option_id !== 'second';
                                 const replies = i === entries.length - 1 && !isPast ? message?.suggestedActions || [] : [];
                                 const again = message?.unreachable && i === entries.length - 1 && !isPast
-                                    ? entries.slice(0, i).reverse().find(e => e.from === 'user')?.text : undefined;
+                                    ? entries.slice(0, i).reverse().find(e => e.from === 'user' && e.message)?.key : undefined;
 
                                 const bubble = entry.text && <CoachMessageBubble from={from} last={last}>{entry.text}</CoachMessageBubble>;
                                 const below = (
@@ -245,7 +251,7 @@ export function ChatView({
                                             />
                                         )}
                                         {canUndo && (
-                                            <button onClick={() => handleUndo(entry.key)} disabled={isTyping} className={`chat-note ${LINK} mt-1`}>Undo</button>
+                                            <button onClick={() => handleUndo(entry.key)} disabled={isTyping} className={`chat-note ${LINK} ${options.some(o => o.another) ? 'mt-2' : 'mt-1'}`}>Undo</button>
                                         )}
                                         {message?.failed && (
                                             <p className="chat-note mt-1 ml-auto">
@@ -254,7 +260,7 @@ export function ChatView({
                                             </p>
                                         )}
                                         {again && (
-                                            <button onClick={() => sendMessage(again)} disabled={isTyping} className={`${CHIP} mt-2`}>Send again</button>
+                                            <button onClick={() => retryMessage(again)} disabled={isTyping} className={`${CHIP} mt-2`}>Try again</button>
                                         )}
                                         {replies.length > 0 && (
                                             <div className="mt-2 flex flex-wrap gap-2">
@@ -339,12 +345,12 @@ export function ChatView({
                                         aria-label={`Message ${coachName}`}
                                         className="flex-1 min-w-0 min-h-11 resize-none chat-surface chat-focus-inside rounded-[22px] px-4 py-[10px] text-base md:text-[15px] leading-[22px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] placeholder:truncate"
                                     />
-                                    {canStop ? (
+                                    {canStop && !input.trim() ? (
                                         <button type="button" onClick={stop} aria-label="Stop" className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center bg-[var(--text-primary)] text-[var(--color-bg-primary)]">
                                             <Square className="w-3.5 h-3.5" fill="currentColor" aria-hidden="true" />
                                         </button>
                                     ) : (
-                                        <button type="submit" disabled={isTyping || !input.trim()} aria-label="Send" className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center border border-[var(--bubble-line)] bg-[var(--color-primary-soft)] text-white disabled:bg-[var(--chat-surface)] disabled:text-[var(--text-tertiary)]">
+                                        <button type="submit" disabled={(isTyping && !canStop) || !input.trim()} aria-label="Send" className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center border border-[var(--bubble-line)] bg-[var(--color-primary-soft)] text-white disabled:bg-[var(--chat-surface)] disabled:text-[var(--text-tertiary)]">
                                             <ArrowUp className="w-5 h-5" aria-hidden="true" />
                                         </button>
                                     )}

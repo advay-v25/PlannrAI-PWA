@@ -1,3 +1,4 @@
+import { askedFor } from '@/test-utils/asked';
 import { fakeSupabase } from '@/test-utils/fake-supabase';
 
 jest.mock('uuid', () => ({ v4: () => 'uuid' }));
@@ -36,7 +37,7 @@ function setup(now: string, blocks: any[]) {
     supabase = fakeSupabase({
         profiles: [{ id: user, timezone: 'Asia/Kolkata', sleep_start: '23:00', sleep_end: '07:00', morning_routine_mins: 30, wind_down_mins: 30, bio_data: {} }],
         profile_preferences: [], commitments: [], patch_runs: [], schedule_versions: [], daily_logs: [], user_states: [], memory_facts: [],
-        habit_stacks: [], weekly_reviews: [], coach_conversations: [], coach_messages: [], todos: [],
+        weekly_reviews: [], coach_conversations: [], coach_messages: [], todos: [],
         goals: GOALS.map(g => ({ ...g, user_id: user, status: 'active', is_paused: false, category: g.pillar })), schedule_blocks: blocks,
     });
     return supabase;
@@ -140,7 +141,8 @@ describe.each(PATHS)('%s, with something locked every evening', (_name, run, kin
 it('Donna moves a locked block when she is asked to move that very one', async () => {
     const choir = block('Choir', TUE, '18:30', '20:30', { is_locked: true, block_type: 'flex' });
     setup(`${MON}T10:05`, [choir]);
-    const res = await applyCoachPatch(user, { operations: [{ type: 'move_block', block_id: choir.id, new_date: TUE, new_start: '16:00', new_end: '18:00' }] }, supabase);
+    const move = { type: 'move_block', block_id: choir.id, new_date: TUE, new_start: '16:00', new_end: '18:00' };
+    const res = await applyCoachPatch(user, { operations: [move], asked: askedFor(move) }, supabase);
     expect(res).toMatchObject({ ok: true });
     expect(rows().map(line)).toEqual([`Choir ${TUE} 16:00-18:00`]);
 });

@@ -2,7 +2,7 @@ import { shiftDate } from './block-resolver';
 import { partOf, type DayPart } from './destination';
 import type { AppliedRecord } from './messages';
 import { saveMetadata, type Pending } from './pending';
-import { act, type CoachEnv, type Outcome } from './requests';
+import { act, type CoachEnv, type Outcome } from './act';
 import type { ChangeRecord } from './wording';
 
 /** How often something has to happen before it is worth raising. */
@@ -67,5 +67,5 @@ export async function suggestImprovement(
 
 export async function takeSuggestion(env: CoachEnv, { goal_id, title, part }: Offer): Promise<Outcome> {
     return act(env, [{ type: 'update_goal', goal_id, changes: { preferred_windows: { time_of_day: part } } }],
-        `Done. I'll put ${title} in the ${part}s when I next plan your week.`);
+        { wording: `Done. I'll put ${title} in the ${part}s when I next plan your week.` });
 }

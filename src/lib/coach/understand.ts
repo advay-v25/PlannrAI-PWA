@@ -46,7 +46,8 @@ export function withoutName(message: string, name: string): string {
 
 const VERBS: Array<[CoachRequest['kind'], RegExp]> = [
     ['replace', /^(?:replace\s+(?=.+\s(?:with|for)\s)|swap\s+(?=.+\sfor\s))/i],
-    ['cancel', /^(?:cancel|delete|remove|drop|scrap|skip)\b/i],
+    // "gonna skip reading tonight": decided, so it goes. "i might skip" is not decided. The "i" may be gone by now.
+    ['cancel', /^(?:(?:i?['’]?m |(?:i )?am )?(?:just )?(?:gonna|going to) |i?['’]?ll )?(?:cancel|delete|remove|drop|scrap|skip)\b/i],
     ['move', /^(?:move|reschedule|shift|postpone|delay|push|bring|change|put)\b/i],
     ['move', /^(?:(?:have\s+)?missed|(?:didn't|didn’t|did not|didnt|couldn't|couldn’t) (?:do|get to|make|finish|go to))\b/i],
     ['done', /^(?:have\s+)?(?:finished|completed|(?:am )?done with|did(?!\s+(?:i|you|we|it|that|my|the|donna)\b))\b|^(?:mark|set|check|tick|cross)\b(?=.*\b(?:done|complete[d]?|finished|off)\b)/i],
@@ -59,7 +60,18 @@ const PRONOUN = /^(?:it|that|this|them|that one|this one)\b/i;
 
 /** "Should I skip gym?" wants an opinion. Nothing may change because of it. */
 export const asksAdvice = (text: string) =>
-    /\b(?:should|shall) (?:i|we)\b|\b(?:is it (?:ok|okay|alright|fine|worth|better|bad|a (?:good|bad) idea)|would it be|do you think|what if)\b/i.test(text);
+    /\b(?:should|shall) (?:i|we)\b|\b(?:is it (?:ok|okay|alright|fine|worth|better|bad|a (?:good|bad) idea)|would it be|do you think|what if)\b|^\W*(?:maybe|perhaps)\b[^?]*\?\s*$/i.test(text);
+
+const ASKING = /\b(?:should|shall) (?:i|we)\b|\b(?:is it (?:ok|okay|alright|fine|worth|better|bad|a (?:good|bad) idea)|would it be (?:ok|okay|better|bad|fine)?|do you think|what if)\b|^\W*(?:maybe|perhaps)\b|\?/gi;
+const AGREES = /\b(?:yes|yeah|yep|sure|definitely|absolutely|good (?:idea|call)|makes sense|sounds (?:good|fine|right)|skip|(?:better|best|okay|ok|fine) to (?:rest|skip|stop|wait|move|leave)|take (?:it|them) off|let (?:it|them) go|catch up|cancel|drop (?:it|them)|that works)\b/i;
+/** Anything that takes it back, or half of it. Then she asks. */
+const HOLDS_BACK = /\b(?:don['’]?t|do not|shouldn['’]?t|wouldn['’]?t|no|not (?:a good|today|yet|worth|skip\w*|really|necessarily)|instead of|keep (?:it|them|the|your|going)|stick|push through|still (?:go|do)|anyway|try to|at least|only if|unless|but|half|short\w*|depends)\b/i;
+
+/** "Should I skip gym then?" "It's better to rest." "Yes": what was asked for, as an order. Null when she did not simply agree. */
+export function agreedAdvice(question: string, reply: string): string | null {
+    if (!asksAdvice(question) || !AGREES.test(reply) || HOLDS_BACK.test(reply) || reply.trim().endsWith('?')) return null;
+    return question.replace(ASKING, ' ').replace(/\s+/g, ' ').trim();
+}
 
 export interface ReadRequest extends CoachRequest {
     /** "it", "that": whatever was talked about last */
@@ -131,7 +143,8 @@ const WHEN = [
 ];
 const tidyTitle = (text: string) => {
     const title = text.replace(/["“”]/g, '').replace(/\s+/g, ' ').trim()
-        .replace(/^(?:(?:a|an|some|me(?!\s+time)|us|my|the|new|block|event|task|called|named|for|to)\s+)+/i, '')
+        .replace(/^(?:(?:a|an|some|me(?!\s+time)|us|my|the|new|block|event|task|called|named|for|to|of)\s+)+/i, '')
+        .replace(/\s+for (?:it|that|this|them)$/i, '')
         .replace(/(?:\s+(?:at|on|for|from|by|in|to|please|pls|block|session))+$/i, '').trim();
     return title.charAt(0).toUpperCase() + title.slice(1);
 };
@@ -139,12 +152,25 @@ const tidyTitle = (text: string) => {
 const blankDates = (text: string, { today }: Clock) => findDates(text, today)
     .reduceRight((rest, d) => `${rest.slice(0, d.index).replace(/\b(?:on|for|by)\s+$/i, '')} ${rest.slice(d.index + d.length)}`, text);
 
+/** "for 2 hours", "5:30 to 7" */
+export function lengthSaid(said: string): number | undefined {
+    const time = findTimes(said)[0];
+    if (time) {
+        const start = minutesOf(time.readings[time.readings.length - 1]);
+        const end = statedEnd(said.slice(0, time.index), said.slice(time.index + time.length), start);
+        if (end) return end - start;
+    }
+    return statedLength(said) ?? undefined;
+}
+
 function readAddition(clause: string, base: Pick<ReadRequest, 'text' | 'object' | 'refersBack' | 'clause' | 'reasons'>, clock: Clock): ReadRequest | null {
     // The rest of the message too: "add milk and eggs at 6" was split at "and"
     const said = base.text.slice(base.text.toLowerCase().indexOf(clause.toLowerCase()))
         .replace(/^(?:add|put|schedule|book|block out|pencil in|remind me to)\b/i, '').trim().replace(NEW_ONE, '');
     const toList = /\b(?:to|on|in) (?:my |the )?(?:to-?do |task |shopping )?(?:list|todos?|tasks)\b/i;
     const reminder = /^remind/i.test(clause);
+    // "put a movie there": where that is was said before
+    if (/\bthere\b/i.test(said)) return null;
     if (base.refersBack || /^(?:more|another|\d)/i.test(said) || /\bto (?:my |the )?(?:gym|reading|study)\b/i.test(said)) return null;
 
     const title = tidyTitle(WHEN.reduce((rest, pattern) => rest.replace(pattern, ' '), blankDates(said, clock).replace(toList, ' ')).replace(/[.!?]+$/, ''));
@@ -153,13 +179,7 @@ function readAddition(clause: string, base: Pick<ReadRequest, 'text' | 'object' 
     if (!title || /^(?:day|week|schedule|something|time)$/i.test(title) || title.length > 80) return null;
 
     const destination = parseDestination(said, clock, true);
-    const time = findTimes(said)[0];
-    let minutes = statedLength(said) ?? undefined;
-    if (time) {
-        const start = minutesOf(time.readings[time.readings.length - 1]);
-        const end = statedEnd(said.slice(0, time.index), said.slice(time.index + time.length), start);
-        if (end) minutes = end - start;
-    }
+    const minutes = lengthSaid(said);
     return {
         ...base, kind: 'add', object: title, title, destination,
         minutes: minutes ?? (reminder ? 30 : undefined),
@@ -177,6 +197,7 @@ export function readTakeBack(message: string): TakeBack | null {
     if (/^undo\b/i.test(text) && text.split(/\s+/).length <= 7) return 'undo';
     if (/^(?:revert|reverse)(?: (?:it|that|this|(?:the|that|my) (?:last )?change))?$/i.test(text)) return 'undo';
     if (/^(?:go back|(?:put|move|change) (?:it|that|them) back|take (?:it|that) back)$/i.test(text)) return 'undo';
+    if (/^(?:(?:no|nah|nope|actually)[,\s]+)*(?:leave|keep|put) (?:it|that|them) (?:back )?(?:where|how|as|like|the way) (?:it|they) (?:was|were)(?: before)?$/i.test(text)) return 'cancel';
     if (/^(?:cancel (?:that|it|that change)|(?:have |'ve )?changed my mind)$/i.test(text)) return 'cancel';
     return null;
 }
@@ -201,6 +222,8 @@ export type Answer =
 
 const NO = /^(?:no|nope|nah|no thanks|no thank you|never ?mind|forget (?:it|that|about it)|leave it|drop it|not now|don't|don’t|don't bother|stop)(?:[,.!\s]+(?:thanks|thank you|leave it|never ?mind|forget it|don't|it's fine|it’s fine))*[.!\s]*$/i;
 const YES = /\b(?:yes|yeah|yep|yup|sure|ok|okay|do it|go for it|go ahead|sounds good|perfect|great|please do|that works|works)\b/i;
+/** "ok good night" ends the talk. The "ok" in it is not a yes. */
+const GOODBYE = /\b(?:good ?night|gn|bye|goodbye|see (?:you|ya)|ttyl|talk (?:to you )?later)\b/i;
 /** "ok thanks" to a list of times is good manners, not a choice. */
 const POLITE = /^(?:ok|okay|cool|great|perfect|sure)?[,.!\s]*(?:thanks|thank you|ty|cheers)[.!\s]*$/i;
 const ORDINALS: Array<[RegExp, number]> = [
@@ -220,7 +243,7 @@ const byOrder = <T>(text: string, list: T[], when: (item: T) => string): T | und
 const FILLER = new Set(`hmm hm um uh nah a about again and around at be better can could day did do does fine for go good great how i i'd i'll i'm in instead is it it's
     just let's lets like make maybe me mean meant my no of ok okay on one or option perfect please pls prefer slot so sounds sure thanks that that's the them
     then there think this time to try want we what which with work works would yes yeah yep yup you slot block early late earlier later than
-    move put reschedule shift change`.split(/\s+/));
+    move put reschedule shift change wait actually sorry oh oops`.split(/\s+/));
 
 /** Harmless in an answer, but in a request they change what is meant. */
 const MEANINGFUL = new Set(['early', 'earlier', 'late', 'later', 'than', 'instead', 'no']);
@@ -251,6 +274,13 @@ function leftover(message: string, known: string[], strict = false): string[] {
 export const isThanks = (message: string) =>
     /^(?:(?:ok(?:ay)?|cool|great|perfect|nice|awesome|thanks|thank you|thx|ty|cheers)\b(?: (?:so much|very much|a lot|again|donna)\b)*[\s,.!\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F]*)+$/iu.test(message.trim())
     && !/^ok(?:ay)?\W*$/i.test(message.trim());
+
+/** Only a goodbye, and nothing asked: what she says back. "good night, move gym to 5" is a request. */
+export function goodbye(message: string): string | null {
+    const text = message.trim();
+    if (!GOODBYE.test(text) || !/^(?:(?:ok(?:ay)?|alright|well|thanks?|thank you|thx|good ?night|gn|bye+|goodbye|see (?:you|ya)|ttyl|talk (?:to you )?later|later|tomorrow|donna|for now|then|im|i['’]?m|going|off|to|bed|sleep)\b[\s,.!\p{Extended_Pictographic}\uFE0F]*)+$/iu.test(text)) return null;
+    return /\b(?:night|gn|bed|sleep)\b/i.test(text.replace(/goodnight/i, 'night')) ? 'Good night. Sleep well.' : 'See you later.';
+}
 
 /** "my next block", "the next one", "what's next". Not "next Friday" or "the next two". */
 export const NEXT_BLOCK = /^(?:(?:(?:my|the)\s+)?next\s+(?:block|one|session|event|task|thing)|what(?:['’]?s| is)\s+next)\b/i;
@@ -331,7 +361,7 @@ export function readAnswer(message: string, clock: Clock, waiting: {
     const text = message.trim();
     if (NO.test(text)) return { type: 'drop' };
     const dates = findDates(text, clock.today);
-    if (asksAboutOption(text) || dates.some(d => !d.date)) return { type: 'new' };
+    if (GOODBYE.test(text) || asksAboutOption(text) || dates.some(d => !d.date)) return { type: 'new' };
 
     const { options = [], candidates = [] } = waiting;
     const known = [waiting.subject || '', ...candidates.map(c => c.title)].flatMap(toWords);
@@ -346,6 +376,8 @@ export function readAnswer(message: string, clock: Clock, waiting: {
 
     const ordinal = ORDINALS.find(([pattern]) => pattern.test(text));
 
+    // "Do you mean Studying at 08:00?" "Yes"
+    if (candidates.length === 1 && YES.test(text) && !/^(?:no|nope|nah)\b/i.test(text)) return { type: 'which', ids: [candidates[0].id], destination };
     if (candidates.length > 0) {
         const which = pickCandidates(text, candidates, ordinal?.[1], destination);
         if (which) return which;

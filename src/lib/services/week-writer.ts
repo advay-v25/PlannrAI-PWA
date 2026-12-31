@@ -20,9 +20,11 @@ import { resolveDaySettings } from '@/lib/calendar/context-builder';
 import { resolvedAnchorRanges } from '@/lib/calendar/travel';
 import { RELEASED_STATUSES } from '@/lib/calendar/released';
 import { isStillWanted } from '@/lib/calendar/rescheduled';
+import { countsAsTime, hasStarted, isDone, keepsItsPlace, nextQuarter } from '@/lib/calendar/from-now';
 import { isForGoal, isLocked } from '@/lib/calendar/locked';
 import { NO_ROOM_CODES, type SkipCode } from '@/lib/calendar/no-room';
 import { findOtherPlaces, isBody, type OnTheDay, type PlannedGoal } from './another-place';
+import { bodyFitsAt, bodyLimitOf, type BodyOnDay } from '@/lib/calendar/body-limit';
 import { placeRescheduled } from './place-rescheduled';
 import { logText, tagOf } from '@/lib/log-tag';
 
@@ -63,6 +65,8 @@ export interface SkippedBlock {
     reason: string;
     /** For everything that has to know what kind of reason it is. */
     code: SkipCode;
+    /** Lost only because a day has one sport block, as Settings says. */
+    body_limit?: boolean;
 }
 
 export interface WeekWriteResult {
@@ -174,10 +178,11 @@ async function remember({ userId, supabase }: WriteWeekOptions, result: WeekWrit
 
 export async function writeWeek(opts: WriteWeekOptions): Promise<WeekWriteResult> {
     const range = opts.setAside?.range ?? opts.clearRange;
-    if (!range) return remember(opts, await writePlan(opts, [], null));
+    if (!range && UNRESTRICTED_ACTIONS.has(opts.action)) return remember(opts, await writePlan(opts, [], null));
 
     const { data: owner } = await opts.supabase.from('profiles').select('timezone').eq('id', opts.userId).maybeSingle();
     const now = nowInTimezone(owner?.timezone || DEFAULT_TIMEZONE);
+    if (!range) return remember(opts, await writePlan(opts, [], now));
     const aside = [...(opts.setAside?.blocks ?? [])];
     const result = await writePlan(opts, aside, now);
     if (aside.length > 0) await placeRescheduled(opts.supabase, opts.userId, aside, range, now, result);
@@ -205,6 +210,9 @@ async function writePlan(
         snapshot = true,
         markCutoffDate = nowInTimezone(DEFAULT_TIMEZONE).date,
     } = opts;
+
+    /** Set while a week or day that has begun is planned: the plan starts now, and what was before stays. */
+    const fromNow = clock && !UNRESTRICTED_ACTIONS.has(action) && (!clearRange || clearRange.start <= clock.date || action === 'replan') ? clock : null;
 
     // §4: blocks on days before the generation day that carry a real completion
     // mark. These are preserved as-is and never re-created, so their marks
@@ -310,6 +318,7 @@ async function writePlan(
         inRangeRows = inRange || [];
         const clearing = (inRange || [])
             .filter((b: any) => {
+                if (fromNow && keepsItsPlace(b, fromNow)) return false;
                 // The plan covers today as well when today is not cleared, so what is
                 // still to come today has to make way for it too
                 if (clock && isStillWanted(b) && !b.is_locked && b.date === clock.date
@@ -402,8 +411,21 @@ async function writePlan(
         return false;
     };
 
+    // ── 4b. The plan starts now ──────────────────────────────────────
+    //
+    // It was made a while ago: some of it can lie before now by the time it is applied.
+    let candidates = !fromNow ? add : add.flatMap(b => {
+        if (!b.date || !b.start_time || !b.end_time || !hasStarted({ ...b, status: null }, fromNow)) return [b];
+        const from = nextQuarter(fromNow.time);
+        const isNight = b.block_type === 'sleep' || b.block_type === 'wind_down';
+        if (isNight && b.date === fromNow.date && timeToMin(b.end_time) - from >= 15) {
+            return [{ ...b, start_time: `${String(Math.floor(from / 60)).padStart(2, '0')}:${String(from % 60).padStart(2, '0')}` }];
+        }
+        skip(b, 'no_room', 'its time is over');
+        return [];
+    });
+
     // ── 5. Commitment-overlap filter ─────────────────────────────────
-    let candidates = add;
     const targetDates = [...new Set(add.map((b) => b.date).filter(Boolean))];
 
     // What stays on these days. Also on days that are not cleared, or a block for one day would land on what is there
@@ -413,7 +435,9 @@ async function writePlan(
         : { data: [], error: null };
     if (standingErr) console.error(`[WeekWriter] Could not read what is on these days: ${standingErr.message}`);
     /** Locked, but missed or cancelled: it is still there, and its time is free again. */
-    const hasLetGo = (b: any) => b.is_locked && b.date >= today && RELEASED_STATUSES.includes(b.status);
+    const hasLetGo = (b: any) => (b.is_locked || fromNow) && b.date >= today && RELEASED_STATUSES.includes(b.status);
+    /** Time its goal has. In a week that has begun, what nobody did is not. */
+    const isTime = (b: any) => !fromNow || countsAsTime(b, fromNow);
     const survivors = [...inRangeRows, ...(standing || []).filter((b: any) => !RELEASED_STATUSES.includes(b.status))]
         .filter((b: any) => !clearedIds.has(b.id) && !remove.includes(b.id) && !aside.some(a => a.id === b.id) && !hasLetGo(b)
             && b.start_time && b.end_time);
@@ -461,11 +485,15 @@ async function writePlan(
 
     // ── 6. Per-goal daily minute limits ──────────────────────────────
     if (enforceGoalDailyLimits && targetDates.length > 0) {
-        const { data: userGoals } = await supabase
-            .from('goals')
-            .select('id, title, minutes_per_day, days_per_week, pillar, importance, priority')
-            .eq('user_id', userId)
-            .eq('status', 'active');
+        const [{ data: userGoals }, { data: settings }] = await Promise.all([
+            supabase
+                .from('goals')
+                .select('id, title, minutes_per_day, days_per_week, pillar, importance, priority')
+                .eq('user_id', userId)
+                .eq('status', 'active'),
+            supabase.from('profiles').select('bio_data').eq('id', userId).maybeSingle(),
+        ]);
+        const bodyLimit = bodyLimitOf(settings?.bio_data);
 
         goals = userGoals || [];
         const limits = new Map<string, number>();
@@ -474,8 +502,9 @@ async function writePlan(
         // A block that was locked after the plan was made is time for its goal too. Without
         // this the goal would be in the week twice: there, and where the plan has it.
         for (const goal of clearRange ? goals : []) {
-            const mine = survivors.filter((b: any) => isForGoal(b, goal));
-            const locked = mine.filter(isLocked);
+            const mine = survivors.filter((b: any) => isForGoal(b, goal) && isTime(b));
+            // The same when it was ticked after that
+            const locked = mine.filter((b: any) => isLocked(b) || (fromNow && isDone(b) && b.date >= today));
             if (locked.length === 0) continue;
             const total = (blocks: any[]) => blocks.reduce((sum, b) => sum + Math.max(0, timeToMin(b.end_time) - timeToMin(b.start_time)), 0);
             const planned = candidates.filter(b => b.goal_id === goal.id && b.date >= today);
@@ -499,7 +528,7 @@ async function writePlan(
             .in('date', targetDates)
             .not('goal_id', 'is', null);
         for (const eb of existing || []) {
-            if (aside.some(b => b.id === eb.id) || hasLetGo(eb)) continue;
+            if (aside.some(b => b.id === eb.id) || hasLetGo(eb) || !isTime(eb)) continue;
             const key = `${eb.date}|${eb.goal_id}`;
             alreadyByDateGoal.set(
                 key,
@@ -509,20 +538,40 @@ async function writePlan(
 
         // Put on the calendar by hand and locked: tied to its goal by name only
         for (const b of survivors) {
-            const goal = !b.goal_id && isLocked(b) && goals.find(g => isForGoal(b, g));
+            const goal = !b.goal_id && isLocked(b) && isTime(b) && goals.find(g => isForGoal(b, g));
             if (!goal) continue;
             const key = `${b.date}|${goal.id}`;
             alreadyByDateGoal.set(key, (alreadyByDateGoal.get(key) || 0) + Math.max(0, timeToMin(b.end_time) - timeToMin(b.start_time)));
         }
 
         const batchByDateGoal = new Map<string, number>();
+        // What the user puts there is theirs, and a week that is copied stays as it was
+        const isPlanned = !UNRESTRICTED_ACTIONS.has(action) && action !== 'weekly_review';
+        const bodyInPlan: OnTheDay[] = [];
+        const asBody = (b: OnTheDay): BodyOnDay => ({
+            goal_id: goals.find(g => isForGoal(b, g))?.id, start: timeToMin(b.start_time), end: timeToMin(b.end_time),
+        });
         candidates = candidates.filter((b) => {
-            // The planner keeps to this itself, but not for what was locked since
+            // The planner keeps to this itself, but not for what was locked since, or when the setting was changed
             if (b.date >= today && isBody(b, goals)) {
-                const other = survivors.find((s: any) => s.date === b.date && isLocked(s) && isBody(s, goals));
-                if (other) return skip(b, 'body_day', `"${other.title}" is locked on this day, and one body block a day is the limit`);
+                const others: OnTheDay[] = UNRESTRICTED_ACTIONS.has(action) ? [] : [
+                    ...survivors.filter((s: any) => (isLocked(s) || fromNow) && isBody(s, goals)), ...(isPlanned ? bodyInPlan : []),
+                ].filter(o => o.date === b.date);
+                const mine = asBody(b);
+                if (others.length > 0 && !bodyFitsAt(mine, mine.goal_id, others.map(asBody), bodyLimit)) {
+                    skip(b, 'body_day', `"${others[0].title}" stays on this day, and there is no place for another body block next to it`);
+                    // With two sport goals, the setting would have made room
+                    if (bodyLimit === 1 && goals.filter(g => g.pillar === 'body').length > 1 && !others.some(o => asBody(o).goal_id === mine.goal_id)) {
+                        result.skipped[result.skipped.length - 1].body_limit = true;
+                    }
+                    return false;
+                }
             }
-            if (!b.goal_id || !limits.has(b.goal_id)) return true;
+            const accept = () => {
+                if (isBody(b, goals)) bodyInPlan.push(b);
+                return true;
+            };
+            if (!b.goal_id || !limits.has(b.goal_id)) return accept();
             const key = `${b.date}|${b.goal_id}`;
             const limit = limits.get(b.goal_id)!;
             const mins = Math.max(0, timeToMin(b.end_time) - timeToMin(b.start_time));
@@ -542,7 +591,7 @@ async function writePlan(
                 return skip(b, 'daily_limit', `would put ${total}min on this goal today (limit ${limit}min/day)`);
             }
             batchByDateGoal.set(key, (batchByDateGoal.get(key) || 0) + mins);
-            return true;
+            return accept();
         });
     }
 

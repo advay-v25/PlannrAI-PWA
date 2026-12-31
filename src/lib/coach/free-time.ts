@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { resolveDaySettings } from '@/lib/calendar/context-builder';
 import { getCommitmentTravel, occupiedRanges } from '@/lib/calendar/travel';
+import { bodyLimitOf, type BodyLimit } from '@/lib/calendar/body-limit';
 import { minutesOf } from './wording';
 
 /** Blocks that no longer hold their time. */
@@ -14,6 +15,8 @@ export interface CalendarDays {
     windDownStart: number;
     wakeTime: string;
     sleepStart: string;
+    /** Sport blocks a day may have. One when it does not say. */
+    bodyLimit?: BodyLimit;
 }
 
 /** The blocks on these dates, with commitments projected onto them, plus the user's own hours. */
@@ -21,7 +24,7 @@ export async function loadCalendarDays(supabase: SupabaseClient, userId: string,
     const [blocks, commitments, profile, prefs] = await Promise.all([
         supabase.from('schedule_blocks').select('*').eq('user_id', userId).in('date', dates),
         supabase.from('commitments').select('*').eq('user_id', userId).eq('is_active', true),
-        supabase.from('profiles').select('sleep_start, sleep_end, morning_routine_mins, wind_down_mins').eq('id', userId).maybeSingle(),
+        supabase.from('profiles').select('sleep_start, sleep_end, morning_routine_mins, wind_down_mins, bio_data').eq('id', userId).maybeSingle(),
         supabase.from('profile_preferences').select('wake_time, sleep_start, morning_routine_min, wind_down_min').eq('user_id', userId).maybeSingle(),
     ]);
     if (blocks.error) throw new Error(`Could not read the calendar: ${blocks.error.message}`);
@@ -47,6 +50,7 @@ export async function loadCalendarDays(supabase: SupabaseClient, userId: string,
 
     return {
         blocks: [...(blocks.data || []), ...projected],
+        bodyLimit: bodyLimitOf(profile.data?.bio_data),
         ...dayHours(resolveDaySettings(profile.data || {}, prefs.data || {})),
     };
 }
@@ -79,15 +83,15 @@ export function whatIsAt(calendar: CalendarDays, date: string, start: number, en
     return busyOn(calendar, date, ignore).find(b => b.start < end && b.end > start)?.block ?? null;
 }
 
-/** The free start closest to `around` that day, on a quarter hour. The later one wins a tie. */
+/** The free start closest to `around` that day, on a quarter hour, between the morning routine and the wind-down. The later one wins a tie. */
 export function nearestFree(
     calendar: CalendarDays, date: string, minutes: number, around: number,
-    { ignore = [], notBefore = 0, endBy = 1440 }: { ignore?: string[]; notBefore?: number; endBy?: number } = {}
+    { ignore = [], notBefore = 0, endBy = 1440, keepOff = [] }: { ignore?: string[]; notBefore?: number; endBy?: number; keepOff?: Array<{ start: number; end: number }> } = {}
 ): number | null {
-    const busy = busyOn(calendar, date, ignore);
+    const busy = [...busyOn(calendar, date, ignore), ...keepOff];
     const earliest = Math.ceil(Math.max(calendar.dayStart, notBefore) / 15) * 15;
     let best: number | null = null;
-    for (let start = earliest; start + minutes <= Math.min(calendar.dayEnd, endBy); start += 15) {
+    for (let start = earliest; start + minutes <= Math.min(calendar.windDownStart, endBy); start += 15) {
         if (busy.some(b => b.start < start + minutes && b.end > start)) continue;
         if (best === null || Math.abs(start - around) <= Math.abs(best - around)) best = start;
     }

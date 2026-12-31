@@ -6,7 +6,7 @@ jest.mock('@/lib/supabase/server', () => ({ createClient: jest.fn() }));
 import { POST as quickAction } from '../coach/quick-action/route';
 import { POST as apply } from '../coach/apply/route';
 import { mostImportantFirst } from '@/lib/coach/reschedule-missed';
-import { handleMessage } from '@/lib/coach/requests';
+import { handleMessage } from '@/test-utils/coach-alone';
 import { findDayConversation } from '@/lib/coach/day-conversation';
 import { PatchService } from '@/lib/services/patch-service';
 import { undoCoachChange } from '@/lib/coach/undo';
@@ -133,19 +133,12 @@ describe('finding a time', () => {
         const db = setup(`${THU}T12:00`, [gym, busy(THU, '13:00', '22:30')]);
         expect(await plan(db, [gym])).toEqual([`Gym ${FRI} 18:00-19:30`]);
     });
-    it('shorter when the full length fits nowhere, in the longest gap, and says so', async () => {
+    it('never shorter: when the full length fits nowhere it stays, and she says so', async () => {
         const gym = block('Gym', WED, '18:00', '19:30');
         const full = [FRI, SAT, SUN, NEXT_MON, NEXT_TUE, NEXT_WED].map(d => busy(d, '07:30', d === SAT ? '21:45' : '22:30'));
-        const db = setup(`${THU}T12:00`, [gym, busy(THU, '12:45', '22:30'), ...full]);
-        const { summary, ops } = await ask(db, [gym.id]);
-        expect(ops[0]).toMatchObject({ new_date: SAT, new_start: '21:45', new_end: '22:30' });
-        expect(summary).toBe('I can move this:\nGym: Saturday at 21:45 (45 min instead of 90)');
-    });
-    it('at most two a day while another day has room, then more', async () => {
-        const blocks = Array.from({ length: 15 }, (_, i) => `${String(i + 7).padStart(2, '0')}:00`).map(t => block('Reading', FRI, t, `${String(+t.slice(0, 2) + 1).padStart(2, '0')}:00`));
-        const days = [SAT, SUN, NEXT_MON, NEXT_TUE, NEXT_WED, '2026-12-31', '2027-01-01'];
-        expect((await plan(setup(`${SAT}T08:00`, blocks), blocks)).map((l: string) => l.split(' ')[1]))
-            .toEqual([...days.flatMap(d => [d, d]), SAT]);
+        const { summary, ops } = await ask(setup(`${THU}T12:00`, [gym, busy(THU, '12:45', '22:30'), ...full]), [gym.id]);
+        expect(ops).toEqual([]);
+        expect(summary).toBe("There's no room for Gym in the next seven days, so it stays where it is.");
     });
     it('one body block a day', async () => {
         const blocks = [block('Gym', TUE, '09:00', '10:00'), block('Run', TUE, '10:00', '11:00')];
@@ -167,17 +160,17 @@ describe('finding a time', () => {
         expect(await plan(setup(`${THU}T00:15`, [read], late), [read])).toEqual([]);
         expect(await plan(setup(`${THU}T00:30`, [read], late), [read])).toEqual([`Reading ${THU} 22:30-23:30`]);
     });
-    it('stays away from commitments, and from fixed blocks even when they were cancelled', async () => {
+    it('stays away from commitments, and a meal that was cancelled holds no time', async () => {
         const gym = block('Gym', WED, '18:00', '19:00');
         const db = setup(`${THU}T12:00`, [gym, busy(THU, '19:00', '20:00', { block_type: 'meal', status: 'cancelled' })]);
         db.tables.commitments.push({ id: 'c1', user_id: 'u1', is_active: true, title: 'Class', start_time: '17:00', end_time: '18:30', days_of_week: [4], travel_time_after: 15 });
-        expect(await plan(db, [gym])).toEqual([`Gym ${THU} 20:00-21:00`]);
+        expect(await plan(db, [gym])).toEqual([`Gym ${THU} 18:45-19:45`]);
     });
     it.each([
-        ['Saturday evening', `${SAT}T20:00`, FRI, [SAT, SAT, SUN, SUN, NEXT_MON]],
-        ['Sunday', `${SUN}T10:00`, SAT, [SUN, SUN, NEXT_MON, NEXT_MON, NEXT_TUE]],
-        ['Monday', `${NEXT_MON}T10:00`, SUN, [NEXT_MON, NEXT_MON, NEXT_TUE, NEXT_TUE, NEXT_WED]],
-    ])('%s: the days to come, also into next week', async (_name, now, missedOn, expected) => {
+        ['Saturday evening', `${SAT}T20:00`, FRI, [SAT, SAT, SAT, SUN, SUN]],
+        ['Sunday', `${SUN}T10:00`, SAT, [SUN, SUN, SUN, SUN, SUN]],
+        ['Monday', `${NEXT_MON}T10:00`, SUN, [NEXT_MON, NEXT_MON, NEXT_MON, NEXT_MON, NEXT_MON]],
+    ])('%s: the nearest day with room, and the next week only when this one is over', async (_name, now, missedOn, expected) => {
         const blocks = [1, 2, 3, 4, 5].map(i => block('Reading', missedOn, '09:00', '09:45', { goal_id: `g${i}` }));
         expect((await plan(setup(now, blocks), blocks)).map((l: string) => l.split(' ')[1])).toEqual(expected);
     });
@@ -193,9 +186,9 @@ describe('finding a time', () => {
         const none = await ask(setup(`${THU}T08:00`, [a, b, ...full]), [a.id, b.id]);
         expect(none.messages[1]).toMatchObject({ content: "There's no room for Gym and Reading in the next seven days, so they stay where they are.", options: null });
 
-        full[1].end_time = '22:00'; // half an hour, for the first in order
+        full[1].end_time = '21:30'; // an hour, for the first in order
         const some = await ask(setup(`${THU}T08:00`, [a, b, ...full]), [a.id, b.id]);
-        expect(some.summary).toBe("I can move this:\nGym: tomorrow at 22:00 (30 min instead of 60)\nThere's no room for Reading in the next seven days, so it stays where it is.");
+        expect(some.summary).toBe("I can move this:\nGym: tomorrow at 21:30\nThere's no room for Reading in the next seven days, so it stays where it is.");
     });
 });
 
@@ -226,7 +219,7 @@ describe('plan, Do it, Undo', () => {
         const row = (i: number) => db.tables.schedule_blocks.find((b: any) => b.id === blocks[i].id);
         const { messages } = await ask(db, blocks.map(b => b.id));
         const { reply } = await doIt(db, messages[1]);
-        expect(reply.content).toMatch(/^Done\. I moved /);
+        expect(reply.content).toMatch(/^Moved /);
         expect(row(0).meta).toEqual({ rescheduled_from: WED, rescheduled_first: { date: WED, start_time: '09:00', end_time: '10:00' } });
         expect(row(2).meta).toEqual({ energy: 'high', rescheduled_from: WED, rescheduled_first: { date: WED, start_time: '15:00', end_time: '17:00' } });
 

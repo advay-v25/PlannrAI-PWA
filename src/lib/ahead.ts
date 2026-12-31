@@ -8,11 +8,11 @@ import type { PastChat } from '@/components/coach/ChatList';
 import type { GoalCapacity } from '@/hooks/use-goals-manager';
 import type { TodoItem } from '@/hooks/use-todos';
 import type { ProfilePreferences } from '@/lib/types/settings';
-import type { Commitment, Goal, HabitStack, ScheduleBlock } from '@/types/database';
+import type { Commitment, Goal, ScheduleBlock } from '@/types/database';
 
 export interface Ahead {
     /** Of the week with today in it, or of the one it names. */
-    calendar: { week: string; blocks: (ScheduleBlock & { goal?: Goal })[]; goals: Goal[]; commitments: Commitment[]; habitStacks: HabitStack[]; inbox: ScheduleBlock[] };
+    calendar: { week: string; blocks: (ScheduleBlock & { goal?: Goal })[]; goals: Goal[]; commitments: Commitment[]; inbox: ScheduleBlock[] };
     notes: TodoItem[];
     goals: { goals: Goal[]; capacity: GoalCapacity | null };
     /** Yesterday's. Fetched, and by that not opened. */
@@ -74,7 +74,7 @@ const TOUCHES: [RegExp, AheadKey[]][] = [
     [/^\/api\/todos/, ['notes', 'calendar']],
     [/^\/api\/coach\/(message|apply|undo|quick-action|conversations)/, all],
     [/^\/api\/(settings|profile|anchors|commitments)/, ['settings', 'calendar', 'goals']],
-    [/^\/api\/(calendar|schedule|patch|deviation|next-move|goals|weekly-review|habit|onboarding|ai\/)/, ['calendar', 'goals', 'review', 'notes']],
+    [/^\/api\/(calendar|schedule|patch|deviation|next-move|goals|weekly-review|onboarding|ai\/)/, ['calendar', 'goals', 'review', 'notes']],
 ];
 /** Something was changed at this address. What was fetched before that no longer counts as new. */
 export function changedAtAddress(address: string) {
