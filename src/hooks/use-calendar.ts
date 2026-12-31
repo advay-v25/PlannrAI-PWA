@@ -1,6 +1,5 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useRouter } from 'next/navigation';
 import { format, startOfWeek } from 'date-fns';
 import { asking, freshAhead, keepAhead } from '@/lib/ahead';
 import { apiClient } from '@/lib/api-client';
@@ -12,6 +11,7 @@ import { useAppEvent } from '@/lib/events';
 import { weekOf } from '@/lib/calendar/days';
 import { markAfterMove } from '@/lib/calendar/moved-block';
 import { noRoomNote } from '@/lib/calendar/no-room';
+import { refusal } from '@/lib/calendar/refusal';
 
 export type ViewMode = 'grid' | 'agenda';
 
@@ -24,21 +24,12 @@ export interface CalendarState {
     error: Error | null;
 }
 
-export interface ConflictError {
-    conflict: boolean;
-    options: any[];
-    pendingAction: { type: 'create' | 'move'; payload: any };
-}
-
 /** A change can be refused in an answer that looks fine otherwise. */
-function orThrow(answer: unknown, otherwise: string) {
+function orThrow(answer: unknown, otherwise: string, placed?: Parameters<typeof refusal>[1]) {
     const { success, errors } = (answer ?? {}) as { success?: boolean; errors?: string[] };
     if (success !== false) return;
-    throw new Error(refusal(errors) || otherwise);
+    throw new Error(refusal(errors, placed) || otherwise);
 }
-
-/** Why, for a person. */
-const refusal = (errors?: string[]) => /^Overlap/.test(errors?.[0] ?? '') ? 'Something is already at that time' : errors?.[0];
 
 /** What the calendar shows of an answer. */
 export const calendarAhead = (week: string, data: Awaited<ReturnType<typeof apiClient.schedule.summary>>) =>
@@ -74,7 +65,6 @@ export function applyBody(option: any, shownDay: string) {
 }
 
 export function useCalendar(initialDate: Date = new Date()) {
-    const router = useRouter();
     const { showToast, showSuccess } = useToast();
 
     // View State
@@ -92,9 +82,6 @@ export function useCalendar(initialDate: Date = new Date()) {
         isLoading: true,
         error: null
     });
-
-    // Conflict State
-    const [conflictError, setConflictError] = useState<ConflictError | null>(null);
 
     // AI Undo State
     const [lastUndoToken, setLastUndoToken] = useState<string | null>(null);
@@ -205,24 +192,12 @@ export function useCalendar(initialDate: Date = new Date()) {
                 end_time: blockData.end_time,
                 context: blockData.context,
                 is_locked: blockData.is_locked,
-            }), 'Failed to add block');
+            }), 'Failed to add block', blockData);
             showToast("Block added", "success");
             await loadData();
             return true;
         } catch (e: any) {
-            const conflictData = e.data?.error?.details || e.data;
-            if (e.status === 409 && conflictData?.conflict) {
-                const conflictPrompt = encodeURIComponent(`I just tried to add a block to my schedule but it conflicts. Please help me resolve the conflict for ${blockData.start_time}-${blockData.end_time}.`);
-                router.push(`/app/coach?mode=strategic&prompt=${conflictPrompt}`);
-                
-                setConflictError({
-                    conflict: true,
-                    options: conflictData.resolution_options,
-                    pendingAction: { type: 'create', payload: { ...blockData, date } }
-                });
-                return false;
-            }
-            showToast(e.message || e.data?.error?.message || "Failed to add block", "error");
+            showToast(e.message || "Failed to add block", "error");
             return false;
         }
     };
@@ -257,21 +232,7 @@ export function useCalendar(initialDate: Date = new Date()) {
                 }));
             }
 
-            const conflictData = e.data?.error?.details || e.data;
-            if (e.status === 409 && conflictData?.conflict) {
-                // Intercept Conflict -> Auto-Open Coach
-                const conflictPrompt = encodeURIComponent(`I just tried to move a block but it conflicts with my schedule. Please help me resolve the conflict for block ID: ${id} to ${newStart}-${newEnd}.`);
-                router.push(`/app/coach?mode=strategic&prompt=${conflictPrompt}`);
-                
-                // Fallback (in case router fails or user goes back, we still have state)
-                setConflictError({
-                    conflict: true,
-                    options: conflictData.resolution_options,
-                    pendingAction: { type: 'move', payload: { id, newStart, newEnd, newDate: targetDate } }
-                });
-                return;
-            }
-            showToast(refusal(e.details?.errors) || e.message || "Failed to move block", "error");
+            showToast(refusal(e.details?.errors, { title: originalBlock?.title, start_time: newStart }) || e.message || "Failed to move block", "error");
         }
     };
 
@@ -295,7 +256,7 @@ export function useCalendar(initialDate: Date = new Date()) {
         }));
 
         try {
-            orThrow(await late.change(apiClient.schedule.updateBlock(id, updates)), 'Failed to update block');
+            orThrow(await late.change(apiClient.schedule.updateBlock(id, updates)), 'Failed to update block', { ...original, ...updates });
             showToast("Block updated", "success");
             return true;
         } catch (e: any) {
@@ -503,10 +464,6 @@ export function useCalendar(initialDate: Date = new Date()) {
         }
     };
 
-    const dismissConflict = () => {
-        setConflictError(null);
-    };
-
         // Block status transition
         const updateBlockStatus = async (
             blockId: string,
@@ -571,9 +528,6 @@ export function useCalendar(initialDate: Date = new Date()) {
         isApplying,
         lastUndoToken,
         undoLastCalendarAction,
-        conflictError,
-        setConflictError,
-        dismissConflict,
         updateBlockStatus,
     };
 }
