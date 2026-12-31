@@ -3,8 +3,9 @@ import { createClient } from '@/lib/supabase/server';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { GoalScheduler } from '@/lib/scheduling/goal-scheduler';
 import { SchedulingProtocol, type MoodLevel } from '@/lib/scheduling/protocol';
-import { addDays, format } from 'date-fns';
+import { addDays, format, parseISO } from 'date-fns';
 import { tagOf } from '@/lib/log-tag';
+import { getUserNow } from '@/lib/timezone';
 
 export class ReactiveGoalService {
     /**
@@ -38,7 +39,9 @@ export class ReactiveGoalService {
         console.log(`[ReactiveGoal] Goal ${tagOf(goal)} updated. Protocol: ${scheduleMode.strategy} (energy=${energy}, mood=${mood})`);
 
         // 3. Fetch Schedule Context (Next 7 days)
-        const today = new Date();
+        // By the clock where the user lives, which is not that of the server
+        const { date, time } = await getUserNow(supabase, userId);
+        const today = parseISO(`${date}T${time}`);
         const nextWeek = addDays(today, 7);
         const { data: schedule } = await supabase
             .from('schedule_blocks')
@@ -48,7 +51,7 @@ export class ReactiveGoalService {
             .lte('date', format(nextWeek, 'yyyy-MM-dd'));
 
         // 4. Generate Proposal
-        const patch = GoalScheduler.proposeGoalSchedule(goal, schedule || []);
+        const patch = GoalScheduler.proposeGoalSchedule(goal, schedule || [], today);
 
         if (!patch || patch.changes.length === 0) return;
 

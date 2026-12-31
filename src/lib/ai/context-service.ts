@@ -3,9 +3,9 @@ import { getCoachName } from '@/lib/coach/coach-name';
 import { createClient } from '@/lib/supabase/server';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Database } from '@/types/database';
-import { startOfDay, endOfDay, addDays, format } from 'date-fns';
+import { addDays, format, parseISO } from 'date-fns';
 import { SchedulingProtocol, type MoodLevel, type ScheduleStrategy } from '@/lib/scheduling/protocol';
-import { DEFAULT_TIMEZONE } from '@/lib/timezone';
+import { DEFAULT_TIMEZONE, getUserToday } from '@/lib/timezone';
 import { orLog } from '@/lib/or-log';
 import { durationMinutes } from '@/lib/calendar/utils';
 
@@ -52,10 +52,8 @@ export class ContextService {
     static async getLiquidContext(userId: string): Promise<LiquidContext> {
         const supabase = await createClient();
 
-        const today = new Date();
-        const tomorrow = addDays(today, 1);
-        const todayStr = format(today, 'yyyy-MM-dd');
-        const tomorrowStr = format(tomorrow, 'yyyy-MM-dd');
+        const todayStr = await getUserToday(supabase, userId);
+        const tomorrowStr = format(addDays(parseISO(todayStr), 1), 'yyyy-MM-dd');
 
         // Safe query wrapper — prevents missing tables from crashing the entire context
         const safeQuery = async (fn: () => any, fallback: any): Promise<any> => {

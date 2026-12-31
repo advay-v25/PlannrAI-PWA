@@ -1031,7 +1031,8 @@ export class PatchService {
         const known = !ops.some(op => ['replan_day', 'replan_week', 'plan_current_week', 'plan_next_week'].includes(op.op));
         if (known && dates.size > 0 && dates.size < 10) return Array.from(dates);
 
-        // Dates are vague or too many: a week back to two weeks ahead
+        // Dates are vague or too many: a week back to two weeks ahead, so that this week and the next are in it wherever
+        // the user lives. By the clock in London: with another one an older snapshot would be read back wrong
         return Array.from({ length: 22 }, (_, i) =>
             new Date(takenAt.getTime() + (i - 7) * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
     }
@@ -1054,7 +1055,7 @@ export class PatchService {
             .from('schedule_versions')
             .insert({
                 user_id: userId,
-                week_start: new Date().toISOString().split('T')[0], // Placeholder
+                week_start: await getUserToday(supabase, userId), // Placeholder
                 snapshot: blocks || [],
                 source: 'ai_optimize',
                 created_at: takenAt.toISOString()
