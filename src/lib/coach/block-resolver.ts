@@ -68,9 +68,9 @@ const DESTINATION_BEFORE = new RegExp(
     '(?:(?:about|around|at|on|in|the|early|late|this|next|today|tonight|tomorrow|morning|afternoon|evening|noon|[a-z]+day' +
     '|\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm)?|\\d{1,2}(?:st|nd|rd|th)|\\d{1,2}/\\d{1,2}|of|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*),?\\s+)*$', 'i');
 
-/** Does what starts at `index` say where something should go? */
 /** "kal pe daal do" has it behind the day */
-const DESTINATION_BEHIND = /^\S+ (?:pe|par) (?:daal|dal|rakh|kar|shift|move)\b/i;
+const DESTINATION_BEHIND = /^\S+ (?:pe|par|ko) (?:daal|dal|rakh|kar|shift|move|le)\b/i;
+/** Does what starts at `index` say where something should go? */
 export const isDestinationAt = (message: string, index: number) => DESTINATION_BEFORE.test(message.slice(0, index)) || /\brather (?:do|have|make)\b[^,.!?]*$/i.test(message.slice(0, index)) || DESTINATION_BEHIND.test(message.slice(index));
 
 /** Words for a day, as a regex alternation. */

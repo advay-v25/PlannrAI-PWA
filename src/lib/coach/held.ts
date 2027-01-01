@@ -8,7 +8,7 @@ import { findTimes, isClose, parseDestination, type DayPart, type Destination } 
 import { isLimit, isPutOff, withoutNotThen } from './not-then';
 import { names } from './second-one';
 import { lengthSaid } from './understand';
-import { daysSaid, namedIn, partsSaid, type Goes } from './which';
+import { daysSaid, partsSaid, withoutItsOwnDays, type Goes } from './which';
 import { hhmm, lengthOf, minutesOf } from './wording';
 
 /** Where it goes and how long it takes, as far as they said so. What the AI read is held to what they wrote. */
@@ -17,6 +17,8 @@ export const CORRECTS = /^\W*(?:(?:actually|oh|oops|ah|hm+)\W+)*(?:no|nope|wait|
 const LONGER = /\b(?:longer|extend\w*|extra|more|add)\b/i;
 const SHORTER = /\b(?:shorter|shorten|less|cut|reduce|trim|remove|off)\b/i;
 const LESS = /\b(?:shorter|shorten|less|cut|reduce|trim)\b/i;
+/** "Extend it by 30 minutes": how much longer, and not how much later */
+const RESIZES = /\b(?:extend\w*|lengthen\w*|shorten\w*)\b/i;
 /** "Onto the weekend", but not the one after it */
 const WEEKEND = /\b(?:to|on|onto|for|over|this|at)\s+(?:the\s+|this\s+)?weekend\b/i;
 const VAGUE = /\b(?:bit|little|lil|slightly|thod[aie])\b/i;
@@ -37,7 +39,7 @@ export function partFor(text: string, title: string, others: string[]): string {
 /** What they said about how long it takes, in minutes. */
 function lengthFrom(text: string, to: Where | null, block: any | null, start: string | null): number | undefined {
     const own = block ? lengthOf(block.start_time, block.end_time) : 0;
-    const amount = statedLength(text);
+    const amount = statedLength(RESIZES.test(text) ? text.replace(/\bby\s+(?=\d|an?\b|half\b)/gi, '') : text);
     if (to?.until && findTimes(text).some(t => t.readings.includes(to.until!))) {
         const from = minutesOf(start ?? block?.start_time ?? '');
         const minutes = minutesOf(to.until) - from;
@@ -83,7 +85,7 @@ export function held(to: Where | null, block: any | null, text: string, env: Pic
     // "I'll miss studying tomorrow morning, reschedule it": tomorrow morning is where it does not go
     const rest = block ? withoutNotThen(text) : text;
     // All there is says when it can not be: then only "before friday" or "until 6" is a place
-    const onlyNot = !!block && !rest, open = onlyNot ? text : rest;
+    const onlyNot = !!block && !rest, open = block ? withoutItsOwnDays(onlyNot ? text : rest, block, env) : rest;
     const isPlace = (index: number) => !onlyNot || isLimit(open, index);
     const dest: Destination = {};
     const parsed = parseDestination(open, env, !block), own = onlyNot ? null : parsed;
@@ -92,11 +94,11 @@ export function held(to: Where | null, block: any | null, text: string, env: Pic
 
     const said = days.find(d => to?.day && d.dates.includes(to.day)) ?? (to?.day && days.length === 1 ? days[0] : undefined);
     if (said) {
-        const day = said.dates.includes(to!.day!) && to!.day! >= env.today ? to!.day! : said.dates[0];
+        // "To Thursday", for one of today that is a Thursday, is the next one
+        const isItsDay = !!block && said.dates.length > 2 && [env.today, env.calendarDate].includes(block.date);
+        const day = !isItsDay && said.dates.includes(to!.day!) && to!.day! >= env.today ? to!.day! : said.dates[0];
         const date = day === env.today ? env.calendarDate : day;
-        // "tomorrow's gym" is where it is now
-        const whose = !!block && /^['’]?s\s/.test(open.slice(said.index + said.word.length)) && namedIn(open.slice(said.index + said.word.length + 2, said.index + said.word.length + 40), [block]).length > 0;
-        if (!whose && (!block || date !== block.date || isDestinationAt(open, said.index))) dest.date = date;
+        if (!block || date !== block.date || isDestinationAt(open, said.index)) dest.date = date;
     } else if (own?.date && days.some(d => isDestinationAt(open, d.index) && d.dates.includes(own.date!))) dest.date = own.date;
     // "Gym ko kal shift kar do"
     else if (block && !own?.date) {
@@ -145,7 +147,7 @@ export function held(to: Where | null, block: any | null, text: string, env: Pic
         dest.near = { side, name: (side === 'after' ? to!.after : to!.before)!.toLowerCase(), ...(besideId ? { id: besideId } : {}), ...(isClose(open) ? { close: true } : {}) };
     } else if (own?.near && !dest.times) dest.near = own.near;
     if (block && !dest.times && !dest.near && !lengthOnly) {
-        if (own?.shift !== undefined) dest.shift = own.shift;
+        if (own?.shift !== undefined && !RESIZES.test(open)) dest.shift = own.shift;
         else if (VAGUE.test(open) && /\b(?:earlier|sooner|later)\b/i.test(open)) dest.shift = /\blater\b/i.test(open) ? 30 : -30;
         // "Push it a bit"
         else if (VAGUE.test(open) && to?.later) dest.shift = to.later > 0 ? 30 : -30;

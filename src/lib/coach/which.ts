@@ -18,6 +18,7 @@ const SHORT: Array<[RegExp, string | ((...m: string[]) => string)]> = [
     [/\b(?:tmr+w?|tmw|2mr+w?|tom+or+ow|tommorr?ow|tomm?orow)\b/gi, 'tomorrow'], [/\b(?:tdy|2day)\b/gi, 'today'], [/\b(?:tonite|2nite|2night)\b/gi, 'tonight'],
     [/\bmon\b/gi, 'monday'], [/\btues?\b/gi, 'tuesday'], [/\bweds?\b/gi, 'wednesday'], [/\bthu(?:rs?)?\b/gi, 'thursday'],
     [/\bfri\b/gi, 'friday'], [/\bsat\b(?!\s+(?:down|next|on|in|with|at the))/gi, 'saturday'], [/\bsun\b(?<!\bthe sun)/gi, 'sunday'],
+    [/(?<=\b(?:move|push|shift|re-?schedule|re-?sched|postpone|cancel|skip) the )sun\b/gi, 'sunday'],
     [/\b(?:padh?ai|padhna|padhne)\b/gi, 'studying'],
     [/\bsom(?:a|)?[vw]aa?r\b/gi, 'monday'], [/\bmangal[vw]aa?r\b/gi, 'tuesday'], [/\bbudh[vw]aa?r\b/gi, 'wednesday'], [/\b(?:guru|veer|bruhaspati)[vw]aa?r\b/gi, 'thursday'],
     [/\bshukra?[vw]aa?r\b/gi, 'friday'], [/\bshani[vw]aa?r\b/gi, 'saturday'], [/\b(?:ravi|it)[vw]aa?r\b/gi, 'sunday'],
@@ -94,7 +95,7 @@ export function daysSaid(text: string, clock: Clock): DaySaid[] {
         const word = m[0].toLowerCase();
         const weekday = WEEKDAYS.indexOf(word.replace(/^next\s+/, ''));
         const ahead = (weekday - new Date(`${today}T12:00:00Z`).getUTCDay() + 7) % 7;
-        const dates = word === 'tomorrow' ? [shiftDate(today, 1)] : word === 'yesterday' ? [shiftDate(today, -1), ...(calendarDate !== today ? [today] : [])]
+        const dates = weekday >= 0 && word.startsWith('next') ? [shiftDate(today, ahead || 7)] : word === 'tomorrow' ? [shiftDate(today, 1)] : word === 'yesterday' ? [shiftDate(today, -1), ...(calendarDate !== today ? [today] : [])]
             : word === 'day after tomorrow' ? [shiftDate(today, 2)]
                 : word === 'kal' ? [shiftDate(today, 1), shiftDate(today, -1)] : word === 'parso' ? [shiftDate(today, 2), shiftDate(today, -2)]
                     : weekday >= 0 ? [shiftDate(today, ahead || 7), shiftDate(today, ahead - 7), ...(ahead ? [] : [today])]
@@ -104,6 +105,56 @@ export function daysSaid(text: string, clock: Clock): DaySaid[] {
     }
     // "Skip gym tomorrow, not today"
     return list.filter(d => !/\bnot\s+$/i.test(text.slice(0, d.index))).sort((a, b) => a.index - b.index);
+}
+
+/** "Thursday's guitar", "aaj ka guitar" */
+export const OWNED = /^(?:['’]s| ka| ki| ke| wal[aei])\b/i;
+/** "Thursday instead", "tomorrow works": there it is where it goes */
+const GOES_THEN = /^(?: (?:morning|afternoon|evening|night))? (?:instead|works|would work|(?:is|would be) (?:better|fine|good|great|free|ok(?:ay)?)|would (?:suit|fit)|suits|fits)\b/i;
+/** "Put it on Thursday", "do guitar on Thursday". Not "didn't do guitar on Thursday". */
+const PUTS_THERE = /\b(?:put|fit|squeeze|slot|stick|do|have|schedule|plan|book|set|play|place|add|go|be|happen|make|rather|prefer)\b[^.,;!?]*$/i;
+const DID_NOT = /(?:\bnot|\bnever|n['’]?t|\bnahi|\bmissed)\b[^.,;!?]*$/i;
+/** "...the guitar on Thursday somewhere else", "... longer", "... to Saturday": the place comes behind it, or there is none */
+const AND_THEN = /^(?: (?:morning|afternoon|evening|night))? (?:to |onto |until |till |somewhere|some ?(?:time|where)|another|a (?:different|new|better)|an? (?:half )?hour|longer|shorter|for \d|\d+ ?(?:m|min\w*|h|hrs?|hours?)\b)/i;
+const PART_BEHIND = /^\s+(morning|afternoon|evening|night)\b/i;
+
+/**
+ * The days in a text that say which block it is, because it is on that day: "reschedule the guitar on Thursday", with
+ * it on Thursday. That counts for today as well. They are a place only when the words say so: "to Thursday".
+ */
+export function daysOfIt(text: string, block: any, clock: Clock): Array<{ index: number; length: number }> {
+    const isIt = (part: string) => namedIn(part, [block]).length > 0;
+    // "Do it on Thursday": "it" says which one, so the day does not
+    const named = isIt(text) || /\b(?:one|block|session|class)\b/i.test(text) || findTimes(text).some(t => t.readings.includes(hhmm(block.start_time)) && !isDestinationAt(text, t.index));
+    return daysSaid(text, clock).flatMap(({ index, word, dates }) => {
+        const before = text.slice(0, index), after = text.slice(index + word.length);
+        // "Wednesday's reading", "the wednesday reading": that is never a place, whichever one the AI took
+        const close = isIt(after.replace(OWNED, '').replace(PART_BEHIND, '').trim().split(/\s+/).slice(0, 2).join(' ')) && /^(?:['’]s)?\s/i.test(after);
+        // "I can't make it to today's guitar"
+        if (isDestinationAt(text, index) && !(close && OWNED.test(after))) return [];
+        if (!dates.includes(block.date) && !close) return [];
+        const behind = after.match(PART_BEHIND), length = word.length + (behind && partsSaid(behind[1])[0] === partOf(block.start_time) ? behind[0].length : 0);
+        // "Tonight", with it this morning, is not when it is
+        const [part] = partsSaid(word);
+        if (!close && part && part !== partOf(block.start_time)) return [];
+        const its = close || OWNED.test(after) || /\bfrom\s+$/i.test(before) || /\bone (?:on|from)\s+$/i.test(before);
+        if (!its && (!named || GOES_THEN.test(after) || (PUTS_THERE.test(before) && !DID_NOT.test(before) && !AND_THEN.test(after)))) return [];
+        // "On", "from", and the "earlier" of "I missed it earlier today", go with it
+        const start = before.search(/(?:\bearlier\s+)?(?:\b(?:on|from)\s+)?$/i);
+        return [{ index: start, length: index + length - start }];
+    });
+}
+/** The text without those days, so that nothing takes them for the place. */
+export const withoutItsOwnDays = (text: string, block: any, clock: Clock): string => daysOfIt(text, block, clock)
+    .reduceRight((rest, d) => `${rest.slice(0, d.index)}${' '.repeat(d.length)}${rest.slice(d.index + d.length).replace(/^(?:['’]s)(?=\s)/i, '  ')}`, text);
+
+/**
+ * Did they say that it goes to this day, when that is not this week? "Next Thursday", "to Thursday", "on the 7th".
+ * The name of the day it is on already does not say so.
+ */
+export function saidThatDay(text: string, date: string, block: any, clock: Clock): boolean {
+    const rest = withoutItsOwnDays(inFull(text), block, clock);
+    return daysSaid(rest, clock).some(d => d.dates.includes(date)) || /\bnext week\b|\bweekend\b/i.test(rest);
 }
 
 const PART_WORDS: Array<[RegExp, DayPart]> = [
@@ -186,7 +237,12 @@ function likeliest(same: any[], text: string, goes: Goes, look: Look): { fits: a
     } else if (kind === 'move' && MISSED.test(text) && behind.some(b => b.status !== 'done')) {
         const open = behind.filter(b => b.status !== 'done'), missed = open.filter(b => b.status === 'missed');
         fits = lastDay(missed.length > 0 && /\bmissed\b/i.test(text) ? missed : open);
-    } else if (ahead.length > 0) fits = ahead;
+    } else if (ahead.length > 0) {
+        // "Thursday" on a Thursday is today first. Today's is over and there is one next week: it can be either
+        const isToday = (b: any) => b.date === clock.today || b.date === clock.calendarDate;
+        const over = days.some(d => d.dates.length > 2) && !ahead.some(isToday) ? behind.filter(b => isToday(b) && b.status !== 'done') : [];
+        fits = [...over, ...ahead];
+    }
     else fits = lastDay(behind);
 
     if (fits.length > 1 && days.length === 0 && look.before) {
