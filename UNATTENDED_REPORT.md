@@ -1703,7 +1703,7 @@ Pictures in `prompt-queue/reference/check/`: `113-before-windows-light.png`, `11
 
 ## 44. A second look after the logo, the front page and the checks
 
-Prompt 114, 1 January 2027, 05:20 to 05:50.
+Prompt 114, 1 January 2027, 05:20 to 05:45.
 
 **"On Thursday", said on a Thursday** (`1811efe`). "Reschedule guitar on thursday" moved today's Guitar to next week, and in "on thursday to saturday" the Saturday was lost.
 
