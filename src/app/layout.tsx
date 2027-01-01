@@ -7,6 +7,7 @@ import { SpeedInsights } from "@vercel/speed-insights/next";
 import { ThemeProvider } from "@/components/theme-provider";
 import { LogoLayer } from "@/components/brand/logo-layer";
 import { EARLY } from "@/lib/broken-load";
+import { FIRST_LOOK, PLAIN_ICONS } from "@/lib/look-icons";
 import { SITE_URL, TAGLINE } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -47,14 +48,9 @@ export default function RootLayout({
   return (
     <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: EARLY }} />
-        <link rel="icon" href="/favicon.ico" sizes="any" />
-        <link rel="apple-touch-icon" href="/icons/icon-192.png" />
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('plannrai-theme')||'system';var d=t==='system'?window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light':t;document.documentElement.classList.add(d);}catch(e){}})()`,
-          }}
-        />
+        {/* One script and not two: the browser tells about styles that failed as soon as the first one has run */}
+        <script dangerouslySetInnerHTML={{ __html: `${FIRST_LOOK};${EARLY}` }} />
+        <noscript dangerouslySetInnerHTML={{ __html: PLAIN_ICONS }} />
       </head>
       <body
         className="font-sans antialiased tracking-tight"

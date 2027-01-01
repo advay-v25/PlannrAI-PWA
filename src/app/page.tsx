@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { Sparkles, Compass, ArrowRight, Shield, Heart, Brain, Target, Calendar, BarChart3, Zap } from 'lucide-react';
 import { SciFiEarthBackground } from '@/components/ui/SciFiEarthBackground';
 import { OrbitalScheduleEngine } from '@/components/ui/orbital-schedule-engine';
+import { LogoMark } from '@/components/brand/logo-core';
+import { Wordmark } from '@/components/brand/wordmark';
 import { GetStarted } from '@/components/brand/get-started';
 import { TAGLINE } from '@/lib/site';
 
@@ -41,7 +43,7 @@ setTimeout(end,3500);
 
 export default function LandingPage() {
   return (
-    <div className="dark min-h-screen relative font-sans text-white overflow-x-hidden selection:bg-purple-500/30">
+    <div className="front-page dark min-h-screen relative font-sans text-white overflow-x-hidden selection:bg-purple-500/30">
       <script dangerouslySetInnerHTML={{ __html: TO_THE_APP }} />
       <script dangerouslySetInnerHTML={{ __html: INTRO }} />
       {/* Cinematic Sci-Fi Background */}
@@ -54,21 +56,19 @@ export default function LandingPage() {
           always fully shown); the orbital art in between is flex-1 with a
           low min-height floor so it's what absorbs the squeeze on short
           screens instead of the button. */}
-      <section className="relative px-4 pt-6 sm:pt-10 pb-4 sm:pb-6 overflow-hidden flex flex-col h-[100dvh]">
+      <section className="relative px-4 pt-[calc(env(safe-area-inset-top)+24px)] sm:pt-[calc(env(safe-area-inset-top)+min(64px,7.7dvh))] pb-[max(16px,env(safe-area-inset-bottom))] overflow-hidden flex flex-col h-[100dvh]">
         <div className="intro-page max-w-5xl mx-auto w-full flex flex-col flex-1 min-h-0 relative z-10">
 
-          <header className="text-center shrink-0 mb-2 md:mb-4 mt-0 flex flex-col items-center relative z-30 pointer-events-none">
-            <h1 data-part className="text-5xl sm:text-6xl md:text-7xl lg:text-[6rem] font-extrabold mb-3 tracking-tighter leading-[1.1]">
-              <span className="text-transparent bg-clip-text bg-gradient-to-b from-white via-white/90 to-white/30 drop-shadow-[0_0_40px_rgba(255,255,255,0.1)]">
-                PlannrAI
-              </span>
+          <header className="text-center shrink-0 mb-2 md:mb-[18px] mt-0 flex flex-col items-center relative z-30 pointer-events-none">
+            <h1 data-part className="mb-4 md:mb-[33px]">
+              <Wordmark className="w-[min(70vw,346px)] h-auto" />
             </h1>
 
-            <p data-part className="text-lg sm:text-xl md:text-2xl text-white/80 font-medium mb-3 max-md:text-balance max-w-3xl mx-auto tracking-tight">
+            <p data-part className="text-lg sm:text-xl md:text-[22.5px] md:leading-[30px] text-white/80 font-medium mb-3 md:mb-2.5 max-md:text-balance max-w-3xl mx-auto tracking-tight">
               {TAGLINE}
             </p>
 
-            <p data-part className="text-sm md:text-base text-[var(--text-secondary)] max-w-2xl mx-auto leading-relaxed tracking-wide font-light hidden sm:block">
+            <p data-part className="text-sm md:text-[15px] md:leading-[25px] text-[var(--text-secondary)] max-w-[620px] mx-auto leading-relaxed tracking-wide font-light hidden sm:block">
               Absorb mental chaos. See what matters today. Adapt to low-energy days.
               Protect your long-term goals without pressure or judgment.
             </p>
@@ -80,9 +80,9 @@ export default function LandingPage() {
             <OrbitalScheduleEngine className="absolute w-[min(100vw,700px)] h-[min(100vw,700px)] md:w-[850px] md:h-[850px]" />
           </div>
 
-          <div className="flex flex-col items-center justify-center w-full max-w-md mx-auto shrink-0 mt-2 relative z-50">
+          <div className="flex flex-col items-center justify-center w-full max-w-[428px] mx-auto shrink-0 mt-2 relative z-50">
             <div data-part className="w-full">
-                <GetStarted className="w-full text-lg tracking-wide">
+                <GetStarted className="w-full py-[14.5px] text-lg tracking-wide">
                 Get Started Free
                 <ArrowRight className="w-5 h-5 ml-2 opacity-70 group-hover:translate-x-1 transition-transform" />
                 </GetStarted>
@@ -91,7 +91,7 @@ export default function LandingPage() {
             {/* Subtle scroll indicator — kept deliberately small (not the
                 mt-12/h-16 it used to be) so it never competes with the
                 button for space on short viewports; purely decorative. */}
-            <div data-part className="flex flex-col items-center text-[var(--text-secondary)] opacity-50 hover:opacity-100 transition-opacity mt-3 pointer-events-auto">
+            <div data-part className="flex flex-col items-center text-[var(--text-secondary)] opacity-50 hover:opacity-100 transition-opacity mt-2.5 pointer-events-auto">
               <span className="text-[10px] tracking-[0.3em] uppercase font-semibold mb-2">Discover</span>
               <div className="w-px h-6 bg-gradient-to-b from-white/40 to-transparent" />
             </div>
@@ -214,7 +214,7 @@ export default function LandingPage() {
         <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="flex flex-col items-center md:items-start gap-2">
             <div className="flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-orange-400" />
+              <LogoMark className="h-5" />
               <span className="font-bold tracking-wide text-white">PlannrAI</span>
             </div>
             <p className="text-sm text-[var(--text-muted)]">

@@ -2,7 +2,7 @@
 // Handles caching for offline PWA support AND Web Push notifications
 
 // A new name throws the old store away on every phone
-const CACHE_NAME = 'plannrai-offline-cache-v6';
+const CACHE_NAME = 'plannrai-offline-cache-v8';
 
 const OFFLINE_PAGE = '/offline.html';
 
@@ -10,8 +10,9 @@ const OFFLINE_PAGE = '/offline.html';
 const PRECACHE_ASSETS = [
     OFFLINE_PAGE,
     '/manifest.json',
-    '/icons/icon-192.png',
-    '/icons/icon-512.png',
+    '/icons/app-light-192.png',
+    '/icons/app-light-512.png',
+    '/icons/badge-96.png',
 ];
 
 self.addEventListener('install', (event) => {
@@ -142,8 +143,8 @@ self.addEventListener('push', (event) => {
 
     const options = {
         body: data.body,
-        icon: '/icons/icon-192.png',
-        badge: '/icons/icon-512.png',
+        icon: '/icons/app-light-192.png',
+        badge: '/icons/badge-96.png',
         vibrate: [100, 50, 100],
         data: {
             url: data.url || '/app',

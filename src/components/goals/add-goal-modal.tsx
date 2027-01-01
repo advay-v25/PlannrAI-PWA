@@ -145,7 +145,7 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
-                className="w-full max-w-lg glass-card p-6 m-4 max-md:m-3.5 max-md:p-3.5 max-md:max-h-[calc(100dvh_-_28px)] max-md:overflow-y-auto max-md:overscroll-contain short:max-h-[calc(100dvh_-_28px)] short:overflow-y-auto short:overscroll-contain max-md:[&_label]:block"
+                className="w-full max-w-lg glass-card is-window p-6 m-4 max-md:m-3.5 max-md:p-3.5 max-md:max-h-[calc(100dvh_-_28px)] max-md:overflow-y-auto max-md:overscroll-contain short:max-h-[calc(100dvh_-_28px)] short:overflow-y-auto short:overscroll-contain max-md:[&_label]:block"
                 onClick={e => e.stopPropagation()}
             >
                 <div className="flex justify-between items-center mb-6 max-md:mb-3">
@@ -176,7 +176,7 @@ export function AddGoalModal({ onClose, onSuccess, onSave, initialValues }: {
                                     <button
                                         key={p.id}
                                         onClick={() => setCategory(p.id as GoalCategory)}
-                                        className={`flex-1 p-3 max-md:p-2 rounded-xl flex flex-col max-md:flex-row max-md:justify-center items-center gap-2 transition-all ${category === p.id ? 'bg-[var(--color-primary)]/10 ring-1 ring-[var(--color-primary)]/20 shadow-md text-[var(--color-primary)] dark:bg-white/10 dark:ring-white/20 dark:text-white' : 'bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]'}`}
+                                        className={`flex-1 p-3 max-md:p-2 rounded-xl flex flex-col max-md:flex-row max-md:justify-center items-center gap-2 transition-all ${category === p.id ? 'bg-[var(--color-primary)]/10 ring-1 ring-[var(--color-primary)]/20 shadow-md text-orange-900 dark:bg-white/10 dark:ring-white/20 dark:text-white' : 'bg-[var(--glass-bg)] hover:bg-[var(--glass-bg-hover)] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]'}`}
                                     >
                                         <p.icon className="w-5 h-5" style={category === p.id ? { color: p.color } : undefined} />
                                         <span className="text-[10px] font-semibold tracking-wide uppercase">{p.label}</span>

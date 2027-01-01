@@ -42,6 +42,8 @@ interface Layer { root: HTMLElement; ground: HTMLElement; track: HTMLElement; bo
 let layer: Layer | null = null;
 let flight: Flight | null = null;
 let fading: Animation[] = [];
+/** The colours of the logo, on their way from the ball to those of the mode. */
+let turning: Animation[] = [];
 let late: ReturnType<typeof setTimeout> | undefined;
 /** The page this journey goes to. */
 let bound: string | null = null;
@@ -99,6 +101,7 @@ export function resetJourney() {
     flight = null;
     for (const a of fading) a.cancel();
     fading = [];
+    turning = [];
     if (layer) {
         layer.root.dataset.state = 'idle';
         layer.root.classList.remove('is-breathing');
@@ -116,6 +119,31 @@ export function placeOver(box: { left: number; top: number; width: number }, own
     return `translate(${x}px, ${y}px) scale(${box.width / own})`;
 }
 const AT_REST = 'translate(0px, 0px) scale(1)';
+
+/** On the front page the logo is on a ball. */
+const isOnBall = (logo: HTMLElement) => logo.classList.contains('is-ball');
+const inLayer = (selector: string) => layer!.body.querySelector<HTMLElement>(selector)!;
+
+/**
+ * It looks as on the front page, and while it travels the ball goes and the mark gets its own size. Its colours turn to
+ * those of the mode together with the ground, because on the dark front page those of a light app are hard to see.
+ */
+function leaveBall(duration: number) {
+    if (!layer) return;
+    // With less motion it is in the middle at once, and there without the ball
+    if (!isCalm()) {
+        const timing: KeyframeAnimationOptions = { duration, fill: 'both', easing: 'ease-in-out' };
+        inLayer('.logo-ball').animate([{ opacity: 1 }, { opacity: 0 }], timing);
+        inLayer('.logo-halo').animate([{ opacity: 0 }, { opacity: 1 }], timing);
+        const small = getComputedStyle(document.documentElement).getPropertyValue('--on-ball');
+        inLayer('.logo-mark').animate([{ transform: small }, { transform: 'none' }], timing);
+    }
+    for (const [part, onBall] of [['main', '#b7a1f4'], ['block', '#5b86ee']]) {
+        const el = inLayer(`.logo-mark-${part}`);
+        turning.push(el.animate([{ fill: onBall }, { fill: getComputedStyle(el).fill }], { duration: 240, fill: 'both', easing: 'ease-out' }));
+    }
+    for (const a of turning) a.pause();
+}
 
 /** The logo of the layer takes the place of the one on the page. Nobody can see that. */
 function takeOver(logo: HTMLElement) {
@@ -194,10 +222,12 @@ export async function leaveInto({ logo, parts, orbits = [], sky = [] }: Leaving)
     set({ phase: 'leaving', problem: null });
     showGround(0, 0, 1);
     takeOver(logo);
-    pulse(false, haloScale(logo));
     const point = middle();
     const isDown = isBelow && !isCalm();
-    const glided = glide(AT_REST, isDown ? 520 : 480);
+    const travel = isDown ? 520 : 480;
+    if (isOnBall(logo)) leaveBall(travel);
+    pulse(false, isOnBall(logo) ? 1 : haloScale(logo));
+    const glided = glide(AT_REST, travel);
     // From further down the page the logo first has to come
     if (isDown) await wait(260);
     if (mine !== journey) return false;
@@ -211,6 +241,7 @@ export async function leaveInto({ logo, parts, orbits = [], sky = [] }: Leaving)
     if (mine !== journey) return false;
     // From the colour of that page to the app's own
     showGround(0, 1, 240);
+    for (const a of turning) a.play();
     pulse(true);
     await wait(260);
     if (mine !== journey) return false;

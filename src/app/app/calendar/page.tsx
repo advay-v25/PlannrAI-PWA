@@ -21,7 +21,6 @@ import { useToast } from '@/components/ui/toast';
 import { format, addDays, addWeeks, subWeeks, subDays } from 'date-fns';
 import { AnimatePresence, motion } from 'framer-motion';
 
-import { ConflictModal } from '@/components/calendar/conflict-modal';
 import { PlanWeekModal } from '@/components/calendar/plan-week-modal';
 import { newBlocksOf } from '@/components/calendar/plan-preview';
 import { DayOptimizerModal } from '@/components/calendar/day-optimizer-modal';
@@ -116,8 +115,7 @@ function CalendarPageInner() {
         createCommitment, refresh,
         planWeek, optimizeDay, applyOption,
         isOptimizing, isPlanning, isApplying,
-        lastUndoToken, undoLastCalendarAction,
-        conflictError, dismissConflict
+        lastUndoToken, undoLastCalendarAction
     } = useCalendar(opensWith.date);
 
     const { phase: loadPhase, restart } = useLoad(isWaiting, !!error && !isLoading, week);
@@ -410,28 +408,6 @@ function CalendarPageInner() {
                     />
                 )}
             </AnimatePresence>
-
-            <ConflictModal
-                error={conflictError}
-                onClose={dismissConflict}
-                onConfirmOption={async (opt) => {
-                    dismissConflict();
-                    try {
-                        if (conflictError?.pendingAction) {
-                            const { type, payload } = conflictError.pendingAction;
-                            if (type === 'create') {
-                                await apiClient.schedule.createBlock({ ...payload, resolution_strategy: opt.id });
-                            } else if (type === 'move') {
-                                await apiClient.schedule.moveBlock(payload.id, payload.newDate, payload.newStart, payload.newEnd, opt.id);
-                            }
-                            await refresh();
-                            showToast("Conflict resolved", "success");
-                        }
-                    } catch {
-                        showToast("Failed to resolve conflict", "error");
-                    }
-                }}
-            />
             </>}
         >
                 {/* ── Right Sidebar (Inspector Only) ─────────────── */}
@@ -489,7 +465,7 @@ function CalendarPageInner() {
                             theme={theme}
                             coach={coachTheme}
                             mode={mode}
-                            covered={showAddModal || showPlanWeekModal || showOptimizerModal || !!conflictError}
+                            covered={showAddModal || showPlanWeekModal || showOptimizerModal}
                             onChoose={choose}
                             onClose={closeThemes}
                         />

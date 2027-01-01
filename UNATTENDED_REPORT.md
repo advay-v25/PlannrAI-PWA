@@ -1613,3 +1613,116 @@ One of the 30 calls got no answer from Google (503). The sentences of the last t
 - "Take guitar off today, next one can be longer" takes it off. I read that as wanted.
 - "Could I cancel gym today and do it tomorrow instead" moves it without an AI now. A test expected no change there.
 - While I worked, a new test file of mine overwrote the older `coach-second-look.test.ts`. I noticed it from the number of tests and restored it from git before the first commit.
+
+## 41. The new logo, everywhere
+
+Prompt 111, 1 January 2027, 02:40 to 03:05.
+
+### What changed
+
+- **The logo stands on the page**, without a ball, tile or square: loading, sign-in, error pages, the menu open and closed (28 px), the bar on a phone (22 px), the offline page, the page when the styles did not load, and the footer of the front page. Its colours are in one place in `globals.css` and change at once with the mode. The two pages that work without that file have their own copy, and a test compares them with the kit.
+- **The page when the styles did not load** follows the mode now. It was always dark.
+- **On the front page** it is in the dark ball, in every mode. On the way into the app the ball fades and the mark grows to its own size.
+- **The browser tab** and the picture for the iPhone's home screen follow the mode, also "System". New pictures for Android, notifications and shared links.
+
+### What the icon on the home screen can do
+
+| Where | What happens |
+|---|---|
+| Browser tab | changes at once with the mode |
+| iPhone | takes the picture of the mode that is on when the app is added, and keeps it |
+| Android | always the light tile. With "themed icons" on, the phone colours it for light and dark itself |
+
+An iPhone that has the app already shows the old icon until the app is removed from the home screen and added again, after this is published.
+
+### Decided on the way
+
+- In light mode the mark keeps its light colours until the dark front page is gone, and then turns to the darker ones within a quarter of a second. On the dark sky the dark blue would hardly be seen.
+- `favicon.ico` moved from `src/app` to `public`, same address. Next.js would otherwise put it in every page beside the icons that follow the mode.
+- `icon-192.png` and `icon-512.png` with the old logo are still in `public/icons`. Nothing in the app uses them, but a phone with the old version may ask for them. They can go some weeks after publishing.
+
+### Tested
+
+- `npm test`: 4684 passed, 0 failed. `tsc --noEmit`: clean. Production build in a copy: ok, and no old star or `/logo.png` in it.
+- In the browser at 1280 and 390, light, dark and "System": 42 checks ok. All icon addresses answer without being signed in, with the right size and type.
+- The way in, picture by picture: to the sign-in, to Home, opening the app, from the end of the front page, and with reduced motion. One logo at a time, right colours from the first picture. The ball of the front page and the one that takes over are in the same place to a tenth of a pixel; drawn on a phone the mark differs by half a pixel.
+- Found on the way: with reduced motion the ball was there twice for a few pictures, and a first version of mine broke the page for missing styles. Both fixed.
+- Not tested: a real iPhone or Android phone, Safari and Firefox.
+
+## 42. The front page as in Aarav's picture
+
+Prompt 112, 1 January 2027, 03:05 to 03:25.
+
+- **The title** is his own lettering, drawn in the page, so no font has to load. Screen readers and search engines still read "PlannrAI".
+- **The ball, the texts and the button** are where they are in the picture. At 1600 by 834 everything named in the prompt is within 6 px; the ball is 4 px further right than in the picture, because it is exactly in the middle of the page. `112-side-by-side.png` has one half of each.
+- **The orbits and the icons on them stay as they were.** In the picture the orbits have other sizes. The prompt says to keep the ones that are there.
+- **The same in every mode:** dark, light and "System", whole page, compared point by point with the movement stopped, no difference at all. The space behind the page and the scroll bar were light in light mode before.
+- **From the home screen of an iPhone** the title keeps clear of the clock.
+
+Tested: seven sizes from 320 by 568 to 1600 by 834, light and dark, without overlap, cut or sideways scrolling. The way in and back in both modes and with reduced motion: no flash, the page comes back as it was, the opening plays once per visit. Pictures per second as before: 60 on the phone size, 19 to 20 at 1280 in my test browser, which has no graphics card. The largest text appears after 1.6 s and 1.8 s, as before. `npm test`: 4686 passed. `tsc --noEmit`: clean. Production build: ok.
+
+My first commit of this had one failing test, because the test expected a wrong class name. The test is corrected in the commit of this report; the page did not change.
+
+## 43. Checks and repairs after the logo and the front page
+
+Prompt 113, 1 January 2027, 03:25 to 05:15.
+
+**Repaired**
+
+- **A block that cannot go somewhere now says why** (`c7acac5`): `Already there: "Lunch", 14:00 to 14:45, and "Gym", 15:00 to 16:00.` The same when adding a block and when changing its time. The block goes back and the calendar stays as it was, tried at 1280 and 390. The window with choices and the way to the coach, which never ran, are gone, with three files. On a phone nothing is added by a tap in the calendar, so there it was tried by dragging and by changing the time.
+- **The day where the user lives** (`20c044e`): what every AI is told about "today" and "tomorrow", the part of the day in the "next move", and the sessions offered for a goal used the clock of the server. In India that is yesterday until 05:30. Tested at 02:00 in Kolkata and 20:00 in Los Angeles; five tests fail without the repair. Not changed, because they were right: `context-engine.ts`, `optimize-day.ts` and lines 152 and 1036 of `patch-service.ts`.
+- **Twelve unused pictures** (`e58d18b`) are gone from `public/`, about 3.7 MB. `edge-test.html` stays for the iPhone. The old `icon-192.png` and `icon-512.png` stay too: the notification function that is published asks for them.
+- **Light mode** (`5d55b17`), measured on the screen:
+  - The privacy policy and the terms were dark grey on a dark card, about 2 to 1. Now they have light words on the same card, in both modes.
+  - The window with the plan for a goal was see-through over black, 1.1 to 2.8. It is solid now.
+  - Pale words in every window, the first steps, Home and the calendar have a darker shade of the same colour, at least 4.5.
+  - A test finds new pale words that have no darker shade.
+- **Small things** (`2207097`): on a phone in dark mode a tap in the first steps could push the page 31 px sideways, and it stayed there, cut off at the left. The tick in the green message was green on green. The line under the name of a block without a pillar was black. The handle of a note had no name for screen readers.
+
+**111 and 112 again:** both read once more, nothing to repair. The logo has the right colours, shape and place on 18 pages at two sizes while the mode changes to and fro, and so does the tab icon. An app with the old service worker gets the new files, without a broken picture, and shows the new logo offline.
+
+**The whole app:** 24 addresses, light and dark, at 1280 and 390: no error in the console, no failed request, no missing picture, no sideways scrolling. Nearly every button was pressed once; none does nothing. The everyday flows work: first steps to a planned week, block done, time, delete, plan a week, goals from new to deleted, settings after loading anew, signing out and in as somebody else, Donna, a photo behind the chat, both reviews. With an answer of 500, without a connection and with a slow one, each of the 9 main pages says what is wrong and works again after "Try again": 144 checks.
+
+**Donna and the planner:** the same numbers as in section 40. Old exam 121 of 123 and 19 of 19, casual sentences 50 of 50, no wrong change. 800 other random weeks: nothing lost, no wrong block. 3,699 moves with room for a buffer: none without one.
+
+**Found and left alone**
+
+- A block that is marked done or incomplete cannot be taken back; both buttons are off then. After deleting a block there is no Undo either. Both would be new features.
+- White words on the bright orange buttons in dark mode have 3.3 to 1, and the small grey lines on the sign-in page and in some places of the dark mode 3.7 to 4.3. That is the look of the dark mode.
+- The red error texts on the pages for signing in and for a new password are pale in light mode, 2.4 and 3.2. Those pages were off limits in earlier prompts, so I did not touch them.
+- "Coming Soon" and "Habit Stacks" on Home are faded on purpose; that card is one of Aarav's open questions.
+- In the first steps, "Plan Week" can be tapped while the options are still being drawn. It then says "please complete this sequence" for three seconds.
+- `api/calendar/block-status/route.ts` and `behavior-service.ts` write when something was done by the clock of the server. Off limits.
+- Nobody uses these any more: `routine-card`, `goal-strategy-modal`, `patch-preview-modal` with `use-patch-pipeline`, `commitment-modal`, `clear-goals-dialog`, `deviation-classifier`.
+
+**`npm audit`, packages in use:** 5 reports, 3 serious, all three through `sanitize-html` 2.17.5 and its `domutils`. The reports are about searching in a parsed page; `sanitize-html` does not call `domutils` itself. The repaired version is 2.19.0, a step in the middle number, so it was not updated. `glob` (2 moderate) is listed in `package.json`, but no code uses it.
+
+Tested: `npm test` 4708 passed, `tsc --noEmit` clean, production build ok in a copy. The linter reports the same old errors as before in the files that were touched, none new. No real AI was called, and everything ran on a made-up account and database. Not tested: a real phone, Safari, Firefox, the real sign-up.
+
+Pictures in `prompt-queue/reference/check/`: `113-before-windows-light.png`, `113-before-pages-light.png`, `113-after-light.png`.
+
+## 44. A second look after the logo, the front page and the checks
+
+Prompt 114, 1 January 2027, 05:20 to 05:45.
+
+**"On Thursday", said on a Thursday** (`1811efe`). "Reschedule guitar on thursday" moved today's Guitar to next week, and in "on thursday to saturday" the Saturday was lost.
+
+- The day a block is on now says which block, also when that is today. It is a place only when the words say so: "to thursday", "put it on thursday", "thursday instead". The code for it is `daysOfIt` in `which.ts`, and `held.ts` takes those days out before anything looks for a place.
+- A day right before the name ("wednesday's reading", "wednesday ka reading") is never a place, whichever block the AI took.
+- "Next thursday" is only next week's, so "cancel next thursday's guitar" can no longer mean today's.
+- One today and one next Thursday: she asks which one. Now also when today's is over; before, she took next week's.
+- The check behind it: a day of another week counts as named only when the message says it. This sits in `move` in `carry-out.ts`, before `brokenRule`. `brokenRule` itself did not change.
+- "Extend guitar by 30 minutes" moved it half an hour later. Now it gets longer.
+
+Tested: the table on all seven weekdays, in the morning and at night, ahead and over, with six kinds of AI answers; taking off, swapping, making longer, "can't", "tonight's" and Hinglish; 1,000 random weeks: no wrong block, nothing in next week unasked. 488 of the checks in the two new test files fail on the old code. Old exam 121 of 123 and 19 of 19, casual sentences 50 of 50, no wrong change: as before. The buffer tests pass.
+
+**Light mode** (`9f1301c`)
+
+- The windows for planning a week and a day are solid in light mode. The same for adding a goal, and for the window in the first steps. Three windows that nobody opens at the moment got it too. In dark mode nothing changed.
+- The red errors on the pages for signing in, a forgotten, a new and a first password have a darker red in light mode, at least 4.5 to 1. Only the colour changed. The green messages on the password pages have the same pale kind of colour and were left, because only the red ones were asked for.
+
+**`sanitize-html` was not updated.** 2.19.0 needs Node 22.12 or newer, and this computer has 20.20. It also brings six other packages with it and removes one, so the lock file would change more than that line. The notes were therefore not compared. To do it later: first Node 22 here and on Vercel, then the update.
+
+Tested: `npm test` 6264 passed, `tsc --noEmit` clean, production build ok in a copy. No real AI was called, and everything ran on made-up accounts. Not tested: a real phone, Safari, Firefox, the real sign-up.
+
+Pictures in `prompt-queue/reference/check/`: `114-light-1280.png`, `114-light-390.png`, `114-dark-1280.png`, `114-dark-390.png`, `114-password-errors.png`.

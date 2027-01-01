@@ -45,7 +45,7 @@ function start() {
     return { store, network, windows, self, send, get, open: (url: string) => get(url, 'navigate'), stored };
 }
 
-const BASICS = ['/icons/icon-192.png', '/icons/icon-512.png', '/manifest.json', '/offline.html'];
+const BASICS = ['/icons/app-light-192.png', '/icons/app-light-512.png', '/icons/badge-96.png', '/manifest.json', '/offline.html'];
 let sw: ReturnType<typeof start>;
 beforeEach(async () => { sw = start(); await sw.send('install', {}); });
 
@@ -71,11 +71,11 @@ it('a public page is stored, but not one that failed or was sent on', async () =
 });
 
 it('files of a version come from the store, a fixed name is refreshed for the next time', async () => {
-    for (const url of ['/_next/static/a.js', '/logo.png']) sw.store.set(SITE + url, { body: 'old' });
+    for (const url of ['/_next/static/a.js', '/some-picture.png']) sw.store.set(SITE + url, { body: 'old' });
     expect((await sw.get('/_next/static/a.js')).body).toBe('old');
     expect(sw.network).not.toHaveBeenCalled();
-    expect((await sw.get('/logo.png')).body).toBe('old');
-    expect((await sw.get('/logo.png')).body).toContain('new');
+    expect((await sw.get('/some-picture.png')).body).toBe('old');
+    expect((await sw.get('/some-picture.png')).body).toContain('new');
 });
 
 it('without internet: what is stored, our own page, or an error', async () => {
@@ -88,7 +88,7 @@ it('without internet: what is stored, our own page, or an error', async () => {
 
 it('signing out leaves only what is always there', async () => {
     await sw.open('/legal/terms');
-    await sw.get('/logo.png');
+    await sw.get('/some-picture.png');
     await sw.send('message', { data: { type: 'signed-out' } });
     expect(sw.stored()).toEqual(BASICS);
 });

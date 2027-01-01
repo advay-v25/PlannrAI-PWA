@@ -167,8 +167,8 @@ export function useNotifications() {
 
         swRegistration.showNotification(title, {
             body,
-            icon: '/icons/icon-192.png',
-            badge: '/icons/icon-512.png',
+            icon: '/icons/app-light-192.png',
+            badge: '/icons/badge-96.png',
             vibrate: [100, 50, 100],
             data: { url: url || '/app' },
         } as any);

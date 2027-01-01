@@ -26,7 +26,7 @@ import { suggestImprovement } from './suggestions';
 import { undoCoachChange } from './undo';
 import { asksForLater } from './understand';
 import { capital, dayName, describeApplied, hhmm, howLong, lengthOf, minutesOf, nameIs, timeAndDay, whenLabel } from './wording';
-import { daysSaid, namedIn, partsSaid, sameTitle } from './which';
+import { daysSaid, namedIn, partsSaid, sameTitle, saidThatDay } from './which';
 
 /**
  * Does what was asked, one thing after the other, each on the calendar as the one before left it.
@@ -317,6 +317,13 @@ async function move(env: CoachEnv, week: Week, request: CoachRequest, block: any
     const named: Asked = { blocks: [block.id], ...(request.minutes ? { length: true } : {}) };
     // "Some other evening": not this one
     if (destination && Object.keys(destination).join() === 'part' && not.some(r => r.date === block.date && r.start === 0 && r.end === 1440)) destination = null;
+
+    // A day of another week that they did not write is no place, wherever it was read
+    const thisWeek = daysFor(block, week.now).at(-1)!, isSaid = (date: string) => date <= thisWeek || !text || saidThatDay(text, date, block, env);
+    if (destination?.date && !isSaid(destination.date)) {
+        const { date: _, ...rest } = destination;
+        destination = Object.keys(rest).length > 0 ? rest : null;
+    }
 
     if (!destination && request.minutes) return resize(env, week, block, request.minutes, named);
     let search: Search = { days: daysFor(block, week.now), not };

@@ -499,21 +499,48 @@ body::before {
   .heartbeat-window:nth-of-type(2) { display: none; }
 }
 
-/* PlannrAI's logo: src/components/brand/logo-core.tsx. As large as its box, with a glow that goes past it. */
-.logo-core { position: relative; }
+/*
+ * PlannrAI's logo: src/components/brand/logo-core.tsx. Its two pairs of colours. The first one would nearly disappear on
+ * a dark page. `plainLogo` in src/lib/broken-load.ts and public/offline.html have them too, for when this file is not there.
+ */
+:root { --mark: #7559b8; --mark-block: #27489a; }
+.dark, .logo-core.is-ball { --mark: #b7a1f4; --mark-block: #5b86ee; }
+.logo-mark { display: block; aspect-ratio: 286 / 330; flex-shrink: 0; overflow: visible; }
+.logo-mark-main { fill: var(--mark); }
+.logo-mark-block { fill: var(--mark-block); }
+/* In a box: 80% of its height, in the middle, with a light that goes past it */
+.logo-core { position: relative; container-type: size; }
 .logo-core > * { position: absolute; }
+/* It makes way for the one that travels from one picture to the next, also with the rule for less motion at the end of this file */
+.logo-core, .logo-core * { transition: none !important; }
+.logo-core > .logo-mark { height: 80%; top: 10%; left: 15.33%; }
 .logo-halo {
+  --glow: 139, 92, 246;
   inset: var(--halo, -114%);
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side, rgba(var(--glow), 0.16), rgba(var(--glow), 0.07) 45%, rgba(var(--glow), 0.02) 72%, transparent);
+}
+.dark .logo-halo { background: radial-gradient(circle closest-side, rgba(var(--glow), 0.34), rgba(var(--glow), 0.15) 45%, rgba(var(--glow), 0.05) 72%, transparent); }
+/* The ball of the front page, dark in every mode. The mark on it is smaller, and a little to the right of the middle. */
+.logo-ball { inset: 0; }
+.logo-ball > * { position: absolute; }
+.logo-ball-glow {
+  inset: -114%;
   border-radius: 50%;
   background: radial-gradient(circle closest-side, rgba(139, 92, 246, 0.6) 28%, rgba(88, 28, 135, 0.28) 48%, rgba(88, 28, 135, 0.1) 68%, transparent);
 }
-.logo-orb {
+.logo-ball > svg {
   inset: 0;
+  width: 100%;
+  height: 100%;
   border-radius: 50%;
-  background: radial-gradient(circle at 40% 38%, #7c3aed, #4c1d95 52%, #2e1065);
-  box-shadow: inset 0 0 14px rgba(255, 255, 255, 0.28);
+  background: radial-gradient(90% 90% at 34% 28%, #3b2a72, #221748 55%, #120d2b);
+  box-shadow: 0 0 16cqw 2.4cqw rgba(140, 110, 235, 0.4);
 }
-.logo-core > svg { left: 28%; top: 28%; width: 44%; height: 44%; }
+.logo-layer .logo-ball { opacity: 0; }
+.logo-core.is-ball > .logo-mark { transform: var(--on-ball); }
+/* From 80% of the box to 59.6%, and 2.4% of the box to the right */
+:root { --on-ball: translateX(3.49%) scale(0.7452); }
 
 /* The logo that stays while one page makes way for another: src/lib/logo-journey.ts */
 .logo-layer { --logo: 140px; position: fixed; inset: 0; z-index: 9000; overflow: hidden; }
@@ -632,7 +659,14 @@ body::before {
   .menu-preview-in { animation-duration: 160ms !important; }
 }
 
-/* The front page. The sky is 128px larger than the screen and drifts to and fro on it, at 4px a second. */
+/* The front page looks the same in every mode, also where the page behind it shows: pulled down, at its end, and the scroll bar */
+html:has(.front-page) { color-scheme: dark; }
+/* Only here: with one on <html> too, this one would lie over the sky */
+html body:has(.front-page) { background: #020106; }
+html:has(.front-page)::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.1); }
+html:has(.front-page)::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.2); }
+
+/* The sky of the front page is 128px larger than the screen and drifts to and fro on it, at 4px a second. */
 .space-drift { animation: space-drift 30s linear infinite alternate; }
 @keyframes space-drift { to { transform: translate3d(128px, 128px, 0); } }
 @keyframes orbit {
@@ -1588,6 +1622,9 @@ textarea::placeholder {
   box-shadow: var(--shadow-lg);
 }
 
+/* A window over the darkened page is solid in light mode: the dark would come through the glass and make it grey */
+html:not(.dark) .is-window { background: var(--color-bg-primary); }
+
 /* Calendar block hover glow per pillar */
 .block-glow-mind:hover { box-shadow: 0 4px 14px rgba(168, 85, 247, 0.18), inset 0 1px 0 rgba(168, 85, 247, 0.05); }
 .block-glow-body:hover { box-shadow: 0 4px 14px rgba(16, 185, 129, 0.18), inset 0 1px 0 rgba(16, 185, 129, 0.05); }
@@ -1878,14 +1915,22 @@ html:not(.dark) .block-over:not(.calendar-look *) {
 html:not(.dark) :is(.app-frame, .setup) :not(svg, h1 *, .calendar-look *):is(.text-\[var\(--color-primary\)\], .text-\[var\(--color-primary\)\]\/90) {
   color: color-mix(in srgb, var(--color-primary) 72%, black);
 }
-html:not(.dark) .app-frame :not(svg, .calendar-look *):is(.text-orange-300, .text-orange-400, .text-orange-500) { color: var(--color-orange-700); }
-html:not(.dark) .app-frame :not(svg, .calendar-look *):is(.text-amber-300, .text-amber-400, .text-amber-500, .text-yellow-500) { color: var(--color-amber-700); }
-html:not(.dark) .app-frame :not(svg, .calendar-look *):is(.text-emerald-400, .text-emerald-500) { color: var(--color-emerald-700); }
-html:not(.dark) .app-frame :not(svg, .calendar-look *):is(.text-green-400, .text-green-500) { color: var(--color-green-700); }
-html:not(.dark) .app-frame :not(svg, .calendar-look *):is(.text-red-300, .text-red-400, .text-red-500, .text-\[var\(--color-error\)\]) { color: var(--color-red-700); }
-html:not(.dark) .app-frame :not(svg, .calendar-look *):is(.text-blue-300, .text-blue-400, .text-blue-500) { color: var(--color-blue-700); }
-html:not(.dark) .app-frame :not(svg, .calendar-look *):is(.text-indigo-300, .text-indigo-400) { color: var(--color-indigo-700); }
-html:not(.dark) .app-frame :not(svg, .calendar-look *):is(.text-purple-300, .text-purple-400) { color: var(--color-purple-700); }
+html:not(.dark) :is(.app-frame, .setup) :not(svg, .calendar-look *):is(.text-orange-200, .text-orange-300, .text-orange-400, .text-orange-500, .text-orange-200\/80, .text-orange-300\/80, .text-orange-400\/80) { color: var(--color-orange-700); }
+html:not(.dark) :is(.app-frame, .setup) :not(svg, .calendar-look *):is(.text-amber-200, .text-amber-300, .text-amber-400, .text-amber-500, .text-yellow-500, .text-yellow-200\/80) { color: var(--color-amber-700); }
+html:not(.dark) :is(.app-frame, .setup) :not(svg, .calendar-look *):is(.text-emerald-400, .text-emerald-500) { color: var(--color-emerald-700); }
+html:not(.dark) :is(.app-frame, .setup) :not(svg, .calendar-look *):is(.text-green-100, .text-green-400, .text-green-500, .text-green-500\/70) { color: var(--color-green-700); }
+html:not(.dark) :is(.app-frame, .setup) :not(svg, .calendar-look *):is(.text-red-200, .text-red-300, .text-red-400, .text-red-500, .text-\[var\(--color-error\)\]) { color: var(--color-red-700); }
+html:not(.dark) :is(.app-frame, .setup) :not(svg, .calendar-look *):is(.text-blue-100, .text-blue-300, .text-blue-400, .text-blue-500, .text-blue-500\/70) { color: var(--color-blue-700); }
+html:not(.dark) :is(.app-frame, .setup) :not(svg, .calendar-look *):is(.text-indigo-300, .text-indigo-400) { color: var(--color-indigo-700); }
+html:not(.dark) :is(.app-frame, .setup) :not(svg, .calendar-look *):is(.text-purple-200, .text-purple-300, .text-purple-400, .text-purple-300\/80) { color: var(--color-purple-700); }
+html:not(.dark) :is(.app-frame, .setup) :not(svg, .calendar-look *):is(.text-violet-400) { color: var(--color-violet-700); }
+html:not(.dark) :is(.app-frame, .setup) :not(svg, .calendar-look *):is(.text-teal-400) { color: var(--color-teal-700); }
+html:not(.dark) :is(.app-frame, .setup) :not(svg, .calendar-look *):is(.text-pink-400) { color: var(--color-pink-700); }
+html:not(.dark) :is(.app-frame, .setup) :not(svg, .calendar-look *):is(.text-\[var\(--color-mind\)\], .text-\[var\(--color-mind\)\]\/70) { color: var(--color-mind-words); }
+html:not(.dark) :is(.app-frame, .setup) :not(svg, .calendar-look *):is(.text-\[var\(--color-body\)\], .text-\[var\(--color-body\)\]\/70) { color: var(--color-body-words); }
+html:not(.dark) :is(.app-frame, .setup) :not(svg, .calendar-look *):is(.text-\[var\(--color-craft\)\], .text-\[var\(--color-craft\)\]\/70) { color: var(--color-craft-words); }
+/* The first steps are written in half-black, which is too little for small words. */
+html:not(.dark) .setup :not(svg, :hover):is(.text-\[var\(--text-primary\)\]\/40, .text-\[var\(--text-primary\)\]\/50, .text-\[var\(--text-primary\)\]\/60) { color: color-mix(in srgb, var(--text-primary) 68%, transparent); }
 
 /*
  * Frosted glass that the page shines through, for what lies over it on a phone. Its text is in

@@ -13,7 +13,7 @@ const PHONE_ORBIT = 'min(100vw - 76px, 420px)';
 
 /** PlannrAI's logo, around which everything turns. */
 const Middle = ({ isStill = false }: { isStill?: boolean }) => (
-    <LogoCore className="star-core z-30 w-[140px] h-[140px] max-md:w-16 max-md:h-16 shrink-0" style={isStill ? { animationPlayState: 'paused' } : undefined} />
+    <LogoCore kind="ball" className="star-core z-30 w-[124px] h-[124px] max-md:w-[clamp(64px,18vw,76px)] max-md:h-[clamp(64px,18vw,76px)] shrink-0" style={isStill ? { animationPlayState: 'paused' } : undefined} />
 );
 
 export function OrbitalScheduleEngine({ className }: { className?: string }) {

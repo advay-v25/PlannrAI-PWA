@@ -17,14 +17,18 @@ const TOO_SOON = (t: number, n: number, p: number, again: number, hangs: number)
 
 declare global { interface Window { __missed?: number } }
 
-const CORE = 'position:absolute;border-radius:50%;';
-/** The logo as in `globals.css`, which may not be there. `size` is a length of CSS. */
-export const plainLogo = (size: string) => `<div aria-hidden="true" style="position:relative;width:${size};height:${size}"><div style="${CORE}inset:-114%;background:radial-gradient(circle closest-side,rgba(139,92,246,.6) 28%,rgba(88,28,135,.28) 48%,rgba(88,28,135,.1) 68%,transparent)"></div><div style="${CORE}inset:0;background:radial-gradient(circle at 40% 38%,#7c3aed,#4c1d95 52%,#2e1065);box-shadow:inset 0 0 14px rgba(255,255,255,.28)"></div><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="position:absolute;left:28%;top:28%;width:44%;height:44%"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4M22 5h-4"/><circle cx="4" cy="20" r="1.7"/></svg></div>`;
+/** The colours of what is drawn without `globals.css`, for each mode: the page, its text, its lines and the logo. */
+export const PLAIN_LOOK = {
+    dark: '--ground:#050508;--ink:#fff;--line:#ffffff33;--mark:#b7a1f4;--mark-block:#5b86ee;--glow:.34',
+    light: '--ground:#faf8f6;--ink:#171717;--line:#00000026;--mark:#7559b8;--mark-block:#27489a;--glow:.16',
+};
+/** The logo as in `globals.css`, which may not be there. `size` is a length of CSS. It needs a `PLAIN_LOOK` around it. */
+export const plainLogo = (size: string) => `<div aria-hidden="true" style="position:relative;width:${size};height:${size}"><div style="position:absolute;border-radius:50%;inset:-114%;opacity:var(--glow);background:radial-gradient(circle closest-side,rgb(139,92,246),rgba(139,92,246,.44) 45%,rgba(139,92,246,.14) 72%,transparent)"></div><svg viewBox="0 0 286 330" style="position:absolute;left:15.33%;top:10%;height:80%"><g style="fill:var(--mark)"><rect width="108" height="330" rx="36"/><rect x="122" width="112" height="80" rx="30"/><rect x="122" y="160" width="112" height="80" rx="30"/></g><rect x="186" y="48" width="100" height="144" rx="36" style="fill:var(--mark-block)"/></svg></div>`;
 
-const ACTION = 'min-height:44px;padding:0 20px;box-sizing:border-box;border-radius:22px;border:1px solid #ffffff33;font:600 15px system-ui,sans-serif;color:#fff;display:inline-flex;align-items:center;text-decoration:none;cursor:pointer;';
+const ACTION = 'min-height:44px;padding:0 20px;box-sizing:border-box;border-radius:22px;border:1px solid var(--line);font:600 15px system-ui,sans-serif;color:var(--ink);display:inline-flex;align-items:center;text-decoration:none;cursor:pointer;';
 /** The whole window. Nothing of the app is in it, not even its styles, so that it cannot break as well. */
-export const PLAIN = 'position:fixed;inset:0;z-index:9999;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:24px;box-sizing:border-box;background:#050508;color:#fff;font-family:system-ui,sans-serif;text-align:center';
-export const PLAIN_MESSAGE = `${plainLogo('80px')}<h1 style="position:relative;margin:0;font-size:20px;font-weight:600">Something went wrong.</h1><div style="position:relative;display:flex;flex-wrap:wrap;justify-content:center;gap:12px"><button type="button" onclick="location.reload()" style="${ACTION}background:#7c3aed">Try again</button><a href="/app" style="${ACTION}">Go to Home</a></div>`;
+export const PLAIN = 'position:fixed;inset:0;z-index:9999;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:24px;box-sizing:border-box;background:var(--ground);color:var(--ink);font-family:system-ui,sans-serif;text-align:center';
+export const PLAIN_MESSAGE = `${plainLogo('80px')}<h1 style="position:relative;margin:0;font-size:20px;font-weight:600">Something went wrong.</h1><div style="position:relative;display:flex;flex-wrap:wrap;justify-content:center;gap:12px"><button type="button" onclick="location.reload()" style="${ACTION}color:#fff;background:#7c3aed">Try again</button><a href="/app" style="${ACTION}">Go to Home</a></div>`;
 
 /**
  * In the first HTML, before any file is asked for. It counts what of the app could not be loaded. A script of this HTML
@@ -39,7 +43,7 @@ export const EARLY = `(function(){var w=window,d=document,s,logo=0,over=0;w.__mi
 try{s=sessionStorage;logo=Date.now()-(+s.getItem('${FROM_LOGO}')||0)<2e4;s.removeItem('${FROM_LOGO}');if(logo)d.documentElement.classList.add('from-logo')}catch(e){}
 function stuck(){if(over)return;over=1;
 try{var n=Date.now();if(navigator.onLine!==false&&!((${TOO_SOON})(+s.getItem('${TRIED}')||0,n,performance.now(),${AGAIN_MS},${HANGS_MS}))){s.setItem('${TRIED}',n);if(logo)s.setItem('${FROM_LOGO}',n);location.reload();return}}catch(e){}
-var m=d.createElement('div');m.setAttribute('role','alert');m.style.cssText=${JSON.stringify(PLAIN)};m.innerHTML=${JSON.stringify(PLAIN_MESSAGE).replace(/<\//g, '<\\/')};d.documentElement.appendChild(m)}
+var m=d.createElement('div');m.setAttribute('role','alert');m.style.cssText=${JSON.stringify(PLAIN)}+';'+(/(^| )dark( |$)/.test(d.documentElement.className)?${JSON.stringify(PLAIN_LOOK.dark)}:${JSON.stringify(PLAIN_LOOK.light)});m.innerHTML=${JSON.stringify(PLAIN_MESSAGE).replace(/<\//g, '<\\/')};d.documentElement.appendChild(m)}
 var asked={};function dress(l){if(l.rel!=='stylesheet')return;if(asked[l.href])return stuck();asked[l.href]=1;l.after(l.cloneNode())}
 function each(q,f){Array.prototype.forEach.call(d.querySelectorAll(q),f)}
 each('link[rel=stylesheet][href*="/_next/static/"]',function(l){if(!l.sheet){w.__missed++;dress(l)}});

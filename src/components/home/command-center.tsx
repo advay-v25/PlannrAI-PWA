@@ -139,7 +139,7 @@ export function CommandCenter({
                                     <CalendarIcon className="w-5 h-5 text-blue-400 group-hover:text-blue-300" />
                                 </div>
                                 <div className="flex flex-col min-w-0 flex-1 justify-center">
-                                    <span className="text-[10px] leading-tight font-bold uppercase tracking-widest max-md:tracking-wide text-[var(--text-muted)] max-md:text-[var(--text-tertiary)] mb-1 max-md:mb-0">
+                                    <span className="text-[10px] leading-tight font-bold uppercase tracking-widest max-md:tracking-wide text-[var(--text-tertiary)] mb-1 max-md:mb-0">
                                         Up Next
                                     </span>
                                     <span className="text-sm leading-tight font-semibold text-[var(--text-primary)] truncate group-hover:text-[var(--color-primary)] transition-colors">

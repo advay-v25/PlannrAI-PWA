@@ -390,8 +390,8 @@ export const apiClient = {
                     patch: { ops: [{ op: 'update_event', event_id: id, fields: updates }] }
                 }),
 
-            moveBlock: (id: string, newDate: string, newStart: string, newEnd: string, resolution_strategy?: string) =>
-                this.post<{ success: boolean; undo_token?: string | null }>('/api/calendar/move-block', { block_id: id, new_date: newDate, new_start_time: newStart, new_end_time: newEnd, resolution_strategy }),
+            moveBlock: (id: string, newDate: string, newStart: string, newEnd: string) =>
+                this.post<{ success: boolean; undo_token?: string | null }>('/api/calendar/move-block', { block_id: id, new_date: newDate, new_start_time: newStart, new_end_time: newEnd }),
 
             deleteBlock: (id: string) =>
                 this.post('/api/patch/apply', {

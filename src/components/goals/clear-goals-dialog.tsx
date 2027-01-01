@@ -68,7 +68,7 @@ export function ClearGoalsDialog({ onClose }: { onClose: () => void }) {
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
-                className="w-full max-w-md glass-card p-6 border-red-500/20"
+                className="w-full max-w-md glass-card is-window p-6 border-red-500/20"
                 onClick={e => e.stopPropagation()}
             >
                 <div className="flex items-center gap-3 mb-6 text-[var(--color-warning)]">

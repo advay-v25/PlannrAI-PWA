@@ -168,7 +168,7 @@ export function Step2Rhythm() {
                                     <div className={`text-xs font-bold tracking-wide ${data.chronotype === opt.id ? 'text-white' : 'text-[var(--text-primary)]/80'}`}>
                                         {opt.label}
                                     </div>
-                                    <div className={`text-[10px] mt-0.5 ${data.chronotype === opt.id ? 'text-white/80' : 'text-[var(--text-primary)]/40'}`}>
+                                    <div className={`text-[10px] mt-0.5 ${data.chronotype === opt.id ? 'text-white' : 'text-[var(--text-primary)]/40'}`}>
                                         {opt.hint}
                                     </div>
                                 </button>

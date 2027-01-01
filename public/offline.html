@@ -13,10 +13,10 @@ try {
 } catch (e) {}
 </script>
 <style>
-:root { color-scheme: dark; --ground: #050508; --text: #fff; }
-@media (prefers-color-scheme: light) { :root { color-scheme: light; --ground: #faf8f6; --text: #171717; } }
-:root.dark { color-scheme: dark; --ground: #050508; --text: #fff; }
-:root.light { color-scheme: light; --ground: #faf8f6; --text: #171717; }
+:root { color-scheme: dark; --ground: #050508; --text: #fff; --mark: #b7a1f4; --mark-block: #5b86ee; --glow: .34; --fill: #f9561a; }
+@media (prefers-color-scheme: light) { :root { color-scheme: light; --ground: #faf8f6; --text: #171717; --mark: #7559b8; --mark-block: #27489a; --glow: .16; --fill: #d63d05; } }
+:root.dark { color-scheme: dark; --ground: #050508; --text: #fff; --mark: #b7a1f4; --mark-block: #5b86ee; --glow: .34; --fill: #f9561a; }
+:root.light { color-scheme: light; --ground: #faf8f6; --text: #171717; --mark: #7559b8; --mark-block: #27489a; --glow: .16; --fill: #d63d05; }
 html, body { height: 100%; margin: 0; }
 body {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 32px;
@@ -25,19 +25,17 @@ body {
 }
 .logo { position: relative; width: 80px; height: 80px; }
 .logo > * { position: absolute; }
-.halo { inset: -70%; border-radius: 50%; background: radial-gradient(circle closest-side, rgba(139, 92, 246, .6) 28%, rgba(88, 28, 135, .28) 48%, rgba(88, 28, 135, .1) 68%, transparent); }
-.orb { inset: 0; border-radius: 50%; background: radial-gradient(circle at 40% 38%, #7c3aed, #4c1d95 52%, #2e1065); box-shadow: inset 0 0 14px rgba(255, 255, 255, .28); }
-.logo svg { left: 28%; top: 28%; width: 44%; height: 44%; }
+.halo { inset: -70%; border-radius: 50%; opacity: var(--glow); background: radial-gradient(circle closest-side, rgb(139, 92, 246), rgba(139, 92, 246, .44) 45%, rgba(139, 92, 246, .14) 72%, transparent); }
+.logo svg { left: 15.33%; top: 10%; height: 80%; fill: var(--mark); }
 h1 { position: relative; max-width: 24rem; margin: 0; font-size: 20px; line-height: 1.4; font-weight: 600; text-wrap: balance; }
-a { position: relative; display: flex; align-items: center; min-height: 44px; padding: 0 24px; border-radius: 999px; background: #f9561a; color: #fff; font-weight: 600; text-decoration: none; }
+a { position: relative; display: flex; align-items: center; min-height: 44px; padding: 0 24px; border-radius: 999px; background: var(--fill); color: #fff; font-weight: 600; text-decoration: none; }
 a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 </style>
 </head>
 <body>
 <div class="logo" aria-hidden="true">
     <div class="halo"></div>
-    <div class="orb"></div>
-    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4M22 5h-4"/><circle cx="4" cy="20" r="1.7"/></svg>
+    <svg viewBox="0 0 286 330"><rect width="108" height="330" rx="36"/><rect x="122" width="112" height="80" rx="30"/><rect x="122" y="160" width="112" height="80" rx="30"/><rect x="186" y="48" width="100" height="144" rx="36" style="fill:var(--mark-block)"/></svg>
 </div>
 <h1>You are offline. PlannrAI needs the internet for this.</h1>
 <!-- An empty address is the page that was asked for -->

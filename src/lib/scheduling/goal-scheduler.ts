@@ -18,7 +18,8 @@ export class GoalScheduler {
         preferredTime: string,
         currentSchedule: any[],
         wakeHour: number = 7,
-        sleepHour: number = 22
+        sleepHour: number = 22,
+        now: Date = new Date()
     ): { changes: any[], slotsFound: number } {
         const changes: any[] = [];
         let dayOffset = 0;
@@ -26,8 +27,8 @@ export class GoalScheduler {
         let slotsFound = 0; // Initialize
 
         while (slotsFound < itemsToSchedule && attemptedDays < 14) {
-            const date = addDays(new Date(), dayOffset);
-            if (date < startOfDay(new Date())) {
+            const date = addDays(now, dayOffset);
+            if (date < startOfDay(now)) {
                 dayOffset++;
                 attemptedDays++;
                 continue;
@@ -92,6 +93,8 @@ export class GoalScheduler {
     static proposeGoalSchedule(
         goal: Goal,
         currentSchedule: any[],
+        /** By the clock where the user lives. */
+        now: Date = new Date(),
         preferences?: {
             preferredTime?: 'morning' | 'afternoon' | 'evening';
             days?: number[];
@@ -110,25 +113,25 @@ export class GoalScheduler {
         const warnings: string[] = [];
 
         // 1. Attempt Perfect Match
-        let result = this.attemptSchedule(perWeek, duration, stride, preferredTime, currentSchedule, defaultWake, defaultSleep);
+        let result = this.attemptSchedule(perWeek, duration, stride, preferredTime, currentSchedule, defaultWake, defaultSleep, now);
 
         // 2. Fallback: Relaxed Time Window
         if (result.slotsFound === 0 && preferredTime !== 'any') {
             warnings.push(`Could not find slots in the ${preferredTime}. Switched to any time.`);
-            result = this.attemptSchedule(perWeek, duration, stride, 'any', currentSchedule, defaultWake, defaultSleep);
+            result = this.attemptSchedule(perWeek, duration, stride, 'any', currentSchedule, defaultWake, defaultSleep, now);
         }
 
         // 3. Fallback: Reduced Duration
         if (result.slotsFound === 0) {
             const reducedDuration = Math.max(15, Math.floor(duration * 0.75));
             warnings.push(`Squeezed duration from ${duration}m to ${reducedDuration}m to fit.`);
-            result = this.attemptSchedule(perWeek, reducedDuration, stride, 'any', currentSchedule, defaultWake, defaultSleep);
+            result = this.attemptSchedule(perWeek, reducedDuration, stride, 'any', currentSchedule, defaultWake, defaultSleep, now);
         }
 
         // 4. Fallback: Aggressive
         if (result.slotsFound === 0) {
             warnings.push(`Couldn't find space even with reduced duration. Packed sessions tightly.`);
-            result = this.attemptSchedule(perWeek, Math.max(15, Math.floor(duration * 0.5)), 1, 'any', currentSchedule, defaultWake, defaultSleep);
+            result = this.attemptSchedule(perWeek, Math.max(15, Math.floor(duration * 0.5)), 1, 'any', currentSchedule, defaultWake, defaultSleep, now);
         }
 
         const finalChanges = result.changes.map(c => ({
@@ -140,7 +143,7 @@ export class GoalScheduler {
 
         if (finalChanges.length === 0) {
             // 5. Ultimate Fallback: Sacrifice
-            const forcedDate = addDays(new Date(), 1);
+            const forcedDate = addDays(now, 1);
             const forcedStart = setHours(startOfDay(forcedDate), 8);
 
             return {
@@ -167,7 +170,7 @@ export class GoalScheduler {
 
         return {
             summary: `Scheduled "${goal.title}" ${result.slotsFound} times.`,
-            affected_date: format(new Date(), 'yyyy-MM-dd'),
+            affected_date: format(now, 'yyyy-MM-dd'),
             changes: finalChanges,
             requires_confirmation: true,
             reasoning: warnings.length ? `Adjusted strategy: ${warnings.join(', ')}` : "Fits with your preferences.",

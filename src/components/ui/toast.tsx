@@ -131,7 +131,8 @@ function ToastContainer({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id
                                 className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0"
                                 style={{ backgroundColor: `${color}15` }}
                             >
-                                <Icon className="w-4 h-4" style={{ color }} />
+                                {/* A success is on green already */}
+                                <Icon className="w-4 h-4" style={{ color: toast.type === 'success' ? 'var(--text-primary)' : color }} />
                             </div>
                             <div className="flex-1">
                                 <p className="text-sm font-medium text-[var(--text-primary)]">{toast.message}</p>

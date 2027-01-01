@@ -14,7 +14,7 @@ import type { CoachRequest } from './pending';
 import { describeImmutableBlock } from './response-generator';
 import { topicOf, type Topic } from './topic';
 import { asksAdvice } from './understand';
-import { daysSaid, fixedOne, inFull, namedIn, partsSaid, pointsAt, sameTitle, sameWord, unknownWords, type Look } from './which';
+import { daysSaid, fixedOne, inFull, namedIn, OWNED, partsSaid, pointsAt, sameTitle, sameWord, unknownWords, type Look } from './which';
 import { dayName, nameIs, timeAndDay } from './wording';
 
 /**
@@ -185,8 +185,6 @@ function about(text: string, blocks: any[], ctx: Pick<CoachContext, 'goals'> & P
 /** Does the message name a block, a goal or a task? Then "Which block do you mean?" is no answer. */
 export const namesSomething = (message: string, ctx: CoachContext): string[] => about(inFull(message), blocksIn(ctx), ctx).titles;
 
-/** "today's", "aaj ka" */
-const OWNED = /^(?:['’]s| ka| ki| ke| wal[aei])\b/i;
 /** What they said about where it goes, in the way the AI gives it. */
 function placeIn(text: string, env: CoachEnv) {
     const open = withoutNotThen(text), read = parseDestination(open, env, true);

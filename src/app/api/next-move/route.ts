@@ -7,7 +7,7 @@ import { secureApiRoute, apiSuccess, apiError } from '@/lib/security/api-protect
 import { createClient } from '@/lib/supabase/server';
 import { callAI } from '@/lib/ai/unified-client';
 import { hasAnyKey } from '@/lib/ai/models';
-import { getUserToday } from '@/lib/timezone';
+import { getUserNow, getUserToday } from '@/lib/timezone';
 
 export const maxDuration = 60;
 
@@ -95,8 +95,9 @@ function getEnergyCategory(level: number): 'high' | 'medium' | 'low' {
     return 'low';
 }
 
-function getTimeOfDay(): string {
-    const hour = new Date().getHours();
+/** `time` is HH:mm where the user lives. */
+function getTimeOfDay(time: string): string {
+    const hour = Number(time.slice(0, 2));
     if (hour < 12) return 'morning';
     if (hour < 17) return 'afternoon';
     return 'evening';
@@ -115,7 +116,7 @@ export const GET = secureApiRoute(
         const useAi = searchParams.get('use_ai') !== 'false';
 
         const supabase = await createClient();
-        const today = await getUserToday(supabase, context.userId);
+        const { date: today, time: now } = await getUserNow(supabase, context.userId);
 
         // Get today's energy if not provided
         let energyLevel = energyParam ? parseInt(energyParam, 10) : 3;
@@ -143,7 +144,7 @@ export const GET = secureApiRoute(
 
         const pendingCount = pendingBlocks?.length || 0;
         const energyCategory = getEnergyCategory(energyLevel);
-        const timeOfDay = getTimeOfDay();
+        const timeOfDay = getTimeOfDay(now);
 
         let guidance: NextMoveGuidance;
 
