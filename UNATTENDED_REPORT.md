@@ -1700,3 +1700,29 @@ Prompt 113, 1 January 2027, 03:25 to 05:15.
 Tested: `npm test` 4708 passed, `tsc --noEmit` clean, production build ok in a copy. The linter reports the same old errors as before in the files that were touched, none new. No real AI was called, and everything ran on a made-up account and database. Not tested: a real phone, Safari, Firefox, the real sign-up.
 
 Pictures in `prompt-queue/reference/check/`: `113-before-windows-light.png`, `113-before-pages-light.png`, `113-after-light.png`.
+
+## 44. A second look after the logo, the front page and the checks
+
+Prompt 114, 1 January 2027, 05:20 to 05:50.
+
+**"On Thursday", said on a Thursday** (`1811efe`). "Reschedule guitar on thursday" moved today's Guitar to next week, and in "on thursday to saturday" the Saturday was lost.
+
+- The day a block is on now says which block, also when that is today. It is a place only when the words say so: "to thursday", "put it on thursday", "thursday instead". The code for it is `daysOfIt` in `which.ts`, and `held.ts` takes those days out before anything looks for a place.
+- A day right before the name ("wednesday's reading", "wednesday ka reading") is never a place, whichever block the AI took.
+- "Next thursday" is only next week's, so "cancel next thursday's guitar" can no longer mean today's.
+- One today and one next Thursday: she asks which one. Now also when today's is over; before, she took next week's.
+- The check behind it: a day of another week counts as named only when the message says it. This sits in `move` in `carry-out.ts`, before `brokenRule`. `brokenRule` itself did not change.
+- "Extend guitar by 30 minutes" moved it half an hour later. Now it gets longer.
+
+Tested: the table on all seven weekdays, in the morning and at night, ahead and over, with six kinds of AI answers; taking off, swapping, making longer, "can't", "tonight's" and Hinglish; 1,000 random weeks: no wrong block, nothing in next week unasked. 488 of the checks in the two new test files fail on the old code. Old exam 121 of 123 and 19 of 19, casual sentences 50 of 50, no wrong change: as before. The buffer tests pass.
+
+**Light mode** (`9f1301c`)
+
+- The windows for planning a week and a day are solid in light mode. The same for adding a goal, and for the window in the first steps. Three windows that nobody opens at the moment got it too. In dark mode nothing changed.
+- The red errors on the pages for signing in, a forgotten, a new and a first password have a darker red in light mode, at least 4.5 to 1. Only the colour changed. The green messages on the password pages have the same pale kind of colour and were left, because only the red ones were asked for.
+
+**`sanitize-html` was not updated.** 2.19.0 needs Node 22.12 or newer, and this computer has 20.20. It also brings six other packages with it and removes one, so the lock file would change more than that line. The notes were therefore not compared. To do it later: first Node 22 here and on Vercel, then the update.
+
+Tested: `npm test` 6264 passed, `tsc --noEmit` clean, production build ok in a copy. No real AI was called, and everything ran on made-up accounts. Not tested: a real phone, Safari, Firefox, the real sign-up.
+
+Pictures in `prompt-queue/reference/check/`: `114-light-1280.png`, `114-light-390.png`, `114-dark-1280.png`, `114-dark-390.png`, `114-password-errors.png`.
