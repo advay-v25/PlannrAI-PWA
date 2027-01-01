@@ -1622,6 +1622,9 @@ textarea::placeholder {
   box-shadow: var(--shadow-lg);
 }
 
+/* A window over the darkened page is solid in light mode: the dark would come through the glass and make it grey */
+html:not(.dark) .is-window { background: var(--color-bg-primary); }
+
 /* Calendar block hover glow per pillar */
 .block-glow-mind:hover { box-shadow: 0 4px 14px rgba(168, 85, 247, 0.18), inset 0 1px 0 rgba(168, 85, 247, 0.05); }
 .block-glow-body:hover { box-shadow: 0 4px 14px rgba(16, 185, 129, 0.18), inset 0 1px 0 rgba(16, 185, 129, 0.05); }

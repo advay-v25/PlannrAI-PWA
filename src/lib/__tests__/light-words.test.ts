@@ -21,3 +21,13 @@ it('the policy and the terms are on a dark card in both modes, so their words ar
 it('the window with the plan for a goal is not see-through in light mode', () => {
     expect(readFileSync('src/components/goals/goal-strategy-wizard.tsx', 'utf8')).toContain('<GlassCard className="bg-[var(--color-bg-primary)] dark:bg-[var(--glass-bg)]');
 });
+
+/** Prompt 114 */
+it.each(['calendar/plan-week-modal', 'calendar/day-optimizer-modal', 'calendar/patch-preview-modal', 'goals/add-goal-modal', 'goals/commitment-modal', 'goals/clear-goals-dialog'])('the window %s is solid in light mode', file => {
+    expect(readFileSync(`src/components/${file}.tsx`, 'utf8')).toMatch(/['" ]is-window /);
+    expect(css).toMatch(/html:not\(\.dark\) \.is-window \{ background: var\(--color-bg-primary\); \}/);
+});
+
+it.each(['login', 'forgot-password', 'reset-password', 'set-password'])('the error on the page %s has a darker red in light mode', page => {
+    expect(readFileSync(`src/app/${page}/page.tsx`, 'utf8')).toMatch(/text-red-700 dark:text-(?:red-400|\[var\(--color-error\)\]) bg-/);
+});

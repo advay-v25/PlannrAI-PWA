@@ -222,7 +222,7 @@ export default function OnboardingPage() {
                             initial={{ opacity: 0, scale: 0.95, y: 15 }}
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.95, y: 15 }}
-                            className="bg-[var(--glass-bg-elevated)] border border-[var(--glass-border)] p-6 max-md:p-3.5 max-w-sm w-full mx-4 space-y-5 max-md:space-y-3.5 rounded-3xl shadow-2xl text-center backdrop-blur-xl"
+                            className="is-window bg-[var(--glass-bg-elevated)] border border-[var(--glass-border)] p-6 max-md:p-3.5 max-w-sm w-full mx-4 space-y-5 max-md:space-y-3.5 rounded-3xl shadow-2xl text-center backdrop-blur-xl"
                         >
                             <div className="space-y-2">
                                 <h3 className="text-lg font-bold text-[var(--text-primary)] font-mono uppercase tracking-wide">

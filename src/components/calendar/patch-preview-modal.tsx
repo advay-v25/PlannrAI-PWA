@@ -57,7 +57,7 @@ export function PatchPreviewModal({ isOpen, onClose, onApply, isApplying, previe
                         exit={{ opacity: 0, scale: 0.95, y: 20 }}
                         className="fixed left-[50%] top-[50%] translate-x-[-50%] translate-y-[-50%] z-50 w-full max-w-lg"
                     >
-                        <GlassCard padding="lg" variant="default" className="max-h-[85vh] flex flex-col shadow-2xl border-white/10">
+                        <GlassCard padding="lg" variant="default" className="is-window max-h-[85vh] flex flex-col shadow-2xl border-white/10">
                             {/* Header */}
                             <div className="flex items-center justify-between mb-6">
                                 <div>

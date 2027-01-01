@@ -155,7 +155,7 @@ export function PlanWeekModal({ onClose, onApply, planWeek, context, defaultAllo
             >
                 <div className={isGenerating
                     ? 'glass-panel-elevated max-md:bg-[var(--color-bg-primary)]! px-4 py-2.5 rounded-full shadow-xl'
-                    : 'glass-panel-elevated p-6 max-md:p-4 space-y-6 max-md:space-y-4 rounded-2xl'}>
+                    : 'glass-panel-elevated is-window p-6 max-md:p-4 space-y-6 max-md:space-y-4 rounded-2xl'}>
                     {/* Header */}
                     <div className={`flex items-center justify-between ${isGenerating ? 'hidden' : ''}`}>
                         <div className="flex items-center gap-3">

@@ -134,7 +134,7 @@ export function CommitmentModal({ onClose, onSuccess }: CommitmentModalProps) {
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
-                className="w-full max-w-md glass-card p-6"
+                className="w-full max-w-md glass-card is-window p-6"
                 onClick={e => e.stopPropagation()}
             >
                 <div className="flex justify-between items-center mb-6">

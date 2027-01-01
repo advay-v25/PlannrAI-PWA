@@ -209,7 +209,7 @@ export default function LoginPage() {
                                         initial={{ opacity: 0, height: 0 }}
                                         animate={{ opacity: 1, height: 'auto' }}
                                         exit={{ opacity: 0, height: 0 }}
-                                        className="text-xs text-[var(--color-error)] bg-[var(--color-error)]/10 p-3 rounded-lg border border-[var(--color-error)]/20"
+                                        className="text-xs text-red-700 dark:text-[var(--color-error)] bg-[var(--color-error)]/10 p-3 rounded-lg border border-[var(--color-error)]/20"
                                     >
                                         {error}
                                     </motion.p>

@@ -110,7 +110,7 @@ export function DayOptimizerModal({ date, onClose, onApply, optimizeDay }: DayOp
                 className="w-full max-w-lg max-md:max-h-full max-md:overflow-y-auto short:max-h-full short:overflow-y-auto max-md:rounded-2xl"
                 onClick={e => e.stopPropagation()}
             >
-                <div className="glass-panel-elevated p-6 max-md:p-4 space-y-6 max-md:space-y-4 rounded-2xl">
+                <div className="glass-panel-elevated is-window p-6 max-md:p-4 space-y-6 max-md:space-y-4 rounded-2xl">
 
                     {/* Header */}
                     <div className="flex items-center justify-between">

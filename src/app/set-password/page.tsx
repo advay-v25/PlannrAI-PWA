@@ -134,7 +134,7 @@ function SetPasswordContent() {
                                         exit={{ opacity: 0, height: 0 }}
                                         className={`text-xs p-3 rounded-lg border ${
                                             status.type === 'error' 
-                                                ? 'text-red-400 bg-red-400/10 border-red-400/20' 
+                                                ? 'text-red-700 dark:text-red-400 bg-red-400/10 border-red-400/20' 
                                                 : 'text-emerald-400 bg-emerald-400/10 border-emerald-400/20'
                                         }`}
                                     >
